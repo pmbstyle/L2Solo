@@ -3025,10 +3025,34 @@ mod tests {
     #[test]
     fn all_craft_station_titles_fit_private_store_limit() {
         for station in STATION_LAYOUT {
+            assert!(
+                !station.title.is_empty(),
+                "craft station {} title must not be empty",
+                station.id
+            );
+            assert!(
+                station.title.is_ascii(),
+                "craft station {} title {:?} must be ASCII",
+                station.id,
+                station.title
+            );
             let len = station.title.chars().count();
             assert!(
                 len <= 29,
                 "craft station {} title {:?} exceeds 29 chars ({len})",
+                station.id,
+                station.title
+            );
+            assert_eq!(
+                station.title,
+                station.title.trim(),
+                "craft station {} title {:?} has leading/trailing whitespace",
+                station.id,
+                station.title
+            );
+            assert!(
+                !station.title.ends_with("..."),
+                "craft station {} title {:?} appears truncated",
                 station.id,
                 station.title
             );

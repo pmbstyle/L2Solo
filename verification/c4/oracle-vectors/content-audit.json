@@ -154,7 +154,7 @@
       },
       "expected": {
         "liveDeclarativeQuestsRuntimeCovered": 41,
-        "activeQuestsTotal": 308,
+        "activeQuestsTotal": 317,
         "activeQuestsUnchecked": 0,
         "strongTypeBindingsValueAudited": 953,
         "spawnTemplateRowsCountAudited": 4614,
@@ -170,7 +170,7 @@
         },
         "perQuestScriptsModeledInLean": 0,
         "uncheckedLedger": [
-          "full per-quest reward values for 308 active quests",
+          "full per-quest reward values for 317 active quests",
           "full 3,787 NPC row audit",
           "full item/recipe catalog audit (D2)",
           "public C4 per-quest script comparison for every quest"

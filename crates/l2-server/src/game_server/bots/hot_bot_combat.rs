@@ -15,7 +15,16 @@ use std::sync::{Arc, Mutex};
 
 use l2_bot_ai_core::combat_policy::{rest_below_lines, rest_over};
 use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
+use l2_bot_party_core::hot_party_decision::{
+    classify_hot_party_role, decide_hot_party_support, should_interrupt_rest_for_party,
+    HotPartyBuffSkill, HotPartyHealSkill, HotPartyMemberSnap, HotPartySupportAction,
+    HOT_PARTY_DEFAULT_AURA_RADIUS,
+};
 use l2_bot_party_core::hunt_combat::{target_power_ratio, PowerRatioInput, TargetRole};
+use l2_bot_party_core::support_revival::{
+    SupportEffectEntry, SupportSkillMeta, PARTY_ACTION_CACHE_MS,
+};
+use l2_cold_world_core::hit_rules::calc_heal_amount;
 use l2_cold_world_core::rewards::{calc_strong_type_kill_rewards, mob_experience_rewards};
 use l2_party_core::PARTY_REWARD_RADIUS;
 use l2_c4_protocol::game_responses::{
@@ -23,6 +32,9 @@ use l2_c4_protocol::game_responses::{
     encode_stop_move,
 };
 use l2_c4_protocol::wire::js_num_to_wire_i32;
+use l2_hot_combat_core::shots::{
+    ShotKind, BLESSED_SPIRITSHOT_BY_RANK, SOULSHOT_BY_RANK, SPIRITSHOT_BY_RANK,
+};
 use l2_hot_combat_core::{
     attack_times, calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, distance_2d,
     is_within_range, magic_critical_rate, position_context, resolve_magic_skill_hit,
@@ -31,6 +43,7 @@ use l2_hot_combat_core::{
 };
 use l2_hot_world_core::aggro_rules::is_town_guard;
 use l2_hot_world_core::FLAG_ALIVE;
+use l2_skills_core::lifecycle::{calc_heal_clamped, calc_heal_percent, calc_heal_with_gain_mul};
 
 use crate::data_loader::{LoadedWorldData, NpcTemplate};
 use crate::persistence::WorldStore;
@@ -81,11 +94,35 @@ pub(super) struct BotPvePendingSkill {
     rolls_magic: bool,
 }
 
+#[derive(Clone)]
+struct BotPendingSupport {
+    target_id: i64,
+    is_heal: bool,
+    is_party: bool,
+    skill_id: u32,
+    level: i32,
+    skill_type: String,
+    power: f64,
+    mana_heal_percent: f64,
+    effect: Option<String>,
+    effect_type: String,
+    stack_family: Option<String>,
+    stack_order: f64,
+    stat_keys: Vec<String>,
+    duration_ms: f64,
+    range: f64,
+    aura_radius: f64,
+    land_at_ms: u64,
+}
+
 #[derive(Clone, Default)]
 pub(super) struct BotPveState {
     pub target_npc_id: Option<u32>,
     next_action_ms: u64,
     pending_skill: Option<BotPvePendingSkill>,
+    pending_support: Option<BotPendingSupport>,
+    support_cooldowns: Vec<(u32, u64)>,
+    last_support_scan_ms: u64,
     route: Vec<(i32, i32, i32)>,
     route_cursor: usize,
     next_path_ms: u64,
@@ -140,7 +177,15 @@ struct BotPveLocSnap {
 
 impl BotPveState {
     pub(super) fn is_controlling(&self) -> bool {
-        self.target_npc_id.is_some() || self.pending_skill.is_some() || self.resting
+        self.target_npc_id.is_some()
+            || self.pending_skill.is_some()
+            || self.pending_support.is_some()
+            || self.resting
+    }
+
+    pub(super) fn clear_target_and_rest(&mut self) {
+        self.clear_target();
+        self.resting = false;
     }
 
     fn is_blacklisted(&self, npc_id: u32, now_ms: u64) -> bool {
@@ -659,6 +704,651 @@ fn npc_strong_type_rewards_and_max_hp(tmpl: &NpcTemplate) -> (f64, i64, f64) {
     (base_exp, base_sp.round() as i64, tmpl.effective_max_hp())
 }
 
+/// Applies a party-distributed EXP/SP share computed by `party_rewards.rs`
+/// onto a living `party_companion` bot without double-crediting kills or Adena.
+pub(super) fn award_bot_party_exp_share(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    bot_id: i64,
+    gained_exp: i64,
+    gained_sp: i64,
+) {
+    let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
+        return;
+    };
+    let cap_level = state.sim.config.effective_max_level().max(1);
+    let bot = &mut state.sim.living.bots[idx];
+    let requested_exp = gained_exp.max(0) as u64;
+    let (new_level, new_exp) = super::living_world::resolve_bot_exp_award(
+        world_data,
+        bot.level,
+        bot.exp,
+        requested_exp,
+        cap_level,
+    );
+    bot.exp = new_exp;
+    bot.sp = bot.sp.saturating_add(gained_sp.max(0));
+    sync_bot_level_up_vitals(world_data, state, bot_id, idx, new_level);
+}
+
+fn sync_bot_level_up_vitals(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    bot_id: i64,
+    idx: usize,
+    new_level: i32,
+) {
+    let leveled_vitals = {
+        let bot = &mut state.sim.living.bots[idx];
+        if new_level > bot.level {
+            bot.level = new_level;
+            let prev_class = bot.class_id;
+            let promoted = super::living_world::resolve_profession_class(bot.class_id, new_level, bot.id);
+            bot.class_id = promoted;
+            if promoted != prev_class {
+                bot.role = infer_role(&ActorRoleInput {
+                    class_id: Some(i64::from(promoted)),
+                    level: None,
+                    bot_character_id: Some(bot.id),
+                })
+                .to_string();
+            }
+            let (max_hp, max_mp, max_cp) = world_data.vitals_for(bot.class_id, new_level as u32);
+            bot.max_hp = max_hp;
+            bot.max_mp = max_mp;
+            bot.hp = max_hp;
+            bot.mp = max_mp;
+            Some((max_hp, max_mp, max_cp))
+        } else {
+            None
+        }
+    };
+    if let Some((max_hp, max_mp, max_cp)) = leveled_vitals {
+        state
+            .sim
+            .living
+            .bot_visibility
+            .set_tracked_cp(bot_id, max_cp, max_cp);
+        // Drop cached BotActorView so combat picks upgraded class skills/passives
+        // and sync_visible_bots rebuilds & broadcasts fresh CharInfo.
+        state.sim.living.bot_visibility.invalidate_view(bot_id);
+        let _ = state.hot_world.set_vitals(
+            bot_id as u32,
+            max_hp as f32,
+            max_hp as f32,
+            max_mp as f32,
+            max_mp as f32,
+            max_cp as f32,
+            max_cp as f32,
+        );
+    }
+}
+
+fn bot_shot_skill_id(grade_flag: u8, kind: ShotKind) -> i32 {
+    let idx = usize::from(grade_flag).min(5);
+    let item_id = match kind {
+        ShotKind::Soulshot => SOULSHOT_BY_RANK[idx].1,
+        ShotKind::Spiritshot => SPIRITSHOT_BY_RANK[idx].1,
+        ShotKind::BlessedSpiritshot => BLESSED_SPIRITSHOT_BY_RANK[idx].1,
+    };
+    crate::game_server::shots::shot_item_skill_id(item_id, kind)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_bot_shot_charge(
+    state: &mut WorldState,
+    bot_id: i64,
+    grade_flag: u8,
+    kind: ShotKind,
+    bx: f64,
+    by: f64,
+    bz: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let skill_id = bot_shot_skill_id(grade_flag, kind);
+    let pkt = encode_skill_started(
+        bot_id as i32,
+        bot_id as i32,
+        skill_id,
+        1,
+        0,
+        0,
+        f64_to_i32(bx),
+        f64_to_i32(by),
+        f64_to_i32(bz),
+    );
+    broadcast_bot_packet_in_state(state, bot_id, &pkt, outbound);
+}
+
+fn active_effect_to_support_entry(eff: &crate::game_server::effects::ActiveEffect) -> SupportEffectEntry {
+    let effect_type = match eff.kind {
+        l2_hot_combat_core::EffectKind::Debuff => "debuff",
+        l2_hot_combat_core::EffectKind::ItemPassive => "item_passive",
+        l2_hot_combat_core::EffectKind::Buff => "buff",
+    };
+    SupportEffectEntry {
+        id: f64::from(eff.id),
+        key: eff.key.clone(),
+        category: (!eff.category.is_empty()).then(|| eff.category.clone()),
+        effect_type: effect_type.to_string(),
+        stack_family: eff.stack_family.clone(),
+        stack_order: eff.stack_order,
+        level: f64::from(eff.level),
+        toggle: eff.toggle,
+        expires_at: eff.expires_at_ms.map_or(f64::INFINITY, |ms| ms as f64),
+        stat_keys: eff.stats.iter().map(|(k, _)| k.clone()).collect(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_bot_pending_support(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    bot_id: i64,
+    pending: BotPendingSupport,
+    wall_now: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((_, group)) = state.sim.parties.group_for_char(bot_id) else {
+        if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+            pve.pending_support = None;
+        }
+        return;
+    };
+    let members = group.roster.members().to_vec();
+    let Some(caster_snap) = state.hot_world.get_entity(bot_id as u32) else {
+        if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+            pve.pending_support = None;
+        }
+        return;
+    };
+    let cx = f64::from(caster_snap.x);
+    let cy = f64::from(caster_snap.y);
+    let reach = if pending.aura_radius > 0.0 {
+        pending.aura_radius
+    } else if pending.is_party {
+        HOT_PARTY_DEFAULT_AURA_RADIUS
+    } else {
+        pending.range.max(600.0)
+    };
+    let targets: Vec<i64> = if pending.is_party {
+        members
+            .into_iter()
+            .filter(|&mid| {
+                let Ok(eid) = u32::try_from(mid) else {
+                    return false;
+                };
+                let Some(snap) = state.hot_world.get_entity(eid) else {
+                    return false;
+                };
+                (snap.flags & FLAG_ALIVE) != 0
+                    && (mid == bot_id
+                        || distance_2d(cx, cy, f64::from(snap.x), f64::from(snap.y)) <= reach)
+            })
+            .collect()
+    } else if members.contains(&pending.target_id)
+        && u32::try_from(pending.target_id).ok().is_some_and(|eid| {
+            state
+                .hot_world
+                .get_entity(eid)
+                .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0)
+        })
+    {
+        vec![pending.target_id]
+    } else {
+        Vec::new()
+    };
+    let wire_targets: Vec<i32> = targets.iter().map(|&id| id as i32).collect();
+    if !wire_targets.is_empty() {
+        let launched = encode_magic_skill_launched(
+            bot_id as i32,
+            pending.skill_id as i32,
+            pending.level,
+            &wire_targets,
+        );
+        broadcast_bot_packet_in_state(state, bot_id, &launched, outbound);
+    }
+
+    if pending.is_heal {
+        for tid in targets {
+            let Ok(eid) = u32::try_from(tid) else {
+                continue;
+            };
+            let Some(snap) = state.hot_world.get_entity(eid) else {
+                continue;
+            };
+            if (snap.flags & FLAG_ALIVE) == 0 {
+                continue;
+            }
+            let cur_hp = f64::from(snap.hp);
+            let max_hp = f64::from(snap.max_hp).max(1.0);
+            let raw_heal = match pending.skill_type.as_str() {
+                "healPercent" => calc_heal_percent(max_hp, pending.power),
+                "healStatic" => calc_heal_amount(pending.power, false, false),
+                _ => {
+                    let raw = calc_heal_amount(pending.power, false, false);
+                    let gain_mul = crate::game_server::skills::target_gain_hp_mul(state, eid, wall_now);
+                    calc_heal_with_gain_mul(raw, gain_mul)
+                }
+            };
+            let new_hp = calc_heal_clamped(cur_hp, max_hp, raw_heal) as f32;
+            let new_mp = if pending.skill_type == "healPercent" && pending.mana_heal_percent > 0.0 {
+                let add = l2_hot_combat_core::mana_heal_percent(
+                    f64::from(snap.max_mp),
+                    pending.mana_heal_percent,
+                );
+                (f64::from(snap.mp) + add).clamp(0.0, f64::from(snap.max_mp)) as f32
+            } else {
+                snap.mp
+            };
+            if (new_hp - snap.hp).abs() <= f32::EPSILON && (new_mp - snap.mp).abs() <= f32::EPSILON {
+                continue;
+            }
+            let _ = state.hot_world.set_vitals(
+                eid,
+                new_hp,
+                snap.max_hp,
+                new_mp,
+                snap.max_mp,
+                snap.cp,
+                snap.max_cp,
+            );
+            if let Some(&tconn) = state.char_to_conn.get(&tid) {
+                let status_pkt = build_vitals_status_update(
+                    eid as i32,
+                    f64::from(new_hp),
+                    max_hp,
+                    f64::from(new_mp),
+                    f64::from(snap.max_mp),
+                    f64::from(snap.cp),
+                    f64::from(snap.max_cp),
+                );
+                broadcast_to_player_and_viewers(state, tconn, &status_pkt, outbound);
+                if (new_hp - snap.hp).abs() > f32::EPSILON {
+                    crate::game_server::items::refresh_player_conditional_stats_after_hp_change(
+                        world_data,
+                        store,
+                        state,
+                        tconn,
+                        crate::game_server::items::HpRefreshChange {
+                            old_hp: cur_hp,
+                            new_hp: f64::from(new_hp),
+                            send_status_update: false,
+                        },
+                        outbound,
+                    );
+                }
+            } else if let Some(&bidx) = state.sim.living.by_id.get(&tid) {
+                if let Some(bot) = state.sim.living.bots.get_mut(bidx) {
+                    bot.hp = f64::from(new_hp).min(bot.max_hp);
+                    bot.mp = f64::from(new_mp).min(bot.max_mp);
+                }
+                let status_pkt = build_vitals_status_update(
+                    eid as i32,
+                    f64::from(new_hp),
+                    max_hp,
+                    f64::from(new_mp),
+                    f64::from(snap.max_mp),
+                    f64::from(snap.cp),
+                    f64::from(snap.max_cp),
+                );
+                broadcast_bot_packet_in_state(state, tid, &status_pkt, outbound);
+            }
+        }
+    } else {
+        let expires_at = (wall_now.saturating_add(pending.duration_ms.round().max(1_000.0) as u64)) as f64;
+        for tid in targets {
+            let Ok(eid) = u32::try_from(tid) else {
+                continue;
+            };
+            if state.char_to_conn.contains_key(&tid) {
+                let _ = crate::game_server::effects::apply_landed_skill_effect_to_target(
+                    world_data,
+                    store,
+                    state,
+                    bot_id as u32,
+                    eid,
+                    pending.skill_id,
+                    pending.level,
+                    wall_now,
+                    false,
+                    outbound,
+                );
+            } else if state.sim.living.by_id.contains_key(&tid) {
+                let key = pending.effect.clone().unwrap_or_else(|| format!("skill_{}", pending.skill_id));
+                let entry = SupportEffectEntry {
+                    id: f64::from(pending.skill_id),
+                    key: key.clone(),
+                    category: Some(key),
+                    effect_type: pending.effect_type.clone(),
+                    stack_family: pending.stack_family.clone(),
+                    stack_order: pending.stack_order,
+                    level: f64::from(pending.level),
+                    toggle: false,
+                    expires_at,
+                    stat_keys: pending.stat_keys.clone(),
+                };
+                let list = state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .companion_buffs
+                    .entry(tid)
+                    .or_default();
+                list.retain(|e| {
+                    e.expires_at > wall_now as f64
+                        && e.id != entry.id
+                        && !(entry.stack_family.is_some() && e.stack_family == entry.stack_family)
+                });
+                list.push(entry);
+            }
+        }
+    }
+    if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+        pve.pending_support = None;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tick_party_companion_support(
+    state: &mut WorldState,
+    bot_id: i64,
+    idx: usize,
+    cached: &BotPveActorSnap,
+    bot_snap: l2_hot_world_core::EntitySnapshot,
+    epoch_now: u64,
+    wall_now: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(support_skills) = state
+        .sim
+        .living
+        .bot_visibility
+        .view_support_skills(bot_id)
+        .cloned()
+    else {
+        return false;
+    };
+    if support_skills.heals.is_empty() && support_skills.buffs.is_empty() {
+        return false;
+    }
+    let last_scan_ms = state
+        .sim
+        .living
+        .bot_visibility
+        .pve
+        .get(&bot_id)
+        .map_or(0, |p| p.last_support_scan_ms);
+    let next_action_ms = state
+        .sim
+        .living
+        .bot_visibility
+        .pve
+        .get(&bot_id)
+        .map_or(0, |p| p.next_action_ms);
+    if epoch_now < next_action_ms {
+        return false;
+    }
+    if last_scan_ms > 0
+        && epoch_now.saturating_sub(last_scan_ms) < PARTY_ACTION_CACHE_MS as u64
+    {
+        return false;
+    }
+    let Some((_, group)) = state.sim.parties.group_for_char(bot_id) else {
+        return false;
+    };
+    let leader_id = group.roster.leader();
+    let member_ids = group.roster.members().to_vec();
+    if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+        pve.last_support_scan_ms = epoch_now;
+        pve.support_cooldowns.retain(|&(_, until)| epoch_now < until);
+    }
+    let cooldowns = state
+        .sim
+        .living
+        .bot_visibility
+        .pve
+        .get(&bot_id)
+        .map(|p| p.support_cooldowns.clone())
+        .unwrap_or_default();
+    let is_ready = |skill_id: u32| -> bool {
+        !cooldowns
+            .iter()
+            .any(|&(id, until)| id == skill_id && epoch_now < until)
+    };
+    let mut member_effects: Vec<Vec<SupportEffectEntry>> = Vec::with_capacity(member_ids.len());
+    let mut member_meta: Vec<(i64, bool, bool, u32, bool, f64, f64, f64, f64)> =
+        Vec::with_capacity(member_ids.len());
+    for mid in member_ids {
+        let Ok(eid) = u32::try_from(mid) else {
+            continue;
+        };
+        let Some(snap) = state.hot_world.get_entity(eid) else {
+            continue;
+        };
+        let alive = (snap.flags & FLAG_ALIVE) != 0;
+        let (is_human, class_id, effs) = if let Some(&conn_id) = state.char_to_conn.get(&mid) {
+            let Some(session) = state.sessions.get(&conn_id) else {
+                continue;
+            };
+            let Some(actor) = session.actor.as_ref() else {
+                continue;
+            };
+            let effs: Vec<SupportEffectEntry> = session
+                .effects
+                .iter()
+                .filter(|e| e.expires_at_ms.is_none_or(|ms| ms > wall_now))
+                .map(active_effect_to_support_entry)
+                .collect();
+            (true, u32::try_from(actor.class_id).unwrap_or(0), effs)
+        } else if let Some(&bidx) = state.sim.living.by_id.get(&mid) {
+            let cid = state.sim.living.bots[bidx].class_id;
+            let effs: Vec<SupportEffectEntry> = state
+                .sim
+                .living
+                .bot_visibility
+                .companion_buffs
+                .get(&mid)
+                .map(|list| {
+                    list.iter()
+                        .filter(|e| e.expires_at > wall_now as f64)
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            (false, cid, effs)
+        } else {
+            continue;
+        };
+        member_effects.push(effs);
+        member_meta.push((
+            mid,
+            mid == leader_id,
+            is_human,
+            class_id,
+            alive,
+            f64::from(snap.hp),
+            f64::from(snap.max_hp).max(1.0),
+            f64::from(snap.x),
+            f64::from(snap.y),
+        ));
+    }
+    let members: Vec<HotPartyMemberSnap<'_>> = member_meta
+        .iter()
+        .zip(member_effects.iter())
+        .map(|(&(id, is_leader, is_human, cid, alive, hp, max_hp, x, y), effs)| {
+            HotPartyMemberSnap {
+                id,
+                is_leader,
+                is_human,
+                role: classify_hot_party_role(cid),
+                alive,
+                hp,
+                max_hp,
+                x,
+                y,
+                effects: effs,
+            }
+        })
+        .collect();
+    let heals: Vec<HotPartyHealSkill> = support_skills
+        .heals
+        .iter()
+        .map(|h| HotPartyHealSkill {
+            skill_id: h.skill_id,
+            mp_cost: h.mp_cost,
+            range: h.range,
+            power: h.power,
+            is_party: h.is_party,
+            ready: is_ready(h.skill_id),
+        })
+        .collect();
+    let buffs: Vec<HotPartyBuffSkill> = support_skills
+        .buffs
+        .iter()
+        .map(|b| HotPartyBuffSkill {
+            meta: SupportSkillMeta {
+                self_id: f64::from(b.skill_id),
+                level: f64::from(b.level),
+                duration_ms: b.duration_ms,
+                effect: b.effect.clone(),
+                stack_family: b.stack_family.clone(),
+                stack_order: b.stack_order,
+                is_dance: b.is_dance,
+                stat_keys: b.stat_keys.clone(),
+            },
+            effect_type: b.effect_type.clone(),
+            toggle: false,
+            mp_cost: b.mp_cost,
+            range: b.range,
+            aura_radius: b.aura_radius,
+            is_party: b.is_party,
+            ready: is_ready(b.skill_id),
+        })
+        .collect();
+    let caster_role = classify_hot_party_role(cached.class_id);
+    let decision = decide_hot_party_support(
+        bot_id,
+        caster_role,
+        f64::from(bot_snap.x),
+        f64::from(bot_snap.y),
+        f64::from(bot_snap.mp),
+        f64::from(bot_snap.max_mp).max(1.0),
+        false,
+        &members,
+        &heals,
+        &buffs,
+        wall_now as f64,
+    );
+    let Some(action) = decision else {
+        return false;
+    };
+    let (target_id, is_heal, is_party, sk) = match action {
+        HotPartySupportAction::Heal {
+            target_id,
+            skill_idx,
+            is_party,
+        } => (target_id, true, is_party, &support_skills.heals[skill_idx]),
+        HotPartySupportAction::Buff {
+            target_id,
+            skill_idx,
+            is_party,
+        } => (target_id, false, is_party, &support_skills.buffs[skill_idx]),
+    };
+    let bx = f64::from(bot_snap.x);
+    let by = f64::from(bot_snap.y);
+    let bz = f64::from(bot_snap.z);
+    emit_stop_move_if_moving(
+        state,
+        bot_id,
+        f64_to_i32(bx),
+        f64_to_i32(by),
+        f64_to_i32(bz),
+        0,
+        epoch_now,
+        outbound,
+    );
+    let speed = f64::from(cached.cast_spd.max(150));
+    let hit_time = calc_skill_hit_time(
+        sk.base_hit_time,
+        speed,
+        true,
+        false,
+        sk.static_hit_time,
+    );
+    let reuse_ms = calc_skill_reuse_ms(sk.base_reuse, speed, sk.static_reuse, 1.0, 1.0);
+    let started_pkt = encode_skill_started(
+        bot_id as i32,
+        target_id as i32,
+        sk.skill_id as i32,
+        sk.level,
+        js_num_to_wire_i32(hit_time),
+        reuse_ms.min(i32::MAX as u64) as i32,
+        f64_to_i32(bx),
+        f64_to_i32(by),
+        f64_to_i32(bz),
+    );
+    broadcast_bot_packet_in_state(state, bot_id, &started_pkt, outbound);
+    let new_mp = (f64::from(bot_snap.mp) - calc_skill_mp_cost(sk.mp_cost, 1.0, 1.0)).max(0.0);
+    if let Some(bot) = state.sim.living.bots.get_mut(idx) {
+        bot.mp = new_mp.min(bot.max_mp);
+    }
+    let _ = state.hot_world.set_vitals(
+        bot_id as u32,
+        bot_snap.hp,
+        bot_snap.max_hp,
+        new_mp as f32,
+        bot_snap.max_mp,
+        bot_snap.cp,
+        bot_snap.max_cp,
+    );
+    let status_pkt = build_vitals_status_update(
+        bot_id as i32,
+        f64::from(bot_snap.hp),
+        f64::from(bot_snap.max_hp),
+        new_mp,
+        f64::from(bot_snap.max_mp),
+        f64::from(bot_snap.cp),
+        f64::from(bot_snap.max_cp),
+    );
+    broadcast_bot_packet_in_state(state, bot_id, &status_pkt, outbound);
+    let land_at_ms = epoch_now.saturating_add(hit_time.round().max(1.0) as u64);
+    let pve = state
+        .sim
+        .living
+        .bot_visibility
+        .pve
+        .entry(bot_id)
+        .or_default();
+    pve.pending_support = Some(BotPendingSupport {
+        target_id,
+        is_heal,
+        is_party,
+        skill_id: sk.skill_id,
+        level: sk.level,
+        skill_type: sk.skill_type.clone(),
+        power: sk.power,
+        mana_heal_percent: sk.mana_heal_percent,
+        effect: sk.effect.clone(),
+        effect_type: sk.effect_type.clone(),
+        stack_family: sk.stack_family.clone(),
+        stack_order: sk.stack_order,
+        stat_keys: sk.stat_keys.clone(),
+        duration_ms: sk.duration_ms,
+        range: sk.range,
+        aura_radius: sk.aura_radius,
+        land_at_ms,
+    });
+    pve.support_cooldowns
+        .retain(|&(id, _)| id != sk.skill_id);
+    pve.support_cooldowns
+        .push((sk.skill_id, epoch_now.saturating_add(reuse_ms.max(1_000))));
+    pve.next_action_ms = land_at_ms;
+    pve.resting = false;
+    true
+}
+
 fn award_bot_mob_kill(
     world_data: &LoadedWorldData,
     state: &mut WorldState,
@@ -703,48 +1393,7 @@ fn award_bot_mob_kill(
     bot.adena = bot.adena.saturating_add(gained_adena.max(0));
     let _ = npc_self_id;
     let _ = epoch_now;
-
-    let leveled_vitals = if new_level > bot.level {
-        bot.level = new_level;
-        let prev_class = bot.class_id;
-        let promoted = super::living_world::resolve_profession_class(bot.class_id, new_level, bot.id);
-        bot.class_id = promoted;
-        if promoted != prev_class {
-            bot.role = infer_role(&ActorRoleInput {
-                class_id: Some(i64::from(promoted)),
-                level: None,
-                bot_character_id: Some(bot.id),
-            })
-            .to_string();
-        }
-        let (max_hp, max_mp, max_cp) = world_data.vitals_for(bot.class_id, new_level as u32);
-        bot.max_hp = max_hp;
-        bot.max_mp = max_mp;
-        bot.hp = max_hp;
-        bot.mp = max_mp;
-        Some((max_hp, max_mp, max_cp))
-    } else {
-        None
-    };
-    if let Some((max_hp, max_mp, max_cp)) = leveled_vitals {
-        state
-            .sim
-            .living
-            .bot_visibility
-            .set_tracked_cp(bot_id, max_cp, max_cp);
-        // Drop cached BotActorView so combat picks upgraded class skills/passives
-        // and sync_visible_bots rebuilds & broadcasts fresh CharInfo.
-        state.sim.living.bot_visibility.invalidate_view(bot_id);
-        let _ = state.hot_world.set_vitals(
-            bot_id as u32,
-            max_hp as f32,
-            max_hp as f32,
-            max_mp as f32,
-            max_mp as f32,
-            max_cp as f32,
-            max_cp as f32,
-        );
-    }
+    sync_bot_level_up_vitals(world_data, state, bot_id, idx, new_level);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -891,8 +1540,8 @@ fn resolve_bot_pve_pending_skill(
         .get(&bot_id)
         .and_then(|&i| state.sim.living.bots.get(i))
         .is_some_and(|b| b.activity == "party_companion");
-    if is_companion {
-        let reward_owner = companion_reward_owner(state, bot_id, pending.target_npc_id);
+    let reward_owner = if is_companion {
+        let owner = companion_reward_owner(state, bot_id, pending.target_npc_id);
         crate::game_server::combat::apply_damage_to_npc_from_party_companion(
             world_data,
             store,
@@ -902,8 +1551,9 @@ fn resolve_bot_pve_pending_skill(
             dmg,
             wall_now,
             outbound,
-            reward_owner,
+            owner,
         );
+        owner
     } else {
         crate::game_server::combat::apply_damage_to_npc_from_bot(
             world_data,
@@ -915,14 +1565,22 @@ fn resolve_bot_pve_pending_skill(
             wall_now,
             outbound,
         );
-    }
+        None
+    };
     let mob_died = state
         .npc_world
         .npcs
         .get(&pending.target_npc_id)
         .is_none_or(|n| n.dead);
     if mob_died {
-        award_bot_mob_kill(world_data, state, bot_id, mob_self_id, mob_exp, mob_sp, mob_level, epoch_now);
+        if is_companion && reward_owner.is_some() {
+            if let Some(&bidx) = state.sim.living.by_id.get(&bot_id) {
+                state.sim.living.bots[bidx].kills =
+                    state.sim.living.bots[bidx].kills.saturating_add(1);
+            }
+        } else {
+            award_bot_mob_kill(world_data, state, bot_id, mob_self_id, mob_exp, mob_sp, mob_level, epoch_now);
+        }
         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
             pve.clear_target();
             pve.next_action_ms = epoch_now.saturating_add(PVE_POST_KILL_DELAY_MS);
@@ -1033,6 +1691,32 @@ fn tick_single_bot_pve(
         return;
     };
 
+    // Resolve in-flight party support cast (heal / buff / song / dance) even inside peace zones.
+    let pending_support = state
+        .sim
+        .living
+        .bot_visibility
+        .pve
+        .get(&bot_id)
+        .and_then(|p| p.pending_support.clone());
+    if let Some(pending) = pending_support {
+        if epoch_now < pending.land_at_ms {
+            return;
+        }
+        resolve_bot_pending_support(world_data, store, state, bot_id, pending, wall_now, outbound);
+        return;
+    }
+
+    // Party companions heal, buff, dance, and sing even inside peace zones
+    // (before offensive PvE gating and before resting).
+    if is_companion
+        && tick_party_companion_support(
+            state, bot_id, idx, &cached, bot_snap, epoch_now, wall_now, outbound,
+        )
+    {
+        return;
+    }
+
     // Never initiate PvE inside peace zones.
     if world_data.zones.is_in_peace_zone(
         f64::from(bot_snap.x),
@@ -1040,7 +1724,7 @@ fn tick_single_bot_pve(
         Some(bot_snap.z.round() as i32),
     ) {
         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
-            pve.clear_target();
+            pve.clear_target_and_rest();
         }
         return;
     }
@@ -1060,7 +1744,7 @@ fn tick_single_bot_pve(
                 outbound,
             );
             if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
-                pve.clear_target();
+                pve.clear_target_and_rest();
             }
             return;
         };
@@ -1078,7 +1762,7 @@ fn tick_single_bot_pve(
                 outbound,
             );
             if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
-                pve.clear_target();
+                pve.clear_target_and_rest();
             }
             return;
         }
@@ -1168,7 +1852,31 @@ fn tick_single_bot_pve(
             .get(&tid)
             .is_some_and(|n| !n.dead && n.combat.is_some_and(|c| c.target_id == entity))
     });
-    if pve_resting && !attacked_now {
+    let interrupt_rest_for_party = if let Some((_, lx, ly, _, _)) = companion_anchor {
+        let dist_to_leader = distance_2d(f64::from(bot_snap.x), f64::from(bot_snap.y), lx, ly);
+        let has_party_mob = pve_resting
+            && party_huntable_target(
+                world_data,
+                state,
+                bot_id,
+                entity,
+                f64::from(bot_snap.x),
+                f64::from(bot_snap.y),
+                f64::from(bot_snap.z),
+                Some((lx, ly)),
+                None,
+                epoch_now,
+            )
+            .is_some();
+        should_interrupt_rest_for_party(dist_to_leader, COMPANION_TETHER_DIST, has_party_mob, false)
+    } else {
+        false
+    };
+    if pve_resting && interrupt_rest_for_party {
+        if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+            pve.resting = false;
+        }
+    } else if pve_resting && !attacked_now {
         if pve_last_regen_ms > 0
             && epoch_now.saturating_sub(pve_last_regen_ms) < PVE_MOVE_STEP_INTERVAL_MS
         {
@@ -1228,6 +1936,7 @@ fn tick_single_bot_pve(
         return;
     }
     if !attacked_now
+        && !interrupt_rest_for_party
         && rest_below_lines(
             hp_now / max_hp,
             mp_now / max_mp,
@@ -1680,6 +2389,23 @@ fn tick_single_bot_pve(
 
     // Magic skill cast path (mages).
     if let Some(skill) = usable_magic_skill {
+        if cached.weapon_kind.is_armed() {
+            let shot_kind = if cached.level >= 20 {
+                ShotKind::BlessedSpiritshot
+            } else {
+                ShotKind::Spiritshot
+            };
+            emit_bot_shot_charge(
+                state,
+                bot_id,
+                cached.weapon_grade_flag,
+                shot_kind,
+                bx,
+                by,
+                bz,
+                outbound,
+            );
+        }
         let speed = f64::from(cached.cast_spd.max(150));
         let hit_time = calc_skill_hit_time(
             skill.base_hit_time,
@@ -1784,6 +2510,18 @@ fn tick_single_bot_pve(
     };
     // Layer 2 living-world cold-credit shortcut: armed hot-combat bots use soulshots without tracking ammo inventory.
     let use_soulshot = cached.weapon_kind.is_armed();
+    if use_soulshot {
+        emit_bot_shot_charge(
+            state,
+            bot_id,
+            cached.weapon_grade_flag,
+            ShotKind::Soulshot,
+            bx,
+            by,
+            bz,
+            outbound,
+        );
+    }
     let attacker = MeleeAttacker {
         p_atk: cached.p_atk.max(1.0),
         p_atk_rnd: cached.p_atk_rnd,
@@ -1826,9 +2564,9 @@ fn tick_single_bot_pve(
     );
     broadcast_bot_packet_in_state(state, bot_id, &atk_pkt, outbound);
 
-    if outcome.landed && outcome.damage > 0 {
+    let reward_owner = if outcome.landed && outcome.damage > 0 {
         if is_companion {
-            let reward_owner = companion_reward_owner(state, bot_id, target_npc_id);
+            let owner = companion_reward_owner(state, bot_id, target_npc_id);
             crate::game_server::combat::apply_damage_to_npc_from_party_companion(
                 world_data,
                 store,
@@ -1838,8 +2576,9 @@ fn tick_single_bot_pve(
                 outcome.damage,
                 wall_now,
                 outbound,
-                reward_owner,
+                owner,
             );
+            owner
         } else {
             crate::game_server::combat::apply_damage_to_npc_from_bot(
                 world_data,
@@ -1851,8 +2590,11 @@ fn tick_single_bot_pve(
                 wall_now,
                 outbound,
             );
+            None
         }
-    }
+    } else {
+        None
+    };
 
     let mob_died = state
         .npc_world
@@ -1861,7 +2603,14 @@ fn tick_single_bot_pve(
         .is_none_or(|n| n.dead);
     let cycle_ms = timing.cycle_ms.round().max(300.0) as u64;
     if mob_died {
-        award_bot_mob_kill(world_data, state, bot_id, mob_self_id, mob_exp, mob_sp, mob_level, epoch_now);
+        if is_companion && reward_owner.is_some() {
+            if let Some(&bidx) = state.sim.living.by_id.get(&bot_id) {
+                state.sim.living.bots[bidx].kills =
+                    state.sim.living.bots[bidx].kills.saturating_add(1);
+            }
+        } else {
+            award_bot_mob_kill(world_data, state, bot_id, mob_self_id, mob_exp, mob_sp, mob_level, epoch_now);
+        }
         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
             pve.clear_target();
             pve.next_action_ms = epoch_now.saturating_add(PVE_POST_KILL_DELAY_MS);
@@ -2670,6 +3419,7 @@ mod tests {
             max_hp: 200.0,
         };
         let dummy_cached = BotPveActorSnap {
+            class_id: 0,
             level: 1,
             radius: 8.0,
             run_speed: 120,
@@ -2987,5 +3737,622 @@ mod tests {
             assert_eq!(after_blk.move_started_ms, 2_300);
             assert_eq!(after_blk.move_ends_ms, 2_300);
         }
+    }
+
+    #[test]
+    fn companion_healer_and_buffer_cast_once_and_never_spam_active_buffs() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let leader_char = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_support_lead", "test").unwrap();
+            st.create_character(crate::persistence::NewCharacterSpec {
+                username: "headless_support_lead".to_string(),
+                name: "HumanLead".to_string(),
+                class_id: 1, // Human Fighter
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 40,
+                hp: 300.0,
+                max_hp: 1000.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: 81_920,
+                loc_y: 148_000,
+                loc_z: -3_464,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .expect("create HumanLead")
+        };
+        let leader_id = leader_char.id;
+        let mut leader_session = ConnSession::new([0u8; 8]);
+        leader_session.phase = ConnPhase::InWorld;
+        let (_, leader_view) = build_user_info_and_view_with_stats(&leader_char, &runtime.world_data, 0, true);
+        leader_session.actor = Some(leader_view);
+        state.char_to_conn.insert(leader_id, 1);
+        state.sessions.insert(1, leader_session);
+
+        // Spawn a Lv 40 Prophet (17) companion with real class-tree heals & buffs.
+        let mut bot = super::super::living_world::make_bot(
+            &runtime.world_data,
+            &[],
+            &runtime.store,
+            802,
+            "Giran",
+            0,
+            Some(17),
+            10_000,
+            803,
+        )
+        .expect("make_bot");
+        let bot_id = bot.id;
+        let bot_name = bot.name.clone();
+        bot.class_id = 17;
+        bot.level = 40;
+        bot.activity = "party_companion".to_string();
+        bot.phase = "hot".to_string();
+        bot.dead = false;
+        let (b_hp, b_mp, b_cp) = runtime.world_data.vitals_for(17, 40);
+        bot.max_hp = b_hp;
+        bot.hp = b_hp;
+        bot.max_mp = b_mp;
+        bot.mp = b_mp;
+        bot.loc_x = 81_920;
+        bot.loc_y = 148_000;
+        bot.loc_z = -3_464;
+        let view = super::super::bot_visibility::build_bot_view_no_store(&bot, &runtime.world_data);
+        assert!(
+            !view.support_skills.heals.is_empty(),
+            "Lv40 Prophet must discover real heal skills from class lineage"
+        );
+        assert!(
+            !view.support_skills.buffs.is_empty(),
+            "Lv40 Prophet must discover real buff skills from class lineage"
+        );
+        let idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(bot_id, idx);
+        state.sim.living.bots.push(bot);
+        state.sim.living.bot_visibility.insert_test_tracked(bot_id);
+        state.sim.living.bot_visibility.insert_test_view(bot_id, view);
+        state.sessions.get_mut(&1).unwrap().known_bots.insert(bot_id);
+
+        let pid = state.sim.parties.insert_test_party(
+            leader_id,
+            0,
+            &[(leader_id, "HumanLead"), (bot_id, &bot_name)],
+        );
+        state.sessions.get_mut(&1).unwrap().party_id = Some(pid);
+
+        let spec = |id: u32, hp: f32, max_hp: f32, mp: f32, max_mp: f32, cp: f32| {
+            l2_hot_world_core::EntitySpec {
+                entity_id: id,
+                flags: FLAG_ALIVE,
+                hp,
+                max_hp,
+                mp,
+                max_mp,
+                cp,
+                max_cp: cp,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 81_920.0,
+                y: 148_000.0,
+                z: -3_464.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            }
+        };
+        let _ = state.hot_world.upsert_entity(spec(leader_id as u32, 300.0, 1000.0, 200.0, 200.0, 0.0));
+        let _ = state.hot_world.upsert_entity(spec(bot_id as u32, b_hp as f32, b_hp as f32, b_mp as f32, b_mp as f32, b_cp as f32));
+
+        // 1. Resting healer must wake up and heal the injured human leader (30% HP) even inside peace zone.
+        let mut pve = BotPveState::default();
+        pve.resting = true;
+        state.sim.living.bot_visibility.pve.insert(bot_id, pve);
+        let mut out = Vec::new();
+        let mut budget = BotPveBudget::unlimited();
+        tick_single_bot_pve(&runtime.world_data, &runtime.store, &mut state, bot_id, 50_000, 50_000, &mut out, &mut budget);
+        assert!(
+            !state.sim.living.bot_visibility.pve[&bot_id].resting,
+            "Prophet companion must break resting to heal injured leader"
+        );
+        assert!(
+            out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x48)),
+            "heal cast must emit MagicSkillUse (0x48)"
+        );
+        let land_at = state.sim.living.bot_visibility.pve[&bot_id]
+            .pending_support
+            .as_ref()
+            .expect("pending heal cast")
+            .land_at_ms;
+        out.clear();
+        tick_single_bot_pve(&runtime.world_data, &runtime.store, &mut state, bot_id, land_at, land_at, &mut out, &mut budget);
+        let healed_hp = state.hot_world.get_entity(leader_id as u32).unwrap().hp;
+        assert!(healed_hp > 300.0, "leader HP must increase after heal lands ({healed_hp})");
+        assert!(
+            out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x76)),
+            "heal landing must emit MagicSkillLaunched (0x76)"
+        );
+        assert!(
+            out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x0e)),
+            "heal landing must emit StatusUpdate (0x0e)"
+        );
+
+        // 2. Restore leader to full HP -> Prophet casts a real buff via effects.rs and emits AbnormalStatusUpdate.
+        let _ = state.hot_world.set_vitals(leader_id as u32, 1000.0, 1000.0, 200.0, 200.0, 0.0, 0.0);
+        out.clear();
+        tick_single_bot_pve(&runtime.world_data, &runtime.store, &mut state, bot_id, land_at + 1_000, land_at + 1_000, &mut out, &mut budget);
+        let buff_land = state.sim.living.bot_visibility.pve[&bot_id]
+            .pending_support
+            .as_ref()
+            .expect("pending buff cast")
+            .land_at_ms;
+        let first_buff_id = state.sim.living.bot_visibility.pve[&bot_id]
+            .pending_support
+            .as_ref()
+            .unwrap()
+            .skill_id;
+        out.clear();
+        tick_single_bot_pve(&runtime.world_data, &runtime.store, &mut state, bot_id, buff_land, buff_land, &mut out, &mut budget);
+        assert!(
+            state.sessions[&1].effects.iter().any(|e| e.id == first_buff_id),
+            "buff skill {first_buff_id} must apply real ActiveEffect onto human player"
+        );
+        assert!(
+            out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x7f)),
+            "buff landing must emit AbnormalStatusUpdate (0x7f)"
+        );
+
+        // 3. Negative control: once buffed, the same buff must NOT be re-cast while active (no spam).
+        let mp_after_first = state.hot_world.get_entity(bot_id as u32).unwrap().mp;
+        let mut recasts = 0usize;
+        for step in 1..=25u64 {
+            let t = buff_land + step * 1_000;
+            out.clear();
+            tick_single_bot_pve(&runtime.world_data, &runtime.store, &mut state, bot_id, t, t, &mut out, &mut budget);
+            if let Some(p) = state.sim.living.bot_visibility.pve[&bot_id].pending_support.as_ref() {
+                if p.target_id == leader_id && p.skill_id == first_buff_id {
+                    recasts += 1;
+                }
+            }
+        }
+        assert_eq!(recasts, 0, "Prophet must never spam-recast an already active buff onto the player");
+        assert!(mp_after_first > 0.0);
+    }
+
+    #[test]
+    fn clear_target_and_rest_breaks_companion_tether_deadlock() {
+        let mut pve = BotPveState {
+            target_npc_id: Some(77),
+            resting: true,
+            ..BotPveState::default()
+        };
+        assert!(pve.is_controlling());
+        pve.clear_target();
+        assert!(pve.resting, "clear_target alone leaves resting intact");
+        pve.clear_target_and_rest();
+        assert!(!pve.resting);
+        assert!(!pve.is_controlling(), "clear_target_and_rest must release companion follow control");
+    }
+
+    #[test]
+    fn activate_party_companion_preserves_errand_prompt_once() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let mut bot = super::super::living_world::make_bot(
+            &runtime.world_data,
+            &[],
+            &runtime.store,
+            855,
+            "Giran",
+            0,
+            Some(0),
+            10_000,
+            856,
+        )
+        .expect("make_bot");
+        let bot_id = bot.id;
+        bot.activity = "shopping".to_string();
+        bot.phase = "hot".to_string();
+        let idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(bot_id, idx);
+        state.sim.living.bots.push(bot);
+
+        super::super::activate_party_companion(&mut state.sim.living, bot_id, 5_000);
+        assert_eq!(state.sim.living.bots[idx].activity, "party_companion");
+        let ws: &mut WorldState = &mut state;
+        let first = super::super::tick_party_companion_follow(
+            &mut ws.sim.living,
+            &mut ws.geodata,
+            bot_id,
+            5_100,
+            100,
+            0.0,
+            0.0,
+            0.0,
+            20.0,
+        )
+        .expect("first follow outcome");
+        assert!(
+            first.prompt_errand,
+            "shopping bot invited into player party must trigger one-time errand prompt"
+        );
+        let second = super::super::tick_party_companion_follow(
+            &mut ws.sim.living,
+            &mut ws.geodata,
+            bot_id,
+            5_200,
+            100,
+            0.0,
+            0.0,
+            0.0,
+            20.0,
+        )
+        .expect("second follow outcome");
+        assert!(
+            !second.prompt_errand,
+            "errand prompt must fire only once per join/errand transition"
+        );
+    }
+
+    #[test]
+    fn party_companion_shares_exp_without_double_solo_award() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let leader_char = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_split_lead", "test").unwrap();
+            st.create_character(crate::persistence::NewCharacterSpec {
+                username: "headless_split_lead".to_string(),
+                name: "SplitLead".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 10,
+                hp: 300.0,
+                max_hp: 300.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: 120_000,
+                loc_y: 120_000,
+                loc_z: -3_000,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .expect("create SplitLead")
+        };
+        let leader_id = leader_char.id;
+        let levels = &runtime.world_data.static_world.experience().levels;
+        let start_exp = levels[9] as i64;
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.record_experience(leader_id, 10, start_exp, 0, true).unwrap();
+        }
+        let leader_char = runtime.store.lock().unwrap().character_by_id(leader_id).unwrap();
+        let mut leader_session = ConnSession::new([0u8; 8]);
+        leader_session.phase = ConnPhase::InWorld;
+        let (_, leader_view) = build_user_info_and_view_with_stats(&leader_char, &runtime.world_data, 0, true);
+        leader_session.actor = Some(leader_view);
+        state.char_to_conn.insert(leader_id, 1);
+        state.sessions.insert(1, leader_session);
+
+        let mut bot = super::super::living_world::make_bot(
+            &runtime.world_data,
+            &[],
+            &runtime.store,
+            902,
+            "Giran",
+            0,
+            Some(0),
+            10_000,
+            903,
+        )
+        .expect("make_bot");
+        let bot_id = bot.id;
+        let bot_name = bot.name.clone();
+        bot.level = 10;
+        bot.exp = start_exp;
+        bot.sp = 0;
+        bot.activity = "party_companion".to_string();
+        bot.phase = "hot".to_string();
+        bot.dead = false;
+        let idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(bot_id, idx);
+        state.sim.living.bots.push(bot);
+        state.sim.config.general.progression_preset = "x1".to_string();
+        state.sim.config.general.exp_rate = 1.0;
+        state.sim.config.general.sp_rate = 1.0;
+
+        let pid = state.sim.parties.insert_test_party(
+            leader_id,
+            0,
+            &[(leader_id, "SplitLead"), (bot_id, &bot_name)],
+        );
+        state.sessions.get_mut(&1).unwrap().party_id = Some(pid);
+
+        let mob_tmpl = runtime
+            .world_data
+            .npc_templates
+            .values()
+            .find(|t| t.kind == "Monster" && t.is_attackable() && t.is_killable() && t.level == 10 && t.exp > 0.0)
+            .cloned()
+            .expect("Lv 10 Monster");
+        let mut tmpl = mob_tmpl.as_ref().clone();
+        tmpl.max_hp = 100.0;
+        tmpl.exp = 10.0; // base_exp = 1000
+        tmpl.sp = 100;
+        tmpl.strong_type_max_hp_mul = 1.0;
+        let mob_id = 1_000_910u32;
+        let spec = |id: u32, flags: u32| l2_hot_world_core::EntitySpec {
+            entity_id: id,
+            flags,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 120_000.0,
+            y: 120_000.0,
+            z: -3_000.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        };
+        let _ = state.hot_world.upsert_entity(spec(leader_id as u32, FLAG_ALIVE));
+        let _ = state.hot_world.upsert_entity(spec(bot_id as u32, FLAG_ALIVE | l2_hot_world_core::FLAG_BOT));
+        let _ = state.hot_world.upsert_entity(spec(mob_id, FLAG_ALIVE | l2_hot_world_core::FLAG_NPC));
+        state.npc_world.npcs.insert(
+            mob_id,
+            crate::game_server::npc_world::NpcInstance {
+                id: mob_id,
+                template: std::sync::Arc::new(tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 120_000,
+                home_y: 120_000,
+                home_z: -3_000,
+            },
+        );
+        let human_exp_before = runtime.store.lock().unwrap().character_by_id(leader_id).unwrap().exp;
+
+        // Kill via party_companion pipeline -> party_rewards splits 1000 * 1.30 = 1300 evenly (650 each!).
+        let mut out = Vec::new();
+        let owner = companion_reward_owner(&state, bot_id, mob_id);
+        assert_eq!(owner, Some(leader_id as u32));
+        crate::game_server::combat::apply_damage_to_npc_from_party_companion(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            bot_id as u32,
+            mob_id,
+            500,
+            10_000,
+            &mut out,
+            owner,
+        );
+        let human_exp_after = runtime.store.lock().unwrap().character_by_id(leader_id).unwrap().exp;
+        let human_gain = human_exp_after - human_exp_before;
+        let bot_gain = state.sim.living.bots[idx].exp - start_exp;
+        let expected_each = 650i64; // 1000 base * 1.30 two-member bonus / 2
+        assert_eq!(
+            human_gain, expected_each,
+            "human must receive exact 2-member party EXP share ({expected_each}), got {human_gain}"
+        );
+        assert_eq!(
+            bot_gain, expected_each,
+            "companion bot must receive exact 2-member party EXP share ({expected_each}), got {bot_gain}"
+        );
+        assert_eq!(
+            state.sim.living.bots[idx].sp, 65,
+            "companion bot must receive exact 2-member party SP share (65)"
+        );
+    }
+
+    #[test]
+    fn single_target_support_buff_drops_when_target_dies_mid_cast() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let leader_char = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_dead_midcast", "test").unwrap();
+            st.create_character(crate::persistence::NewCharacterSpec {
+                username: "headless_dead_midcast".to_string(),
+                name: "DeadMidcast".to_string(),
+                class_id: 1,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: 81_920,
+                loc_y: 148_000,
+                loc_z: -3_464,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .expect("create DeadMidcast")
+        };
+        let leader_id = leader_char.id;
+        let mut leader_session = ConnSession::new([0u8; 8]);
+        leader_session.phase = ConnPhase::InWorld;
+        let (_, leader_view) = build_user_info_and_view_with_stats(&leader_char, &runtime.world_data, 0, true);
+        leader_session.actor = Some(leader_view);
+        state.char_to_conn.insert(leader_id, 1);
+        state.sessions.insert(1, leader_session);
+
+        let mut caster = super::super::living_world::make_bot(
+            &runtime.world_data,
+            &[],
+            &runtime.store,
+            871,
+            "Giran",
+            0,
+            Some(17),
+            10_000,
+            872,
+        )
+        .expect("make caster");
+        let caster_id = caster.id;
+        let caster_name = caster.name.clone();
+        caster.activity = "party_companion".to_string();
+        caster.phase = "hot".to_string();
+        caster.dead = false;
+        let mut ally = super::super::living_world::make_bot(
+            &runtime.world_data,
+            &[],
+            &runtime.store,
+            873,
+            "Giran",
+            0,
+            Some(0),
+            10_000,
+            874,
+        )
+        .expect("make ally");
+        let ally_id = ally.id;
+        let ally_name = ally.name.clone();
+        ally.activity = "party_companion".to_string();
+        ally.phase = "hot".to_string();
+        ally.dead = true;
+        let c_idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(caster_id, c_idx);
+        state.sim.living.bots.push(caster);
+        let a_idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(ally_id, a_idx);
+        state.sim.living.bots.push(ally);
+        state.sim.living.bot_visibility.insert_test_tracked(caster_id);
+        state.sessions.get_mut(&1).unwrap().known_bots.insert(caster_id);
+
+        let pid = state.sim.parties.insert_test_party(
+            leader_id,
+            0,
+            &[
+                (leader_id, "DeadMidcast"),
+                (caster_id, &caster_name),
+                (ally_id, &ally_name),
+            ],
+        );
+        state.sessions.get_mut(&1).unwrap().party_id = Some(pid);
+
+        let spec = |id: u32, flags: u32| l2_hot_world_core::EntitySpec {
+            entity_id: id,
+            flags,
+            hp: if (flags & FLAG_ALIVE) != 0 { 500.0 } else { 0.0 },
+            max_hp: 500.0,
+            mp: 200.0,
+            max_mp: 200.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 81_920.0,
+            y: 148_000.0,
+            z: -3_464.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        };
+        let _ = state.hot_world.upsert_entity(spec(caster_id as u32, FLAG_ALIVE | l2_hot_world_core::FLAG_BOT));
+        // Human leader and bot ally are both dead when the buff lands.
+        let _ = state.hot_world.upsert_entity(spec(leader_id as u32, 0));
+        let _ = state.hot_world.upsert_entity(spec(ally_id as u32, l2_hot_world_core::FLAG_BOT));
+
+        let mk_pending = |target_id: i64| BotPendingSupport {
+            target_id,
+            is_heal: false,
+            is_party: false,
+            skill_id: 1068,
+            level: 1,
+            skill_type: "effect".to_string(),
+            power: 0.0,
+            mana_heal_percent: 0.0,
+            effect: Some("might".to_string()),
+            effect_type: "buff".to_string(),
+            stack_family: Some("pAtk".to_string()),
+            stack_order: 1.0,
+            stat_keys: vec!["pAtkMul".to_string()],
+            duration_ms: 1_200_000.0,
+            range: 400.0,
+            aura_radius: 0.0,
+            land_at_ms: 10_000,
+        };
+
+        // Human target dead mid-cast: no 0x76, no 0x7f, no ActiveEffect.
+        let mut out = Vec::new();
+        resolve_bot_pending_support(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            caster_id,
+            mk_pending(leader_id),
+            10_000,
+            &mut out,
+        );
+        assert!(
+            state.sessions[&1].effects.is_empty(),
+            "dead human player must not receive a buff landing mid-cast"
+        );
+        assert!(
+            !out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && matches!(f[2], 0x76 | 0x7f))),
+            "dead human target must not emit MagicSkillLaunched (0x76) or AbnormalStatusUpdate (0x7f)"
+        );
+
+        // Bot ally dead mid-cast: no 0x76 and companion_buffs must stay empty.
+        out.clear();
+        resolve_bot_pending_support(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            caster_id,
+            mk_pending(ally_id),
+            10_000,
+            &mut out,
+        );
+        assert!(
+            state.sim.living.bot_visibility.companion_buffs.get(&ally_id).is_none(),
+            "dead bot ally must not repopulate companion_buffs"
+        );
+        assert!(
+            !out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x76)),
+            "dead bot target must not emit MagicSkillLaunched (0x76)"
+        );
     }
 }

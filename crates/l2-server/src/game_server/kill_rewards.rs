@@ -225,6 +225,31 @@ pub(super) fn on_npc_killed(
         outbound,
     ) && !super::sepulchers::allows_sepulcher_kill_rewards(npc_self_id)
     {
+        // Sepulcher wave mobs skip normal XP/drop rolls, but still grant quest progress
+        // (e.g. Q619 Broken Relic Parts / Entrance Pass and Q620 Sealed Boxes).
+        if killer_alive {
+            let kill_hook = super::quest_adapters::QuestHookTarget {
+                npc_object_id: Some(npc_id),
+                source_id: Some(attacker_id),
+                damage: 0,
+                skill_id: 0,
+                is_party_credit: false,
+            };
+            super::quests::on_npc_kill(
+                world_data, store, state, conn_id, npc_self_id, kill_hook, outbound,
+            );
+            let party_hook = super::quest_adapters::QuestHookTarget {
+                is_party_credit: true,
+                ..kill_hook
+            };
+            let party_recipients =
+                super::party_rewards::party_quest_recipients(state, killer_char, npc_id);
+            for (member_conn, _member_char) in party_recipients {
+                super::quests::on_npc_kill(
+                    world_data, store, state, member_conn, npc_self_id, party_hook, outbound,
+                );
+            }
+        }
         return;
     }
 

@@ -1167,7 +1167,8 @@ fn render_ghost_html(npc_self_id: u32) -> String {
              I can escort you between the Four Sepulchers hall and the Imperial Tomb entrance.<br><br>\
              <a action=\"bypass -h sepulcher tp_hub\">Enter the Four Sepulchers Hub</a><br>\
              <a action=\"bypass -h sepulcher tp_outer\">Return to the Imperial Tomb Entrance</a><br>\
-             <a action=\"bypass -h sepulcher exit\">Leave the Sepulcher chamber</a>\
+             <a action=\"bypass -h sepulcher exit\">Leave the Sepulcher chamber</a><br>\
+             <a action=\"bypass -h html 8454-quest\">Quest</a>\
              </body></html>"
                 .to_string()
         }

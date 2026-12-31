@@ -21,6 +21,8 @@ pub mod json;
 pub mod low_level_defs;
 pub mod mid_quest;
 pub mod recipe_contract;
+pub mod recipe_quests_a;
+pub mod recipe_quests_s;
 pub mod registry;
 pub mod runtime_rules;
 pub mod scripted;

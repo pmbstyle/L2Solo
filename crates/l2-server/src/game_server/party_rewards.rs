@@ -65,14 +65,20 @@ fn is_alive_in_world(state: &WorldState, char_id: i64) -> bool {
         .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0)
 }
 
-/// Living online party members within the C4 kill-reward radius of the corpse.
-/// `(conn_id, char_id, level)` in party roster order; a solo killer yields only
-/// itself when alive and in range.
+/// Living online party members (and active hot bot companions) within the C4
+/// kill-reward radius of the corpse, in party roster order. A solo killer
+/// yields only itself when alive and in range.
+#[derive(Clone, Copy)]
+enum RewardParticipantKind {
+    Human(u64),
+    BotCompanion,
+}
+
 fn reward_participants(
     state: &WorldState,
     killer_char: i64,
     npc_id: u32,
-) -> Vec<(u64, i64, i32)> {
+) -> Vec<(RewardParticipantKind, i64, i32)> {
     let candidate_members: Vec<i64> = match state.sim.parties.group_for_char(killer_char) {
         Some((_, group)) if group.roster.len() > 1 => {
             let (scoped, _cc_included, _unchanged) =
@@ -84,25 +90,29 @@ fn reward_participants(
     let Some(npc_snap) = state.hot_world.get_entity(npc_id) else {
         return Vec::new();
     };
-    let mut entries: Vec<(u64, i64, i32, KillRewardCandidate)> =
+    let mut entries: Vec<(RewardParticipantKind, i64, i32, KillRewardCandidate)> =
         Vec::with_capacity(candidate_members.len());
     let mut killer_pos: Option<usize> = None;
     for member in candidate_members {
-        let Some(&conn_id) = state.char_to_conn.get(&member) else {
+        let (kind, level) = if let Some(&conn_id) = state.char_to_conn.get(&member) {
+            let Some(session) = state.sessions.get(&conn_id) else {
+                continue;
+            };
+            if session.phase != ConnPhase::InWorld {
+                continue;
+            }
+            let Some(actor) = session.actor.as_ref() else {
+                continue;
+            };
+            if actor.char_id != member {
+                continue;
+            }
+            (RewardParticipantKind::Human(conn_id), actor.level.max(1))
+        } else if let Some(bot_level) = super::bots::party_companion_reward_level(state, member) {
+            (RewardParticipantKind::BotCompanion, bot_level)
+        } else {
             continue;
         };
-        let Some(session) = state.sessions.get(&conn_id) else {
-            continue;
-        };
-        if session.phase != ConnPhase::InWorld {
-            continue;
-        }
-        let Some(actor) = session.actor.as_ref() else {
-            continue;
-        };
-        if actor.char_id != member {
-            continue;
-        }
         let Some(snap) = state.hot_world.get_entity(member as u32) else {
             continue;
         };
@@ -113,7 +123,6 @@ fn reward_participants(
         if !d2.is_finite() || d2 >= KILL_REWARD_3D_RANGE_SQ {
             continue;
         }
-        let level = actor.level.max(1);
         let cand = KillRewardCandidate {
             level: i64::from(level),
             alive: (snap.flags & FLAG_ALIVE) != 0,
@@ -125,7 +134,7 @@ fn reward_participants(
         if member == killer_char {
             killer_pos = Some(entries.len());
         }
-        entries.push((conn_id, member, level, cand));
+        entries.push((kind, member, level, cand));
     }
     let Some(kpos) = killer_pos else {
         return Vec::new();
@@ -146,11 +155,11 @@ fn reward_participants(
     }
     let mut out = Vec::with_capacity(1 + elig_party.len());
     let mut pi = 0usize;
-    for (idx, &(conn_id, member, level, _)) in entries.iter().enumerate() {
+    for (idx, &(kind, member, level, _)) in entries.iter().enumerate() {
         if idx == kpos {
-            out.push((conn_id, member, level));
+            out.push((kind, member, level));
         } else if elig_party.get(pi).is_some_and(|&pidx| party_entry_indexes[pidx] == idx) {
-            out.push((conn_id, member, level));
+            out.push((kind, member, level));
             pi += 1;
         }
     }
@@ -353,12 +362,7 @@ pub(super) fn grant_party_kill_experience(
     let thresholds = &world_data.static_world.experience().levels;
 
     for share in shares {
-        let Some(&(member_conn, member_char, member_level)) = participants.get(share.index) else {
-            continue;
-        };
-        let Some(ch_before) =
-            super::progression::load_actor_record_for_refresh(store, state, member_conn, member_char)
-        else {
+        let Some(&(member_kind, member_char, member_level)) = participants.get(share.index) else {
             continue;
         };
         // Per-member post-share level-gap divisor (`1.2^(clamp(member - npc, 0, 78) - 5)`),
@@ -373,6 +377,26 @@ pub(super) fn grant_party_kill_experience(
         let gapped_exp = member_gap_exp.trunc().max(0.0);
         let gapped_sp = member_gap_sp.trunc().max(0.0);
         let overhit_exp = (gapped_exp * overhit_mul).trunc().max(0.0);
+        let member_conn = match member_kind {
+            RewardParticipantKind::Human(conn) => conn,
+            RewardParticipantKind::BotCompanion => {
+                let (granted_exp, granted_sp) =
+                    c4_scale_kill_reward_trunc(overhit_exp, gapped_sp, exp_rate, sp_rate, 1.0);
+                super::bots::award_party_companion_share(
+                    world_data,
+                    state,
+                    member_char,
+                    granted_exp,
+                    granted_sp,
+                );
+                continue;
+            }
+        };
+        let Some(ch_before) =
+            super::progression::load_actor_record_for_refresh(store, state, member_conn, member_char)
+        else {
+            continue;
+        };
         let exp_mul =
             super::progression::actor_exp_mul(world_data, state, member_conn, &ch_before, now_ms);
         let member_pet_damage = state
