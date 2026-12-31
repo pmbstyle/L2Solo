@@ -1314,7 +1314,7 @@ pub const RULES: &[SkillRuleEntry] = &[
     SkillRuleEntry { skill_id: 4236, attrs: &[RuleAttr::Str(StrProp::SkillType, Some("effect")), RuleAttr::Str(StrProp::Trait, Some("debuff")), RuleAttr::Str(StrProp::Effect, Some("decrease_heal")), RuleAttr::Str(StrProp::EffectType, Some("debuff")), RuleAttr::Str(StrProp::Target, Some("enemy")), RuleAttr::Bool(BoolProp::IsMagic, false), RuleAttr::Num(NumProp::SsBoost, 0.0), RuleAttr::Num(NumProp::BaseLandRate, 90.0), RuleAttr::Num(NumProp::DurationMs, 120000.0), RuleAttr::Num(NumProp::CastRange, 900.0), RuleAttr::Num(NumProp::EffectRange, 1400.0), RuleAttr::Stats(&[("regHp", StatValue::Num(0.5))])] },
     SkillRuleEntry { skill_id: 4237, attrs: &[RuleAttr::Str(StrProp::SkillType, Some("effect")), RuleAttr::Str(StrProp::Trait, Some("slow")), RuleAttr::Str(StrProp::Effect, Some("slow")), RuleAttr::Str(StrProp::EffectType, Some("debuff")), RuleAttr::Str(StrProp::Target, Some("enemy")), RuleAttr::Bool(BoolProp::IsMagic, false), RuleAttr::Num(NumProp::SsBoost, 0.0), RuleAttr::Num(NumProp::BaseLandRate, 90.0), RuleAttr::Num(NumProp::DurationMs, 120000.0), RuleAttr::Num(NumProp::CastRange, 40.0), RuleAttr::Num(NumProp::EffectRange, 400.0), RuleAttr::Str(StrProp::StackFamily, Some("RunSpeedDown")), RuleAttr::Num(NumProp::StackOrder, 3.0), RuleAttr::Stats(&[("runSpdMul", StatValue::Num(0.5))])] },
     SkillRuleEntry { skill_id: 4238, attrs: &[RuleAttr::Str(StrProp::SkillType, Some("effect")), RuleAttr::Str(StrProp::Trait, Some("debuff")), RuleAttr::Str(StrProp::Effect, Some("increase_reuse_time")), RuleAttr::Str(StrProp::EffectType, Some("debuff")), RuleAttr::Str(StrProp::Target, Some("enemy")), RuleAttr::Str(StrProp::SourceTarget, Some("aura")), RuleAttr::Num(NumProp::Radius, 200.0), RuleAttr::Bool(BoolProp::IsMagic, false), RuleAttr::Num(NumProp::SsBoost, 0.0), RuleAttr::Num(NumProp::BaseLandRate, 80.0), RuleAttr::Num(NumProp::DurationMs, 120000.0), RuleAttr::Stats(&[("mReuseMul", StatValue::Num(3.0)), ("pReuseMul", StatValue::Num(3.0))])] },
-    SkillRuleEntry { skill_id: 4242, attrs: &[RuleAttr::Str(StrProp::SkillType, Some("effect")), RuleAttr::Str(StrProp::Trait, Some("buff")), RuleAttr::Str(StrProp::Effect, Some("zaken_regeneration")), RuleAttr::Str(StrProp::EffectType, Some("buff")), RuleAttr::Str(StrProp::Target, Some("self")), RuleAttr::Bool(BoolProp::IsMagic, false), RuleAttr::Num(NumProp::SsBoost, 0.0), RuleAttr::Num(NumProp::BaseLandRate, 100.0), RuleAttr::Stats(&[("regHp", StatValue::Num(20.0))])] },
+    SkillRuleEntry { skill_id: 4242, attrs: &[RuleAttr::Str(StrProp::SkillType, Some("effect")), RuleAttr::Str(StrProp::Trait, Some("buff")), RuleAttr::Str(StrProp::Effect, Some("zaken_regeneration")), RuleAttr::Str(StrProp::EffectType, Some("buff")), RuleAttr::Str(StrProp::Target, Some("self")), RuleAttr::Bool(BoolProp::IsMagic, false), RuleAttr::Num(NumProp::SsBoost, 0.0), RuleAttr::Num(NumProp::BaseLandRate, 100.0)] },
     SkillRuleEntry { skill_id: 4243, attrs: &[RuleAttr::Str(StrProp::SkillType, Some("effect")), RuleAttr::Str(StrProp::Trait, Some("poison")), RuleAttr::Str(StrProp::Effect, Some("poison")), RuleAttr::Str(StrProp::EffectType, Some("debuff")), RuleAttr::Str(StrProp::Target, Some("enemy")), RuleAttr::Bool(BoolProp::IsMagic, true), RuleAttr::Num(NumProp::SsBoost, 0.0), RuleAttr::Num(NumProp::BaseLandRate, 100.0), RuleAttr::Num(NumProp::DurationMs, 3600000.0), RuleAttr::Num(NumProp::CastRange, 2000.0), RuleAttr::Num(NumProp::EffectRange, 2500.0)] },
     SkillRuleEntry { skill_id: 4244, attrs: &[RuleAttr::Str(StrProp::SkillType, Some("damage")), RuleAttr::Str(StrProp::Trait, Some("physical")), RuleAttr::Str(StrProp::Target, Some("enemy")), RuleAttr::Str(StrProp::SourceTarget, Some("area")), RuleAttr::Num(NumProp::Radius, 150.0), RuleAttr::Num(NumProp::SsBoost, 1.0), RuleAttr::Bool(BoolProp::OverHit, true), RuleAttr::Num(NumProp::LevelDepend, 1.0), RuleAttr::Arr(ArrProp::MagicLevelByLevel, &[10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 75.0, 80.0, 85.0, 90.0, 95.0]), RuleAttr::Num(NumProp::CastRange, 40.0), RuleAttr::Num(NumProp::EffectRange, 200.0)] },
     SkillRuleEntry { skill_id: 4247, attrs: &[RuleAttr::Str(StrProp::SkillType, Some("damage")), RuleAttr::Str(StrProp::Trait, Some("wind")), RuleAttr::Str(StrProp::Target, Some("enemy")), RuleAttr::Bool(BoolProp::IsMagic, true), RuleAttr::Num(NumProp::SsBoost, 1.0), RuleAttr::Num(NumProp::CastRange, 1000.0), RuleAttr::Num(NumProp::EffectRange, 1500.0)] },
@@ -1753,3 +1753,27 @@ pub const RULES: &[SkillRuleEntry] = &[
     SkillRuleEntry { skill_id: 7031, attrs: &[RuleAttr::Str(StrProp::SkillType, Some("summon")), RuleAttr::Str(StrProp::Trait, Some("summon")), RuleAttr::Str(StrProp::Target, Some("self")), RuleAttr::Num(NumProp::SsBoost, 0.0)] },
     SkillRuleEntry { skill_id: 7032, attrs: &[RuleAttr::Str(StrProp::SkillType, Some("summon")), RuleAttr::Str(StrProp::Trait, Some("summon")), RuleAttr::Str(StrProp::Target, Some("self")), RuleAttr::Num(NumProp::SsBoost, 0.0)] },
 ];
+
+#[cfg(test)]
+mod tests {
+    use crate::skill_rules::{resolve_rule, StatValue};
+
+    #[test]
+    fn zaken_regeneration_4242_has_no_reg_hp_effect_unlike_4227() {
+        // Public C4 refs:
+        // - https://l2hub.info/c4/skills/4227 (p_hp_regen +1900% -> regHp 20.0)
+        // - https://l2hub.info/c4/skills/4242 (no p_hp_regen effect rules)
+        let night = resolve_rule(4227, 1, "Zaken Regeneration", 0.0, 14_400_000.0, false, -1.0);
+        assert!(night
+            .stats
+            .iter()
+            .any(|(k, v)| k == "regHp" && *v == StatValue::Num(20.0)));
+        assert_eq!(night.duration_ms, Some(14_400_000.0));
+
+        let day = resolve_rule(4242, 1, "Zaken Regeneration", 0.0, 0.0, false, -1.0);
+        assert_eq!(day.effect.as_deref(), Some("zaken_regeneration"));
+        assert!(day.stats.iter().all(|(k, _)| k != "regHp"));
+        assert!(day.stats.is_empty());
+        assert_eq!(day.duration_ms, None);
+    }
+}

@@ -36,6 +36,18 @@ const INITIAL_CLAN_HALL_DOOR_OBJECT_ID: u32 = 600_000;
 const MAX_CLAN_HALL_DOOR_OBJECT_ID: u32 = 699_999;
 const INITIAL_WORLD_DOOR_OBJECT_ID: u32 = 700_000;
 const MAX_WORLD_DOOR_OBJECT_ID: u32 = 799_999;
+pub(super) const ZAKEN_DOOR_ID: u32 = 21_240_006;
+
+#[inline]
+const fn initial_world_door_open(door_id: u32, open_by_default: bool) -> bool {
+    // Zaken's door (`Devil_006`) always starts closed and opens only
+    // during the midnight game-time schedule window via `tick_zaken_door`.
+    if door_id == ZAKEN_DOOR_ID {
+        false
+    } else {
+        open_by_default
+    }
+}
 const DAY_SEC: i64 = 86_400;
 const WEEK_SEC: i64 = 604_800;
 const CH_TICK_INTERVAL_MS: i64 = 60_000;
@@ -116,7 +128,7 @@ pub(super) fn hydrate_clan_hall_doors(
                 y: f64::from(def.loc_y),
                 z: f64::from(def.loc_z),
                 max_hp: def.max_hp,
-                open: def.open_by_default,
+                open: initial_world_door_open(def.id, def.open_by_default),
             },
         );
     }
@@ -125,7 +137,85 @@ pub(super) fn hydrate_clan_hall_doors(
         &open_by_hall,
         &world_data.world_doors,
     );
+    // Zaken's door (`Devil_006`) always starts closed even if source data sets `openByDefault=true`.
+    geodata.set_world_door_open(ZAKEN_DOOR_ID, false);
     let _ = geodata.stamp_water_zone_static_fields(&world_data.water_zones);
+}
+
+/// Syncs Zaken's door (`Devil_006`, ID `21240006`) to the canonical C4 midnight
+/// game-time schedule (`00:00..00:12` game time / first 2 real minutes of each
+/// 4-hour cycle), updates `state.geodata` `DynamicBarriers`, and emits
+/// `DoorStatusUpdate` (`0x4d`) to known AOI viewers on open/close transitions.
+/// Returns `true` when the door flipped state.
+pub(super) fn tick_zaken_door(
+    state: &mut WorldState,
+    now_ms: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    apply_zaken_door_state(
+        state,
+        super::world_time::is_zaken_door_open(now_ms),
+        outbound,
+    )
+}
+
+#[cfg(test)]
+pub(super) fn tick_zaken_door_with_offset(
+    state: &mut WorldState,
+    now_ms: i64,
+    offset_secs: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    apply_zaken_door_state(
+        state,
+        super::world_time::is_zaken_door_open_with_offset(now_ms, offset_secs),
+        outbound,
+    )
+}
+
+fn apply_zaken_door_state(
+    state: &mut WorldState,
+    target_open: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let mut packets = Vec::new();
+    for door in state.npc_world.clan_hall_doors.values_mut() {
+        if door.door_id != ZAKEN_DOOR_ID {
+            continue;
+        }
+        let prev_open = door.open;
+        door.open = target_open;
+        let plan = plan_clan_hall_door_packets(false, prev_open, target_open);
+        if !plan.send_status_update_0x4d {
+            continue;
+        }
+        let max_hp = door.max_hp.clamp(0, i64::from(i32::MAX)) as i32;
+        let pkt = encode_door_status_update(
+            door.object_id as i32,
+            target_open,
+            0,
+            false,
+            door.door_id as i32,
+            max_hp,
+            max_hp,
+        );
+        packets.push((door.object_id, pkt));
+    }
+    if packets.is_empty() {
+        return false;
+    }
+    state.geodata.set_world_door_open(ZAKEN_DOOR_ID, target_open);
+    for (oid, pkt) in packets {
+        for (&cid, session) in state.sessions.iter_mut() {
+            if session.phase != ConnPhase::InWorld || !session.known_ch_doors.contains(&oid) {
+                continue;
+            }
+            if let Some(framed) = session.frame_outbound(&pkt) {
+                outbound.push(OutboundCmd::Send(cid, framed));
+            }
+        }
+    }
+    true
 }
 
 /// Syncs clan hall doors into/out of a player's AOI via `DoorInfo` (`0x4c`)
@@ -4464,5 +4554,262 @@ mod tests {
             assert_eq!(row.hp_level, 0, "3 * weekly_rent - 1 pre-debit must disable hall functions");
             assert!(st.fetch_clan_hall_functions(def.id).unwrap().is_empty());
         }
+    }
+
+    #[test]
+    fn zaken_door_devil_006_opens_only_during_midnight_window() {
+        // Negative control: even if data marked Devil_006 open_by_default=true,
+        // hydration keeps it closed until the midnight window opens it.
+        assert!(!initial_world_door_open(ZAKEN_DOOR_ID, true));
+        assert!(!initial_world_door_open(ZAKEN_DOOR_ID, false));
+        // Positive control: unrelated world doors keep their configured default.
+        assert!(initial_world_door_open(21_240_001, true));
+        assert!(!initial_world_door_open(21_240_001, false));
+
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("zaken_door");
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let geo_dir = data_dir.join("Geodata");
+        let has_real_zaken_geo = geo_dir.join("21_24.l2j").exists();
+        let z_west = (52_360, 219_103, -3_224);
+        let z_east = (52_488, 219_103, -3_224);
+        let register_flat_zaken_region = |geo: &mut super::super::geodata::NativeGeodata| {
+            let zb = (-3_224i16).to_le_bytes();
+            geo.register_test_region(
+                l2_geodata_core::region_x_of(z_west.0),
+                l2_geodata_core::region_y_of(z_west.1),
+                vec![0i32; l2_geodata_core::L2J_REGION_BLOCKS],
+                vec![0u8, zb[0], zb[1]],
+            )
+            .expect("register flat 21_24 region");
+        };
+
+        // Negative control: even if data marked Devil_006 openByDefault=true,
+        // hydrate_clan_hall_doors forces both door state and geodata barrier closed.
+        let mut open_default_data =
+            LoadedWorldData::load_from_dir(&data_dir).expect("load data for override check");
+        open_default_data
+            .world_doors
+            .iter_mut()
+            .find(|d| d.id == ZAKEN_DOOR_ID)
+            .expect("world_doors.json must include Devil_006 (21240006)")
+            .open_by_default = true;
+        let mut override_npc_world = NpcWorld::new(0);
+        let mut override_geodata = super::super::geodata::NativeGeodata::new(geo_dir.clone());
+        hydrate_clan_hall_doors(
+            &open_default_data,
+            &runtime.store,
+            &mut override_npc_world,
+            &mut override_geodata,
+        );
+        let override_door = override_npc_world
+            .clan_hall_doors
+            .values()
+            .find(|d| d.door_id == ZAKEN_DOOR_ID)
+            .expect("override Devil_006 door");
+        assert!(!override_door.open, "Devil_006 must boot closed even when openByDefault=true");
+        if !has_real_zaken_geo {
+            register_flat_zaken_region(&mut override_geodata);
+        }
+        assert!(
+            !override_geodata.can_walk_straight(z_west, z_east),
+            "Devil_006 walk barrier must boot closed even when openByDefault=true"
+        );
+        assert!(
+            !override_geodata.has_line_of_sight(z_west, z_east),
+            "Devil_006 LOS barrier must boot closed even when openByDefault=true"
+        );
+
+        let mut state = runtime.state.lock().unwrap();
+        {
+            let ws = &mut *state;
+            assert!(
+                runtime
+                    .world_data
+                    .world_doors
+                    .iter()
+                    .any(|d| d.id == ZAKEN_DOOR_ID),
+                "world_doors.json must include Devil_006 (21240006)"
+            );
+            ws.geodata = super::super::geodata::NativeGeodata::new(geo_dir);
+            hydrate_clan_hall_doors(
+                &runtime.world_data,
+                &runtime.store,
+                &mut ws.npc_world,
+                &mut ws.geodata,
+            );
+            if !has_real_zaken_geo {
+                register_flat_zaken_region(&mut ws.geodata);
+            }
+        }
+        let zaken_oid = state
+            .npc_world
+            .clan_hall_doors
+            .values()
+            .find(|d| d.door_id == ZAKEN_DOOR_ID)
+            .expect("hydrated Devil_006 door")
+            .object_id;
+        assert!(!state.npc_world.clan_hall_doors[&zaken_oid].open);
+        let closed_mask = state.geodata.shared_barriers().snapshot().2;
+        assert!(!state.geodata.can_walk_straight(z_west, z_east));
+        assert!(!state.geodata.has_line_of_sight(z_west, z_east));
+
+        // Negative control: unrelated world door remains untouched across transitions.
+        let other_oid = state
+            .npc_world
+            .clan_hall_doors
+            .values()
+            .find(|d| d.door_id == 21_240_001)
+            .expect("Devil_001 door")
+            .object_id;
+        assert!(!state.npc_world.clan_hall_doors[&other_oid].open);
+
+        let _near_id = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless-zk-near",
+            "HeadlessZkNear",
+            60,
+        );
+        let _far_id = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            2,
+            "headless-zk-far",
+            "HeadlessZkFar",
+            60,
+        );
+        state.sessions.get_mut(&1).unwrap().known_ch_doors.insert(zaken_oid);
+
+        let decode_0x4d = |out: &[OutboundCmd], conn: u64| -> Vec<(i32, i32, i32)> {
+            out.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(c, raw) if *c == conn && raw.len() >= 23 && raw[2] == 0x4d => {
+                        let oid = i32::from_le_bytes([raw[3], raw[4], raw[5], raw[6]]);
+                        let closed_flag = i32::from_le_bytes([raw[7], raw[8], raw[9], raw[10]]);
+                        let door_id = i32::from_le_bytes([raw[19], raw[20], raw[21], raw[22]]);
+                        Some((oid, closed_flag, door_id))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // 2026-12-15 00:00 local at UTC+2 (2026-12-14 22:00 UTC).
+        let local_midnight = 1_797_285_600_000i64;
+        let offset = 2 * 3600;
+
+        // 1ms before midnight -> stays closed, no packet, barrier stays blocked.
+        let mut out = Vec::new();
+        assert!(!tick_zaken_door_with_offset(&mut state, local_midnight - 1, offset, &mut out));
+        assert!(!state.npc_world.clan_hall_doors[&zaken_oid].open);
+        assert!(out.is_empty());
+        assert_eq!(state.geodata.shared_barriers().snapshot().2, closed_mask);
+        assert!(!state.geodata.can_walk_straight(z_west, z_east));
+        assert!(!state.geodata.has_line_of_sight(z_west, z_east));
+
+        // Exact midnight -> opens, clears exactly Devil_006's barrier bit, unblocks walk/LOS,
+        // and broadcasts 0x4d (status=0 means open) only to viewer knowing Devil_006.
+        out.clear();
+        assert!(tick_zaken_door_with_offset(&mut state, local_midnight, offset, &mut out));
+        assert!(state.npc_world.clan_hall_doors[&zaken_oid].open);
+        assert!(!state.npc_world.clan_hall_doors[&other_oid].open);
+        assert_eq!(decode_0x4d(&out, 1), vec![(zaken_oid as i32, 0, ZAKEN_DOOR_ID as i32)]);
+        assert!(decode_0x4d(&out, 2).is_empty(), "viewer without Devil_006 in AOI must not receive 0x4d");
+        let open_mask = state.geodata.shared_barriers().snapshot().2;
+        let flipped_bit = closed_mask ^ open_mask;
+        assert_eq!(flipped_bit.count_ones(), 1, "exactly Devil_006's barrier bit must flip");
+        assert_eq!(open_mask, closed_mask & !flipped_bit);
+        assert!(state.geodata.can_walk_straight(z_west, z_east));
+        assert!(state.geodata.has_line_of_sight(z_west, z_east));
+
+        // 1ms before close -> remains open, no duplicate packet, barrier remains passable.
+        out.clear();
+        assert!(!tick_zaken_door_with_offset(&mut state, local_midnight + 119_999, offset, &mut out));
+        assert!(state.npc_world.clan_hall_doors[&zaken_oid].open);
+        assert!(out.is_empty());
+        assert_eq!(state.geodata.shared_barriers().snapshot().2, open_mask);
+        assert!(state.geodata.can_walk_straight(z_west, z_east));
+        assert!(state.geodata.has_line_of_sight(z_west, z_east));
+
+        // Exact close boundary (+120s real / 00:12 game time) -> closes, re-blocks barrier,
+        // and broadcasts 0x4d (status=1 means closed).
+        out.clear();
+        assert!(tick_zaken_door_with_offset(&mut state, local_midnight + 120_000, offset, &mut out));
+        assert!(!state.npc_world.clan_hall_doors[&zaken_oid].open);
+        assert!(!state.npc_world.clan_hall_doors[&other_oid].open);
+        assert_eq!(decode_0x4d(&out, 1), vec![(zaken_oid as i32, 1, ZAKEN_DOOR_ID as i32)]);
+        assert_eq!(state.geodata.shared_barriers().snapshot().2, closed_mask);
+        assert!(!state.geodata.can_walk_straight(z_west, z_east));
+        assert!(!state.geodata.has_line_of_sight(z_west, z_east));
+
+        // Later night (+30m) and daytime (+1h) stay closed.
+        for delta in [30 * 60_000i64, 60 * 60_000, 4 * 3_600_000 - 1] {
+            out.clear();
+            assert!(!tick_zaken_door_with_offset(&mut state, local_midnight + delta, offset, &mut out));
+            assert!(!state.npc_world.clan_hall_doors[&zaken_oid].open);
+            assert!(out.is_empty());
+            assert_eq!(state.geodata.shared_barriers().snapshot().2, closed_mask);
+        }
+
+        // Next 4-hour cycle midnight reopens.
+        out.clear();
+        assert!(tick_zaken_door_with_offset(&mut state, local_midnight + 4 * 3_600_000, offset, &mut out));
+        assert!(state.npc_world.clan_hall_doors[&zaken_oid].open);
+        assert_eq!(decode_0x4d(&out, 1), vec![(zaken_oid as i32, 0, ZAKEN_DOOR_ID as i32)]);
+        assert_eq!(state.geodata.shared_barriers().snapshot().2, open_mask);
+        assert!(state.geodata.can_walk_straight(z_west, z_east));
+        assert!(state.geodata.has_line_of_sight(z_west, z_east));
+
+        // Zero-viewer transitions still sync door.open and DynamicBarriers.
+        state.sessions.get_mut(&1).unwrap().known_ch_doors.remove(&zaken_oid);
+        out.clear();
+        assert!(tick_zaken_door_with_offset(
+            &mut state,
+            local_midnight + 4 * 3_600_000 + 120_000,
+            offset,
+            &mut out
+        ));
+        assert!(!state.npc_world.clan_hall_doors[&zaken_oid].open);
+        assert!(out.is_empty());
+        assert_eq!(state.geodata.shared_barriers().snapshot().2, closed_mask);
+        assert!(!state.geodata.can_walk_straight(z_west, z_east));
+        assert!(!state.geodata.has_line_of_sight(z_west, z_east));
+
+        out.clear();
+        assert!(tick_zaken_door_with_offset(
+            &mut state,
+            local_midnight + 8 * 3_600_000,
+            offset,
+            &mut out
+        ));
+        assert!(state.npc_world.clan_hall_doors[&zaken_oid].open);
+        assert!(out.is_empty());
+        assert_eq!(state.geodata.shared_barriers().snapshot().2, open_mask);
+        assert!(state.geodata.can_walk_straight(z_west, z_east));
+        assert!(state.geodata.has_line_of_sight(z_west, z_east));
+
+        // `tick_clan_halls` no longer flips Devil_006 with a discarded outbound buffer;
+        // `tick_zaken_door` drives both the 0x4d emission and DynamicBarriers sync directly.
+        state.sessions.get_mut(&1).unwrap().known_ch_doors.insert(zaken_oid);
+        state.sim.next_clan_hall_tick_ms = i64::MAX;
+        let closed_now = if super::super::world_time::is_zaken_door_open(local_midnight + 60 * 60_000) {
+            local_midnight + 3 * 60 * 60_000
+        } else {
+            local_midnight + 60 * 60_000
+        };
+        assert!(!super::super::world_time::is_zaken_door_open(closed_now));
+        assert!(!tick_clan_halls(&runtime.world_data, &runtime.store, &mut state, closed_now));
+        assert!(state.npc_world.clan_hall_doors[&zaken_oid].open);
+        assert_eq!(state.geodata.shared_barriers().snapshot().2, open_mask);
+        assert!(state.geodata.can_walk_straight(z_west, z_east));
+
+        out.clear();
+        assert!(tick_zaken_door(&mut state, closed_now, &mut out));
+        assert!(!state.npc_world.clan_hall_doors[&zaken_oid].open);
+        assert_eq!(decode_0x4d(&out, 1), vec![(zaken_oid as i32, 1, ZAKEN_DOOR_ID as i32)]);
+        assert_eq!(state.geodata.shared_barriers().snapshot().2, closed_mask);
+        assert!(!state.geodata.can_walk_straight(z_west, z_east));
+        assert!(!state.geodata.has_line_of_sight(z_west, z_east));
     }
 }

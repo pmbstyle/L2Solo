@@ -319,6 +319,77 @@ pub(super) fn cruma_tower_destination(
     })
 }
 
+const BAIUM_VORTEX_NPC_ID: u32 = 12_571;
+const BAIUM_BOSS_ID: u32 = 12_372;
+const BLOODED_FABRIC_ITEM_ID: u32 = 4_295;
+/// Canonical C4 Baium lair landing coordinates inside ToI 14F.
+/// Public ref: https://l2hub.info/c4/npcs/12571
+const BAIUM_LAIR_DEST: (i32, i32, i32) = (114_077, 15_882, 10_078);
+
+const ANTHARAS_EXIT_CUBE_NPC_ID: u32 = 12_324;
+/// Canonical C4 base exit coordinates in Giran Castle Town.
+/// Public ref: https://l2hub.info/c4/npcs/12324
+const ANTHARAS_EXIT_DEST: (i32, i32, i32) = (79_800, 151_200, -3_534);
+
+const VALAKAS_EXIT_CUBE_NPC_ID: u32 = 8_759;
+/// Canonical C4 base exit coordinates in Goddard Castle Town.
+/// Public ref: https://l2hub.info/c4/npcs/8759
+const VALAKAS_EXIT_DEST: (i32, i32, i32) = (150_037, -57_720, -2_976);
+
+fn baium_lair_entry(npc_id: u32, key: &str) -> Option<crate::data_loader::GrandBossLairDef> {
+    if npc_id == BAIUM_VORTEX_NPC_ID && key == "baium" {
+        Some(crate::data_loader::GrandBossLairDef {
+            npc_id: BAIUM_VORTEX_NPC_ID,
+            key: "baium".to_string(),
+            boss_id: BAIUM_BOSS_ID,
+            item_id: BLOODED_FABRIC_ITEM_ID,
+            item_count: 1,
+            item_name: "Blooded Fabric".to_string(),
+            npc_title: "Angelic Vortex".to_string(),
+            boss_name: "Baium".to_string(),
+            lair_name: "Baium's Lair".to_string(),
+            loc_x: BAIUM_LAIR_DEST.0,
+            loc_y: BAIUM_LAIR_DEST.1,
+            loc_z: BAIUM_LAIR_DEST.2,
+        })
+    } else {
+        None
+    }
+}
+
+fn epic_exit_cube_dest(npc_id: u32, key: &str) -> Option<(i32, i32, i32)> {
+    match (npc_id, key) {
+        (ANTHARAS_EXIT_CUBE_NPC_ID, "antharas-exit") => Some(ANTHARAS_EXIT_DEST),
+        (VALAKAS_EXIT_CUBE_NPC_ID, "valakas-exit") => Some(VALAKAS_EXIT_DEST),
+        _ => None,
+    }
+}
+
+fn epic_lair_portal_html(npc_id: u32) -> Option<String> {
+    match npc_id {
+        BAIUM_VORTEX_NPC_ID => Some(
+            "<html><body>Angelic Vortex:<br>\
+             The angelic vortex emits a faint light, revealing a gigantic stone statue resting inside the highest chamber of the Tower of Insolence.<br><br>\
+             <a action=\"bypass -h gatekeeper-teleport baium\">Go where the angelic vortex leads.</a>\
+             </body></html>"
+                .to_string(),
+        ),
+        ANTHARAS_EXIT_CUBE_NPC_ID => Some(
+            "<html><body>Teleport Cube:<br><br>\
+             <a action=\"bypass -h gatekeeper-teleport antharas-exit\">Go to Giran Castle Town.</a>\
+             </body></html>"
+                .to_string(),
+        ),
+        VALAKAS_EXIT_CUBE_NPC_ID => Some(
+            "<html><body>Teleport Cube:<br><br>\
+             <a action=\"bypass -h gatekeeper-teleport valakas-exit\">Leave Valakas's Nest.</a>\
+             </body></html>"
+                .to_string(),
+        ),
+        _ => None,
+    }
+}
+
 #[inline]
 fn is_grand_boss_alive(state: &WorldState, boss_id: u32) -> bool {
     if state.npc_world.suppressed_boss_spawns.contains(&boss_id) {
@@ -802,6 +873,10 @@ pub(super) fn on_npc_talk_teleport(
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
         return true;
     }
+    if let Some(html) = epic_lair_portal_html(npc_self_id) {
+        send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
+        return true;
+    }
     if let Some(html) = seven_signs_dungeon_html(&world_data.teleports, npc_self_id) {
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
         return true;
@@ -1173,8 +1248,12 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     }
 
-    let lair_entry = teleports.grand_boss_lair_by_key(talk.self_id, raw_dest);
-    let opt_dest = if lair_entry.is_some() || noble_charge.is_some() {
+    let lair_entry = teleports
+        .grand_boss_lair_by_key(talk.self_id, raw_dest)
+        .cloned()
+        .or_else(|| baium_lair_entry(talk.self_id, raw_dest));
+    let exit_cube_dest = epic_exit_cube_dest(talk.self_id, raw_dest);
+    let opt_dest = if lair_entry.is_some() || exit_cube_dest.is_some() || noble_charge.is_some() {
         None
     } else {
         let Some(dest) = raw_dest
@@ -1195,7 +1274,9 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     }
 
-    if refuse_karma_teleport(state, conn_id, outbound) {
+    // Free Grand Boss exit cubes (`12324`, `8759`) always allow exiting the lair,
+    // even for players with karma.
+    if exit_cube_dest.is_none() && refuse_karma_teleport(state, conn_id, outbound) {
         return;
     }
 
@@ -1425,6 +1506,21 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
                 true,
                 outbound,
             );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+        return;
+    }
+
+    if let Some((lx, ly, lz)) = exit_cube_dest {
+        if !coords_within_world_bounds(lx, ly, lz)
+            || super::olympiad::is_spectating(state, char_id)
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if !teleport_to(runtime, state, conn_id, lx, ly, lz, head, false, outbound) {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
         }
@@ -1956,8 +2052,11 @@ pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
     let ssq_cfg = state.sim.config.seven_signs.clone();
     if ep.outside && ssq_cfg.enabled && ssq_cfg.restrict_dungeons {
         let now = state.epoch_now_ms();
-        state.sim.seven_signs.initialize(&ssq_cfg, now);
         state.sim.seven_signs.hydrate_from_store(&runtime.store);
+        state
+            .sim
+            .seven_signs
+            .initialize_and_persist(&ssq_cfg, now, &runtime.store);
         let actor_id = state
             .sessions
             .get(&conn_id)
@@ -3841,5 +3940,346 @@ pub(super) mod tests {
             Some(1),
             "immediate party invite after teleport must receive JoinParty(1)"
         );
+    }
+
+    #[test]
+    fn angelic_vortex_consumes_blooded_fabric_and_guards_baium_state() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let (vx, vy, vz) = (112_624, 14_032, 10_080);
+        let vortex_obj =
+            spawn_npc_in_world(&runtime.world_data, &mut state, BAIUM_VORTEX_NPC_ID, vx, vy, vz);
+        let char_id =
+            add_player_in_world(&runtime, &mut state, 1, "headless_1", "BaiumHero", vx, vy, vz, 0);
+
+        let mut talk_out = Vec::new();
+        assert!(on_npc_talk_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            vortex_obj,
+            BAIUM_VORTEX_NPC_ID,
+            &mut talk_out,
+        ));
+        let html_of = |pkts: &[Vec<u8>]| -> String {
+            pkts.iter()
+                .find_map(|p| {
+                    if p.first() == Some(&0x0f) {
+                        let mut r = PacketReader::new(p);
+                        let _ = r.read_d();
+                        r.read_s().ok()
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_default()
+        };
+        let fabric_count = |rt: &GameRuntime, cid: i64| -> i64 {
+            rt.store
+                .lock()
+                .unwrap()
+                .character_by_id(cid)
+                .map(|ch| {
+                    ch.items
+                        .iter()
+                        .filter(|it| it.self_id == BLOODED_FABRIC_ITEM_ID)
+                        .map(|it| it.amount)
+                        .sum()
+                })
+                .unwrap_or(0)
+        };
+        let pos_of = |st: &WorldState, cid: i64| -> (i32, i32, i32) {
+            let s = st.hot_world.get_entity(cid as u32).unwrap();
+            (s.x.round() as i32, s.y.round() as i32, s.z.round() as i32)
+        };
+
+        assert!(html_of(&packets_for(&talk_out, 1)).contains("gatekeeper-teleport baium"));
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: BAIUM_VORTEX_NPC_ID,
+            object_id: vortex_obj,
+            name: "Angelic Vertex".to_string(),
+            title: String::new(),
+        });
+
+        // 1. Negative: missing Blooded Fabric (4295).
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport baium", &mut out);
+        let pkts = packets_for(&out, 1);
+        assert!(html_of(&pkts).contains("Blooded Fabric"));
+        assert!(pkts.iter().all(|p| p[0] != 0x28));
+        assert_eq!(pos_of(&state, char_id), (vx, vy, vz));
+
+        // Grant 1x Blooded Fabric (4295).
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: BLOODED_FABRIC_ITEM_ID,
+                    name: "Blooded Fabric".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+
+        // 2. Negative: Baium absent / dead / suppressed preserves Blooded Fabric.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport baium", &mut out);
+        assert!(html_of(&packets_for(&out, 1)).contains("slumbering"));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(fabric_count(&runtime, char_id), 1);
+
+        let baium_obj =
+            spawn_npc_in_world(&runtime.world_data, &mut state, BAIUM_BOSS_ID, 115_213, 16_623, 10_080);
+        state.npc_world.npcs.get_mut(&baium_obj).unwrap().dead = true;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport baium", &mut out);
+        assert!(html_of(&packets_for(&out, 1)).contains("slumbering"));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(fabric_count(&runtime, char_id), 1);
+        state.npc_world.npcs.get_mut(&baium_obj).unwrap().dead = false;
+
+        state.npc_world.suppressed_boss_spawns.insert(BAIUM_BOSS_ID);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport baium", &mut out);
+        assert!(html_of(&packets_for(&out, 1)).contains("slumbering"));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(fabric_count(&runtime, char_id), 1);
+        state.npc_world.suppressed_boss_spawns.remove(&BAIUM_BOSS_ID);
+
+        // 3. Negative: too far (> 250), karma > 0, dead player, wrong key mismatch.
+        let _ = state
+            .hot_world
+            .set_position(char_id as u32, (vx + 1000) as f32, vy as f32, vz as f32);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport baium", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(fabric_count(&runtime, char_id), 1);
+        let _ = state.hot_world.set_position(char_id as u32, vx as f32, vy as f32, vz as f32);
+
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 100;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport baium", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(fabric_count(&runtime, char_id), 1);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 0;
+
+        let prev_flags = state.hot_world.get_entity(char_id as u32).unwrap().flags;
+        let _ = state.hot_world.set_flags(char_id as u32, prev_flags & !FLAG_ALIVE);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport baium", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(fabric_count(&runtime, char_id), 1);
+        let _ = state.hot_world.set_flags(char_id as u32, prev_flags | FLAG_ALIVE);
+
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(fabric_count(&runtime, char_id), 1);
+
+        // Wrong NPC (Heart of Warding 12250) cannot trigger Baium entry.
+        let how_obj = spawn_npc_in_world(&runtime.world_data, &mut state, 12_250, vx, vy, vz);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 12_250,
+            object_id: how_obj,
+            name: "Heart of Warding".to_string(),
+            title: String::new(),
+        });
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport baium", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(fabric_count(&runtime, char_id), 1);
+
+        // 4. Positive control: alive Baium + nearby 12571 + 1x Blooded Fabric -> consumes 4295 & teleports.
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: BAIUM_VORTEX_NPC_ID,
+            object_id: vortex_obj,
+            name: "Angelic Vertex".to_string(),
+            title: String::new(),
+        });
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport baium", &mut out);
+        let pos_pkts = packets_for(&out, 1);
+        assert!(pos_pkts.iter().any(|p| p[0] == 0x1b));
+        let tp = pos_pkts
+            .into_iter()
+            .find(|p| p[0] == 0x28)
+            .expect("expected TeleportToLocation (0x28) into Baium's Lair");
+        let mut r = PacketReader::new(&tp);
+        let _oid = r.read_d().unwrap();
+        assert_eq!(
+            (r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()),
+            BAIUM_LAIR_DEST
+        );
+        assert_eq!(pos_of(&state, char_id), BAIUM_LAIR_DEST);
+        assert_eq!(fabric_count(&runtime, char_id), 0);
+
+        // 5. Negative control (duplicate click): 0 fabric left rejects without teleporting.
+        let _ = state.hot_world.set_position(char_id as u32, vx as f32, vy as f32, vz as f32);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: BAIUM_VORTEX_NPC_ID,
+            object_id: vortex_obj,
+            name: "Angelic Vertex".to_string(),
+            title: String::new(),
+        });
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport baium", &mut out);
+        assert!(html_of(&packets_for(&out, 1)).contains("Blooded Fabric"));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(fabric_count(&runtime, char_id), 0);
+        assert_eq!(pos_of(&state, char_id), (vx, vy, vz));
+    }
+
+    #[test]
+    fn epic_exit_cubes_teleport_free_and_reject_mismatches() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let (ax, ay, az) = (177_615, 114_941, -7_709);
+        let (vx, vy, vz) = (214_880, -116_144, -1_644);
+        let antharas_cube =
+            spawn_npc_in_world(&runtime.world_data, &mut state, ANTHARAS_EXIT_CUBE_NPC_ID, ax, ay, az);
+        let valakas_cube =
+            spawn_npc_in_world(&runtime.world_data, &mut state, VALAKAS_EXIT_CUBE_NPC_ID, vx, vy, vz);
+        let gk_oid = spawn_npc_in_world(&runtime.world_data, &mut state, 7080, ax, ay, az);
+        let char_id =
+            add_player_in_world(&runtime, &mut state, 1, "headless_1", "CubeExitHero", ax, ay, az, 0);
+
+        let html_of = |pkts: &[Vec<u8>]| -> String {
+            pkts.iter()
+                .find_map(|p| {
+                    if p.first() == Some(&0x0f) {
+                        let mut r = PacketReader::new(p);
+                        let _ = r.read_d();
+                        r.read_s().ok()
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_default()
+        };
+        let pos_of = |st: &WorldState, cid: i64| -> (i32, i32, i32) {
+            let s = st.hot_world.get_entity(cid as u32).unwrap();
+            (s.x.round() as i32, s.y.round() as i32, s.z.round() as i32)
+        };
+        let tp_coords = |pkts: &[Vec<u8>]| -> Option<(i32, i32, i32)> {
+            let p = pkts.iter().find(|p| p[0] == 0x28)?;
+            let mut r = PacketReader::new(p);
+            let _oid = r.read_d().ok()?;
+            Some((r.read_d().ok()?, r.read_d().ok()?, r.read_d().ok()?))
+        };
+
+        // Talk HTML exposes exact exit bypasses.
+        let mut out = Vec::new();
+        assert!(on_npc_talk_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            antharas_cube,
+            ANTHARAS_EXIT_CUBE_NPC_ID,
+            &mut out,
+        ));
+        assert!(html_of(&packets_for(&out, 1)).contains("gatekeeper-teleport antharas-exit"));
+        out.clear();
+        assert!(on_npc_talk_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            valakas_cube,
+            VALAKAS_EXIT_CUBE_NPC_ID,
+            &mut out,
+        ));
+        assert!(html_of(&packets_for(&out, 1)).contains("gatekeeper-teleport valakas-exit"));
+
+        // Negative controls: mismatched NPC/key, too far, dead player.
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: ANTHARAS_EXIT_CUBE_NPC_ID,
+            object_id: antharas_cube,
+            name: "Teleport Cube Antharas".to_string(),
+            title: String::new(),
+        });
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas-exit", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(tp_coords(&packets_for(&out, 1)).is_none());
+
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7080,
+            object_id: gk_oid,
+            name: "Clarissa".to_string(),
+            title: String::new(),
+        });
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas-exit", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(tp_coords(&packets_for(&out, 1)).is_none());
+
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: ANTHARAS_EXIT_CUBE_NPC_ID,
+            object_id: antharas_cube,
+            name: "Teleport Cube Antharas".to_string(),
+            title: String::new(),
+        });
+        let _ = state
+            .hot_world
+            .set_position(char_id as u32, (ax + 1000) as f32, ay as f32, az as f32);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas-exit", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(tp_coords(&packets_for(&out, 1)).is_none());
+        let _ = state.hot_world.set_position(char_id as u32, ax as f32, ay as f32, az as f32);
+
+        let prev_flags = state.hot_world.get_entity(char_id as u32).unwrap().flags;
+        let _ = state.hot_world.set_flags(char_id as u32, prev_flags & !FLAG_ALIVE);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas-exit", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(tp_coords(&packets_for(&out, 1)).is_none());
+        let _ = state.hot_world.set_flags(char_id as u32, prev_flags | FLAG_ALIVE);
+
+        // Positive control: Antharas exit cube (12324) exits free even with karma > 0.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 200;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas-exit", &mut out);
+        assert_eq!(tp_coords(&packets_for(&out, 1)), Some(ANTHARAS_EXIT_DEST));
+        assert_eq!(pos_of(&state, char_id), ANTHARAS_EXIT_DEST);
+
+        // Negative control: Valakas cube (8759) rejects Antharas exit key.
+        let _ = state.hot_world.set_position(char_id as u32, vx as f32, vy as f32, vz as f32);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: VALAKAS_EXIT_CUBE_NPC_ID,
+            object_id: valakas_cube,
+            name: "Teleport Cube Valakas".to_string(),
+            title: String::new(),
+        });
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas-exit", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(tp_coords(&packets_for(&out, 1)).is_none());
+
+        // Positive control: Valakas exit cube (8759) exits free to Goddard even with karma > 0.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas-exit", &mut out);
+        assert_eq!(tp_coords(&packets_for(&out, 1)), Some(VALAKAS_EXIT_DEST));
+        assert_eq!(pos_of(&state, char_id), VALAKAS_EXIT_DEST);
+        assert!(runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .is_empty());
     }
 }

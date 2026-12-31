@@ -10,6 +10,14 @@ pub mod bot_visibility;
 #[cfg(feature = "bots")]
 pub mod bot_visuals;
 #[cfg(feature = "bots")]
+mod cold_economy;
+#[cfg(feature = "bots")]
+pub(super) mod cold_epics;
+#[cfg(feature = "bots")]
+pub(super) mod cold_manor;
+#[cfg(feature = "bots")]
+pub(super) mod cold_seven_signs;
+#[cfg(feature = "bots")]
 mod hot_bot_combat;
 #[cfg(feature = "bots")]
 pub mod living_world;
@@ -254,6 +262,7 @@ mod imp {
             config,
             living,
             sieges,
+            seven_signs,
             cleared_siege_registrations,
             player_clan_wars,
             ..
@@ -269,6 +278,127 @@ mod imp {
             newly_activated_sieges,
             player_clan_wars,
         );
+        if now_ms >= living.next_cold_seven_signs_review_ms {
+            living.next_cold_seven_signs_review_ms =
+                now_ms.saturating_add(cold_seven_signs::COLD_SEVEN_SIGNS_REVIEW_INTERVAL_MS);
+            if config.bot_population.enabled
+                && config.seven_signs.enabled
+                && config.seven_signs.bot_participation
+            {
+                living.flush_persist_barrier();
+                let summary = cold_seven_signs::tick_cold_seven_signs(
+                    world_data,
+                    config,
+                    store,
+                    &mut living.bots,
+                    sieges,
+                    seven_signs,
+                    living.cold_seven_signs_cursor,
+                    cold_seven_signs::COLD_SEVEN_SIGNS_MAX_PER_REVIEW,
+                    now_ms,
+                );
+                living.cold_seven_signs_cursor = summary.next_cursor;
+                for ev in summary.events {
+                    let msg = match ev.kind {
+                        cold_seven_signs::ColdSevenSignsEventKind::Registered {
+                            side,
+                            seal,
+                            fee_adena,
+                            used_certificate,
+                        } => format!(
+                            "{} registered for side {side} seal {seal} (fee={fee_adena}, cert={used_certificate})",
+                            ev.bot_name
+                        ),
+                        cold_seven_signs::ColdSevenSignsEventKind::Contributed {
+                            side,
+                            stone_id,
+                            count,
+                            points_added,
+                            contribution_after,
+                        } => format!(
+                            "{} contributed {count}x stone {stone_id} to side {side} (+{points_added} pts, total={contribution_after})",
+                            ev.bot_name
+                        ),
+                    };
+                    living.push_event("seven_signs", msg, now_ms, 1);
+                }
+            }
+        }
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn tick_cold_epics(
+        world_data: &LoadedWorldData,
+        store: &Arc<Mutex<WorldStore>>,
+        state: &mut WorldState,
+        epoch_now_ms: i64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        if epoch_now_ms < state.sim.living.cold_epics.next_review_ms {
+            return;
+        }
+        state.sim.living.cold_epics.next_review_ms =
+            epoch_now_ms.saturating_add(cold_epics::COLD_EPIC_REVIEW_INTERVAL_MS);
+        if !state.sim.config.bot_population.enabled
+            || !state.sim.config.bot_population.opportunistic_raids_enabled
+        {
+            if !state.sim.living.cold_epics.active_fights.is_empty() {
+                state.sim.living.flush_persist_barrier();
+            } else {
+                return;
+            }
+        } else {
+            state.sim.living.flush_persist_barrier();
+        }
+        let mono_now_ms = state.now_ms();
+        let WorldState {
+            sim,
+            npc_world,
+            hot_world,
+            aoi_grid,
+            sessions,
+            ..
+        } = state;
+        let snapshots = npc_world.open_world_grand_boss_snapshots(hot_world);
+        let living = &mut sim.living;
+        let summary = cold_epics::tick_cold_epics(
+            world_data,
+            &sim.config,
+            store,
+            &mut living.cold_epics,
+            &mut living.bots,
+            &living.by_id,
+            &living.parties,
+            &snapshots,
+            epoch_now_ms,
+            |npc_id| {
+                crate::game_server::npc_world::kill_open_world_grand_boss_with_sessions(
+                    npc_world,
+                    hot_world,
+                    aoi_grid,
+                    sessions,
+                    npc_id,
+                    mono_now_ms,
+                    epoch_now_ms,
+                    outbound,
+                )
+            },
+        );
+        if summary.kills_completed > 0 || summary.fights_started > 0 {
+            living.push_event(
+                "epic",
+                format!(
+                    "Open-world Grand Bosses: started={}, killed={}, items={}, adena={}, race_aborts={}",
+                    summary.fights_started,
+                    summary.kills_completed,
+                    summary.items_awarded,
+                    summary.adena_awarded,
+                    summary.race_aborts
+                ),
+                epoch_now_ms,
+                4,
+            );
+        }
     }
 
     #[inline]
@@ -1109,6 +1239,16 @@ mod imp {
         _now_ms: i64,
         _players: &[(i64, f64, f64)],
         _newly_activated_sieges: &[u32],
+    ) {
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn tick_cold_epics(
+        _world_data: &LoadedWorldData,
+        _store: &Arc<Mutex<WorldStore>>,
+        _state: &mut WorldState,
+        _epoch_now_ms: i64,
+        _outbound: &mut Vec<OutboundCmd>,
     ) {
     }
 

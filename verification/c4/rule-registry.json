@@ -67098,7 +67098,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "b59c44b463fe7a3145d4c55a139cbaad34194b2df9beff49a5cfca26600babde",
+      "sha256": "d9f941d92539749938be419cbb8ac4a34e3a2d4303214c4a9c194b2aca520c62",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -67813,7 +67813,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "db56bea11887f4e6ee726e1a3e68ed16376ecba375ae2ec73e7bad5f8d7d8bbd",
+      "sha256": "71e8ff7906997678ce3c793dce799e880b48451819c3e7c8c83c9c36bea6dd92",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -68662,7 +68662,7 @@
       ]
     },
     "oracle-vectors/skill-targets-summon.json": {
-      "sha256": "4cd919f820acc85fb1cd12d8f600127a60e8d76a98a7e3299efb26376cf00546",
+      "sha256": "614cd291ef3bc61650ecd1269ad3adf9f28c1c97a32751b3568112d258931807",
       "rules": [
         "skill.area_and_party_targets",
         "skill.aggro_effects",

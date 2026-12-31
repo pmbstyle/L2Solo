@@ -378,6 +378,50 @@ pub(super) fn elapsed_us(start: Instant) -> u64 {
     u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX)
 }
 
+/// Parses Linux `/proc/self/status` `VmRSS:` line into bytes (`None` if absent or malformed).
+pub fn parse_vm_rss_bytes(status: &str) -> Option<u64> {
+    for line in status.lines() {
+        let Some(rest) = line.strip_prefix("VmRSS:") else {
+            continue;
+        };
+        let mut parts = rest.split_whitespace();
+        let kb = parts.next()?.parse::<u64>().ok()?;
+        let unit = parts.next()?;
+        return if unit.eq_ignore_ascii_case("kB") {
+            Some(kb.saturating_mul(1024))
+        } else {
+            None
+        };
+    }
+    None
+}
+
+/// Reads current process resident set size (`VmRSS`) in bytes on Linux without `unsafe`.
+pub fn read_process_rss_bytes() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    parse_vm_rss_bytes(&status)
+}
+
+/// Reads SQLite main database and `-wal` sidecar sizes in bytes (`None` for `:memory:` or missing DB).
+pub fn read_sqlite_file_bytes(db_path: &std::path::Path) -> (Option<u64>, Option<u64>) {
+    if db_path.as_os_str().is_empty() || db_path == std::path::Path::new(":memory:") {
+        return (None, None);
+    }
+    let db_bytes = match std::fs::metadata(db_path) {
+        Ok(meta) => Some(meta.len()),
+        Err(_) => return (None, None),
+    };
+    let mut wal_os = db_path.as_os_str().to_os_string();
+    wal_os.push("-wal");
+    let wal_path = std::path::PathBuf::from(wal_os);
+    let wal_bytes = match std::fs::metadata(&wal_path) {
+        Ok(meta) => Some(meta.len()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Some(0),
+        Err(_) => None,
+    };
+    (db_bytes, wal_bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -523,5 +567,38 @@ mod tests {
         assert_eq!(top[0]["opcode"], "MoveToLocation");
         assert_eq!(top[0]["count"], 1);
         assert!((top[0]["total_ms"].as_f64().unwrap() - 0.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn process_rss_and_sqlite_wal_byte_helpers() {
+        let sample = "Name:\tl2-server\nVmSize:\t512000 kB\nVmRSS:\t  12345 kB\n";
+        assert_eq!(parse_vm_rss_bytes(sample), Some(12345 * 1024));
+        assert_eq!(parse_vm_rss_bytes("Name:\tl2-server\n"), None);
+        assert_eq!(parse_vm_rss_bytes("VmRSS:\t100 MB\n"), None);
+        #[cfg(target_os = "linux")]
+        assert!(read_process_rss_bytes().is_some_and(|b| b > 0));
+
+        assert_eq!(
+            read_sqlite_file_bytes(std::path::Path::new(":memory:")),
+            (None, None)
+        );
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "l2_perf_wal_test_{}_{nanos}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("world.sqlite");
+        assert_eq!(read_sqlite_file_bytes(&db), (None, None));
+        std::fs::write(&db, vec![0u8; 4096]).unwrap();
+        assert_eq!(read_sqlite_file_bytes(&db), (Some(4096), Some(0)));
+        let wal = dir.join("world.sqlite-wal");
+        std::fs::write(&wal, vec![1u8; 2048]).unwrap();
+        assert_eq!(read_sqlite_file_bytes(&db), (Some(4096), Some(2048)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

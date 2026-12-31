@@ -11,9 +11,9 @@
 use std::cmp::Ordering;
 
 use crate::{
-    cmp_js_diff, js_max, js_min, sort_v8_by, CompiledWishGraph, PathKind, PlanRecord, SolveError,
-    SolvedTree, TripRow, WishNode, WishPath, WishReq, MAX_NODES, MAX_SAFE_INT, MAX_TRIPS,
-    MISSING_NODE,
+    cmp_js_diff, js_max, js_min, shortfall_wait_hours, sort_v8_by, CompiledWishGraph, PathKind,
+    PlanRecord, SolveError, SolvedTree, TripRow, WishNode, WishPath, WishReq, MAX_NODES,
+    MAX_SAFE_INT, MAX_TRIPS, MISSING_NODE,
 };
 
 pub const MAX_ARENA_DESCRIPTORS: usize = 2048;
@@ -171,7 +171,10 @@ fn cash_charge(price: f64, reserved: f64) -> f64 {
 #[inline]
 fn funding_delay(required_cash: f64, spendable_cash: f64, income_per_hour: f64) -> Option<f64> {
     let shortfall = nonnegative(required_cash) - nonnegative(spendable_cash);
-    if !(shortfall > 0.0) {
+    if shortfall.is_nan() {
+        return None;
+    }
+    if shortfall <= 0.0 {
         return Some(0.0);
     }
     if income_per_hour.is_finite() && income_per_hour > 0.0 && shortfall.is_finite() {
@@ -317,7 +320,9 @@ fn finish_wish_eval(
 
     if cand.progression_priority > 0.0 {
         if let Some((_, p)) = root_plan {
-            let floor_effort = p.hours + js_max(0.0, p.price - spendable) * adena_to_hours;
+            let wait_hours =
+                shortfall_wait_hours(js_max(0.0, p.price - spendable), adena_to_hours);
+            let floor_effort = p.hours + wait_hours;
             effort = js_max(effort, floor_effort);
         }
     }
@@ -1720,5 +1725,164 @@ mod tests {
         assert_eq!(outcome.admitted[0].cand_idx, 0);
         assert_eq!(outcome.admitted[0].value_hours, 10.0);
         assert_eq!(outcome.pending, vec![(1, PendingReason::NotReadyInHorizon)]);
+    }
+
+    #[test]
+    fn zero_hour_adena_progression_priority_keeps_effort_finite_for_affordable_candidates() {
+        let descs = vec![
+            ArenaDescriptor {
+                is_item: true,
+                invalid: false,
+                path_start: 0,
+                path_len: 1,
+                exit_or_price: 100.0,
+            },
+            ArenaDescriptor {
+                is_item: true,
+                invalid: false,
+                path_start: 1,
+                path_len: 1,
+                exit_or_price: 100.0,
+            },
+            ArenaDescriptor {
+                is_item: true,
+                invalid: false,
+                path_start: 2,
+                path_len: 1,
+                exit_or_price: 900.0,
+            },
+        ];
+        // Under `hour_adena == 0.0`, `adena_to_hours` is `INFINITY`. Affordable
+        // candidates have `shortfall == 0.0`; previously `0.0 * INFINITY == NaN`
+        // poisoned `effort` and broke value/effort ordering in `before()`.
+        let paths = vec![
+            buy_path(100.0, 1.0, 100.0),
+            buy_path(100.0, 1.0, 100.0),
+            buy_path(900.0, 1.0, 100.0),
+        ];
+        let path_trips = zero_trips(paths.len());
+        let mut c0 = base_cand(1, 0, 0, 1, 0);
+        c0.value_hours = 5.0;
+        c0.progression_priority = 1.0;
+        let mut c1 = base_cand(2, 1, 1, 1, 1);
+        c1.value_hours = 20.0;
+        c1.progression_priority = 1.0;
+        let mut c_unaffordable = base_cand(3, 2, 2, 1, 2);
+        c_unaffordable.value_hours = 50.0;
+        c_unaffordable.progression_priority = 1.0;
+        let keys = vec![0i32, 1i32, 2i32];
+        let outcome = admit_gear(
+            &descs,
+            &paths,
+            &[],
+            &path_trips,
+            0,
+            &[c0, c1, c_unaffordable],
+            &keys,
+            &[],
+            &[],
+            &[],
+            AdmitParams {
+                hour_adena: 0.0,
+                wallet: 500.0,
+                refill_reserve: 0.0,
+                has_stock_for: false,
+                luxury: false,
+                gear_roots_limit: 4,
+                gear_rounds_limit: 4,
+                max_nodes: 40,
+            },
+        )
+        .expect("ok");
+        assert_eq!(outcome.admitted.len(), 3);
+        assert!(outcome.admitted[0].effort.is_finite());
+        assert!(outcome.admitted[1].effort.is_finite());
+        assert_eq!(
+            outcome.admitted[0].cand_idx, 1,
+            "higher value funded candidate must rank first when effort is finite"
+        );
+        assert_eq!(outcome.admitted[1].cand_idx, 0);
+        assert_eq!(outcome.admitted[2].cand_idx, 2);
+        assert!(
+            outcome.admitted[2].price > 500.0 && outcome.admitted[2].effort == f64::INFINITY,
+            "unaffordable candidate must keep infinite effort when hour_adena == 0.0"
+        );
+    }
+
+    #[test]
+    fn shortfall_guards_propagate_nan_and_zero_negative_shortfalls() {
+        assert_eq!(funding_delay(100.0, 200.0, 0.0), Some(0.0));
+        assert_eq!(funding_delay(100.0, 100.0, f64::INFINITY), Some(0.0));
+        assert_eq!(funding_delay(f64::INFINITY, f64::INFINITY, 100.0), None);
+        assert_eq!(funding_delay(200.0, 100.0, 50.0), Some(2.0));
+
+        let nodes = vec![WishNode {
+            is_item: true,
+            exit_or_price: 100.0,
+            path_start: 0,
+            path_len: 1,
+        }];
+        let paths = vec![buy_path(100.0, 1.0, 100.0)];
+        let mut graph = CompiledWishGraph::new(nodes, paths, vec![], vec![], 0.0, 500.0, 0.0)
+            .expect("valid graph");
+        let base_tree = graph
+            .solve_stockless(0, false, false)
+            .expect("ok")
+            .expect("tree");
+        let root_id = base_tree.root_plan_id.expect("root");
+        let mut cand = base_cand(1, 0, 0, 1, 0);
+        cand.value_hours = 10.0;
+        cand.progression_priority = 1.0;
+
+        // 0.0 * INFINITY == 0.0 (boundary price == spendable).
+        let mut exact_tree = base_tree.clone();
+        exact_tree.records[root_id].price = 500.0;
+        let mut st_exact = CandState::default();
+        finish_wish_eval(
+            &cand,
+            &graph,
+            Some(&exact_tree),
+            false,
+            0,
+            0.0,
+            f64::INFINITY,
+            500.0,
+            &mut st_exact,
+        );
+        assert_eq!(st_exact.effort, 1.0);
+
+        // Negative shortfall (price < spendable) produces 0.0 wait hours even with INFINITY rate.
+        let mut surplus_tree = base_tree.clone();
+        surplus_tree.records[root_id].price = 100.0;
+        let mut st_surplus = CandState::default();
+        finish_wish_eval(
+            &cand,
+            &graph,
+            Some(&surplus_tree),
+            false,
+            0,
+            0.0,
+            f64::INFINITY,
+            500.0,
+            &mut st_surplus,
+        );
+        assert_eq!(st_surplus.effort, 1.0);
+
+        // NaN shortfall (e.g. NaN price or Inf - Inf) must propagate NaN into effort.
+        let mut nan_tree = base_tree;
+        nan_tree.records[root_id].price = f64::NAN;
+        let mut st_nan = CandState::default();
+        finish_wish_eval(
+            &cand,
+            &graph,
+            Some(&nan_tree),
+            false,
+            0,
+            0.0,
+            f64::INFINITY,
+            500.0,
+            &mut st_nan,
+        );
+        assert!(st_nan.effort.is_nan());
     }
 }

@@ -30,6 +30,55 @@ pub(super) use l2_hot_world_core::aggro_rules::{
 };
 pub(super) use l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
 
+/// Canonical C4 open-world Grand Boss template IDs eligible for autonomous
+/// cold-world raids. Key-gated Grand Bosses (Baium `12372`, Zaken `12374`,
+/// Antharas `12211`, Valakas `12899`) are intentionally excluded and deferred.
+#[cfg(any(feature = "bots", test))]
+pub(super) const OPEN_WORLD_GRAND_BOSS_IDS: [u32; 3] = [
+    l2_world_data::spawn::QUEEN_ANT_SELF_ID,
+    l2_world_data::spawn::CORE_SELF_ID,
+    l2_world_data::spawn::ORFEN_SELF_ID,
+];
+
+/// Returns `true` strictly for open-world Grand Bosses (`12001`, `12052`, `12169`).
+#[cfg(any(feature = "bots", test))]
+#[inline]
+pub(super) fn is_open_world_grand_boss(self_id: u32) -> bool {
+    OPEN_WORLD_GRAND_BOSS_IDS.contains(&self_id)
+}
+
+/// Read-only snapshot of an open-world Grand Boss instance present in `NpcWorld`.
+#[cfg(any(feature = "bots", test))]
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct OpenWorldGrandBossSnapshot {
+    pub npc_id: u32,
+    pub self_id: u32,
+    pub name: String,
+    pub level: i32,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub alive: bool,
+    pub hp: f64,
+    pub max_hp: f64,
+    pub engaged: bool,
+}
+
+/// Kill receipt returned by `NpcWorld::kill_open_world_grand_boss` when an
+/// unengaged open-world Grand Boss is cleanly removed and scheduled to respawn.
+#[cfg(any(feature = "bots", test))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct OpenWorldGrandBossKill {
+    pub npc_id: u32,
+    pub self_id: u32,
+    pub level: i32,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub respawn_at_ms: i64,
+}
+
 /// Immutable spawn blueprint shared via `Arc` across respawns (zero per-entity cloning).
 #[derive(Debug)]
 pub(super) struct SpawnBlueprint {
@@ -216,6 +265,58 @@ impl Ord for ScheduledRespawn {
     }
 }
 
+/// Baium's five canonical C4 Archangel (`12373`) spawn positions on Tower of Insolence 14F.
+/// Reference: https://l2hub.info/c4/npcs/12372
+pub(super) const ARCHANGEL_SELF_ID: u32 = 12_373;
+pub(super) const BAIUM_ARCHANGEL_COORDS: [NpcSpawnCoord; 5] = [
+    NpcSpawnCoord { loc_x: 115_792, loc_y: 16_608, loc_z: 10_136, head: 0 },
+    NpcSpawnCoord { loc_x: 115_168, loc_y: 17_200, loc_z: 10_136, head: 0 },
+    NpcSpawnCoord { loc_x: 115_780, loc_y: 15_564, loc_z: 10_136, head: 13_620 },
+    NpcSpawnCoord { loc_x: 114_880, loc_y: 16_236, loc_z: 10_136, head: 5_400 },
+    NpcSpawnCoord { loc_x: 114_239, loc_y: 17_168, loc_z: 10_136, head: -1_992 },
+];
+
+/// Zaken (`12374`) canonical C4 day/night multipliers, safe ship lair bounds,
+/// and 15 daytime self-teleport room positions across the three ship decks.
+/// Reference: https://l2hub.info/c4/npcs/12374
+pub(super) const ZAKEN_NIGHT_HP_REGEN_MUL: f64 = 20.0;
+pub(super) const ZAKEN_DAY_HP_REGEN_MUL: f64 = 1.0;
+pub(super) const ZAKEN_NIGHT_END_HOUR: i64 = 5;
+pub(super) const ZAKEN_DEFAULT_SPAWN: (i32, i32, i32) = (55_275, 218_880, -3_217);
+pub(super) const ZAKEN_LAIR_MIN_X: i32 = 50_773;
+pub(super) const ZAKEN_LAIR_MAX_X: i32 = 57_669;
+pub(super) const ZAKEN_LAIR_MIN_Y: i32 = 213_510;
+pub(super) const ZAKEN_LAIR_MAX_Y: i32 = 221_683;
+pub(super) const ZAKEN_LAIR_MIN_Z: i32 = -4_815;
+pub(super) const ZAKEN_LAIR_MAX_Z: i32 = -315;
+// Reserved for L2 Zaken combat AI daytime room self-teleport (skill 4222).
+#[allow(dead_code)]
+pub(super) const ZAKEN_ROOM_COORDS: [(i32, i32, i32); 15] = [
+    (53_950, 219_860, -3_488),
+    (55_980, 219_820, -3_488),
+    (54_950, 218_790, -3_488),
+    (55_970, 217_770, -3_488),
+    (53_930, 217_760, -3_488),
+    (55_970, 217_770, -3_216),
+    (55_980, 219_920, -3_216),
+    (54_960, 218_790, -3_216),
+    (53_950, 219_860, -3_216),
+    (53_930, 217_760, -3_216),
+    (55_970, 217_770, -2_944),
+    (55_980, 219_920, -2_944),
+    (54_960, 218_790, -2_944),
+    (53_950, 219_860, -2_944),
+    (53_930, 217_760, -2_944),
+];
+
+/// Active Zaken day/night regen and self-teleport state tracked per runtime NPC id.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ZakenDayNightState {
+    pub is_night: bool,
+    pub hp_regen_mul: f64,
+    pub self_teleport_enabled: bool,
+}
+
 /// Pre-resolved minion spawn spec cached on `NpcWorld` so boss/leader respawns
 /// can re-spawn minions without holding a `LoadedWorldData` borrow.
 #[derive(Debug, Clone)]
@@ -368,6 +469,8 @@ pub(super) struct NpcWorld {
     /// exact area-spawn deduplication on empty-`coords` blueprints.
     #[allow(dead_code)]
     pub active_dynamic_extra_slots: HashMap<(String, String, usize), Vec<u32>>,
+    /// Active day/night regen and self-teleport state for living Zaken (`12374`) instances.
+    pub zaken_state: HashMap<u32, ZakenDayNightState>,
 }
 
 impl NpcWorld {
@@ -431,6 +534,7 @@ impl NpcWorld {
             dynamic_extra_blueprints: HashMap::new(),
             active_dynamic_extra_npcs: HashMap::new(),
             active_dynamic_extra_slots: HashMap::new(),
+            zaken_state: HashMap::new(),
         }
     }
 
@@ -454,6 +558,7 @@ impl NpcWorld {
         self.npc_sight_history.clear();
         self.siege_runtime.clear();
         self.last_is_night = None;
+        self.zaken_state.clear();
         self.suppressed_boss_spawns.clear();
         self.respawned_boss_ids.clear();
         self.quest_spawns.clear();
@@ -504,6 +609,7 @@ impl NpcWorld {
         self.npc_next_minion_timer_ms.remove(&npc_id);
         self.npc_sight_history.remove(&npc_id);
         self.quest_spawns.remove(&npc_id);
+        self.zaken_state.remove(&npc_id);
         if let Some(leader_id) = self.minion_leader_by_npc.remove(&npc_id) {
             if let Some(list) = self.minions_by_leader.get_mut(&leader_id) {
                 list.retain(|&mid| mid != npc_id);
@@ -702,6 +808,212 @@ impl NpcWorld {
             .filter(|&lvl| lvl.is_finite() && lvl > 0.0 && lvl <= cap)
             .collect();
         (main_level, filtered)
+    }
+
+    #[cfg(any(feature = "bots", test))]
+    fn is_single_npc_engaged(&self, npc_id: u32, npc: &NpcInstance, hot_world: &HotWorldEngine) -> bool {
+        npc.combat.is_some()
+            || self.active_combat_set.contains(&npc_id)
+            || self
+                .npc_hate
+                .get(&npc_id)
+                .is_some_and(|entries| !entries.is_empty())
+            || self
+                .npc_damage_contrib
+                .get(&npc_id)
+                .is_some_and(|contrib| !contrib.is_empty())
+            || hot_world
+                .get_entity(npc_id)
+                .is_some_and(|snap| (snap.flags & l2_hot_world_core::FLAG_COMBAT) != 0)
+    }
+
+    #[cfg(any(feature = "bots", test))]
+    fn is_boss_or_minion_engaged(&self, npc_id: u32, hot_world: &HotWorldEngine) -> bool {
+        if self
+            .npcs
+            .get(&npc_id)
+            .is_some_and(|npc| self.is_single_npc_engaged(npc_id, npc, hot_world))
+        {
+            return true;
+        }
+        self.minions_by_leader.get(&npc_id).is_some_and(|mids| {
+            mids.iter().any(|&mid| {
+                self.npcs
+                    .get(&mid)
+                    .is_some_and(|m| !m.dead && self.is_single_npc_engaged(mid, m, hot_world))
+            })
+        })
+    }
+
+    #[cfg(any(feature = "bots", test))]
+    #[inline]
+    fn is_boss_hp_damaged_or_invalid(hp: f64, max_hp: f64) -> bool {
+        !hp.is_finite() || !max_hp.is_finite() || (max_hp > 0.0 && hp + 1.0 < max_hp)
+    }
+
+    #[cfg(any(feature = "bots", test))]
+    fn has_pending_boss_respawn(&self, self_id: u32) -> bool {
+        self.pending_respawns.iter().any(|Reverse(ev)| {
+            ev.blueprint.template.self_id == self_id
+                && !self.minion_respawn_leader_by_seq.contains_key(&ev.seq)
+        })
+    }
+
+    /// Returns read-only snapshots for all present instances matching
+    /// `OPEN_WORLD_GRAND_BOSS_IDS` (`12001`, `12052`, `12169`). Key-gated Grand
+    /// Bosses (`12372`, `12374`, `12211`, `12899`) and minions (e.g. `12002`)
+    /// are strictly excluded.
+    #[cfg(any(feature = "bots", test))]
+    pub(super) fn open_world_grand_boss_snapshots(
+        &self,
+        hot_world: &HotWorldEngine,
+    ) -> Vec<OpenWorldGrandBossSnapshot> {
+        let mut out = Vec::new();
+        for (&npc_id, npc) in &self.npcs {
+            let self_id = npc.template.self_id;
+            if !is_open_world_grand_boss(self_id) {
+                continue;
+            }
+            let snap = hot_world.get_entity(npc_id);
+            let (x, y, z, alive, hp, max_hp) = match snap {
+                Some(s) => {
+                    let is_alive = !npc.dead && (s.flags & FLAG_ALIVE) != 0 && s.hp > 0.0;
+                    let max_hp = if s.max_hp.is_finite() {
+                        f64::from(s.max_hp.max(0.0))
+                    } else {
+                        f64::from(s.max_hp)
+                    };
+                    (
+                        s.x.round() as i32,
+                        s.y.round() as i32,
+                        s.z.round() as i32,
+                        is_alive,
+                        if is_alive { f64::from(s.hp.max(0.0)) } else { 0.0 },
+                        max_hp,
+                    )
+                }
+                None => (
+                    npc.home_x,
+                    npc.home_y,
+                    npc.home_z,
+                    false,
+                    0.0,
+                    npc.template.effective_max_hp(),
+                ),
+            };
+            let engaged = alive
+                && (Self::is_boss_hp_damaged_or_invalid(hp, max_hp)
+                    || self.is_boss_or_minion_engaged(npc_id, hot_world));
+            out.push(OpenWorldGrandBossSnapshot {
+                npc_id,
+                self_id,
+                name: npc.template.name.clone(),
+                level: npc.template.level,
+                x,
+                y,
+                z,
+                alive,
+                hp,
+                max_hp,
+                engaged,
+            });
+        }
+        out.sort_unstable_by_key(|s| (s.self_id, s.npc_id));
+        out
+    }
+
+    #[cfg(any(feature = "bots", test))]
+    fn validate_open_world_grand_boss_kill(
+        &self,
+        hot_world: &HotWorldEngine,
+        npc_id: u32,
+    ) -> Option<(u32, i32, String, i32, i32, i32, Arc<SpawnBlueprint>)> {
+        let npc = self.npcs.get(&npc_id)?;
+        let self_id = npc.template.self_id;
+        if !is_open_world_grand_boss(self_id) || npc.dead {
+            return None;
+        }
+        let snap = hot_world.get_entity(npc_id)?;
+        if (snap.flags & FLAG_ALIVE) == 0 || snap.hp <= 0.0 {
+            return None;
+        }
+        if Self::is_boss_hp_damaged_or_invalid(f64::from(snap.hp), f64::from(snap.max_hp)) {
+            return None;
+        }
+        if self.is_boss_or_minion_engaged(npc_id, hot_world) {
+            return None;
+        }
+        if self.has_pending_boss_respawn(self_id) {
+            return None;
+        }
+        let blueprint = Arc::clone(npc.blueprint.as_ref()?);
+        Some((
+            self_id,
+            npc.template.level,
+            npc.template.name.clone(),
+            snap.x.round() as i32,
+            snap.y.round() as i32,
+            snap.z.round() as i32,
+            blueprint,
+        ))
+    }
+
+    /// Single-owner kill/despawn/respawn transition for an unengaged open-world
+    /// Grand Boss (`12001`, `12052`, `12169`).
+    ///
+    /// Rejects key-gated Grand Bosses, minions, dead/missing NPCs, engaged
+    /// bosses (or bosses with engaged minions), blueprint-less spawns, and
+    /// bosses that already have a pending leader respawn. `mono_now_ms` drives
+    /// the in-memory `pending_respawns` heap while `epoch_now_ms` computes the
+    /// persisted `respawn_at_ms` returned in [`OpenWorldGrandBossKill`].
+    #[cfg(any(feature = "bots", test))]
+    pub(super) fn kill_open_world_grand_boss(
+        &mut self,
+        hot_world: &mut HotWorldEngine,
+        aoi_grid: &mut SpatialGrid2D,
+        npc_id: u32,
+        mono_now_ms: u64,
+        epoch_now_ms: i64,
+    ) -> Option<OpenWorldGrandBossKill> {
+        let (self_id, level, name, x, y, z, blueprint) =
+            self.validate_open_world_grand_boss_kill(hot_world, npc_id)?;
+        let delay_ms = l2_world_data::spawn::compute_grand_boss_respawn_delay_ms(
+            self_id,
+            self.rng.next_f64(),
+        )?;
+
+        if let Some(minion_ids) = self.minions_by_leader.remove(&npc_id) {
+            for mid in minion_ids {
+                self.remove_npc_runtime_state(mid);
+                self.active_wander_npcs.remove(&mid);
+                if self.active_combat_set.remove(&mid) {
+                    self.active_combat_npcs.retain(|&id| id != mid);
+                }
+                hot_world.remove_entity(mid);
+                aoi_grid.remove(mid);
+            }
+        }
+
+        self.remove_npc_runtime_state(npc_id);
+        self.active_wander_npcs.remove(&npc_id);
+        if self.active_combat_set.remove(&npc_id) {
+            self.active_combat_npcs.retain(|&id| id != npc_id);
+        }
+        hot_world.remove_entity(npc_id);
+        aoi_grid.remove(npc_id);
+
+        self.schedule_respawn_at(blueprint, mono_now_ms.saturating_add(delay_ms));
+        let respawn_at_ms = epoch_now_ms.saturating_add(delay_ms.min(i64::MAX as u64) as i64);
+        Some(OpenWorldGrandBossKill {
+            npc_id,
+            self_id,
+            level,
+            name,
+            x,
+            y,
+            z,
+            respawn_at_ms,
+        })
     }
 
     pub(super) fn is_owned_summon(&self, npc_id: u32, owner_char_id: i64) -> bool {
@@ -1300,7 +1612,17 @@ pub(super) fn sync_day_night_spawns(
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
     let prev = state.npc_world.last_is_night;
+    let zaken_night = is_night && is_zaken_night_at(state.epoch_now_ms());
     if prev == Some(is_night) {
+        if !state.npc_world.zaken_state.is_empty()
+            && state
+                .npc_world
+                .zaken_state
+                .values()
+                .any(|s| s.is_night != zaken_night)
+        {
+            sync_zaken_day_night_state(state, zaken_night, outbound);
+        }
         return false;
     }
     state.npc_world.last_is_night = Some(is_night);
@@ -1629,7 +1951,181 @@ pub(super) fn sync_day_night_spawns(
             }
         }
     }
+    let effective_zaken_night = is_night && is_zaken_night_at(state.epoch_now_ms());
+    sync_zaken_day_night_state(state, effective_zaken_night, outbound);
     transitioned
+}
+
+/// Canonical C4 Zaken night check: game hours `0..5` (`00:00..04:59`).
+/// World day/night ends at hour `6`, so Zaken transitions to day mode one game hour earlier.
+pub(super) fn is_zaken_night_hour(game_hour: i64) -> bool {
+    (0..ZAKEN_NIGHT_END_HOUR).contains(&game_hour)
+}
+
+/// Resolves whether Zaken (`12374`) is in night mode at `unix_ms` using the shared game clock.
+pub(super) fn is_zaken_night_at(unix_ms: i64) -> bool {
+    let (hour, _, _) = super::world_time::game_clock_hm_and_night(unix_ms);
+    is_zaken_night_hour(hour)
+}
+
+/// Returns whether `(x, y, z)` lies inside Zaken's safe ship lair bounds.
+pub(super) fn is_inside_zaken_lair(x: f32, y: f32, z: f32) -> bool {
+    x.is_finite()
+        && y.is_finite()
+        && z.is_finite()
+        && (ZAKEN_LAIR_MIN_X as f32..=ZAKEN_LAIR_MAX_X as f32).contains(&x)
+        && (ZAKEN_LAIR_MIN_Y as f32..=ZAKEN_LAIR_MAX_Y as f32).contains(&y)
+        && (ZAKEN_LAIR_MIN_Z as f32..=ZAKEN_LAIR_MAX_Z as f32).contains(&z)
+}
+
+/// Canonical C4 Zaken day/night profile: night enables 20x HP regen (`4227`)
+/// and disables daytime room self-teleport; day restores 1x HP regen (`4242`)
+/// and enables room self-teleport (`4222`).
+pub(super) const fn zaken_day_night_profile(is_night: bool) -> ZakenDayNightState {
+    if is_night {
+        ZakenDayNightState {
+            is_night: true,
+            hp_regen_mul: ZAKEN_NIGHT_HP_REGEN_MUL,
+            self_teleport_enabled: false,
+        }
+    } else {
+        ZakenDayNightState {
+            is_night: false,
+            hp_regen_mul: ZAKEN_DAY_HP_REGEN_MUL,
+            self_teleport_enabled: true,
+        }
+    }
+}
+
+/// Updates Zaken's regen multiplier and `zaken_state` directly on `(npc_world, hot_world)`
+/// so boot-time spawn paths initialize Zaken before `WorldState` exists.
+fn apply_zaken_day_night_state_inner(
+    npc_world: &mut NpcWorld,
+    hot_world: &mut HotWorldEngine,
+    npc_id: u32,
+    is_night: bool,
+) -> Option<ZakenDayNightState> {
+    let base_hp_regen = npc_world
+        .npcs
+        .get(&npc_id)
+        .filter(|n| !n.dead && n.template.self_id == l2_world_data::spawn::ZAKEN_SELF_ID)
+        .map(|n| n.template.rev_hp / 3.0)?;
+    let profile = zaken_day_night_profile(is_night);
+    let (_, mp_regen, cp_regen) = hot_world
+        .get_regen(npc_id)
+        .unwrap_or((base_hp_regen as f32, 0.0, 0.0));
+    let hp_regen = (base_hp_regen * profile.hp_regen_mul).max(0.0) as f32;
+    let _ = hot_world.set_regen(npc_id, hp_regen, mp_regen, cp_regen);
+    npc_world.zaken_state.insert(npc_id, profile);
+    Some(profile)
+}
+
+/// Applies Zaken's canonical day/night HP regen multiplier and self-teleport flag
+/// to a single living Zaken (`12374`) instance and enforces lair bounds safety.
+pub(super) fn apply_zaken_day_night_state(
+    state: &mut WorldState,
+    npc_id: u32,
+    is_night: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<ZakenDayNightState> {
+    let profile = apply_zaken_day_night_state_inner(
+        &mut state.npc_world,
+        &mut state.hot_world,
+        npc_id,
+        is_night,
+    )?;
+    enforce_zaken_lair_safety(state, npc_id, outbound);
+    Some(profile)
+}
+
+/// Synchronizes every living Zaken (`12374`) instance with the current game day/night flag.
+pub(super) fn sync_zaken_day_night_state(
+    state: &mut WorldState,
+    is_night: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> usize {
+    let zaken_ids: Vec<u32> = state
+        .npc_world
+        .npcs
+        .iter()
+        .filter(|(_, n)| !n.dead && n.template.self_id == l2_world_data::spawn::ZAKEN_SELF_ID)
+        .map(|(&id, _)| id)
+        .collect();
+    let mut updated = 0usize;
+    for npc_id in zaken_ids {
+        if apply_zaken_day_night_state(state, npc_id, is_night, outbound).is_some() {
+            updated += 1;
+        }
+    }
+    updated
+}
+
+/// Resets a living Zaken (`12374`) back inside safe ship lair bounds if its
+/// position is non-finite or escaped the lair volume. Returns `true` when reset.
+pub(super) fn enforce_zaken_lair_safety(
+    state: &mut WorldState,
+    npc_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let is_living_zaken = state
+        .npc_world
+        .npcs
+        .get(&npc_id)
+        .is_some_and(|n| !n.dead && n.template.self_id == l2_world_data::spawn::ZAKEN_SELF_ID);
+    if !is_living_zaken {
+        return false;
+    }
+    let Some(snap) = state.hot_world.get_entity(npc_id) else {
+        return false;
+    };
+    if is_inside_zaken_lair(snap.x, snap.y, snap.z) {
+        return false;
+    }
+    raid_boss_leash_reset_home(state, npc_id, outbound);
+    true
+}
+
+/// Daytime-only Zaken self-teleport (`4222`) into one of the 15 canonical ship rooms.
+/// Fails closed during night, unknown period, death, or for non-Zaken NPCs.
+// Reserved for L2 Zaken combat AI daytime room self-teleport (skill 4222).
+#[allow(dead_code)]
+pub(super) fn zaken_teleport_to_room(
+    state: &mut WorldState,
+    npc_id: u32,
+    room_index: usize,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let is_living_zaken = state
+        .npc_world
+        .npcs
+        .get(&npc_id)
+        .is_some_and(|n| !n.dead && n.template.self_id == l2_world_data::spawn::ZAKEN_SELF_ID);
+    if !is_living_zaken {
+        return false;
+    }
+    let can_teleport = state
+        .npc_world
+        .zaken_state
+        .get(&npc_id)
+        .map(|s| s.self_teleport_enabled)
+        .unwrap_or_else(|| state.npc_world.last_is_night == Some(false));
+    if !can_teleport {
+        return false;
+    }
+    let (rx, ry, rz) = ZAKEN_ROOM_COORDS[room_index % ZAKEN_ROOM_COORDS.len()];
+    let head = state.npc_world.npcs.get(&npc_id).map(|n| n.head).unwrap_or(0);
+    teleport_npc_to(state, npc_id, rx, ry, rz, head, outbound);
+    state.npc_world.npc_hate.remove(&npc_id);
+    state.npc_world.npc_pathfind_fails.remove(&npc_id);
+    if let Some(snap) = state.hot_world.get_entity(npc_id) {
+        let _ = state.hot_world.set_flags(npc_id, snap.flags & !FLAG_COMBAT);
+    }
+    if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+        n.combat = None;
+        n.state_attack = false;
+        n.state_run = false;
+    }
+    true
 }
 
 /// Whether the NPC has at least one C4 spoil group with items; only such
@@ -1648,13 +2144,28 @@ pub(super) fn spawn_initial_npcs(
     hot_world: &mut HotWorldEngine,
     aoi_grid: &mut SpatialGrid2D,
 ) -> usize {
-    spawn_initial_npcs_for_period(
+    let now_unix_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis().min(i64::MAX as u128) as i64)
+        .unwrap_or(0);
+    let world_is_night = super::world_time::is_game_night(now_unix_ms);
+    let spawned = spawn_initial_npcs_for_period(
         world_data,
         npc_world,
         hot_world,
         aoi_grid,
-        super::stat_sources::is_game_night_now(),
-    )
+        world_is_night,
+    );
+    // Reconcile Zaken immediately for the `05:00..05:59` game-hour window where
+    // world spawns remain in night mode while Zaken switches to day mode.
+    let zaken_is_night = is_zaken_night_at(now_unix_ms);
+    if zaken_is_night != world_is_night {
+        let zids: Vec<u32> = npc_world.zaken_state.keys().copied().collect();
+        for zid in zids {
+            apply_zaken_day_night_state_inner(npc_world, hot_world, zid, zaken_is_night);
+        }
+    }
+    spawned
 }
 
 pub(super) fn spawn_initial_npcs_for_period(
@@ -1714,6 +2225,11 @@ pub(super) fn spawn_initial_npcs_for_period(
                 aoi_grid,
             );
             spawned += added.len();
+            if spawn_def.self_id == l2_world_data::spawn::ZAKEN_SELF_ID {
+                for &(zaken_oid, _, _, _) in &added {
+                    apply_zaken_day_night_state_inner(npc_world, hot_world, zaken_oid, is_night);
+                }
+            }
             if !added.is_empty() && npc_world.leader_minion_defs.contains_key(&spawn_def.self_id) {
                 for (leader_oid, lx, ly, lz) in added {
                     spawned += spawn_minions_for_leader(
@@ -2103,10 +2619,99 @@ pub(super) fn despawn_linked_minions_of_leader(
     }
 }
 
+#[cfg(any(feature = "bots", test))]
+fn cleanup_sessions_for_despawned_npc(
+    sessions: &mut HashMap<u64, ConnSession>,
+    npc_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let del_pkt = encode_delete_ob(npc_id as i32);
+    let npc_i32 = npc_id as i32;
+    for (&conn_id, session) in sessions.iter_mut() {
+        if session.target_id == Some(npc_i32) {
+            session.target_id = None;
+        }
+        if session
+            .active_npc_talk
+            .as_ref()
+            .is_some_and(|t| t.object_id == npc_id)
+        {
+            session.active_npc_talk = None;
+        }
+        if session.player_approach.is_some_and(|a| a.target_id == npc_id) {
+            session.player_approach = None;
+        }
+        if session.skill_approach.is_some_and(|a| a.target_id == npc_id) {
+            session.skill_approach = None;
+        }
+        if session.combat.auto_target_id == Some(npc_id) {
+            session.combat.auto_target_id = None;
+        }
+        if session.combat.repeat_target_id == Some(npc_id) {
+            session.combat.repeat_target_id = None;
+        }
+        if session
+            .combat
+            .pending_hit
+            .is_some_and(|hit| hit.target_id == npc_id)
+        {
+            session.combat.clear_pending_hits();
+        } else {
+            session.combat.extra_hits.retain(|hit| hit.target_id != npc_id);
+        }
+        if session.known_npcs.remove(&npc_id) {
+            if let Some(framed) = session.frame_outbound(&del_pkt) {
+                outbound.push(OutboundCmd::Send(conn_id, framed));
+            }
+        }
+    }
+}
+
+/// Split-borrow single-owner kill bridge used by autonomous cold-epic ticks so
+/// `WorldState.sim` can stay borrowed while cleaning up boss, minions, spatial
+/// grids, and viewer sessions with `DeleteObject` packets.
+#[cfg(any(feature = "bots", test))]
+pub(super) fn kill_open_world_grand_boss_with_sessions(
+    npc_world: &mut NpcWorld,
+    hot_world: &mut HotWorldEngine,
+    aoi_grid: &mut SpatialGrid2D,
+    sessions: &mut HashMap<u64, ConnSession>,
+    npc_id: u32,
+    mono_now_ms: u64,
+    epoch_now_ms: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<OpenWorldGrandBossKill> {
+    if npc_world
+        .validate_open_world_grand_boss_kill(hot_world, npc_id)
+        .is_none()
+    {
+        return None;
+    }
+    let minion_ids = npc_world
+        .minions_by_leader
+        .get(&npc_id)
+        .cloned()
+        .unwrap_or_default();
+    let kill = npc_world.kill_open_world_grand_boss(
+        hot_world,
+        aoi_grid,
+        npc_id,
+        mono_now_ms,
+        epoch_now_ms,
+    )?;
+    cleanup_sessions_for_despawned_npc(sessions, npc_id, outbound);
+    for mid in minion_ids {
+        cleanup_sessions_for_despawned_npc(sessions, mid, outbound);
+    }
+    Some(kill)
+}
+
 /// Caches resolved minion templates/metadata on `NpcWorld` so boss/leader
 /// respawns can spawn minions without borrowing `LoadedWorldData`.
 pub(super) fn hydrate_leader_minion_defs(world_data: &LoadedWorldData, npc_world: &mut NpcWorld) {
-    if world_data.minion_groups.is_empty() {
+    if world_data.minion_groups.is_empty()
+        && !world_data.npc_templates.contains_key(&ARCHANGEL_SELF_ID)
+    {
         return;
     }
     for (&boss_id, defs) in &world_data.minion_groups {
@@ -2165,6 +2770,42 @@ pub(super) fn hydrate_leader_minion_defs(world_data: &LoadedWorldData, npc_world
                 .insert(boss_id, Arc::from(resolved.into_boxed_slice()));
         }
     }
+    // Baium (`12372`) spawns five non-respawning Archangels (`12373`) at fixed
+    // Tower of Insolence 14F coordinates (kept in code so the static raid-boss
+    // minion table row count stays unchanged).
+    if !npc_world
+        .leader_minion_defs
+        .contains_key(&l2_world_data::spawn::BAIUM_SELF_ID)
+    {
+        if let Some(tmpl) = world_data.npc_templates.get(&ARCHANGEL_SELF_ID) {
+            let aggro_radius = world_data
+                .npc_aggro_ranges
+                .get(&ARCHANGEL_SELF_ID)
+                .copied()
+                .unwrap_or(DEFAULT_HOSTILE_AGGRO_RANGE);
+            let (clan_name, help_radius) = world_data
+                .npc_clans
+                .get(&ARCHANGEL_SELF_ID)
+                .map(|c| (Arc::from(c.clan_name.as_str()), c.help_radius))
+                .unwrap_or_else(|| (Arc::from(""), 0.0));
+            let spec = ResolvedMinionSpec {
+                template: Arc::clone(tmpl),
+                min: BAIUM_ARCHANGEL_COORDS.len() as u32,
+                max: BAIUM_ARCHANGEL_COORDS.len() as u32,
+                respawn_sec: 0,
+                respawn_jitter_sec: 0,
+                coords: BAIUM_ARCHANGEL_COORDS.to_vec(),
+                offsets: Vec::new(),
+                aggro_radius,
+                clan_name,
+                help_radius,
+                has_spoils: npc_has_spoils(world_data, ARCHANGEL_SELF_ID),
+            };
+            npc_world
+                .leader_minion_defs
+                .insert(l2_world_data::spawn::BAIUM_SELF_ID, Arc::from([spec]));
+        }
+    }
 }
 
 /// Spawns minion adds for a newly spawned boss/leader instance (non-recursive).
@@ -2211,7 +2852,12 @@ pub(super) fn spawn_minions_for_leader_with_geo(
     aoi_grid: &mut SpatialGrid2D,
     mut geodata: Option<&mut super::geodata::NativeGeodata>,
 ) -> Vec<(u32, i32, i32)> {
-    if npc_world.minion_leader_by_npc.contains_key(&leader_oid) {
+    if npc_world.minion_leader_by_npc.contains_key(&leader_oid)
+        || npc_world.minions_by_leader.get(&leader_oid).is_some_and(|mids| {
+            mids.iter()
+                .any(|mid| npc_world.npcs.get(mid).is_some_and(|n| !n.dead))
+        })
+    {
         return Vec::new();
     }
     let Some(specs) = npc_world.leader_minion_defs.get(&boss_template_id).cloned() else {
@@ -2492,6 +3138,22 @@ pub(super) fn tick_npc_lifecycle_with_store(
             .social_assist_spawn_at_ms
             .retain(|_, &mut spawned| !l2_hot_world_core::social_assist_spawn_ready(now_ms, spawned));
     }
+    if !state.npc_world.zaken_state.is_empty() {
+        let zaken_night = is_zaken_night_at(state.epoch_now_ms());
+        let zaken_ids: Vec<u32> = state.npc_world.zaken_state.keys().copied().collect();
+        for zid in zaken_ids {
+            if state
+                .npc_world
+                .zaken_state
+                .get(&zid)
+                .is_some_and(|s| s.is_night != zaken_night)
+            {
+                apply_zaken_day_night_state(state, zid, zaken_night, outbound);
+            } else {
+                enforce_zaken_lair_safety(state, zid, outbound);
+            }
+        }
+    }
     while let Some(Reverse(top)) = state.npc_world.pending_decays.peek() {
         if top.at_ms > now_ms {
             break;
@@ -2771,6 +3433,10 @@ pub(super) fn tick_npc_lifecycle_with_store(
                     show_monster_level,
                     outbound,
                 );
+            }
+            if boss_id == l2_world_data::spawn::ZAKEN_SELF_ID {
+                let zaken_night = is_night && is_zaken_night_at(state.epoch_now_ms());
+                apply_zaken_day_night_state(state, npc_id, zaken_night, outbound);
             }
         }
         state.npc_world.aggro_spawn_at_ms = 0;
@@ -3312,15 +3978,35 @@ pub(super) fn raid_boss_leash_reset_home(
     boss_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((home_x, home_y, home_z, head, max_hp, max_mp)) = state
+    let Some((self_id, mut home_x, mut home_y, mut home_z, head, max_hp, max_mp)) = state
         .npc_world
         .npcs
         .get(&boss_id)
         .filter(|n| !n.dead)
-        .map(|n| (n.home_x, n.home_y, n.home_z, n.head, n.template.effective_max_hp().max(1.0) as f32, n.template.max_mp.max(0.0) as f32))
+        .map(|n| {
+            (
+                n.template.self_id,
+                n.home_x,
+                n.home_y,
+                n.home_z,
+                n.head,
+                n.template.effective_max_hp().max(1.0) as f32,
+                n.template.max_mp.max(0.0) as f32,
+            )
+        })
     else {
         return;
     };
+    if self_id == l2_world_data::spawn::ZAKEN_SELF_ID
+        && !is_inside_zaken_lair(home_x as f32, home_y as f32, home_z as f32)
+    {
+        (home_x, home_y, home_z) = ZAKEN_DEFAULT_SPAWN;
+        if let Some(n) = state.npc_world.npcs.get_mut(&boss_id) {
+            n.home_x = home_x;
+            n.home_y = home_y;
+            n.home_z = home_z;
+        }
+    }
     let reset_one = |state: &mut WorldState, id: u32, x: i32, y: i32, z: i32, h: i32, mhp: f32, mmp: f32, outbound: &mut Vec<OutboundCmd>| {
         teleport_npc_to(state, id, x, y, z, h, outbound);
         let _ = state.hot_world.set_vitals(id, mhp, mhp, mmp, mmp, 0.0, 0.0);
@@ -3470,6 +4156,10 @@ pub(super) fn spawn_admin_npc(
             show_monster_level,
             outbound,
         );
+    }
+    if template_id == l2_world_data::spawn::ZAKEN_SELF_ID {
+        let zaken_night = is_zaken_night_at(state.epoch_now_ms());
+        apply_zaken_day_night_state(state, npc_id, zaken_night, outbound);
     }
     Some(npc_id)
 }
@@ -3684,11 +4374,10 @@ pub(super) fn tick_npc_wander(
 mod tests {
     use super::*;
     use l2_hot_world_core::DEFAULT_SPATIAL_CELL_SIZE;
-    use std::path::Path;
 
     #[test]
     fn real_datapack_spawns_all_npcs_including_talking_island_gremlins() {
-        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
         assert!(
             world_data.npc_aggro_ranges.len() > 1_000,
@@ -3832,7 +4521,7 @@ mod tests {
 
     #[test]
     fn is_town_guard_enforces_ascii_word_boundaries() {
-        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
         let base = world_data
             .npc_templates
@@ -3853,7 +4542,7 @@ mod tests {
 
     #[test]
     fn schedule_respawn_uses_integer_hour_schedule_for_grand_bosses() {
-        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
         let qa_tmpl = Arc::clone(world_data.npc_templates.get(&12001).expect("Queen Ant 12001"));
         let ord_tmpl = Arc::clone(world_data.npc_templates.get(&5198).expect("Gremlin 5198"));
@@ -3897,7 +4586,7 @@ mod tests {
 
     #[test]
     fn npc_wander_moves_eligible_skips_excluded_and_returns_home_after_combat() {
-        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
@@ -4191,7 +4880,7 @@ mod tests {
         assert!(!spawn_period_active(SpawnPeriod::Night, false));
         assert!(spawn_period_active(SpawnPeriod::Night, true));
 
-        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let real = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
         let mut world_data = LoadedWorldData::minimal_builtin();
         let tmpl = Arc::clone(real.npc_templates.get(&5198).expect("Gremlin 5198"));
@@ -4997,7 +5686,7 @@ mod tests {
 
     #[test]
     fn target_in_npc_spawn_territory_gates_polygon_and_z() {
-        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
         let base = world_data
             .npc_templates
@@ -6026,5 +6715,805 @@ mod random_spawn_tests {
         let control_snap = hot.get_entity(control_oid).expect("control hot entity");
         assert_ne!(control_snap.flags & FLAG_HOSTILE, 0);
         assert_eq!(control_snap.aggro_radius, 500.0);
+    }
+
+    fn wave6b_test_world_state(seed: u64) -> WorldState {
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            npc_world: NpcWorld::new(seed),
+            ground_items: GroundItemWorld::new(),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn wave6b_key_gated_grand_boss_canonical_skills_load_and_resolve() {
+        use std::collections::BTreeSet;
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+        let bindings = crate::data_loader::collect_npc_skill_bindings(&data_dir)
+            .expect("collect npc skill bindings");
+
+        let expected: &[(u32, &[(i32, i32)])] = &[
+            (
+                12_372, // Baium
+                &[
+                    (4045, 1),
+                    (4127, 1),
+                    (4128, 1),
+                    (4129, 1),
+                    (4130, 1),
+                    (4131, 1),
+                    (4135, 1),
+                    (4136, 1),
+                    (4256, 1),
+                    (4258, 1),
+                    (4291, 1),
+                ],
+            ),
+            (
+                12_373, // Archangel
+                &[(4045, 1), (4132, 1), (4133, 1), (4297, 1)],
+            ),
+            (
+                12_374, // Zaken
+                &[
+                    (4045, 1),
+                    (4216, 1),
+                    (4217, 1),
+                    (4218, 1),
+                    (4219, 1),
+                    (4220, 1),
+                    (4221, 1),
+                    (4222, 1),
+                    (4223, 1),
+                    (4224, 1),
+                    (4227, 1),
+                    (4242, 1),
+                    (4258, 1),
+                    (4290, 1),
+                ],
+            ),
+            (
+                12_899, // Valakas
+                &[
+                    (4045, 1),
+                    (4258, 1),
+                    (4299, 1),
+                    (4679, 1),
+                    (4680, 1),
+                    (4681, 1),
+                    (4682, 1),
+                    (4683, 1),
+                    (4684, 1),
+                    (4685, 1),
+                    (4687, 1),
+                    (4688, 1),
+                    (4689, 1),
+                    (4690, 1),
+                    (4691, 1),
+                    (4691, 2),
+                    (4691, 3),
+                    (4691, 4),
+                ],
+            ),
+        ];
+
+        for &(npc_id, exp_skills) in expected {
+            let actual: BTreeSet<(i32, i32)> = bindings
+                .iter()
+                .filter(|&&(nid, _, _)| nid == npc_id)
+                .map(|&(_, sid, lvl)| (sid, lvl))
+                .collect();
+            let want: BTreeSet<(i32, i32)> = exp_skills.iter().copied().collect();
+            assert_eq!(actual, want, "NPC {npc_id} canonical skill bindings mismatch");
+            for &(sid, lvl) in exp_skills {
+                let def = wd
+                    .skill_def(sid as u32)
+                    .unwrap_or_else(|| panic!("NPC {npc_id} skill {sid} missing from skill_defs"));
+                assert!(
+                    def.resolve_level_def(lvl).is_some(),
+                    "NPC {npc_id} skill {sid} lv {lvl} missing from skill_defs"
+                );
+            }
+        }
+
+        // Negative controls: bogus skill ID absent, and no cross-boss or non-canonical bindings.
+        assert!(wd.skill_def(999_999).is_none());
+        let skills_for = |id: u32| -> BTreeSet<i32> {
+            bindings
+                .iter()
+                .filter(|&&(nid, _, _)| nid == id)
+                .map(|&(_, sid, _)| sid)
+                .collect()
+        };
+        assert!(!skills_for(12_372).contains(&4683), "Baium must not have Valakas Breath");
+        assert!(!skills_for(12_372).contains(&4227), "Baium must not have Zaken Regen");
+        assert!(!skills_for(12_373).contains(&4134), "Archangel must not bind Seal Skill 4134");
+        assert!(!skills_for(12_374).contains(&4136), "Zaken must not have Baium's Gift");
+        assert!(!skills_for(12_899).contains(&4686), "Valakas must not bind unused 4686");
+    }
+
+    #[test]
+    fn wave6b_baium_archangel_minions_spawn_exact_count_without_duplicates() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+        let mut state = wave6b_test_world_state(31337);
+        let mut out = Vec::new();
+
+        // Idempotent hydration (positive control: 5 Archangel coords, non-respawning).
+        hydrate_leader_minion_defs(&wd, &mut state.npc_world);
+        hydrate_leader_minion_defs(&wd, &mut state.npc_world);
+        let baium_specs = state
+            .npc_world
+            .leader_minion_defs
+            .get(&l2_world_data::spawn::BAIUM_SELF_ID)
+            .expect("Baium Archangel minion spec must be hydrated");
+        assert_eq!(baium_specs.len(), 1);
+        assert_eq!(baium_specs[0].template.self_id, ARCHANGEL_SELF_ID);
+        assert_eq!(baium_specs[0].min, 5);
+        assert_eq!(baium_specs[0].max, 5);
+        assert_eq!(baium_specs[0].respawn_sec, 0);
+
+        let baium_oid = spawn_admin_npc(
+            &wd,
+            &mut state,
+            l2_world_data::spawn::BAIUM_SELF_ID,
+            115_213,
+            16_623,
+            10_080,
+            41_740,
+            &mut out,
+        )
+        .expect("Baium must spawn");
+        let angels = state
+            .npc_world
+            .minions_by_leader
+            .get(&baium_oid)
+            .cloned()
+            .expect("Baium must spawn linked Archangels");
+        assert_eq!(angels.len(), 5, "Baium must spawn exactly 5 Archangels");
+        for (idx, &mid) in angels.iter().enumerate() {
+            let m = state.npc_world.npcs.get(&mid).expect("Archangel instance");
+            let bp = m.blueprint.as_ref().expect("Archangel blueprint");
+            let c = bp.fixed_coord.expect("Archangel fixed coord");
+            assert_eq!(m.template.self_id, ARCHANGEL_SELF_ID);
+            assert_eq!(bp.respawn_sec, 0);
+            assert_eq!(c, BAIUM_ARCHANGEL_COORDS[idx]);
+            assert_eq!(
+                state.npc_world.minion_leader_by_npc.get(&mid).copied(),
+                Some(baium_oid)
+            );
+        }
+
+        // Negative control 1: re-calling spawn_minions_for_leader on living Baium spawns zero duplicates.
+        let dup = spawn_minions_for_leader(
+            baium_oid,
+            l2_world_data::spawn::BAIUM_SELF_ID,
+            115_213,
+            16_623,
+            10_080,
+            SpawnPeriod::Always,
+            &mut state.npc_world,
+            &mut state.hot_world,
+            &mut state.aoi_grid,
+        );
+        assert!(dup.is_empty(), "living Baium must not spawn duplicate Archangels");
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .values()
+                .filter(|n| !n.dead && n.template.self_id == ARCHANGEL_SELF_ID)
+                .count(),
+            5
+        );
+
+        // Negative control 2: Zaken and Valakas must not spawn Archangels.
+        let zaken_oid = spawn_admin_npc(
+            &wd,
+            &mut state,
+            l2_world_data::spawn::ZAKEN_SELF_ID,
+            ZAKEN_DEFAULT_SPAWN.0,
+            ZAKEN_DEFAULT_SPAWN.1,
+            ZAKEN_DEFAULT_SPAWN.2,
+            0,
+            &mut out,
+        )
+        .expect("Zaken must spawn");
+        let valakas_oid = spawn_admin_npc(
+            &wd,
+            &mut state,
+            l2_world_data::spawn::VALAKAS_SELF_ID,
+            212_852,
+            -114_842,
+            -1_632,
+            0,
+            &mut out,
+        )
+        .expect("Valakas must spawn");
+        assert!(!state.npc_world.minions_by_leader.contains_key(&zaken_oid));
+        assert!(!state.npc_world.minions_by_leader.contains_key(&valakas_oid));
+
+        // Cleanup + respawn control: despawning Baium's minions clears all 5; fresh Baium spawns 5 again.
+        despawn_linked_minions_of_leader(&mut state, baium_oid, &mut out);
+        assert!(!state.npc_world.minions_by_leader.contains_key(&baium_oid));
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .values()
+                .filter(|n| !n.dead && n.template.self_id == ARCHANGEL_SELF_ID)
+                .count(),
+            0
+        );
+        let baium2 = spawn_admin_npc(
+            &wd,
+            &mut state,
+            l2_world_data::spawn::BAIUM_SELF_ID,
+            115_213,
+            16_623,
+            10_080,
+            41_740,
+            &mut out,
+        )
+        .expect("second Baium must spawn");
+        assert_eq!(
+            state
+                .npc_world
+                .minions_by_leader
+                .get(&baium2)
+                .map(Vec::len),
+            Some(5)
+        );
+
+        // Missing-template negative control: minimal world data without 12373 does not inject a spec.
+        let empty_wd = LoadedWorldData::minimal_builtin();
+        let mut empty_nw = NpcWorld::new(1);
+        hydrate_leader_minion_defs(&empty_wd, &mut empty_nw);
+        assert!(empty_nw.leader_minion_defs.is_empty());
+    }
+
+    #[test]
+    fn wave6b_zaken_day_night_regen_teleport_and_leash_safety() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+        let mut state = wave6b_test_world_state(9001);
+        let mut out = Vec::new();
+
+        // All 15 canonical room coordinates and default spawn must sit inside safe lair bounds.
+        assert!(is_inside_zaken_lair(
+            ZAKEN_DEFAULT_SPAWN.0 as f32,
+            ZAKEN_DEFAULT_SPAWN.1 as f32,
+            ZAKEN_DEFAULT_SPAWN.2 as f32,
+        ));
+        for &(rx, ry, rz) in &ZAKEN_ROOM_COORDS {
+            assert!(
+                is_inside_zaken_lair(rx as f32, ry as f32, rz as f32),
+                "Zaken room ({rx}, {ry}, {rz}) must be inside lair bounds"
+            );
+        }
+
+        let zaken_oid = spawn_admin_npc(
+            &wd,
+            &mut state,
+            l2_world_data::spawn::ZAKEN_SELF_ID,
+            ZAKEN_DEFAULT_SPAWN.0,
+            ZAKEN_DEFAULT_SPAWN.1,
+            ZAKEN_DEFAULT_SPAWN.2,
+            0,
+            &mut out,
+        )
+        .expect("Zaken must spawn");
+        let baium_oid = spawn_admin_npc(
+            &wd,
+            &mut state,
+            l2_world_data::spawn::BAIUM_SELF_ID,
+            115_213,
+            16_623,
+            10_080,
+            41_740,
+            &mut out,
+        )
+        .expect("control Baium must spawn");
+
+        let z_base_hp = (state.npc_world.npcs.get(&zaken_oid).unwrap().template.rev_hp / 3.0) as f32;
+        let (_, z_base_mp, _) = state.hot_world.get_regen(zaken_oid).expect("Zaken regen");
+        let (b_base_hp, b_base_mp, _) = state.hot_world.get_regen(baium_oid).expect("Baium regen");
+
+        // Canonical Zaken night cutoff is game hour < 5 (00:00..04:59), whereas
+        // world day/night runs until hour 6 (00:00..05:59).
+        assert!(is_zaken_night_hour(0));
+        assert!(is_zaken_night_hour(4));
+        assert!(!is_zaken_night_hour(5));
+        assert!(!is_zaken_night_hour(6));
+        assert!(!is_zaken_night_hour(23));
+        assert!(!is_zaken_night_hour(-1));
+
+        let (h0, m0, _) = super::world_time::game_clock_hm_and_night(0);
+        let cycle_base_ms = -((h0 * 60 + m0) * 10_000);
+        let set_game_hm = |st: &mut WorldState, hour: i64, minute: i64| {
+            let target_ms = cycle_base_ms + (hour * 60 + minute) * 10_000;
+            st.sim.epoch_origin_ms = target_ms - st.now_ms() as i64;
+        };
+
+        let (_, _, world_0459) = super::world_time::game_clock_hm_and_night(cycle_base_ms + 299 * 10_000);
+        let (_, _, world_0500) = super::world_time::game_clock_hm_and_night(cycle_base_ms + 300 * 10_000);
+        let (_, _, world_0559) = super::world_time::game_clock_hm_and_night(cycle_base_ms + 359 * 10_000);
+        let (_, _, world_0600) = super::world_time::game_clock_hm_and_night(cycle_base_ms + 360 * 10_000);
+        assert!(world_0459 && world_0500 && world_0559 && !world_0600);
+        assert!(is_zaken_night_at(cycle_base_ms + 299 * 10_000));
+        assert!(!is_zaken_night_at(cycle_base_ms + 300 * 10_000));
+        assert!(!is_zaken_night_at(cycle_base_ms + 359 * 10_000));
+        assert!(!is_zaken_night_at(cycle_base_ms + 360 * 10_000));
+
+        // 04:59 game time: world night=true, Zaken night=true -> 20x HP regen, teleport blocked.
+        set_game_hm(&mut state, 4, 59);
+        sync_day_night_spawns(&wd, &mut state, world_0459, 3200.0, true, &mut out);
+        let (z_night_hp, z_night_mp, _) = state.hot_world.get_regen(zaken_oid).unwrap();
+        assert!((z_night_hp - z_base_hp * 20.0).abs() < 0.05, "night hp_regen={z_night_hp}");
+        assert!((z_night_mp - z_base_mp).abs() < 1e-4);
+        assert_eq!(
+            state.npc_world.zaken_state.get(&zaken_oid).copied(),
+            Some(ZakenDayNightState {
+                is_night: true,
+                hp_regen_mul: 20.0,
+                self_teleport_enabled: false,
+            })
+        );
+        assert!(
+            !zaken_teleport_to_room(&mut state, zaken_oid, 0, &mut out),
+            "Zaken must not self-teleport at 04:59"
+        );
+        let snap_night = state.hot_world.get_entity(zaken_oid).unwrap();
+        assert_eq!(
+            (snap_night.x as i32, snap_night.y as i32, snap_night.z as i32),
+            ZAKEN_DEFAULT_SPAWN
+        );
+
+        // Negative control: Baium regen is unaffected and cannot use Zaken teleport.
+        let (b_night_hp, b_night_mp, _) = state.hot_world.get_regen(baium_oid).unwrap();
+        assert!((b_night_hp - b_base_hp).abs() < 1e-4);
+        assert!((b_night_mp - b_base_mp).abs() < 1e-4);
+        assert!(!zaken_teleport_to_room(&mut state, baium_oid, 0, &mut out));
+
+        // 05:00 game time (same world night=true!): Zaken MUST flip to day (1x regen, teleport ON).
+        state.npc_world.npc_pathfind_fails.insert(zaken_oid, 9);
+        state.npc_world.npc_hate.insert(zaken_oid, vec![("p1".to_string(), 50.0)]);
+        set_game_hm(&mut state, 5, 0);
+        assert!(
+            !sync_day_night_spawns(&wd, &mut state, world_0500, 3200.0, true, &mut out),
+            "world period must stay unchanged at 05:00"
+        );
+        let (z_0500_hp, z_0500_mp, _) = state.hot_world.get_regen(zaken_oid).unwrap();
+        assert!((z_0500_hp - z_base_hp).abs() < 0.05, "05:00 hp_regen={z_0500_hp}");
+        assert!((z_0500_mp - z_base_mp).abs() < 1e-4);
+        assert_eq!(
+            state.npc_world.zaken_state.get(&zaken_oid).copied(),
+            Some(ZakenDayNightState {
+                is_night: false,
+                hp_regen_mul: 1.0,
+                self_teleport_enabled: true,
+            })
+        );
+
+        // 05:59 game time: still world night=true, Zaken stays day.
+        set_game_hm(&mut state, 5, 59);
+        assert!(!sync_day_night_spawns(&wd, &mut state, world_0559, 3200.0, true, &mut out));
+        assert_eq!(
+            state.npc_world.zaken_state.get(&zaken_oid).map(|s| s.is_night),
+            Some(false)
+        );
+
+        // 06:00 game time: world flips to day, Zaken stays day (1x regen, teleport ON).
+        set_game_hm(&mut state, 6, 0);
+        assert!(sync_day_night_spawns(&wd, &mut state, world_0600, 3200.0, true, &mut out));
+        let (z_day_hp, z_day_mp, _) = state.hot_world.get_regen(zaken_oid).unwrap();
+        assert!((z_day_hp - z_base_hp).abs() < 0.05, "day hp_regen={z_day_hp}");
+        assert!((z_day_mp - z_base_mp).abs() < 1e-4);
+        assert_eq!(
+            state.npc_world.zaken_state.get(&zaken_oid).copied(),
+            Some(ZakenDayNightState {
+                is_night: false,
+                hp_regen_mul: 1.0,
+                self_teleport_enabled: true,
+            })
+        );
+        assert!(
+            !enforce_zaken_lair_safety(&mut state, zaken_oid, &mut out),
+            "in-lair Zaken must not trigger leash reset"
+        );
+        assert!(zaken_teleport_to_room(&mut state, zaken_oid, 7, &mut out));
+        let snap_tp = state.hot_world.get_entity(zaken_oid).unwrap();
+        assert_eq!(
+            (snap_tp.x as i32, snap_tp.y as i32, snap_tp.z as i32),
+            ZAKEN_ROOM_COORDS[7]
+        );
+        assert!(!state.npc_world.npc_pathfind_fails.contains_key(&zaken_oid));
+        assert!(!state.npc_world.npc_hate.contains_key(&zaken_oid));
+
+        // Leash safety positive controls: outside X/Y/Z bounds and NaN coords reset safely inside lair.
+        assert!(state.hot_world.set_position(zaken_oid, 100.0, 100.0, -3_217.0));
+        state.npc_world.npc_hate.insert(zaken_oid, vec![("p1".to_string(), 99.0)]);
+        let max_hp = state.hot_world.get_entity(zaken_oid).unwrap().max_hp;
+        assert!(state.hot_world.set_vitals(zaken_oid, 100.0, max_hp, 10.0, 100.0, 0.0, 0.0));
+        assert!(
+            enforce_zaken_lair_safety(&mut state, zaken_oid, &mut out),
+            "out-of-lair Zaken must be reset to safe home"
+        );
+        let snap_reset = state.hot_world.get_entity(zaken_oid).unwrap();
+        assert!(is_inside_zaken_lair(snap_reset.x, snap_reset.y, snap_reset.z));
+        assert_eq!(
+            (snap_reset.x as i32, snap_reset.y as i32, snap_reset.z as i32),
+            ZAKEN_DEFAULT_SPAWN
+        );
+        assert!((snap_reset.hp - snap_reset.max_hp).abs() < 1.0);
+        assert!(!state.npc_world.npc_hate.contains_key(&zaken_oid));
+
+        // Corrupted out-of-lair home clamps to ZAKEN_DEFAULT_SPAWN on leash reset.
+        state.npc_world.npcs.get_mut(&zaken_oid).unwrap().home_x = 1_000;
+        state.npc_world.npcs.get_mut(&zaken_oid).unwrap().home_y = 1_000;
+        assert!(state.hot_world.set_position(zaken_oid, 1_000.0, 1_000.0, -10_000.0));
+        assert!(enforce_zaken_lair_safety(&mut state, zaken_oid, &mut out));
+        let snap_clamped = state.hot_world.get_entity(zaken_oid).unwrap();
+        assert_eq!(
+            (snap_clamped.x as i32, snap_clamped.y as i32, snap_clamped.z as i32),
+            ZAKEN_DEFAULT_SPAWN
+        );
+
+        // Non-finite position safety (NaN).
+        assert!(!is_inside_zaken_lair(f32::NAN, 218_880.0, -3_217.0));
+        assert!(!is_inside_zaken_lair(55_275.0, f32::INFINITY, -3_217.0));
+
+        // Dead Zaken negative control: ignored by safety reset and rejected by room teleport.
+        state.npc_world.npcs.get_mut(&zaken_oid).unwrap().dead = true;
+        assert!(state.hot_world.set_position(zaken_oid, 0.0, 0.0, 0.0));
+        assert!(!enforce_zaken_lair_safety(&mut state, zaken_oid, &mut out));
+        assert!(!zaken_teleport_to_room(&mut state, zaken_oid, 1, &mut out));
+    }
+
+    #[test]
+    fn wave6b_zaken_boot_init_same_period_sync_and_lifecycle_leash_safety() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+        let (h0, m0, _) = super::world_time::game_clock_hm_and_night(0);
+        let cycle_base_ms = -((h0 * 60 + m0) * 10_000);
+        let set_game_hm = |st: &mut WorldState, hour: i64, minute: i64| {
+            let target_ms = cycle_base_ms + (hour * 60 + minute) * 10_000;
+            st.sim.epoch_origin_ms = target_ms - st.now_ms() as i64;
+        };
+
+        // Night boot path: spawn_initial_npcs_for_period initializes 20x regen and zaken_state immediately.
+        let mut night_state = wave6b_test_world_state(4242);
+        spawn_initial_npcs_for_period(
+            &wd,
+            &mut night_state.npc_world,
+            &mut night_state.hot_world,
+            &mut night_state.aoi_grid,
+            true,
+        );
+        let zaken_oid = night_state
+            .npc_world
+            .npcs
+            .iter()
+            .find_map(|(&id, n)| {
+                (n.template.self_id == l2_world_data::spawn::ZAKEN_SELF_ID).then_some(id)
+            })
+            .expect("Zaken must spawn on boot");
+        let z_base_hp = (night_state.npc_world.npcs.get(&zaken_oid).unwrap().template.rev_hp / 3.0) as f32;
+        let (boot_hp, _, _) = night_state.hot_world.get_regen(zaken_oid).unwrap();
+        assert!((boot_hp - z_base_hp * 20.0).abs() < 0.05, "boot night hp_regen={boot_hp}");
+        assert_eq!(
+            night_state.npc_world.zaken_state.get(&zaken_oid).copied(),
+            Some(ZakenDayNightState {
+                is_night: true,
+                hp_regen_mul: 20.0,
+                self_teleport_enabled: false,
+            })
+        );
+
+        // Same-period sync at 04:59 keeps 20x night regen intact.
+        let mut out = Vec::new();
+        set_game_hm(&mut night_state, 4, 59);
+        assert!(!sync_day_night_spawns(&wd, &mut night_state, true, 3200.0, true, &mut out));
+        let (same_period_hp, _, _) = night_state.hot_world.get_regen(zaken_oid).unwrap();
+        assert!((same_period_hp - z_base_hp * 20.0).abs() < 0.05);
+
+        // Boot-time lair leash reset runs on tick_npc_lifecycle_with_store with zero prior flips.
+        assert!(night_state.hot_world.set_position(zaken_oid, 0.0, 0.0, -3_217.0));
+        let now_ms = night_state.wall_clock.now_ms();
+        tick_npc_lifecycle_with_store(Some(&wd), None, &mut night_state, now_ms, 3200.0, true, &mut out);
+        let reset_snap = night_state.hot_world.get_entity(zaken_oid).unwrap();
+        assert!(is_inside_zaken_lair(reset_snap.x, reset_snap.y, reset_snap.z));
+        assert_eq!(
+            (reset_snap.x as i32, reset_snap.y as i32, reset_snap.z as i32),
+            ZAKEN_DEFAULT_SPAWN
+        );
+
+        // Transition to 05:00 inside tick_npc_lifecycle_with_store flips Zaken to day (1x regen)
+        // even while world is_game_night remains true.
+        set_game_hm(&mut night_state, 5, 0);
+        tick_npc_lifecycle_with_store(Some(&wd), None, &mut night_state, now_ms, 3200.0, true, &mut out);
+        let (tick_0500_hp, _, _) = night_state.hot_world.get_regen(zaken_oid).unwrap();
+        assert!((tick_0500_hp - z_base_hp).abs() < 0.05, "tick 05:00 hp_regen={tick_0500_hp}");
+        assert_eq!(
+            night_state.npc_world.zaken_state.get(&zaken_oid).copied(),
+            Some(ZakenDayNightState {
+                is_night: false,
+                hp_regen_mul: 1.0,
+                self_teleport_enabled: true,
+            })
+        );
+
+        // Day boot path: zaken_state is populated at 1x regen and lifecycle safety resets escapes.
+        let mut day_state = wave6b_test_world_state(4243);
+        spawn_initial_npcs_for_period(
+            &wd,
+            &mut day_state.npc_world,
+            &mut day_state.hot_world,
+            &mut day_state.aoi_grid,
+            false,
+        );
+        let day_zaken = day_state
+            .npc_world
+            .npcs
+            .iter()
+            .find_map(|(&id, n)| {
+                (n.template.self_id == l2_world_data::spawn::ZAKEN_SELF_ID).then_some(id)
+            })
+            .expect("Zaken must spawn on day boot");
+        let (day_boot_hp, _, _) = day_state.hot_world.get_regen(day_zaken).unwrap();
+        assert!((day_boot_hp - z_base_hp).abs() < 0.05, "boot day hp_regen={day_boot_hp}");
+        assert_eq!(
+            day_state.npc_world.zaken_state.get(&day_zaken).copied(),
+            Some(ZakenDayNightState {
+                is_night: false,
+                hp_regen_mul: 1.0,
+                self_teleport_enabled: true,
+            })
+        );
+        set_game_hm(&mut day_state, 6, 0);
+        assert!(day_state.hot_world.set_position(day_zaken, 100.0, 200.0, -9_000.0));
+        let day_now_ms = day_state.wall_clock.now_ms();
+        tick_npc_lifecycle_with_store(Some(&wd), None, &mut day_state, day_now_ms, 3200.0, true, &mut out);
+        let day_reset = day_state.hot_world.get_entity(day_zaken).unwrap();
+        assert_eq!(
+            (day_reset.x as i32, day_reset.y as i32, day_reset.z as i32),
+            ZAKEN_DEFAULT_SPAWN
+        );
+    }
+
+    #[test]
+    fn open_world_grand_boss_bridge_excludes_key_gated_and_cleans_minions() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let mut nw = NpcWorld::new(99);
+        let mut hot = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let _ = spawn_initial_npcs_for_period(&wd, &mut nw, &mut hot, &mut grid, false);
+
+        // Spawn a synthetic key-gated Grand Boss (Baium/Zaken/Antharas/Valakas) to prove exclusion.
+        let empty_bounds: Arc<[NpcTerritoryBound]> = Arc::from([]);
+        let mut key_gated_oids = Vec::new();
+        for self_id in [
+            l2_world_data::spawn::ANTHARAS_SELF_ID,
+            l2_world_data::spawn::BAIUM_SELF_ID,
+            l2_world_data::spawn::ZAKEN_SELF_ID,
+            l2_world_data::spawn::VALAKAS_SELF_ID,
+        ] {
+            assert!(!is_open_world_grand_boss(self_id));
+            if let Some(tmpl) = wd.npc_templates.get(&self_id) {
+                let bp = Arc::new(SpawnBlueprint {
+                    template: Arc::clone(tmpl),
+                    fixed_coord: Some(NpcSpawnCoord {
+                        loc_x: 1000,
+                        loc_y: 2000,
+                        loc_z: -100,
+                        head: 0,
+                    }),
+                    bounds: Arc::clone(&empty_bounds),
+                    respawn_sec: 0,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                    aggro_radius: 0.0,
+                    clan_name: Arc::from(""),
+                    help_radius: 0.0,
+                    has_spoils: false,
+                });
+                let (oid, _, _, _) =
+                    spawn_instance_from_blueprint(&mut nw, &mut hot, &mut grid, &bp)
+                        .expect("spawn key-gated boss");
+                key_gated_oids.push((self_id, oid));
+            }
+        }
+        assert_eq!(key_gated_oids.len(), 4, "all 4 key-gated boss templates must be tested");
+
+        // Snapshots contain ONLY Queen Ant (12001), Core (12052), and Orfen (12169) — never minions or key-gated bosses.
+        let snaps = nw.open_world_grand_boss_snapshots(&hot);
+        let mut snap_self_ids: Vec<u32> = snaps.iter().map(|s| s.self_id).collect();
+        snap_self_ids.sort_unstable();
+        assert_eq!(
+            snap_self_ids,
+            vec![
+                l2_world_data::spawn::QUEEN_ANT_SELF_ID,
+                l2_world_data::spawn::CORE_SELF_ID,
+                l2_world_data::spawn::ORFEN_SELF_ID,
+            ]
+        );
+        assert!(snaps.iter().all(|s| s.alive && !s.engaged));
+
+        // Kill bridge strictly rejects all 4 key-gated bosses and Queen Ant Larva (12002).
+        for (self_id, oid) in &key_gated_oids {
+            assert!(
+                nw.kill_open_world_grand_boss(&mut hot, &mut grid, *oid, 5_000, 1_700_000_000_000)
+                    .is_none(),
+                "key-gated boss {self_id} must never be killed via open-world bridge"
+            );
+            assert!(nw.npcs.contains_key(oid));
+            assert!(hot.get_entity(*oid).is_some());
+        }
+        let qa_oid = snaps
+            .iter()
+            .find(|s| s.self_id == l2_world_data::spawn::QUEEN_ANT_SELF_ID)
+            .expect("Queen Ant snapshot")
+            .npc_id;
+        let qa_minions = nw.minions_by_leader.get(&qa_oid).cloned().expect("QA minions");
+        assert!(!qa_minions.is_empty());
+        let larva_oid = qa_minions
+            .iter()
+            .copied()
+            .find(|mid| nw.npcs.get(mid).is_some_and(|n| n.template.self_id == 12002))
+            .expect("Queen Ant Larva");
+        assert!(
+            nw.kill_open_world_grand_boss(&mut hot, &mut grid, larva_oid, 5_000, 1_700_000_000_000)
+                .is_none(),
+            "minion 12002 must never be killed via open-world bridge"
+        );
+        assert!(nw.pending_respawns.is_empty());
+
+        // Engaged check: damage contribution blocks kill until cleared.
+        nw.record_npc_damage_contrib(qa_oid, 2_000_001, 40.0, 250.0);
+        assert!(
+            nw.open_world_grand_boss_snapshots(&hot)
+                .iter()
+                .find(|s| s.npc_id == qa_oid)
+                .unwrap()
+                .engaged
+        );
+        assert!(
+            nw.kill_open_world_grand_boss(&mut hot, &mut grid, qa_oid, 5_000, 1_700_000_000_000)
+                .is_none(),
+            "engaged boss must not be stolen by cold raid"
+        );
+        nw.npc_damage_contrib.remove(&qa_oid);
+
+        // Wounded-boss check: hp + 1.0 < max_hp with empty hate/contrib/combat
+        // marks the snapshot engaged and blocks cold kill; NaN/inf fail closed,
+        // while max_hp == 0.0 does not falsely trigger the wound ratio check.
+        assert!(!NpcWorld::is_boss_hp_damaged_or_invalid(100.0, 100.0));
+        assert!(!NpcWorld::is_boss_hp_damaged_or_invalid(99.5, 100.0));
+        assert!(NpcWorld::is_boss_hp_damaged_or_invalid(98.5, 100.0));
+        assert!(!NpcWorld::is_boss_hp_damaged_or_invalid(10.0, 0.0));
+        assert!(NpcWorld::is_boss_hp_damaged_or_invalid(f64::NAN, 100.0));
+        assert!(NpcWorld::is_boss_hp_damaged_or_invalid(100.0, f64::NAN));
+        assert!(NpcWorld::is_boss_hp_damaged_or_invalid(f64::INFINITY, 100.0));
+        assert!(nw.npc_hate.get(&qa_oid).is_none_or(|h| h.is_empty()));
+        assert!(nw.npc_damage_contrib.get(&qa_oid).is_none_or(|c| c.is_empty()));
+        let qa_full = hot.get_entity(qa_oid).expect("qa entity");
+        assert!(hot.set_vitals(
+            qa_oid,
+            qa_full.max_hp - 10.0,
+            qa_full.max_hp,
+            qa_full.mp,
+            qa_full.max_mp,
+            qa_full.cp,
+            qa_full.max_cp,
+        ));
+        assert!(
+            nw.open_world_grand_boss_snapshots(&hot)
+                .iter()
+                .find(|s| s.npc_id == qa_oid)
+                .unwrap()
+                .engaged,
+            "wounded boss with empty hate/contrib must report engaged"
+        );
+        assert!(
+            nw.kill_open_world_grand_boss(&mut hot, &mut grid, qa_oid, 5_000, 1_700_000_000_000)
+                .is_none(),
+            "wounded boss with empty hate/contrib must reject cold kill"
+        );
+        assert!(hot.set_vitals(
+            qa_oid,
+            qa_full.max_hp,
+            qa_full.max_hp,
+            qa_full.mp,
+            qa_full.max_mp,
+            qa_full.cp,
+            qa_full.max_cp,
+        ));
+        assert!(
+            !nw.open_world_grand_boss_snapshots(&hot)
+                .iter()
+                .find(|s| s.npc_id == qa_oid)
+                .unwrap()
+                .engaged,
+            "restored full-HP boss must report unengaged"
+        );
+
+        // Clean kill removes boss + all linked minions from npcs/hot_world/aoi_grid,
+        // clears runtime maps, emits DeleteObject for viewers, and schedules exact integer-hour respawn.
+        let mut sessions = HashMap::new();
+        let mut viewer = ConnSession::new([0u8; 8]);
+        viewer.known_npcs.insert(qa_oid);
+        viewer.known_npcs.insert(larva_oid);
+        viewer.target_id = Some(qa_oid as i32);
+        viewer.combat.auto_target_id = Some(larva_oid);
+        sessions.insert(77, viewer);
+        let mut outbound = Vec::new();
+        let mono_now = 10_000u64;
+        let epoch_now = 1_700_000_000_000i64;
+        let kill = kill_open_world_grand_boss_with_sessions(
+            &mut nw,
+            &mut hot,
+            &mut grid,
+            &mut sessions,
+            qa_oid,
+            mono_now,
+            epoch_now,
+            &mut outbound,
+        )
+        .expect("kill unengaged Queen Ant");
+        assert_eq!(kill.self_id, l2_world_data::spawn::QUEEN_ANT_SELF_ID);
+        let delay = kill.respawn_at_ms - epoch_now;
+        assert_eq!(delay % 3_600_000, 0, "respawn delay must be integer hours");
+        assert!(
+            (19 * 3_600_000..=53 * 3_600_000).contains(&delay),
+            "Queen Ant respawn delay {delay} out of [19h, 53h]"
+        );
+        assert!(!nw.npcs.contains_key(&qa_oid));
+        assert!(hot.get_entity(qa_oid).is_none());
+        assert!(!nw.minions_by_leader.contains_key(&qa_oid));
+        assert!(!nw.npc_damage_contrib.contains_key(&qa_oid));
+        for mid in &qa_minions {
+            assert!(!nw.npcs.contains_key(mid), "minion {mid} must despawn");
+            assert!(hot.get_entity(*mid).is_none(), "minion {mid} hot entity must be removed");
+            assert!(!nw.minion_leader_by_npc.contains_key(mid));
+        }
+        assert_eq!(nw.pending_respawns.len(), 1);
+        assert_eq!(
+            nw.pending_respawns.peek().unwrap().0.at_ms,
+            mono_now + delay as u64
+        );
+        let v_after = sessions.get(&77).unwrap();
+        assert!(!v_after.known_npcs.contains(&qa_oid));
+        assert!(!v_after.known_npcs.contains(&larva_oid));
+        assert_eq!(v_after.target_id, None);
+        assert_eq!(v_after.combat.auto_target_id, None);
+        assert_eq!(outbound.len(), 2, "must emit DeleteObject for boss and known larva");
     }
 }

@@ -11,6 +11,9 @@ use std::sync::OnceLock;
 const GAME_DAY_MS: i64 = 86_400_000;
 const GAME_CYCLE_MS: i64 = 4 * 60 * 60 * 1000;
 const GAME_MINUTE_MS: i64 = 10_000;
+/// Zaken's door (`Devil_006`, ID `21240006`) open window at the start of night:
+/// 120 real seconds (12 game minutes, `00:00..00:12` in each 4-hour cycle).
+pub(super) const ZAKEN_DOOR_OPEN_WINDOW_MS: i64 = 120_000;
 
 /// JS `GameTime.isNight(Date.now())` at the given epoch milliseconds.
 pub(super) fn is_game_night(unix_ms: i64) -> bool {
@@ -21,6 +24,21 @@ pub(super) fn is_game_night(unix_ms: i64) -> bool {
 pub(super) fn game_is_night(unix_ms: i64, offset_secs: i32) -> bool {
     let (_, _, is_night) = game_clock_hm_and_night_with_offset(unix_ms, offset_secs);
     is_night
+}
+
+/// Returns `true` when Zaken's door (`Devil_006`, ID `21240006`) is within its
+/// canonical C4 open window (the first 2 real minutes / 12 game minutes after
+/// game midnight `00:00`).
+pub(super) fn is_zaken_door_open(unix_ms: i64) -> bool {
+    is_zaken_door_open_with_offset(unix_ms, local_utc_offset_seconds(unix_ms / 1000))
+}
+
+/// `is_zaken_door_open` for an explicit UTC offset in seconds.
+pub(super) fn is_zaken_door_open_with_offset(unix_ms: i64, offset_secs: i32) -> bool {
+    let local_ms = unix_ms.saturating_add(i64::from(offset_secs) * 1000);
+    let since_midnight = local_ms.rem_euclid(GAME_DAY_MS);
+    let in_cycle = since_midnight.rem_euclid(GAME_CYCLE_MS);
+    in_cycle < ZAKEN_DOOR_OPEN_WINDOW_MS
 }
 
 /// Returns `(hour, minute, is_night)` in the local game clock cycle matching `is_game_night`.
@@ -223,6 +241,56 @@ mod tests {
         // Real local offset parsing never panics and yields a plausible range.
         let parsed = local_utc_offset_seconds(local_midnight / 1000);
         assert!((-14 * 3600..=14 * 3600).contains(&parsed));
+    }
+
+    #[test]
+    fn zaken_door_open_window_matches_midnight_schedule() {
+        assert_eq!(ZAKEN_DOOR_OPEN_WINDOW_MS, 12 * GAME_MINUTE_MS);
+        // 2026-12-15 00:00 local at UTC+2 (2026-12-14 22:00 UTC).
+        let local_midnight = 1_797_285_600_000i64;
+        let offset = 2 * 3600;
+
+        // Negative control: 1ms before midnight (end of previous cycle day).
+        assert!(!is_zaken_door_open_with_offset(local_midnight - 1, offset));
+        // Positive controls: [00:00:00.000, 00:02:00.000) local = game minutes 0..12.
+        assert!(is_zaken_door_open_with_offset(local_midnight, offset));
+        assert!(is_zaken_door_open_with_offset(local_midnight + 60_000, offset));
+        assert!(is_zaken_door_open_with_offset(
+            local_midnight + ZAKEN_DOOR_OPEN_WINDOW_MS - 1,
+            offset
+        ));
+        // Negative controls: exact close boundary (00:12 game time), later night, day, and pre-wrap.
+        assert!(!is_zaken_door_open_with_offset(
+            local_midnight + ZAKEN_DOOR_OPEN_WINDOW_MS,
+            offset
+        ));
+        assert!(!is_zaken_door_open_with_offset(
+            local_midnight + 30 * 60_000,
+            offset
+        ));
+        assert!(!is_zaken_door_open_with_offset(
+            local_midnight + 60 * 60_000,
+            offset
+        ));
+        assert!(!is_zaken_door_open_with_offset(
+            local_midnight + GAME_CYCLE_MS - 1,
+            offset
+        ));
+        // Positive control: next 4-hour cycle midnight reopens; closes after 120s.
+        assert!(is_zaken_door_open_with_offset(
+            local_midnight + GAME_CYCLE_MS,
+            offset
+        ));
+        assert!(!is_zaken_door_open_with_offset(
+            local_midnight + GAME_CYCLE_MS + ZAKEN_DOOR_OPEN_WINDOW_MS,
+            offset
+        ));
+        // Negative control: UTC offset shifts the window.
+        assert!(!is_zaken_door_open_with_offset(local_midnight, 0));
+        assert!(is_zaken_door_open_with_offset(
+            local_midnight + 2 * 3_600_000,
+            0
+        ));
     }
 
     fn offset_at(tz: &LocalTimezone, epoch_secs: i64) -> i32 {

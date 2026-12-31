@@ -215,7 +215,7 @@ pub(super) fn collect_observer_overlay(
         let side = if listing.store_type == 3 { "wtb" } else { "wts" };
         market_stores.push(json!({
             "id": format!("bot:{}", listing.id),
-            "source": "afk_trade",
+            "source": listing.source,
             "conditional": false,
             "kind": "shop",
             "custodyPolicy": null,
@@ -233,7 +233,7 @@ pub(super) fn collect_observer_overlay(
                 "kind": kind,
                 "count": listing.count,
                 "price": listing.price,
-                "enchant": 0,
+                "enchant": listing.enchant,
                 "marketReason": null
             }]
         }));
@@ -430,5 +430,160 @@ mod tests {
             .unwrap();
         assert_eq!(p_json.get("isPk").and_then(Value::as_bool), Some(false));
         assert_eq!(c_json.get("isPk").and_then(Value::as_bool), Some(true));
+    }
+
+    #[test]
+    fn bot_observer_overlay_projects_real_market_listing_enchant() {
+        let world = LoadedWorldData::minimal_builtin();
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        state
+            .sim
+            .living
+            .market
+            .push(crate::game_server::bots::living_world::MarketListing {
+                id: 77,
+                afk_line_id: Some(12),
+                source: crate::game_server::bots::living_world::MARKET_SOURCE_AFK_TRADE,
+                owner_id: 77,
+                owner_name: "Seller77".to_string(),
+                self_id: 75,
+                name: "Caliburs".to_string(),
+                count: 1,
+                price: 5_000_000,
+                enchant: 7,
+                town: "Giran".to_string(),
+                store_type: 1,
+                loc_x: 82_000,
+                loc_y: 148_000,
+                loc_z: -3460,
+            });
+        let overlay = collect_observer_overlay(&state, &world, 1_000);
+        assert_eq!(overlay.market_stores.len(), 1);
+        assert_eq!(
+            overlay.market_stores[0]["source"].as_str(),
+            Some("afk_trade")
+        );
+        assert_eq!(
+            overlay.market_stores[0]["items"][0]["enchant"].as_i64(),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn bot_observer_overlay_distinguishes_afk_trade_and_fallback_sources() {
+        let world = LoadedWorldData::minimal_builtin();
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        state
+            .sim
+            .living
+            .market
+            .push(crate::game_server::bots::living_world::MarketListing {
+                id: 101,
+                afk_line_id: Some(501),
+                source: crate::game_server::bots::living_world::MARKET_SOURCE_AFK_TRADE,
+                owner_id: 101,
+                owner_name: "PersistedShop".to_string(),
+                self_id: 75,
+                name: "Caliburs".to_string(),
+                count: 1,
+                price: 5_000_000,
+                enchant: 0,
+                town: "Giran".to_string(),
+                store_type: 1,
+                loc_x: 82_000,
+                loc_y: 148_000,
+                loc_z: -3460,
+            });
+        state
+            .sim
+            .living
+            .market
+            .push(crate::game_server::bots::living_world::MarketListing {
+                id: 102,
+                afk_line_id: None,
+                source: crate::game_server::bots::living_world::MARKET_SOURCE_BOT_MERCHANT_FALLBACK,
+                owner_id: 102,
+                owner_name: "FallbackShop".to_string(),
+                self_id: 1835,
+                name: "Soulshot: No Grade".to_string(),
+                count: 100,
+                price: 10,
+                enchant: 0,
+                town: "Giran".to_string(),
+                store_type: 1,
+                loc_x: 82_050,
+                loc_y: 148_000,
+                loc_z: -3460,
+            });
+        let overlay = collect_observer_overlay(&state, &world, 1_000);
+        assert_eq!(overlay.market_stores.len(), 2);
+        assert_eq!(
+            overlay.market_stores[0]["source"].as_str(),
+            Some("afk_trade")
+        );
+        assert_eq!(
+            overlay.market_stores[1]["source"].as_str(),
+            Some("bot_merchant_fallback")
+        );
     }
 }

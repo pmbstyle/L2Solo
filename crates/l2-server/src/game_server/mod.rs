@@ -2360,6 +2360,13 @@ impl GameRuntime {
                     true,
                 );
             }
+            bots::tick_cold_epics(
+                &self.world_data,
+                &self.store,
+                &mut state,
+                epoch_now_i64,
+                &mut outbound,
+            );
             if let Some(t0) = t_bots {
                 let dt = perf::elapsed_us(t0);
                 bots_living_world_us = dt;
@@ -2500,6 +2507,7 @@ impl GameRuntime {
         let aoi_refresh_us = perf::elapsed_us(t_aoi);
 
         let t_css = Instant::now();
+        clan_hall::tick_zaken_door(&mut state, epoch_now_i64, &mut outbound);
         if clan_hall::tick_clan_halls(&self.world_data, &self.store, &mut state, epoch_now_i64) {
             bots::on_clan_hall_tick(&self.world_data, &self.store, &mut state, epoch_now_i64);
             clan::tick_clans(
@@ -2850,6 +2858,13 @@ impl GameServer {
             &store,
             &mut sim.clan_hall_regen_zones,
         );
+        if sim.config.seven_signs.enabled {
+            let boot_epoch_ms = sim.epoch_origin_ms.saturating_add(start_ms as i64);
+            let ssq_cfg = sim.config.seven_signs.clone();
+            sim.seven_signs.hydrate_from_store(&store);
+            sim.seven_signs
+                .initialize_and_persist(&ssq_cfg, boot_epoch_ms, &store);
+        }
         let runtime = Arc::new(GameRuntime {
             opts: normalized_opts.clone(),
             world_data,

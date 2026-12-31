@@ -231,6 +231,20 @@ pub(crate) fn js_max(a: f64, b: f64) -> f64 {
     }
 }
 
+/// Converts an adena shortfall into waiting hours without turning
+/// `0.0 * INFINITY` into `NaN`, while preserving `0.0` for non-positive
+/// shortfalls and propagating `NaN`.
+#[inline]
+pub(crate) fn shortfall_wait_hours(shortfall: f64, adena_to_hours: f64) -> f64 {
+    if shortfall.is_nan() {
+        f64::NAN
+    } else if shortfall > 0.0 {
+        shortfall * adena_to_hours
+    } else {
+        0.0
+    }
+}
+
 #[inline]
 pub(crate) fn cmp_js_diff(a: f64, b: f64) -> Ordering {
     let d = a - b;
@@ -472,7 +486,7 @@ impl CompiledWishGraph {
     #[inline]
     fn completion_hours(&self, rec: &PlanRecord) -> f64 {
         let wait = if self.adena_to_hours > 0.0 {
-            js_max(0.0, rec.price - self.spendable) * self.adena_to_hours
+            shortfall_wait_hours(js_max(0.0, rec.price - self.spendable), self.adena_to_hours)
         } else if rec.price > self.wallet {
             f64::INFINITY
         } else {
@@ -1608,5 +1622,81 @@ mod tests {
         // Trip 100 is shared between root and leaf 0 -> 39 unique trips total, not 40.
         assert_eq!(root.trip_entries.len(), 39);
         assert_eq!(root.price, 39.0 * 10.0 + 39.0 * 100.0);
+    }
+
+    #[test]
+    fn completion_hours_guards_zero_shortfall_with_infinite_adena_to_hours() {
+        let mut p_unaffordable = simple_path(PathKind::Buy, 900.0);
+        p_unaffordable.unit_hours = 0.5;
+        let mut p_slow = simple_path(PathKind::Buy, 100.0);
+        p_slow.unit_hours = 3.0;
+        let mut p_fast = simple_path(PathKind::Buy, 500.0); // boundary: price == spendable
+        p_fast.unit_hours = 1.0;
+
+        let paths = vec![p_unaffordable, p_slow, p_fast];
+        let nodes = vec![WishNode {
+            is_item: true,
+            exit_or_price: 100.0,
+            path_start: 0,
+            path_len: 3,
+        }];
+        // hour_adena == 0.0 => adena_to_hours == INFINITY; zero shortfall must yield 0.0, not NaN.
+        let mut g_inf = CompiledWishGraph::new(
+            nodes.clone(),
+            paths.clone(),
+            vec![],
+            vec![],
+            0.0,
+            500.0,
+            0.0,
+        )
+        .expect("valid graph");
+        assert!(g_inf.adena_to_hours.is_infinite());
+
+        let tree = g_inf
+            .solve_stockless(0, false, true)
+            .expect("ok")
+            .expect("tree");
+        let chosen = &tree.records[tree.root_plan_id.expect("root")];
+        assert_eq!(chosen.path_idx, 2, "affordable fast path (hours=1.0) must win");
+        let ch = g_inf.completion_hours(chosen);
+        assert!(ch.is_finite());
+        assert_eq!(ch, 1.0);
+
+        // Negative control: shortfall > 0.0 still produces INFINITY when adena_to_hours is INFINITY.
+        let mut rec_over = chosen.clone();
+        rec_over.price = 501.0;
+        rec_over.hours = 0.5;
+        assert_eq!(g_inf.completion_hours(&rec_over), f64::INFINITY);
+
+        // Positive control: normal positive hour_adena computes shortfall * (1 / hour_adena).
+        let g_pos = CompiledWishGraph::new(nodes, paths, vec![], vec![], 100.0, 150.0, 0.0)
+            .expect("valid graph");
+        let mut rec_affordable = chosen.clone();
+        rec_affordable.price = 100.0;
+        rec_affordable.hours = 2.0;
+        assert_eq!(g_pos.completion_hours(&rec_affordable), 2.0);
+        let mut rec_shortfall = chosen.clone();
+        rec_shortfall.price = 250.0;
+        rec_shortfall.hours = 2.0;
+        assert_eq!(g_pos.completion_hours(&rec_shortfall), 3.0);
+
+        // Negative shortfall (price < spendable) yields 0.0 wait even with INFINITY rate.
+        let mut rec_surplus = chosen.clone();
+        rec_surplus.price = 100.0;
+        rec_surplus.hours = 1.25;
+        assert_eq!(g_inf.completion_hours(&rec_surplus), 1.25);
+
+        // NaN shortfall must propagate NaN rather than collapsing to 0.0.
+        let mut rec_nan = chosen.clone();
+        rec_nan.price = f64::NAN;
+        rec_nan.hours = 1.0;
+        assert!(g_inf.completion_hours(&rec_nan).is_nan());
+        assert!(g_pos.completion_hours(&rec_nan).is_nan());
+        assert_eq!(shortfall_wait_hours(0.0, f64::INFINITY), 0.0);
+        assert_eq!(shortfall_wait_hours(-25.0, f64::INFINITY), 0.0);
+        assert_eq!(shortfall_wait_hours(-25.0, 2.0), 0.0);
+        assert!(shortfall_wait_hours(f64::NAN, 2.0).is_nan());
+        assert!(shortfall_wait_hours(f64::NAN, f64::INFINITY).is_nan());
     }
 }

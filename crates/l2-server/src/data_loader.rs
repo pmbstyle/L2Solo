@@ -6119,9 +6119,9 @@ pub fn load_npc_combat_skills(
         SKILL_CAT_SLEEP, SKILL_TARGET_ENEMY, SKILL_TARGET_FRIENDLY, SKILL_TARGET_SELF,
     };
     let mut per_npc: HashMap<u32, Vec<NpcCombatSkill>> = HashMap::new();
-    let mut seen: HashSet<(u32, i32)> = HashSet::new();
+    let mut seen: HashSet<(u32, i32, i32)> = HashSet::new();
     for &(npc_id, skill_id, level) in bindings {
-        if skill_id <= 0 || !seen.insert((npc_id, skill_id)) {
+        if skill_id <= 0 {
             continue;
         }
         let Some(def) = skill_defs.get(&(skill_id as u32)) else {
@@ -6133,6 +6133,9 @@ pub fn load_npc_combat_skills(
         let Some(lv) = def.resolve_level_def(level) else {
             continue;
         };
+        if !seen.insert((npc_id, skill_id, lv.level)) {
+            continue;
+        }
         let sem = l2_skills_core::skill_rules::resolve_rule(
             skill_id,
             lv.level,
@@ -9292,6 +9295,47 @@ mod tests {
         let warrior = map.get(&10376).expect("10376 combat skills");
         assert_eq!(warrior[0].self_id, 4743);
         assert_eq!(warrior[0].category, l2_world_data::SKILL_CAT_DAMAGE);
+    }
+
+    #[test]
+    fn load_npc_combat_skills_preserves_distinct_levels_and_dedups_same_level() {
+        let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let skill_defs = load_skill_defs(&data_dir).expect("load_skill_defs");
+        let bindings = vec![
+            (99_001u32, 4691, 1),
+            (99_001, 4691, 2),
+            (99_001, 4691, 2),
+            (99_001, 4691, 3),
+            (99_001, 4691, 4),
+            (99_001, 4691, 99), // resolves to level 4; must dedup against explicit lv 4
+            (99_001, 4032, 7),
+            (99_001, 4032, 8),
+            (99_002, 4691, 3),
+            (99_002, 4691, 3),
+        ];
+        let map = load_npc_combat_skills(&bindings, &skill_defs).expect("load_npc_combat_skills");
+
+        let npc1 = map.get(&99_001).expect("99_001 combat skills");
+        let lvls_4691: Vec<u32> = npc1
+            .iter()
+            .filter(|s| s.self_id == 4691)
+            .map(|s| s.level)
+            .collect();
+        assert_eq!(lvls_4691, vec![1, 2, 3, 4]);
+        let lvls_4032: Vec<u32> = npc1
+            .iter()
+            .filter(|s| s.self_id == 4032)
+            .map(|s| s.level)
+            .collect();
+        assert_eq!(lvls_4032, vec![7, 8]);
+
+        let npc2 = map.get(&99_002).expect("99_002 combat skills");
+        let npc2_lvls: Vec<u32> = npc2
+            .iter()
+            .filter(|s| s.self_id == 4691)
+            .map(|s| s.level)
+            .collect();
+        assert_eq!(npc2_lvls, vec![3]);
     }
 
     #[test]
