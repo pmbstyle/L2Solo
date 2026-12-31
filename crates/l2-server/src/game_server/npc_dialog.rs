@@ -885,7 +885,7 @@ fn handle_bypass_adventurer(
     _runtime: &GameRuntime,
     state: &mut WorldState,
     conn_id: u64,
-    _parts: &[&str],
+    parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let Some((char_id, has_trade, talk)) = state.sessions.get(&conn_id).and_then(|s| {
@@ -914,6 +914,10 @@ fn handle_bypass_adventurer(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
+    if parts.len() == 2 && parts[1] == "quest-info" {
+        super::GameRuntime::send_ex_show_quest_info(state, conn_id, outbound);
+        return;
+    }
     let mut alive_raids = 0usize;
     for npc in state.npc_world.npcs.values() {
         if !npc.dead && npc.template.raid_boss {
@@ -921,8 +925,7 @@ fn handle_bypass_adventurer(
         }
     }
     let html = format!(
-        "<html><body>Adventurer Guildsman:<br>Welcome, adventurer! Here you can track raid boss activity and find quests suited to your level.<br><br>Active Raid Bosses in the world: <font color=\"LEVEL\">{alive_raids}</font><br><br><a action=\"bypass -h html {}-quest\">Quest Information</a></body></html>",
-        talk.self_id
+        "<html><body>Adventurer Guildsman:<br>Welcome, adventurer! Here you can track raid boss activity and find quests suited to your level.<br><br>Active Raid Bosses in the world: <font color=\"LEVEL\">{alive_raids}</font><br><br><a action=\"bypass -h adventurer quest-info\">Quest Information</a></body></html>"
     );
     send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
 }
@@ -3438,6 +3441,12 @@ mod tests {
             },
         );
         assert!(only_action_failed(&call_adv(&mut state)), "olympiad-locked player must be rejected");
+        let call_quest_info = |st: &mut WorldState| -> Vec<Vec<u8>> {
+            let mut out = Vec::new();
+            runtime.on_html_link(st, conn_id, "adventurer quest-info", &mut out);
+            extract_packets(&out)
+        };
+        assert!(only_action_failed(&call_quest_info(&mut state)), "olympiad-locked quest-info must be rejected");
         state.sim.olympiad.spectators.remove(&i64::from(player_id));
 
         // Positive control: alive player adjacent to alive Adventurer Guildsman 8833.
@@ -3446,7 +3455,30 @@ mod tests {
         let (oid, html) = decode_npc_html(&ok_pkts[0]);
         assert_eq!(oid, adv_oid as i32);
         assert!(html.contains("Adventurer Guildsman:"), "expected NA label, got: {html}");
+        assert!(html.contains(r#"bypass -h adventurer quest-info"#), "expected ExShowQuestInfo link, got: {html}");
         assert!(!html.contains("Adventure Guild Member"));
+
+        // Positive control: quest-info emits ExShowQuestInfo (0xfe:0x0019, ch, 8B padded).
+        let qi_pkts = call_quest_info(&mut state);
+        assert_eq!(qi_pkts.len(), 1);
+        assert_eq!(qi_pkts[0].len(), 8);
+        assert_eq!(&qi_pkts[0][..3], &[0xfe, 0x19, 0x00]);
+        assert!(qi_pkts[0][3..].iter().all(|&b| b == 0));
+
+        // Negative control for quest-info: trailing args do not trigger ExShowQuestInfo.
+        let mut extra_out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "adventurer quest-info extra", &mut extra_out);
+        let extra_pkts = extract_packets(&extra_out);
+        assert_eq!(extra_pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x0f, 0x25]);
+
+        // Negative control for quest-info: non-Adventurer talk session rejected.
+        state.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7001,
+            object_id: lector_id,
+            name: "Lector".to_string(),
+            title: String::new(),
+        });
+        assert!(only_action_failed(&call_quest_info(&mut state)), "non-Adventurer quest-info must be rejected");
     }
 
     #[test]

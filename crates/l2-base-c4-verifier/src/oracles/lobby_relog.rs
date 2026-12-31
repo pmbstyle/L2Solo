@@ -43,6 +43,8 @@ const ACCOUNT_TOGGLE: &str = "headless_3";
 const CHAR_TOGGLE: &str = "HeadlessChar3";
 const ACCOUNT_BUFF_EXP: &str = "headless_4";
 const CHAR_BUFF_EXP: &str = "HeadlessChar4";
+const ACCOUNT_RACE: &str = "headless_5";
+const CHAR_RACE: &str = "HeadlessChar5";
 const SELF_HEAL_SKILL_ID: i32 = 1216;
 const SOUL_CRY_SKILL_ID: i32 = 1001;
 const DASH_SKILL_ID: i32 = 4;
@@ -1024,8 +1026,12 @@ fn run_concurrent_logout_race_probe(
     db_path: &Path,
     timeout: Duration,
 ) -> Result<String, String> {
-    let initial_adena = read_char_adena_ro(db_path, CHAR_NAME)?;
-    let initial_items = count_char_rows_ro(db_path, "items", CHAR_NAME)?;
+    // Use a dedicated unbuffed character so earlier admin-full-buff checks (20-min Wind Walk /
+    // Haste / Berserker Spirit on CHAR_NAME) cannot accelerate walking across DURABLE_MOVE_STEP_SQ
+    // before the Logout-vs-AuthLogin race barrier.
+    ensure_char_with_class(game_port, ACCOUNT_RACE, CHAR_RACE, 0, 0, timeout)?;
+    let initial_adena = read_char_adena_ro(db_path, CHAR_RACE)?;
+    let initial_items = count_char_rows_ro(db_path, "items", CHAR_RACE)?;
     let expected_items = if initial_adena > 0 {
         initial_items
     } else {
@@ -1038,7 +1044,7 @@ fn run_concurrent_logout_race_probe(
     let mut race_notes = Vec::new();
 
     for cycle in 1..=RACE_CYCLES {
-        let (mut c, ui) = login_and_read(game_port, ACCOUNT, true, 120, timeout)
+        let (mut c, ui) = login_and_read(game_port, ACCOUNT_RACE, true, 120, timeout)
             .map_err(|e| format!("cycle {cycle} login failed: {e}"))?;
         let adm_seq = c.next_seq();
         c.say(".admin", 0, None)?;
@@ -1046,7 +1052,7 @@ fn run_concurrent_logout_race_probe(
         c.wait_packet(html_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
             .map_err(|e| format!("cycle {cycle} missing .admin ActionFailed (0x25) barrier: {e}"))?;
         let give_seq = c.next_seq();
-        c.bypass(&format!("admin-give-adena {CHAR_NAME} {RACE_ADENA_PER_CYCLE}"))?;
+        c.bypass(&format!("admin-give-adena {CHAR_RACE} {RACE_ADENA_PER_CYCLE}"))?;
         c.wait_packet(give_seq, timeout, |p| {
             p.opcode == Some(0x1b)
                 || (p.opcode == Some(0x4a)
@@ -1056,13 +1062,14 @@ fn run_concurrent_logout_race_probe(
         .map_err(|e| format!("cycle {cycle} admin-give-adena produced no ack: {e}"))?;
 
         // Mutate TRUE logout-flushed state: the server tick commits movement to SQLite only on
-        // arrival or once displacement reaches DURABLE_MOVE_STEP_SQ (16u). Walking RACE_WALK_STEP
-        // (120u) and pausing ~65ms after MoveToLocation (0x01) advances hot_world >0u while keeping
-        // the move in-flight and <16u, so SQLite still holds pre_walk_x until despawn_session_actor
-        // flushes it on Logout (0x09) or stale-session AuthLogin (0x08).
+        // arrival or once displacement reaches DURABLE_MOVE_STEP_SQ (16u). On an unbuffed Lv 1
+        // Human Fighter (~126.5 u/s at 32 Hz), pausing ~45ms after MoveToLocation (0x01) advances
+        // hot_world >0u (~1-2 ticks, ~4-8u) while leaving ample headroom below 16u (~126ms) so
+        // SQLite still holds pre_walk_x until despawn_session_actor flushes it on Logout (0x09)
+        // or stale-session AuthLogin (0x08).
         let dir = if cycle % 2 == 1 { 1i32 } else { -1i32 };
         last_walk_direction = dir;
-        pre_walk_x = read_char_loc_ro(db_path, CHAR_NAME)?.0;
+        pre_walk_x = read_char_loc_ro(db_path, CHAR_RACE)?.0;
         let to_x = ui.x.saturating_add(dir * RACE_WALK_STEP);
         let actor_id = ui
             .object_id
@@ -1078,8 +1085,8 @@ fn run_concurrent_logout_race_probe(
         .map_err(|e| {
             format!("cycle {cycle} walk missing MoveToLocation (0x01) for actor {actor_id}: {e}")
         })?;
-        c.pump(Duration::from_millis(65));
-        pre_barrier_db_x = read_char_loc_ro(db_path, CHAR_NAME)?.0;
+        c.pump(Duration::from_millis(45));
+        pre_barrier_db_x = read_char_loc_ro(db_path, CHAR_RACE)?.0;
         let pre_unflushed = pre_barrier_db_x == pre_walk_x;
         if pre_unflushed {
             unflushed_cycles += 1;
@@ -1096,7 +1103,7 @@ fn run_concurrent_logout_race_probe(
         let racer_handle = std::thread::spawn(move || -> Result<(), String> {
             racer_barrier.wait();
             let since = racer_sock.next_seq();
-            racer_sock.game_auth_login(ACCOUNT, 0, 0)?;
+            racer_sock.game_auth_login(ACCOUNT_RACE, 0, 0)?;
             let info = racer_sock.wait_char_select(since, timeout)?;
             if info.chars.is_empty() {
                 racer_sock.close_now();
@@ -1124,7 +1131,7 @@ fn run_concurrent_logout_race_probe(
             .map_err(|_| format!("cycle {cycle} racer thread panicked"))?
             .map_err(|e| format!("cycle {cycle} concurrent AuthLogin/EnterWorld failed: {e}"))?;
 
-        let post_db_x = read_char_loc_ro(db_path, CHAR_NAME)?.0;
+        let post_db_x = read_char_loc_ro(db_path, CHAR_RACE)?.0;
         let moved_delta = i64::from(post_db_x) - i64::from(pre_barrier_db_x);
         if (dir > 0 && moved_delta <= 0) || (dir < 0 && moved_delta >= 0) {
             return Err(format!(
@@ -1139,11 +1146,11 @@ fn run_concurrent_logout_race_probe(
     }
 
     let expected_adena = initial_adena.saturating_add(RACE_ADENA_PER_CYCLE * (RACE_CYCLES as i64));
-    let db_adena = read_char_adena_ro(db_path, CHAR_NAME)?;
-    let db_loc = read_char_loc_ro(db_path, CHAR_NAME)?;
-    let final_items = count_char_rows_ro(db_path, "items", CHAR_NAME)?;
+    let db_adena = read_char_adena_ro(db_path, CHAR_RACE)?;
+    let db_loc = read_char_loc_ro(db_path, CHAR_RACE)?;
+    let final_items = count_char_rows_ro(db_path, "items", CHAR_RACE)?;
 
-    let (verify_client, vui) = login_and_read(game_port, ACCOUNT, true, 200, timeout)?;
+    let (verify_client, vui) = login_and_read(game_port, ACCOUNT_RACE, true, 200, timeout)?;
     let wire_adena = items_list_adena_total(&verify_client)?;
     let wire_loc = (vui.x, vui.y, vui.z);
     verify_client

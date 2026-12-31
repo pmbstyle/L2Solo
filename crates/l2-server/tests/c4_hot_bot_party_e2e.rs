@@ -968,31 +968,59 @@ maxBots = 80
                 }
                 continue;
             };
-            let _ = client.teleport(mx + 30, my, mz);
+            if !wait_for_heal {
+                let _ = client.teleport(mx + 30, my, mz);
+            }
             tmpls.entry(mob_oid).or_insert(mob_tmpl);
             client.action(mob_oid, mx, my, mz);
-            if wait_for_heal {
-                client.attack_request(mob_oid, mx, my, mz);
-            }
+            let mut active_target = (mob_oid, mx, my, mz);
             let mut diag_casts: Vec<(i32, i32, i32)> = Vec::new();
             let mut diag_atks = 0usize;
             let mut diag_min_hp: Option<i32> = *last_hp;
-            let c_deadline = Instant::now() + Duration::from_secs(25);
+            let mut empty_mobs_since: Option<Instant> = None;
+            let c_deadline = Instant::now() + if wait_for_heal {
+                Duration::from_secs(45)
+            } else {
+                Duration::from_secs(25)
+            };
             let pull_start = Instant::now();
             while Instant::now() < c_deadline {
                 client.pump(Duration::from_millis(250));
                 // Hold swings on the heal pull until the healer casts a real heal onto wounded
-                // PartyOracle (or 16s passes), so Sword of Revolution doesn't kill the mob before
-                // the mob deals damage below 80% HP. Likewise, on the combat pull, hold swings
-                // until the armed companion emits a post-invite shot-charge SkillStarted (0x48)
-                // (or 16s passes), so the player doesn't kill the mob while the companion is
-                // applying party buffs (e.g. Shield 1040).
-                let pause_swing_for_heal =
-                    wait_for_heal && !*saw_heal && pull_start.elapsed() < Duration::from_secs(16);
+                // PartyOracle (or 30s passes, or HP drops to <= 40%), so Sword of Revolution
+                // doesn't kill the hostile Lycanthrope before it aggros (3..7s spawn grace) and
+                // deals real combat damage below the healer's 80% HP threshold. Likewise, on the
+                // combat pull, hold swings until the armed companion emits a post-invite
+                // shot-charge SkillStarted (0x48) (or 16s passes), so the player doesn't kill
+                // the mob while the companion is applying party buffs (e.g. Shield 1040).
+                let hp_critical = last_hp
+                    .zip(*max_hp_out)
+                    .is_some_and(|(hp, max)| max > 0 && hp * 100 <= max * 40);
+                let pause_swing_for_heal = wait_for_heal
+                    && !*saw_heal
+                    && !hp_critical
+                    && pull_start.elapsed() < Duration::from_secs(30);
                 let pause_swing_for_shot =
                     !wait_for_heal && !*saw_shot && pull_start.elapsed() < Duration::from_secs(16);
-                if !*saw_die && !pause_swing_for_heal && !pause_swing_for_shot {
-                    client.attack_request(mob_oid, mx, my, mz);
+                if dead.contains(&active_target.0) {
+                    if let Some((&next_oid, &(_, nx, ny, nz))) = mobs
+                        .iter()
+                        .find(|(oid, _)| !dead.contains(oid))
+                    {
+                        active_target = (next_oid, nx, ny, nz);
+                    }
+                }
+                if (!*saw_die || (wait_for_heal && !dead.contains(&active_target.0)))
+                    && !pause_swing_for_heal
+                    && !pause_swing_for_shot
+                    && !dead.contains(&active_target.0)
+                {
+                    client.attack_request(
+                        active_target.0,
+                        active_target.1,
+                        active_target.2,
+                        active_target.3,
+                    );
                 }
                 while *scan_idx < client.logged.len() {
                     let pkt = &client.logged[*scan_idx];
@@ -1116,7 +1144,9 @@ maxBots = 80
                         }
                         Some(0x12) if pkt.len() >= 5 => {
                             let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
-                            dead.insert(oid);
+                            // DeleteObject (0x12) can fire during teleport AoI refresh; remove from
+                            // live mobs without permanently marking `oid` dead so a subsequent 0x16
+                            // NpcInfo re-adds it cleanly.
                             mobs.remove(&oid);
                         }
                         _ => {}
@@ -1124,6 +1154,16 @@ maxBots = 80
                 }
                 if *saw_die && (!wait_for_heal || *saw_heal) && (wait_for_heal || *saw_shot) {
                     break;
+                }
+                if wait_for_heal && !*saw_heal && mobs.is_empty() {
+                    let since = *empty_mobs_since.get_or_insert_with(Instant::now);
+                    // Leave grace for any in-flight heal cast (e.g. Heal 1011 / Group Heal 1027)
+                    // to finish landing before pulling another wave.
+                    if since.elapsed() >= Duration::from_secs(9) {
+                        break;
+                    }
+                } else {
+                    empty_mobs_since = None;
                 }
             }
             println!(
@@ -1136,10 +1176,12 @@ maxBots = 80
         }
     };
 
-    // Spawn a real non-raid Lv20 Lycanthrope (49: 541 HP, 63 pAtk) at the player's side so it
-    // deals real combat damage dropping PartyOracle below 80% HP without killing them, proving
-    // the healer bot actively heals the injured human over the wire (0x48 -> 0x0e HP gain)
-    // and both share EXP.
+    // Spawn a real non-raid hostile Lv20 Lycanthrope (49) at the player's side so it
+    // deals real combat damage dropping PartyOracle to or below the healer's 80% HP threshold
+    // (HOT_PARTY_HEAL_NORMAL_HP_RATIO) without killing them, proving the healer bot actively
+    // heals the injured human over the wire (0x48 -> 0x76 -> 0x0e HP gain) and both share EXP.
+    // Retry up to 3 pulls, spawning a fresh Lycanthrope only when none remain alive so mobs
+    // never stack dangerously onto PartyOracle.
     let heal_mob_pos = {
         let snap_h = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
         find_bot_in_snapshot(&snap_h, |b| {
@@ -1149,54 +1191,68 @@ maxBots = 80
         .unwrap_or((support.x + 280, support.y, support.z))
     };
     let _ = client.teleport(heal_mob_pos.0, heal_mob_pos.1, heal_mob_pos.2);
-    client.open_admin();
-    let spawn_from = client.logged.len();
-    client.send_bypass(&format!(
-        "admin-spawn 49 {} {} {}",
-        heal_mob_pos.0 + 25,
-        heal_mob_pos.1,
-        heal_mob_pos.2
-    ));
-    let mut spawned_49: Option<(i32, i32, i32, i32)> = None;
-    let sp_deadline = Instant::now() + IO_TIMEOUT;
-    let mut sp_scan = spawn_from;
-    while Instant::now() < sp_deadline && spawned_49.is_none() {
-        client.pump(Duration::from_millis(120));
-        while sp_scan < client.logged.len() {
-            let pkt = &client.logged[sp_scan];
-            sp_scan += 1;
-            if let Some((oid, tmpl, mx, my, mz)) = decode_npc_info_id_and_pos(pkt) {
-                npc_tmpls.insert(oid, tmpl);
-                if tmpl == 49 {
-                    spawned_49 = Some((oid, mx, my, mz));
-                    seen_mobs_live.insert(oid, (tmpl, mx, my, mz));
+    seen_mobs_live.clear();
+    let mut spawned_heal_oids: HashSet<i32> = HashSet::new();
+    for heal_wave in 0..3 {
+        if saw_human_heal {
+            break;
+        }
+        let has_alive_heal_mob = spawned_heal_oids
+            .iter()
+            .any(|oid| !dead_or_deleted.contains(oid) && seen_mobs_live.contains_key(oid));
+        if !has_alive_heal_mob {
+            client.open_admin();
+            let spawn_from = client.logged.len();
+            client.send_bypass(&format!(
+                "admin-spawn 49 {} {} {}",
+                heal_mob_pos.0 + 25,
+                heal_mob_pos.1,
+                heal_mob_pos.2
+            ));
+            let mut spawned_49: Option<(i32, i32, i32, i32)> = None;
+            let sp_deadline = Instant::now() + IO_TIMEOUT;
+            let mut sp_scan = spawn_from;
+            while Instant::now() < sp_deadline && spawned_49.is_none() {
+                client.pump(Duration::from_millis(120));
+                while sp_scan < client.logged.len() {
+                    let pkt = &client.logged[sp_scan];
+                    sp_scan += 1;
+                    if let Some((oid, tmpl, mx, my, mz)) = decode_npc_info_id_and_pos(pkt) {
+                        npc_tmpls.insert(oid, tmpl);
+                        if tmpl == 49
+                            && !dead_or_deleted.contains(&oid)
+                            && spawned_heal_oids.insert(oid)
+                        {
+                            spawned_49 = Some((oid, mx, my, mz));
+                            seen_mobs_live.insert(oid, (tmpl, mx, my, mz));
+                        }
+                    }
                 }
             }
+            let (h_oid, hx, hy, hz) = spawned_49.unwrap_or_else(|| {
+                panic!("heal wave {heal_wave}: admin-spawn 49 NpcInfo (0x16)")
+            });
+            client.action(h_oid, hx, hy, hz);
         }
+        run_pull(
+            &mut client,
+            &combat_bot,
+            &mut seen_mobs_live,
+            &mut npc_tmpls,
+            &mut dead_or_deleted,
+            &mut killed_oids,
+            &mut killed_mob_tmpls,
+            &mut scan_m,
+            &mut saw_companion_action,
+            &mut saw_shot_flash,
+            &mut saw_mob_die,
+            &mut saw_human_heal,
+            &mut last_human_hp,
+            &mut human_max_hp,
+            &mut last_heal_cast_at,
+            true,
+        );
     }
-    let (h_oid, hx, hy, hz) = spawned_49.expect("admin-spawn 49 NpcInfo (0x16)");
-    seen_mobs_live.clear();
-    seen_mobs_live.insert(h_oid, (49, hx, hy, hz));
-    client.action(h_oid, hx, hy, hz);
-    client.attack_request(h_oid, hx, hy, hz);
-    run_pull(
-        &mut client,
-        &combat_bot,
-        &mut seen_mobs_live,
-        &mut npc_tmpls,
-        &mut dead_or_deleted,
-        &mut killed_oids,
-        &mut killed_mob_tmpls,
-        &mut scan_m,
-        &mut saw_companion_action,
-        &mut saw_shot_flash,
-        &mut saw_mob_die,
-        &mut saw_human_heal,
-        &mut last_human_hp,
-        &mut human_max_hp,
-        &mut last_heal_cast_at,
-        true,
-    );
     assert!(
         saw_human_heal,
         "healer bot {} ({}) must heal injured human player (0x48 -> 0x0e HP gain)",
