@@ -1282,6 +1282,8 @@ pub(in crate::game_server) struct LivingWorld {
     enchant_rng_seq: u64,
     pub next_cold_economy_review_ms: i64,
     cold_economy_cursor: usize,
+    cold_loot_cursor: usize,
+    pending_cold_loot: HashMap<i64, super::cold_economy::PendingColdKills>,
     cold_gear_catalog: Option<super::cold_economy::ColdGearCatalog>,
     pub next_cold_manor_review_ms: i64,
     cold_manor_cursor: usize,
@@ -3687,6 +3689,15 @@ impl LivingWorld {
                 let level_changed = delta.level != bot.level;
                 let class_changed = delta.class_id != bot.class_id;
                 let kills_this_round = delta.kills;
+                let is_live_player = players.iter().any(|&(pid, _, _)| pid == bot.id);
+                if kills_this_round > 0 && !is_live_player {
+                    super::cold_economy::record_pending_cold_kills(
+                        &mut self.pending_cold_loot,
+                        bot,
+                        kills_this_round,
+                        now_ms,
+                    );
+                }
                 bot.exp = delta.exp;
                 bot.sp = delta.sp;
                 bot.adena = delta.adena;
@@ -4130,7 +4141,7 @@ impl LivingWorld {
             self.next_enchant_review_ms = now_ms + ENCHANT_REVIEW_INTERVAL_MS;
         }
         if now_ms >= self.next_cold_economy_review_ms {
-            self.review_cold_gear_economy(world, config, store, now_ms);
+            self.review_cold_gear_economy(world, config, store, players, now_ms);
             self.next_cold_economy_review_ms =
                 now_ms + super::cold_economy::COLD_ECONOMY_REVIEW_INTERVAL_MS;
         }
@@ -5332,6 +5343,7 @@ impl LivingWorld {
         world: &LoadedWorldData,
         config: &SimulationConfig,
         store: &Arc<Mutex<WorldStore>>,
+        players: &[(i64, f64, f64)],
         now_ms: i64,
     ) {
         if !config.bot_population.enabled || self.bots.is_empty() {
@@ -5343,6 +5355,8 @@ impl LivingWorld {
         let Some(catalog) = self.cold_gear_catalog.as_ref() else {
             return;
         };
+        let unavailable_ids: HashSet<i64> = players.iter().map(|&(pid, _, _)| pid).collect();
+        let rates = crate::game_server::kill_rewards::reward_rate_profile(&config.general);
         let leader_reserves: HashMap<i64, i64> = self
             .clans
             .iter()
@@ -5357,6 +5371,17 @@ impl LivingWorld {
             })
             .collect();
         self.flush_persist_barrier();
+        let _loot_report = super::cold_economy::flush_cold_hunting_loot(
+            world,
+            &mut self.pending_cold_loot,
+            &self.bots,
+            &self.by_id,
+            &unavailable_ids,
+            &rates,
+            store,
+            &mut self.cold_loot_cursor,
+            super::cold_economy::COLD_LOOT_MAX_BOTS_PER_FLUSH,
+        );
         let summary = super::cold_economy::tick_cold_gear_economy(
             world,
             catalog,
@@ -5367,6 +5392,7 @@ impl LivingWorld {
             super::cold_economy::ColdEconomyPolicy::default(),
             super::cold_economy::COLD_ECONOMY_MAX_PER_REVIEW,
             &leader_reserves,
+            &unavailable_ids,
         );
         self.cold_economy_cursor = summary.next_cursor;
         for tr in summary.transitions {

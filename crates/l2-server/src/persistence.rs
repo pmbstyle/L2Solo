@@ -932,6 +932,44 @@ pub struct ItemOwnershipSnapshot {
     pub unequipped_amount: i64,
 }
 
+/// Bulk-prefetched character and inventory snapshot used by cold-bot economy
+/// planning (`O(1)` SQLite queries per review batch instead of per-bot
+/// `character_by_id` loops).
+#[cfg(feature = "bots")]
+#[derive(Clone, Debug, Default)]
+pub struct ColdEconomyBotSnapshot {
+    pub character_id: i64,
+    pub race: i32,
+    pub level: i32,
+    pub class_id: i32,
+    pub expand_inventory_level: i32,
+    pub has_life_row: bool,
+    pub db_phase_hot: bool,
+    pub has_active_shop: bool,
+    pub items: Vec<ItemRecord>,
+    /// SQLite row ids of `items` rows carrying `petData IS NOT NULL`.
+    pub pet_item_ids: HashSet<i64>,
+}
+
+/// Conservation and query-count report emitted by [`WorldStore::grant_cold_loot_batch_atomic`].
+#[cfg(feature = "bots")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ColdLootBatchReport {
+    pub accepted_items: usize,
+    pub accepted_units: u64,
+    pub skipped_ineligible: usize,
+    pub skipped_slots: usize,
+    pub skipped_weight: usize,
+    pub skipped_adena: usize,
+    pub skipped_overflow: usize,
+    pub read_queries: usize,
+    pub write_queries: usize,
+}
+
+/// Maximum number of character ids placed inside a single SQLite `IN (...)` batch.
+#[cfg(feature = "bots")]
+const COLD_ECONOMY_SQL_CHUNK_SIZE: usize = 500;
+
 pub struct WorldStore {
     conn: Connection,
     db_path: PathBuf,
@@ -6751,6 +6789,453 @@ impl WorldStore {
             }
         }
         Ok(out)
+    }
+
+    /// Loads cold-economy character eligibility, `Expand Inventory` (`1372`)
+    /// skill level, and full positive `items` state for `char_ids` using `O(1)`
+    /// bulk `IN (...)` queries per chunk (`2` SELECTs per chunk up to 500 bots),
+    /// applying unflushed `self.pending` level and item-amount overrides.
+    #[cfg(feature = "bots")]
+    pub fn load_cold_economy_snapshots(
+        &self,
+        char_ids: &[i64],
+    ) -> io::Result<(HashMap<i64, ColdEconomyBotSnapshot>, usize)> {
+        if char_ids.is_empty() {
+            return Ok((HashMap::new(), 0));
+        }
+        let mut unique_ids = char_ids.to_vec();
+        unique_ids.sort_unstable();
+        unique_ids.dedup();
+        let mut out: HashMap<i64, ColdEconomyBotSnapshot> = HashMap::with_capacity(unique_ids.len());
+        let mut read_queries = 0usize;
+
+        for chunk in unique_ids.chunks(COLD_ECONOMY_SQL_CHUNK_SIZE) {
+            let placeholders = vec!["?"; chunk.len()].join(", ");
+            let char_sql = format!(
+                "SELECT c.id, c.race, c.level, c.classId, \
+                        COALESCE(s.level, 0), \
+                        b.characterId IS NOT NULL, \
+                        COALESCE(b.phase, ''), \
+                        EXISTS( \
+                            SELECT 1 FROM afk_trade_shops a \
+                            WHERE a.ownerId = c.id AND a.status = 'active' AND a.kind = 'shop' \
+                        ) \
+                 FROM characters c \
+                 LEFT JOIN skills s ON s.characterId = c.id AND s.selfId = 1372 \
+                 LEFT JOIN bot_life_state b ON b.characterId = c.id \
+                 WHERE c.id IN ({placeholders})"
+            );
+            let mut char_stmt = self.conn.prepare(&char_sql).map_err(sql_err)?;
+            read_queries += 1;
+            let char_rows = char_stmt
+                .query_map(rusqlite::params_from_iter(chunk.iter().copied()), |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, i64>(5)? != 0,
+                        r.get::<_, String>(6)?,
+                        r.get::<_, i64>(7)? != 0,
+                    ))
+                })
+                .map_err(sql_err)?;
+            for row in char_rows {
+                let (char_id, race, db_level, class_id, expand_lv, has_life, phase, has_shop) =
+                    row.map_err(sql_err)?;
+                let eff_level = self
+                    .pending
+                    .get(&char_id)
+                    .and_then(|p| p.experience.map(|(lvl, _, _)| lvl))
+                    .unwrap_or(db_level as i32);
+                let db_phase_hot = phase == "hot";
+                out.insert(
+                    char_id,
+                    ColdEconomyBotSnapshot {
+                        character_id: char_id,
+                        race: race as i32,
+                        level: eff_level,
+                        class_id: class_id as i32,
+                        expand_inventory_level: expand_lv as i32,
+                        has_life_row: has_life,
+                        db_phase_hot,
+                        has_active_shop: has_shop,
+                        items: Vec::new(),
+                        pet_item_ids: HashSet::new(),
+                    },
+                );
+            }
+
+            let items_sql = format!(
+                "SELECT characterId, id, selfId, name, amount, enchant, equipped, slot, \
+                        petData IS NOT NULL \
+                 FROM items \
+                 WHERE characterId IN ({placeholders}) AND amount > 0 \
+                 ORDER BY characterId, id"
+            );
+            let mut items_stmt = self.conn.prepare(&items_sql).map_err(sql_err)?;
+            read_queries += 1;
+            let item_rows = items_stmt
+                .query_map(rusqlite::params_from_iter(chunk.iter().copied()), |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, i64>(5)?,
+                        r.get::<_, i64>(6)? != 0,
+                        r.get::<_, i64>(7)?,
+                        r.get::<_, i64>(8)? != 0,
+                    ))
+                })
+                .map_err(sql_err)?;
+            for row in item_rows {
+                let (char_id, row_id, self_id_raw, name, db_amt, enchant, equipped, slot, is_pet) =
+                    row.map_err(sql_err)?;
+                let Some(snap) = out.get_mut(&char_id) else {
+                    continue;
+                };
+                let eff_amt = self
+                    .pending
+                    .get(&char_id)
+                    .and_then(|p| p.item_amounts.get(&row_id).copied())
+                    .unwrap_or(db_amt);
+                if eff_amt <= 0 {
+                    continue;
+                }
+                let self_id = u32::try_from(self_id_raw).unwrap_or(0);
+                if is_pet {
+                    snap.pet_item_ids.insert(row_id);
+                }
+                snap.items.push(self.build_item_record(
+                    row_id,
+                    self_id,
+                    name,
+                    eff_amt,
+                    enchant,
+                    equipped,
+                    slot,
+                ));
+            }
+        }
+        Ok((out, read_queries))
+    }
+
+    /// Atomically persists a bounded batch of cold-hunting item drops/spoils
+    /// inside ONE `IMMEDIATE` transaction using `O(1)` bulk reads (`2` SELECTs
+    /// per chunk up to 500 bots) and zero per-item lookup SELECTs.
+    ///
+    /// Enforces:
+    /// - DB `bot_life_state` row present, `phase != "hot"`, and no active
+    ///   `afk_trade_shops` (`kind = 'shop'`) row.
+    /// - `ADENA_ITEM_ID` (`57`) rejected/skipped so cold hunting item drops
+    ///   never double-dip flat kill Adena credited into `bot_life_state.adena`.
+    /// - Exact inventory slot capacity (`warehouse_limits::inventory_capacity`)
+    ///   and CON-based weight capacity (`LoadedWorldData::max_load_for`).
+    #[cfg(feature = "bots")]
+    pub fn grant_cold_loot_batch_atomic(
+        &mut self,
+        grants: &[(i64, Vec<AddItemSpec>)],
+    ) -> io::Result<ColdLootBatchReport> {
+        let mut report = ColdLootBatchReport::default();
+        if grants.is_empty() {
+            return Ok(report);
+        }
+        let world_data = self.world_data.clone().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "world_data required for cold loot weight and slot checks",
+            )
+        })?;
+        let mut char_ids: Vec<i64> = grants
+            .iter()
+            .filter(|(_, specs)| !specs.is_empty())
+            .map(|(cid, _)| *cid)
+            .collect();
+        if char_ids.is_empty() {
+            return Ok(report);
+        }
+        char_ids.sort_unstable();
+        char_ids.dedup();
+
+        struct BotCapState {
+            eligible: bool,
+            capacity: usize,
+            used_slots: usize,
+            max_load: f64,
+            current_weight: f64,
+            stack_rows: HashMap<u32, (i64, i64)>,
+        }
+
+        let item_mass = |sid: u32| -> f64 {
+            world_data
+                .item_wire
+                .get(&sid)
+                .map(|w| w.mass)
+                .or_else(|| world_data.static_world.get_item(sid).map(|t| t.mass))
+                .filter(|m| m.is_finite() && *m >= 0.0)
+                .unwrap_or(0.0)
+        };
+        let item_stackable = |sid: u32, fallback: bool| -> bool {
+            world_data
+                .item_wire
+                .get(&sid)
+                .map(|w| w.stackable)
+                .unwrap_or_else(|| {
+                    if world_data.static_world.get_item(sid).is_some() {
+                        world_data.static_world.is_item_stackable(sid)
+                    } else {
+                        fallback
+                    }
+                })
+        };
+        let item_name = |sid: u32, supplied: &str| -> String {
+            if !supplied.is_empty() {
+                return supplied.to_string();
+            }
+            world_data
+                .item_wire
+                .get(&sid)
+                .map(|w| w.name.clone())
+                .or_else(|| {
+                    world_data
+                        .static_world
+                        .get_item_meta(sid)
+                        .map(|m| m.name.clone())
+                })
+                .unwrap_or_default()
+        };
+
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &char_ids)?;
+
+        let mut states: HashMap<i64, BotCapState> = HashMap::with_capacity(char_ids.len());
+        for chunk in char_ids.chunks(COLD_ECONOMY_SQL_CHUNK_SIZE) {
+            let placeholders = vec!["?"; chunk.len()].join(", ");
+            let char_sql = format!(
+                "SELECT c.id, c.race, c.classId, COALESCE(s.level, 0), \
+                        b.characterId IS NOT NULL, COALESCE(b.phase, ''), \
+                        EXISTS( \
+                            SELECT 1 FROM afk_trade_shops a \
+                            WHERE a.ownerId = c.id AND a.status = 'active' AND a.kind = 'shop' \
+                        ) \
+                 FROM characters c \
+                 LEFT JOIN skills s ON s.characterId = c.id AND s.selfId = 1372 \
+                 LEFT JOIN bot_life_state b ON b.characterId = c.id \
+                 WHERE c.id IN ({placeholders})"
+            );
+            let mut char_stmt = tx.prepare(&char_sql).map_err(sql_err)?;
+            report.read_queries += 1;
+            let char_rows = char_stmt
+                .query_map(rusqlite::params_from_iter(chunk.iter().copied()), |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, i64>(4)? != 0,
+                        r.get::<_, String>(5)?,
+                        r.get::<_, i64>(6)? != 0,
+                    ))
+                })
+                .map_err(sql_err)?;
+            for row in char_rows {
+                let (char_id, race, class_id, expand_lv, has_life, phase, has_shop) =
+                    row.map_err(sql_err)?;
+                let eligible = has_life && phase != "hot" && !has_shop;
+                let capacity =
+                    crate::warehouse_limits::inventory_capacity(race as i32, expand_lv as i32);
+                let max_load = world_data.max_load_for(class_id.max(0) as u32);
+                states.insert(
+                    char_id,
+                    BotCapState {
+                        eligible,
+                        capacity,
+                        used_slots: 0,
+                        max_load: if max_load.is_finite() && max_load > 0.0 {
+                            max_load
+                        } else {
+                            0.0
+                        },
+                        current_weight: 0.0,
+                        stack_rows: HashMap::new(),
+                    },
+                );
+            }
+
+            let items_sql = format!(
+                "SELECT characterId, id, selfId, amount, enchant, petData IS NOT NULL \
+                 FROM items \
+                 WHERE characterId IN ({placeholders}) AND amount > 0 \
+                 ORDER BY characterId, id"
+            );
+            let mut items_stmt = tx.prepare(&items_sql).map_err(sql_err)?;
+            report.read_queries += 1;
+            let item_rows = items_stmt
+                .query_map(rusqlite::params_from_iter(chunk.iter().copied()), |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, i64>(5)? != 0,
+                    ))
+                })
+                .map_err(sql_err)?;
+            for row in item_rows {
+                let (char_id, row_id, self_id_raw, amount, enchant, is_pet) =
+                    row.map_err(sql_err)?;
+                let Some(st) = states.get_mut(&char_id) else {
+                    continue;
+                };
+                if amount <= 0 {
+                    continue;
+                }
+                let self_id = u32::try_from(self_id_raw).unwrap_or(0);
+                st.used_slots = st.used_slots.saturating_add(1);
+                let add_w = item_mass(self_id) * (amount as f64);
+                if add_w.is_finite() && add_w > 0.0 {
+                    st.current_weight += add_w;
+                }
+                if enchant == 0 && !is_pet && item_stackable(self_id, false) {
+                    st.stack_rows.entry(self_id).or_insert((row_id, amount));
+                }
+            }
+        }
+
+        {
+            let mut upd_stmt = tx
+                .prepare_cached("UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3")
+                .map_err(sql_err)?;
+            let mut ins_stmt = tx
+                .prepare_cached(
+                    "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                     VALUES (?1, ?2, ?3, 0, 0, 0, ?4)",
+                )
+                .map_err(sql_err)?;
+            for (char_id, specs) in grants {
+                let Some(st) = states.get_mut(char_id) else {
+                    report.skipped_ineligible += specs.len();
+                    continue;
+                };
+                if !st.eligible {
+                    report.skipped_ineligible += specs.len();
+                    continue;
+                }
+                for spec in specs {
+                    if spec.self_id == l2_world_data::ADENA_ITEM_ID {
+                        report.skipped_adena += 1;
+                        continue;
+                    }
+                    if spec.self_id == 0
+                        || spec.amount <= 0
+                        || spec.amount > i64::from(i32::MAX)
+                        || spec.enchant != 0
+                    {
+                        report.skipped_overflow += 1;
+                        continue;
+                    }
+                    let stackable = item_stackable(spec.self_id, spec.stackable);
+                    let mass = item_mass(spec.self_id);
+                    let add_weight = mass * (spec.amount as f64);
+                    let name = item_name(spec.self_id, &spec.name);
+                    if stackable {
+                        if let Some((row_id, cur_amt)) = st.stack_rows.get(&spec.self_id).copied() {
+                            let Some(new_amt) = cur_amt
+                                .checked_add(spec.amount)
+                                .filter(|&v| v <= i64::from(i32::MAX))
+                            else {
+                                report.skipped_overflow += 1;
+                                continue;
+                            };
+                            if !add_weight.is_finite()
+                                || (add_weight > 0.0
+                                    && st.current_weight + add_weight > st.max_load)
+                            {
+                                report.skipped_weight += 1;
+                                continue;
+                            }
+                            upd_stmt
+                                .execute(params![new_amt, row_id, *char_id])
+                                .map_err(sql_err)?;
+                            report.write_queries += 1;
+                            st.stack_rows.insert(spec.self_id, (row_id, new_amt));
+                            st.current_weight += add_weight;
+                            report.accepted_items += 1;
+                            report.accepted_units =
+                                report.accepted_units.saturating_add(spec.amount as u64);
+                        } else {
+                            if st.used_slots.saturating_add(1) > st.capacity {
+                                report.skipped_slots += 1;
+                                continue;
+                            }
+                            if !add_weight.is_finite()
+                                || (add_weight > 0.0
+                                    && st.current_weight + add_weight > st.max_load)
+                            {
+                                report.skipped_weight += 1;
+                                continue;
+                            }
+                            ins_stmt
+                                .execute(params![
+                                    i64::from(spec.self_id),
+                                    name,
+                                    spec.amount,
+                                    *char_id
+                                ])
+                                .map_err(sql_err)?;
+                            report.write_queries += 1;
+                            let row_id = tx.last_insert_rowid();
+                            st.stack_rows.insert(spec.self_id, (row_id, spec.amount));
+                            st.used_slots = st.used_slots.saturating_add(1);
+                            st.current_weight += add_weight;
+                            report.accepted_items += 1;
+                            report.accepted_units =
+                                report.accepted_units.saturating_add(spec.amount as u64);
+                        }
+                    } else {
+                        if spec.amount > MAX_NON_STACKABLE_AWARD {
+                            report.skipped_slots += 1;
+                            continue;
+                        }
+                        let needed_slots = spec.amount as usize;
+                        if st.used_slots.saturating_add(needed_slots) > st.capacity {
+                            report.skipped_slots += 1;
+                            continue;
+                        }
+                        if !add_weight.is_finite()
+                            || (add_weight > 0.0 && st.current_weight + add_weight > st.max_load)
+                        {
+                            report.skipped_weight += 1;
+                            continue;
+                        }
+                        for _ in 0..needed_slots {
+                            ins_stmt
+                                .execute(params![i64::from(spec.self_id), &name, 1i64, *char_id])
+                                .map_err(sql_err)?;
+                            report.write_queries += 1;
+                        }
+                        st.used_slots = st.used_slots.saturating_add(needed_slots);
+                        st.current_weight += add_weight;
+                        report.accepted_items += 1;
+                        report.accepted_units =
+                            report.accepted_units.saturating_add(spec.amount as u64);
+                    }
+                }
+            }
+        }
+
+        tx.commit().map_err(sql_err)?;
+        for char_id in char_ids {
+            self.pending.remove(&char_id);
+        }
+        Ok(report)
     }
 
     /// Returns all currently equipped, non-pet, single-unit items owned by `character_id`.
