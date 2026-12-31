@@ -188,52 +188,52 @@
             "name": "Varnish",
             "min": 1,
             "max": 1,
-            "chance": 45.10352
+            "chance": 45.679039
           },
           {
             "selfId": 1870,
             "name": "Coal",
             "min": 1,
             "max": 1,
-            "chance": 45.10352
+            "chance": 45.679039
           },
           {
             "selfId": 1874,
             "name": "Oriharukon Ore",
             "min": 1,
             "max": 1,
-            "chance": 3.006683
+            "chance": 3.045048
           },
           {
             "selfId": 3013,
             "name": "Recipe: Drake Leather Boots",
             "min": 1,
             "max": 1,
-            "chance": 2.51984
+            "chance": 1.275997
           },
           {
             "selfId": 3014,
             "name": "Recipe: Full Plate Boots",
             "min": 1,
             "max": 1,
-            "chance": 1.259755
+            "chance": 1.275829
           },
           {
             "selfId": 4039,
             "name": "Mold Glue",
             "min": 1,
             "max": 1,
-            "chance": 1.503341
+            "chance": 1.522524
           },
           {
             "selfId": 4043,
             "name": "Asofe",
             "min": 1,
             "max": 1,
-            "chance": 1.503341
+            "chance": 1.522524
           }
         ],
-        "overall": 12.1928
+        "overall": 12.03918
       }
     ],
     "spoils": [

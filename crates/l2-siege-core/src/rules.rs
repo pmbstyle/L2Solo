@@ -10,8 +10,8 @@ pub const HEADQUARTERS: i32 = 247;
 pub const ADVANCED_HEADQUARTERS: i32 = 326;
 /// C4 Siege Headquarters NPC template ID (`data/Npcs/npcs.json`).
 pub const SIEGE_HQ_NPC_ID: u32 = 12024;
-/// C4 Siege Headquarters NPC (`12024`) base max HP; Advanced HQ (`326`) doubles it.
-pub const SIEGE_HQ_BASE_MAX_HP: i64 = 158_000;
+/// C4 Siege Headquarters NPC (`12024`) base max HP (`247` = 50,000, `326` = 100,000).
+pub const SIEGE_HQ_BASE_MAX_HP: i64 = 50_000;
 /// Maximum attacking clans allowed per C4 castle siege.
 pub const MAX_SIEGE_ATTACKERS: usize = 256;
 /// Maximum defending clans allowed per C4 castle siege.
@@ -639,10 +639,38 @@ pub fn select_siege_restart_destination(
     }
 }
 
-/// Maximum distance to cast Seal of Ruler (`siege.artifacts_and_capture`).
-pub const SEAL_OF_RULER_MAX_DISTANCE: i64 = 120;
+/// Maximum cast-start distance to begin Seal of Ruler (`siege.artifacts_and_capture`).
+pub const SEAL_OF_RULER_MAX_DISTANCE: i64 = 85;
+/// Maximum effective distance while completing an active Seal of Ruler cast.
+pub const SEAL_OF_RULER_EFFECTIVE_RANGE: i64 = 400;
 
-/// Checks Seal of Ruler cast preconditions.
+/// Checks Seal of Ruler preconditions against an explicit maximum distance.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn check_seal_of_ruler_within(
+    attacker: bool,
+    leader: bool,
+    level: i32,
+    distance: i64,
+    max_distance: i64,
+    line_of_sight: bool,
+    outer_door_open: bool,
+    required_inner_open: bool,
+    already_own_seal: bool,
+) -> bool {
+    attacker
+        && leader
+        && level >= MIN_CLAN_LEVEL
+        && distance >= 0
+        && max_distance >= 0
+        && distance <= max_distance
+        && line_of_sight
+        && outer_door_open
+        && required_inner_open
+        && !already_own_seal
+}
+
+/// Checks Seal of Ruler cast-start preconditions (`SEAL_OF_RULER_MAX_DISTANCE`).
 #[allow(clippy::too_many_arguments)]
 #[inline]
 pub fn check_seal_of_ruler(
@@ -655,15 +683,17 @@ pub fn check_seal_of_ruler(
     required_inner_open: bool,
     already_own_seal: bool,
 ) -> bool {
-    attacker
-        && leader
-        && level >= MIN_CLAN_LEVEL
-        && distance >= 0
-        && distance <= SEAL_OF_RULER_MAX_DISTANCE
-        && line_of_sight
-        && outer_door_open
-        && required_inner_open
-        && !already_own_seal
+    check_seal_of_ruler_within(
+        attacker,
+        leader,
+        level,
+        distance,
+        SEAL_OF_RULER_MAX_DISTANCE,
+        line_of_sight,
+        outer_door_open,
+        required_inner_open,
+        already_own_seal,
+    )
 }
 
 /// Evaluates siege guard respawn gating (`siege.structures_and_guards`).
@@ -681,6 +711,31 @@ pub fn evaluate_siege_guard_respawn(
     let blocked = !life_tower_alive;
     let allowed = guard_dead && life_tower_alive;
     (outer_breached, allowed, blocked)
+}
+
+/// Returns `(hp_multiplier, adena_cost)` for a castle door reinforcement tier
+/// (`2` = 200% HP, `3` = 300% HP, `5` = 500% HP).
+#[inline]
+pub const fn castle_door_upgrade_spec(tier: i32) -> Option<(i64, i64)> {
+    match tier {
+        2 => Some((2, 3_000_000)),
+        3 => Some((3, 4_000_000)),
+        5 => Some((5, 5_000_000)),
+        _ => None,
+    }
+}
+
+/// Computes the Adena cost to repair a castle door from `hp` back to `max_hp`.
+/// Returns `0` when the door is undamaged or has non-positive `max_hp`.
+#[inline]
+pub fn castle_door_repair_cost(hp: i64, max_hp: i64) -> i64 {
+    if max_hp <= 0 || hp >= max_hp {
+        return 0;
+    }
+    let missing = max_hp.saturating_sub(hp.max(0));
+    (((missing as i128) * 1_000_000) / (max_hp as i128))
+        .max(1)
+        .min(i64::MAX as i128) as i64
 }
 
 /// Castle function type IDs persisted in `castle_functions`.
@@ -757,16 +812,39 @@ mod tests {
         assert_eq!(cap.former_owners_include_previous, vec![9, 3]);
 
         assert!(check_seal_of_ruler(true, true, 4, 0, true, true, true, false));
-        assert!(check_seal_of_ruler(true, true, 4, 120, true, true, true, false));
-        assert!(!check_seal_of_ruler(true, true, 4, 121, true, true, true, false));
+        assert!(check_seal_of_ruler(true, true, 4, 85, true, true, true, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 86, true, true, true, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 120, true, true, true, false));
         assert!(!check_seal_of_ruler(true, true, 4, -1, true, true, true, false));
-        assert!(!check_seal_of_ruler(false, true, 4, 100, true, true, true, false));
-        assert!(!check_seal_of_ruler(true, false, 4, 100, true, true, true, false));
-        assert!(!check_seal_of_ruler(true, true, 3, 100, true, true, true, false));
-        assert!(!check_seal_of_ruler(true, true, 4, 100, false, true, true, false));
-        assert!(!check_seal_of_ruler(true, true, 4, 100, true, false, true, false));
-        assert!(!check_seal_of_ruler(true, true, 4, 100, true, true, false, false));
-        assert!(!check_seal_of_ruler(true, true, 4, 100, true, true, true, true));
+        assert!(!check_seal_of_ruler(false, true, 4, 80, true, true, true, false));
+        assert!(!check_seal_of_ruler(true, false, 4, 80, true, true, true, false));
+        assert!(!check_seal_of_ruler(true, true, 3, 80, true, true, true, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 80, false, true, true, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 80, true, false, true, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 80, true, true, false, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 80, true, true, true, true));
+        assert!(check_seal_of_ruler_within(
+            true,
+            true,
+            4,
+            SEAL_OF_RULER_EFFECTIVE_RANGE,
+            SEAL_OF_RULER_EFFECTIVE_RANGE,
+            true,
+            true,
+            true,
+            false
+        ));
+        assert!(!check_seal_of_ruler_within(
+            true,
+            true,
+            4,
+            SEAL_OF_RULER_EFFECTIVE_RANGE + 1,
+            SEAL_OF_RULER_EFFECTIVE_RANGE,
+            true,
+            true,
+            true,
+            false
+        ));
     }
 
     #[test]
@@ -797,8 +875,8 @@ mod tests {
         assert_eq!(classify_siege_skill(247, true, true, true, 4), (true, false, true));
         assert_eq!(classify_siege_skill(326, true, true, true, 4), (true, false, true));
         assert_eq!(classify_siege_skill(326, true, true, false, 4), (false, false, true));
-        assert_eq!(siege_hq_max_hp(247), Some(158_000));
-        assert_eq!(siege_hq_max_hp(326), Some(316_000));
+        assert_eq!(siege_hq_max_hp(247), Some(50_000));
+        assert_eq!(siege_hq_max_hp(326), Some(100_000));
         assert_eq!(siege_hq_max_hp(1), None);
         let def_settings = settings(&SiegeSettingsInput {
             enabled: true,
@@ -822,7 +900,7 @@ mod tests {
         assert_eq!(select_siege_restart_destination(false, true, true), "massPlatform");
         assert_eq!(select_siege_restart_destination(false, true, false), "defenderCastle");
         assert_eq!(select_siege_restart_destination(false, false, true), "town");
-        assert_eq!(evaluate_siege_guard_respawn(&[("outer", 0, true), ("service", 316_500, false)], false, true), (true, false, true));
+        assert_eq!(evaluate_siege_guard_respawn(&[("outer", 0, true), ("service", 126_600, false)], false, true), (true, false, true));
         assert_eq!(evaluate_siege_guard_respawn(&[("outer", 100, false)], true, true), (false, true, false));
         assert_eq!(evaluate_siege_guard_respawn(&[("outer", 100, true)], true, false), (true, false, false));
 
@@ -852,10 +930,10 @@ mod tests {
         assert!(check_wyvern_mount(true, true, false, true, 0, 10).is_err());
         assert!(check_wyvern_mount(true, true, false, true, 55, 9).is_err());
 
-        assert_eq!(scale_siege_door_hp(633_000, DEFAULT_SIEGE_DOOR_HP_SCALE), 633_000);
-        assert_eq!(scale_siege_door_hp(633_000, 0.002), 1_266);
-        assert_eq!(scale_siege_door_hp(633_000, 0.0), 633_000);
-        assert_eq!(scale_siege_door_hp(633_000, f64::NAN), 633_000);
+        assert_eq!(scale_siege_door_hp(253_200, DEFAULT_SIEGE_DOOR_HP_SCALE), 253_200);
+        assert_eq!(scale_siege_door_hp(253_200, 0.002), 506);
+        assert_eq!(scale_siege_door_hp(253_200, 0.0), 253_200);
+        assert_eq!(scale_siege_door_hp(253_200, f64::NAN), 253_200);
         assert_eq!(scale_siege_door_hp(10, 0.0001), 1);
         assert_eq!(scale_siege_door_hp(0, 0.5), 0);
 
@@ -865,5 +943,17 @@ mod tests {
         assert_eq!(evaluate_castle_regen("hp", 5), (Some(5_166), 4.0, 300));
         assert_eq!(evaluate_castle_regen("mp", 3), (Some(13_750), 1.3, 30));
         assert_eq!(evaluate_castle_regen("hp", 0), (None, 1.0, 0));
+
+        assert_eq!(castle_door_upgrade_spec(2), Some((2, 3_000_000)));
+        assert_eq!(castle_door_upgrade_spec(3), Some((3, 4_000_000)));
+        assert_eq!(castle_door_upgrade_spec(5), Some((5, 5_000_000)));
+        assert_eq!(castle_door_upgrade_spec(1), None);
+        assert_eq!(castle_door_upgrade_spec(4), None);
+        assert_eq!(castle_door_repair_cost(100, 100), 0);
+        assert_eq!(castle_door_repair_cost(120, 100), 0);
+        assert_eq!(castle_door_repair_cost(0, 0), 0);
+        assert_eq!(castle_door_repair_cost(50, 100), 500_000);
+        assert_eq!(castle_door_repair_cost(0, 100), 1_000_000);
+        assert_eq!(castle_door_repair_cost(999_999, 1_000_000), 1);
     }
 }

@@ -1,8 +1,10 @@
 //! Pure C4 multi-sell / luxury-shop exchange catalogs (`7097` Galladucci,
-//! `7098` Alexandria, dual-sword blacksmiths via `crate::dual_swords`, and
-//! `12617` Santa Trainee seasonal exchanges).
+//! `7098` Alexandria, dual-sword blacksmiths via `crate::dual_swords`,
+//! `12617` Santa Trainee seasonal exchanges, and the static numbered C4
+//! exchange catalog in `multisell_data`).
 
 use crate::dual_swords;
+use crate::multisell_data;
 
 pub const CRYSTAL_D_ID: u32 = 1458;
 pub const CRYSTAL_C_ID: u32 = 1459;
@@ -10,12 +12,24 @@ pub const CRYSTAL_C_ID: u32 = 1459;
 pub const GALLADUCCI_NPC_ID: u32 = 7097;
 pub const ALEXANDRIA_NPC_ID: u32 = 7098;
 pub const SANTA_NPC_ID: u32 = 12617;
+const PUSHKIN_NPC_ID: u32 = 7300;
+/// Duty-free Seven Signs A/S dual-sword products served strictly by lists `211` and `216`
+/// (excluded from taxable Pushkin list `7300` so castle tax never hits duty-free SSQ crafts).
+const SSQ_DUTY_FREE_DUAL_IDS: &[u32] = &[5233, 5705, 5706, 6580];
 /// Canonical C4 town-blacksmith equal-tier D-grade weapon exchange list:
 /// taxable (`duty_free = false`, Adena fee) and preserves enchantment (`keep_enchanted = true`).
 pub const BLACKSMITH_D_EXCHANGE_LIST_ID: u32 = 1001;
 pub const ADENA_ITEM_ID: u32 = 57;
 /// Entry ID stride encoding `(index + 1) * 100_000 + enchant` on C4 protocol 656.
 pub const MULTISELL_ENTRY_STRIDE: i32 = 100_000;
+
+/// Sorted catalog of all canonical C4 multi-sell list IDs served by [`fetch_list`].
+pub const CATALOG_LIST_IDS: &[u32] = &[
+    4, 101, 102, 103, 104, 105, 106, 107, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211,
+    212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 251, 252, 500, 501, 502, 503, 504, 505, 506,
+    507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525,
+    526, 527, 528, 529, 530, 531, 532, 549, 599, 1001, 7097, 7098, 7300, 7678, 7846, 12617,
+];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MultiSellItem {
@@ -26,6 +40,8 @@ pub struct MultiSellItem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MultiSellEntry {
     pub result: MultiSellItem,
+    /// Additional products granted alongside `result` (e.g. bonus Adena in list 511).
+    pub extra_results: Vec<MultiSellItem>,
     pub required: Vec<MultiSellItem>,
 }
 
@@ -114,6 +130,7 @@ pub fn fetch_for_npc(list_id: u32) -> Vec<MultiSellEntry> {
             .iter()
             .map(|&(prod, c_amt, d_amt)| MultiSellEntry {
                 result: item(prod, 1),
+                extra_results: Vec::new(),
                 required: vec![item(CRYSTAL_C_ID, c_amt), item(CRYSTAL_D_ID, d_amt)],
             })
             .collect(),
@@ -121,6 +138,7 @@ pub fn fetch_for_npc(list_id: u32) -> Vec<MultiSellEntry> {
             .iter()
             .map(|&(prod, c_amt, d_amt)| MultiSellEntry {
                 result: item(prod, 1),
+                extra_results: Vec::new(),
                 required: vec![item(CRYSTAL_C_ID, c_amt), item(CRYSTAL_D_ID, d_amt)],
             })
             .collect(),
@@ -136,20 +154,24 @@ pub fn fetch_for_npc(list_id: u32) -> Vec<MultiSellEntry> {
             let mut out = Vec::with_capacity(3 + CAROLS.len());
             out.push(MultiSellEntry {
                 result: item(TREE, 1),
+                extra_results: Vec::new(),
                 required: vec![item(STAR, 4), item(BEAD, 4), item(BRANCH, 10), item(POT, 1)],
             });
             out.push(MultiSellEntry {
                 result: item(SPECIAL_TREE, 1),
+                extra_results: Vec::new(),
                 required: vec![item(TREE, 10)],
             });
             for &carol in CAROLS {
                 out.push(MultiSellEntry {
                     result: item(carol, 1),
+                    extra_results: Vec::new(),
                     required: vec![item(STAR, 1), item(BEAD, 1), item(POT, 2)],
                 });
             }
             out.push(MultiSellEntry {
                 result: item(SANTA_HAT, 1),
+                extra_results: Vec::new(),
                 required: vec![item(TREE, 10)],
             });
             out
@@ -163,15 +185,26 @@ pub fn fetch_for_npc(list_id: u32) -> Vec<MultiSellEntry> {
             };
             dual_swords::COMBINATIONS
                 .iter()
-                .filter(|c| c.station_key == station.key)
+                .filter(|c| {
+                    c.station_key == station.key
+                        && (other != PUSHKIN_NPC_ID
+                            || !SSQ_DUTY_FREE_DUAL_IDS.contains(&(c.product_id as u32)))
+                })
                 .map(|c| {
-                    let req = if c.left_id == c.right_id {
-                        vec![item(c.left_id as u32, 2)]
+                    let extras = multisell_data::dual_sword_extra_ingredients(c.product_id as u32);
+                    let mut req = Vec::with_capacity(2 + extras.len());
+                    if c.left_id == c.right_id {
+                        req.push(item(c.left_id as u32, 2));
                     } else {
-                        vec![item(c.left_id as u32, 1), item(c.right_id as u32, 1)]
-                    };
+                        req.push(item(c.left_id as u32, 1));
+                        req.push(item(c.right_id as u32, 1));
+                    }
+                    for extra in extras {
+                        req.push(item(extra.self_id, extra.amount));
+                    }
                     MultiSellEntry {
                         result: item(c.product_id as u32, 1),
+                        extra_results: Vec::new(),
                         required: req,
                     }
                 })
@@ -182,23 +215,10 @@ pub fn fetch_for_npc(list_id: u32) -> Vec<MultiSellEntry> {
 }
 
 /// Returns canonical C4 town-blacksmith dual-sword combination entries
-/// (Pushkin's low/mid dual-sword catalog) without widening `is_dual_sword_smith`.
+/// (Pushkin's catalog including required crystals, stamps, and Ancient Adena)
+/// without widening `is_dual_sword_smith`.
 pub fn town_blacksmith_dual_swords() -> Vec<MultiSellEntry> {
-    dual_swords::COMBINATIONS
-        .iter()
-        .filter(|c| c.station_key == "pushkin")
-        .map(|c| {
-            let req = if c.left_id == c.right_id {
-                vec![item(c.left_id as u32, 2)]
-            } else {
-                vec![item(c.left_id as u32, 1), item(c.right_id as u32, 1)]
-            };
-            MultiSellEntry {
-                result: item(c.product_id as u32, 1),
-                required: req,
-            }
-        })
-        .collect()
+    fetch_for_npc(PUSHKIN_NPC_ID)
 }
 
 /// Encodes a C4 multi-sell wire entry ID as `(entry_idx + 1) * 100_000 + enchant`,
@@ -227,9 +247,12 @@ pub fn decode_entry_id(entry_id: i32, keep_enchanted: bool) -> Option<(usize, i3
 }
 
 /// Returns `true` when castle residence tax applies to an ingredient line.
+/// In Chronicle 4, when a multi-sell list is not duty-free, every valid
+/// ingredient (not only Adena) contributes its reference price times quantity
+/// toward the taxed Adena base when no explicit Adena ingredient is present.
 #[inline]
 pub const fn is_taxable_ingredient(duty_free: bool, self_id: u32) -> bool {
-    !duty_free && self_id == ADENA_ITEM_ID
+    !duty_free && self_id != 0
 }
 
 /// Per-NPC multi-sell authorization allowlist preventing cross-town list spoofing
@@ -253,6 +276,7 @@ pub fn fetch_list(list_id: u32) -> Option<MultiSellListDef> {
             .iter()
             .map(|&(src, dst)| MultiSellEntry {
                 result: item(dst, 1),
+                extra_results: Vec::new(),
                 required: vec![item(src, 1), item(ADENA_ITEM_ID, D_GRADE_EXCHANGE_FEE)],
             })
             .collect();
@@ -264,13 +288,36 @@ pub fn fetch_list(list_id: u32) -> Option<MultiSellListDef> {
         });
     }
     let entries = fetch_for_npc(list_id);
-    if entries.is_empty() {
-        return None;
+    if !entries.is_empty() {
+        return Some(MultiSellListDef {
+            list_id,
+            duty_free: !is_dual_sword_smith(list_id),
+            keep_enchanted: false,
+            entries,
+        });
     }
+    let raw = multisell_data::lookup_static_list(list_id)?;
+    let entries = raw
+        .entries
+        .iter()
+        .enumerate()
+        .map(|(idx, e)| MultiSellEntry {
+            result: item(e.result.self_id, e.result.amount),
+            extra_results: multisell_data::extra_results(raw.list_id, idx)
+                .iter()
+                .map(|r| item(r.self_id, r.amount))
+                .collect(),
+            required: e
+                .required
+                .iter()
+                .map(|r| item(r.self_id, r.amount))
+                .collect(),
+        })
+        .collect();
     Some(MultiSellListDef {
-        list_id,
-        duty_free: true,
-        keep_enchanted: false,
+        list_id: raw.list_id,
+        duty_free: raw.duty_free,
+        keep_enchanted: raw.keep_enchanted,
         entries,
     })
 }
@@ -310,12 +357,42 @@ mod tests {
         assert!(is_dual_sword_smith(7300));
         assert!(!is_dual_sword_smith(GALLADUCCI_NPC_ID));
         let pushkin = fetch_for_npc(7300);
-        assert!(!pushkin.is_empty());
+        assert_eq!(pushkin.len(), 60);
+        assert!(
+            pushkin
+                .iter()
+                .all(|e| !SSQ_DUTY_FREE_DUAL_IDS.contains(&e.result.self_id)),
+            "duty-free SSQ duals (211/216) must not appear on taxable Pushkin 7300"
+        );
         assert_eq!(pushkin[0].result.self_id, 2516);
-        assert_eq!(pushkin[0].required, vec![item(123, 2)]);
+        assert_eq!(
+            pushkin[0].required,
+            vec![item(123, 2), item(CRYSTAL_D_ID, 145)]
+        );
+        let pushkin_def = fetch_list(7300).expect("list 7300");
+        assert!(!pushkin_def.duty_free);
+        assert!(!pushkin_def.keep_enchanted);
+        let helton = fetch_list(7678).expect("list 7678");
+        assert!(!helton.duty_free);
+        assert_eq!(helton.entries.len(), 25);
+        assert_eq!(helton.entries[0].result.self_id, 2566);
+        assert_eq!(
+            helton.entries[0].required,
+            vec![item(72, 1), item(75, 1), item(CRYSTAL_C_ID, 203), item(5126, 1)]
+        );
+        let wilbert = fetch_list(7846).expect("list 7846");
+        assert!(!wilbert.duty_free);
+        assert_eq!(wilbert.entries.len(), 26);
+        assert_eq!(wilbert.entries[0].result.self_id, 2576);
+        assert_eq!(
+            wilbert.entries[0].required,
+            vec![item(73, 1), item(75, 1), item(1875, 353)]
+        );
+        assert_eq!(town_blacksmith_dual_swords(), pushkin);
         assert_eq!(fetch_for_npc(SANTA_NPC_ID).len(), 13);
 
-        // Catalog metadata: 1001 is taxable + keep_enchanted; 7097/7098/7300/12617 are duty-free + +0 only.
+        // Catalog metadata: 1001 is taxable + keep_enchanted; 7300/7678/7846 are taxable + +0 only;
+        // 7097/7098/12617 are duty-free + +0 only.
         let exch = fetch_list(BLACKSMITH_D_EXCHANGE_LIST_ID).expect("list 1001");
         assert!(!exch.duty_free);
         assert!(exch.keep_enchanted);
@@ -338,8 +415,11 @@ mod tests {
         assert_eq!(decode_entry_id(100_000 + i32::from(i16::MAX) + 1, true), None);
         assert_eq!(decode_entry_id(99_999, true), None);
         assert!(is_taxable_ingredient(false, ADENA_ITEM_ID));
+        assert!(is_taxable_ingredient(false, CRYSTAL_D_ID));
+        assert!(is_taxable_ingredient(false, 1864));
         assert!(!is_taxable_ingredient(true, ADENA_ITEM_ID));
-        assert!(!is_taxable_ingredient(false, CRYSTAL_D_ID));
+        assert!(!is_taxable_ingredient(true, CRYSTAL_D_ID));
+        assert!(!is_taxable_ingredient(false, 0));
         // Per-NPC authorization allowlist prevents cross-town spoofing and tax arbitrage.
         assert!(npc_allows_list(GALLADUCCI_NPC_ID, false, GALLADUCCI_NPC_ID));
         assert!(!npc_allows_list(GALLADUCCI_NPC_ID, false, ALEXANDRIA_NPC_ID));
@@ -352,5 +432,58 @@ mod tests {
         assert!(!npc_allows_list(7283, true, GALLADUCCI_NPC_ID));
         // `fetch_for_npc(1001)` stays empty so NPC talk routing only marks real NPC IDs.
         assert!(fetch_for_npc(BLACKSMITH_D_EXCHANGE_LIST_ID).is_empty());
+        // Static numbered lists are strictly ungated at arbitrary NPCs until owning handlers wire them.
+        for gated in [201, 211, 212, 214, 513, 527] {
+            assert!(!npc_allows_list(GALLADUCCI_NPC_ID, false, gated));
+            assert!(!npc_allows_list(7300, true, gated));
+            assert!(fetch_for_npc(gated).is_empty());
+        }
+        let ssq_a = fetch_list(211).expect("list 211");
+        assert!(ssq_a.duty_free && !ssq_a.keep_enchanted);
+        assert_eq!(ssq_a.entries.len(), 3);
+        assert_eq!(ssq_a.entries[0].result.self_id, 5233);
+        assert_eq!(
+            ssq_a.entries[0].required,
+            vec![item(142, 2), item(5126, 1), item(5575, 1_953_000)]
+        );
+        let ssq_swap = fetch_list(214).expect("list 214");
+        assert!(ssq_swap.duty_free && ssq_swap.keep_enchanted);
+        assert_eq!(ssq_swap.entries.len(), 362);
+        let ssq_s = fetch_list(216).expect("list 216");
+        assert_eq!(ssq_s.entries.len(), 1);
+        assert_eq!(ssq_s.entries[0].result.self_id, 6580);
+        let list_511 = fetch_list(511).expect("list 511");
+        assert_eq!(list_511.entries.len(), 14);
+        assert_eq!(list_511.entries[10].result, item(1894, 1));
+        assert_eq!(list_511.entries[10].extra_results, vec![item(57, 210)]);
+        assert_eq!(list_511.entries[10].required, vec![item(4407, 6)]);
+        assert_eq!(list_511.entries[11].result, item(1888, 1));
+        assert_eq!(list_511.entries[11].extra_results, vec![item(57, 280)]);
+        assert_eq!(list_511.entries[11].required, vec![item(4407, 7)]);
+        assert_eq!(list_511.entries[12].result, item(1887, 1));
+        assert_eq!(list_511.entries[12].extra_results, vec![item(57, 630)]);
+        assert_eq!(list_511.entries[12].required, vec![item(4407, 9)]);
+        assert_eq!(list_511.entries[13].result, item(1882, 10));
+        assert!(list_511.entries[13].extra_results.is_empty());
+        // Every ID in CATALOG_LIST_IDS is strictly sorted and resolves to a valid non-empty list.
+        assert_eq!(CATALOG_LIST_IDS.len(), 73);
+        assert!(CATALOG_LIST_IDS.windows(2).all(|w| w[0] < w[1]));
+        for &lid in CATALOG_LIST_IDS {
+            let def = fetch_list(lid).unwrap_or_else(|| panic!("missing catalog list {lid}"));
+            assert!(!def.entries.is_empty(), "empty list {lid}");
+            for entry in &def.entries {
+                assert!(entry.result.self_id > 0 && entry.result.amount > 0);
+                assert!(entry.extra_results.iter().all(|p| p.self_id > 0 && p.amount > 0));
+                assert!(!entry.required.is_empty());
+                assert!(entry.required.iter().all(|r| r.self_id > 0 && r.amount > 0));
+            }
+        }
+        for raw in multisell_data::STATIC_LISTS {
+            assert!(
+                CATALOG_LIST_IDS.binary_search(&raw.list_id).is_ok(),
+                "STATIC_LISTS entry {} missing from CATALOG_LIST_IDS",
+                raw.list_id
+            );
+        }
     }
 }

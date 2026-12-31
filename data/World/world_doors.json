@@ -1,0 +1,729 @@
+{
+  "source": "https://gitlab.com/TheDnR/l2j-lisvus/-/raw/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/doors.xml",
+  "secondarySource": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/tree/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/DoorData.xml",
+  "revision": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+  "doors": [
+    {
+      "id": 21210001,
+      "name": "partisan001",
+      "locX": 43643,
+      "locY": 108908,
+      "locZ": -1970,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 43651,
+        "maxY": 108915,
+        "maxZ": -1565,
+        "minX": 43643,
+        "minY": 108840,
+        "minZ": -2015
+      }
+    },
+    {
+      "id": 21210002,
+      "name": "partisan002",
+      "locX": 43643,
+      "locY": 108783,
+      "locZ": -1970,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 43651,
+        "maxY": 108853,
+        "maxZ": -1565,
+        "minX": 43643,
+        "minY": 108778,
+        "minZ": -2015
+      }
+    },
+    {
+      "id": 21240001,
+      "name": "Devil_001",
+      "locX": 42000,
+      "locY": 208377,
+      "locZ": -3666,
+      "maxHp": 150000,
+      "pDef": 100000,
+      "mDef": 10000,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 42006,
+        "maxY": 208383,
+        "maxZ": -3540,
+        "minX": 41864,
+        "minY": 208287,
+        "minZ": -3785
+      }
+    },
+    {
+      "id": 21240002,
+      "name": "Devil_002",
+      "locX": 43745,
+      "locY": 212594,
+      "locZ": -3623,
+      "maxHp": 150000,
+      "pDef": 100000,
+      "mDef": 10000,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 43749,
+        "maxY": 212600,
+        "maxZ": -3497,
+        "minX": 43741,
+        "minY": 212433,
+        "minZ": -3742
+      }
+    },
+    {
+      "id": 21240003,
+      "name": "Devil_003",
+      "locX": 42166,
+      "locY": 213285,
+      "locZ": -3643,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 42246,
+        "maxY": 213285,
+        "maxZ": -3515,
+        "minX": 42085,
+        "minY": 213285,
+        "minZ": -3760
+      }
+    },
+    {
+      "id": 21240004,
+      "name": "Devil_004",
+      "locX": 51110,
+      "locY": 206106,
+      "locZ": -3912,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 51270,
+        "maxY": 206110,
+        "maxZ": -3786,
+        "minX": 51105,
+        "minY": 206102,
+        "minZ": -4031
+      }
+    },
+    {
+      "id": 21240005,
+      "name": "Devil_005",
+      "locX": 52910,
+      "locY": 206720,
+      "locZ": -3692,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 52910,
+        "maxY": 206801,
+        "maxZ": -3563,
+        "minX": 52910,
+        "minY": 206638,
+        "minZ": -3808
+      }
+    },
+    {
+      "id": 21240006,
+      "name": "Devil_006",
+      "locX": 52423,
+      "locY": 219103,
+      "locZ": -3209,
+      "maxHp": 150000,
+      "pDef": 1000000,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 52423,
+        "maxY": 219174,
+        "maxZ": -3067,
+        "minX": 52423,
+        "minY": 219032,
+        "minZ": -3312
+      }
+    },
+    {
+      "id": 22170001,
+      "name": "Bandit_001",
+      "locX": 85621,
+      "locY": -18127,
+      "locZ": -1670,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 85633,
+        "maxY": -18118,
+        "maxZ": -1471,
+        "minX": 85411,
+        "minY": -18299,
+        "minZ": -1821
+      }
+    },
+    {
+      "id": 22170002,
+      "name": "Bandit_002",
+      "locX": 85213,
+      "locY": -18458,
+      "locZ": -1670,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 85425,
+        "maxY": -18288,
+        "maxZ": -1471,
+        "minX": 85206,
+        "minY": -18466,
+        "minZ": -1821
+      }
+    },
+    {
+      "id": 22170003,
+      "name": "Bandit_003",
+      "locX": 80818,
+      "locY": -15357,
+      "locZ": -1762,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 80821,
+        "maxY": -15349,
+        "maxZ": -1379,
+        "minX": 80815,
+        "minY": -15445,
+        "minZ": -1829
+      }
+    },
+    {
+      "id": 22170004,
+      "name": "Bandit_004",
+      "locX": 80818,
+      "locY": -15518,
+      "locZ": -1762,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 80820,
+        "maxY": -15431,
+        "maxZ": -1379,
+        "minX": 80815,
+        "minY": -15525,
+        "minZ": -1829
+      }
+    },
+    {
+      "id": 22250025,
+      "name": "Eva_025",
+      "locX": 81959,
+      "locY": 255493,
+      "locZ": -10734,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 82264,
+        "maxY": 255508,
+        "maxZ": -10376,
+        "minX": 81657,
+        "minY": 255478,
+        "minZ": -10888
+      }
+    },
+    {
+      "id": 22250026,
+      "name": "Eva_026",
+      "locX": 83496,
+      "locY": 255494,
+      "locZ": -10734,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 83795,
+        "maxY": 255511,
+        "maxZ": -10379,
+        "minX": 83194,
+        "minY": 255479,
+        "minZ": -10891
+      }
+    },
+    {
+      "id": 22250027,
+      "name": "Eva_027",
+      "locX": 83549,
+      "locY": 248505,
+      "locZ": -10734,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 83848,
+        "maxY": 248523,
+        "maxZ": -10374,
+        "minX": 83247,
+        "minY": 248490,
+        "minZ": -10886
+      }
+    },
+    {
+      "id": 22250028,
+      "name": "Eva_028",
+      "locX": 82012,
+      "locY": 248506,
+      "locZ": -10734,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 82312,
+        "maxY": 248521,
+        "maxZ": -10376,
+        "minX": 81713,
+        "minY": 248490,
+        "minZ": -10888
+      }
+    },
+    {
+      "id": 23170001,
+      "name": "border_door_01",
+      "locX": 114044,
+      "locY": -17952,
+      "locZ": -1748,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 114122,
+        "maxY": -17839,
+        "maxZ": -1644,
+        "minX": 113966,
+        "minY": -18062,
+        "minZ": -1900
+      }
+    },
+    {
+      "id": 23180001,
+      "name": "hubris_3F_001",
+      "locX": 113876,
+      "locY": 16952,
+      "locZ": -1979,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 113937,
+        "maxY": 17013,
+        "maxZ": -1801,
+        "minX": 113814,
+        "minY": 16890,
+        "minZ": -2156
+      }
+    },
+    {
+      "id": 23180002,
+      "name": "hubris_3F_002",
+      "locX": 113771,
+      "locY": 16849,
+      "locZ": -1979,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 113833,
+        "maxY": 16910,
+        "maxZ": -1801,
+        "minX": 113710,
+        "minY": 16788,
+        "minZ": -2156
+      }
+    },
+    {
+      "id": 23180003,
+      "name": "hubris_8F_001",
+      "locX": 113252,
+      "locY": 15914,
+      "locZ": 4114,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 113326,
+        "maxY": 15954,
+        "maxZ": 4292,
+        "minX": 113178,
+        "minY": 15874,
+        "minZ": 3937
+      }
+    },
+    {
+      "id": 23180004,
+      "name": "hubris_8F_002",
+      "locX": 113117,
+      "locY": 15970,
+      "locZ": 4115,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 113191,
+        "maxY": 16010,
+        "maxZ": 4293,
+        "minX": 113043,
+        "minY": 15930,
+        "minZ": 3938
+      }
+    },
+    {
+      "id": 23180005,
+      "name": "hubris_11F_002",
+      "locX": 113263,
+      "locY": 15764,
+      "locZ": 7145,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 113325,
+        "maxY": 15826,
+        "maxZ": 7323,
+        "minX": 113201,
+        "minY": 15703,
+        "minZ": 6968
+      }
+    },
+    {
+      "id": 23180006,
+      "name": "hubris_11F_001",
+      "locX": 113367,
+      "locY": 15868,
+      "locZ": 7145,
+      "maxHp": 150000,
+      "pDef": 476,
+      "mDef": 383,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 113429,
+        "maxY": 15930,
+        "maxZ": 7323,
+        "minX": 113305,
+        "minY": 15806,
+        "minZ": 6968
+      }
+    },
+    {
+      "id": 24140001,
+      "name": "spa_agit_002_001",
+      "locX": 140727,
+      "locY": -124476,
+      "locZ": -1894,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 140754,
+        "maxY": -124437,
+        "maxZ": -1463,
+        "minX": 140725,
+        "minY": -124478,
+        "minZ": -1913
+      }
+    },
+    {
+      "id": 24140002,
+      "name": "spa_agit_002_002",
+      "locX": 140777,
+      "locY": -124401,
+      "locZ": -1894,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 140779,
+        "maxY": -124399,
+        "maxZ": -1473,
+        "minX": 140750,
+        "minY": -124440,
+        "minZ": -1923
+      }
+    },
+    {
+      "id": 24140003,
+      "name": "spa_agit_001_001",
+      "locX": 141148,
+      "locY": -124309,
+      "locZ": -1894,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 141187,
+        "maxY": -124306,
+        "maxZ": -1471,
+        "minX": 141146,
+        "minY": -124336,
+        "minZ": -1921
+      }
+    },
+    {
+      "id": 24140004,
+      "name": "spa_agit_001_002",
+      "locX": 141223,
+      "locY": -124359,
+      "locZ": -1893,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 141225,
+        "maxY": -124332,
+        "maxZ": -1470,
+        "minX": 141184,
+        "minY": -124361,
+        "minZ": -1920
+      }
+    },
+    {
+      "id": 24140005,
+      "name": "spa_agit_003_001",
+      "locX": 141280,
+      "locY": -124737,
+      "locZ": -1894,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 141282,
+        "maxY": -124735,
+        "maxZ": -1499,
+        "minX": 141253,
+        "minY": -124777,
+        "minZ": -1949
+      }
+    },
+    {
+      "id": 24140006,
+      "name": "spa_agit_003_002",
+      "locX": 141230,
+      "locY": -124812,
+      "locZ": -1894,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 141258,
+        "maxY": -124772,
+        "maxZ": -1497,
+        "minX": 141228,
+        "minY": -124814,
+        "minZ": -1947
+      }
+    },
+    {
+      "id": 24140007,
+      "name": "spa_agit_004_001",
+      "locX": 140702,
+      "locY": -123836,
+      "locZ": -1932,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 140715,
+        "maxY": -123835,
+        "maxZ": -1491,
+        "minX": 140700,
+        "minY": -123886,
+        "minZ": -1942
+      }
+    },
+    {
+      "id": 24140008,
+      "name": "spa_agit_004_002",
+      "locX": 140721,
+      "locY": -123934,
+      "locZ": -1931,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 140723,
+        "maxY": -123884,
+        "maxZ": -1491,
+        "minX": 140709,
+        "minY": -123935,
+        "minZ": -1941
+      }
+    },
+    {
+      "id": 24170001,
+      "name": "border_door_02",
+      "locX": 157981,
+      "locY": -25122,
+      "locZ": -1195,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 158104,
+        "maxY": -25069,
+        "maxZ": -1088,
+        "minX": 157859,
+        "minY": -25172,
+        "minZ": -1344
+      }
+    },
+    {
+      "id": 25170001,
+      "name": "Devastated_castle_outter_001",
+      "locX": 178212,
+      "locY": -15038,
+      "locZ": -2135,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 178342,
+        "maxY": -15017,
+        "maxZ": -1976,
+        "minX": 178211,
+        "minY": -15038,
+        "minZ": -2294
+      }
+    },
+    {
+      "id": 25170002,
+      "name": "Devastated_castle_outter_002",
+      "locX": 178468,
+      "locY": -15038,
+      "locZ": -2135,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 178469,
+        "maxY": -15017,
+        "maxZ": -1976,
+        "minX": 178339,
+        "minY": -15038,
+        "minZ": -2295
+      }
+    },
+    {
+      "id": 25170003,
+      "name": "Devastated_castle_003",
+      "locX": 178120,
+      "locY": -18225,
+      "locZ": -2286,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 178183,
+        "maxY": -18211,
+        "maxZ": -1812,
+        "minX": 178120,
+        "minY": -18225,
+        "minZ": -2262
+      }
+    },
+    {
+      "id": 25170004,
+      "name": "Devastated_castle_004",
+      "locX": 178245,
+      "locY": -18225,
+      "locZ": -2286,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 178245,
+        "maxY": -18211,
+        "maxZ": -1812,
+        "minX": 178182,
+        "minY": -18225,
+        "minZ": -2262
+      }
+    },
+    {
+      "id": 25170005,
+      "name": "Devastated_castle_001",
+      "locX": 178302,
+      "locY": -18573,
+      "locZ": -2287,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 178309,
+        "maxY": -18573,
+        "maxZ": -1822,
+        "minX": 178302,
+        "minY": -18611,
+        "minZ": -2272
+      }
+    },
+    {
+      "id": 25170006,
+      "name": "Devastated_castle_002",
+      "locX": 178302,
+      "locY": -18648,
+      "locZ": -2287,
+      "maxHp": 126600,
+      "pDef": 644,
+      "mDef": 518,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 178309,
+        "maxY": -18610,
+        "maxZ": -1822,
+        "minX": 178302,
+        "minY": -18648,
+        "minZ": -2272
+      }
+    }
+  ]
+}

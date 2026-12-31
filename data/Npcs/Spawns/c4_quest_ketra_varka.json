@@ -1,0 +1,158 @@
+[
+  {
+    "selfId": "c4_quest_ketra_varka",
+    "bounds": [],
+    "spawns": [
+      {
+        "selfId": 8043,
+        "name": "Octavia",
+        "coords": [
+          {
+            "locX": 19034,
+            "locY": 146249,
+            "locZ": -3072,
+            "head": 55264
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8370,
+        "name": "Elder Kadun Zu Ketra",
+        "coords": [
+          {
+            "locX": 149980,
+            "locY": -82204,
+            "locZ": -5579,
+            "head": 24000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8372,
+        "name": "Shaman Asefa",
+        "coords": [
+          {
+            "locX": 149052,
+            "locY": -80996,
+            "locZ": -5648,
+            "head": 16000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8377,
+        "name": "Elder Ashas Barka Durai",
+        "coords": [
+          {
+            "locX": 106880,
+            "locY": -53792,
+            "locZ": -2278,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8379,
+        "name": "Shaman Udan",
+        "coords": [
+          {
+            "locX": 109156,
+            "locY": -53392,
+            "locZ": -2672,
+            "head": 45000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8553,
+        "name": "Mercenary Captain Pierce",
+        "coords": [
+          {
+            "locX": 69248,
+            "locY": -50160,
+            "locZ": -3288,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8558,
+        "name": "Totem of Ketra",
+        "coords": [
+          {
+            "locX": 142368,
+            "locY": -82512,
+            "locZ": -6487,
+            "head": 58000
+          }
+        ],
+        "total": 1,
+        "respawn": 129600,
+        "bias": 0
+      },
+      {
+        "selfId": 8559,
+        "name": "Asefas Box",
+        "coords": [
+          {
+            "locX": 149000,
+            "locY": -81392,
+            "locZ": -5633,
+            "head": 48000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8560,
+        "name": "Totem of Barka",
+        "coords": [
+          {
+            "locX": 105452,
+            "locY": -36775,
+            "locZ": -1050,
+            "head": 34000
+          }
+        ],
+        "total": 1,
+        "respawn": 129600,
+        "bias": 0
+      },
+      {
+        "selfId": 8561,
+        "name": "Udans Box",
+        "coords": [
+          {
+            "locX": 106288,
+            "locY": -53808,
+            "locZ": -2288,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  }
+]

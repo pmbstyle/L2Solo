@@ -121,6 +121,7 @@ impl GroundItemWorld {
     }
 
     /// Inserts a new ground item, returning `(spawned_id, optional_evicted_id)`.
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub(super) fn spawn(
         &mut self,
@@ -593,7 +594,11 @@ pub(super) fn resolve_party_item_recipient(
         };
     };
 
-    let distributes = matches!((*dist, is_spoil), (2 | 4, _) | (1 | 3, false));
+    let is_quest = world_data
+        .static_world
+        .get_item(item_self_id)
+        .is_some_and(|t| t.is_quest());
+    let distributes = l2_party_core::party_item_distributes(*dist, is_quest, is_spoil);
     if !distributes {
         let Some((cid, rchar, rrace, rexp, rmax)) = online_actor(state, picker_char_id) else {
             return PartyLootPlan::Refused {
@@ -639,57 +644,51 @@ pub(super) fn resolve_party_item_recipient(
     };
 
     let mut first_refusal: Option<(u64, PickupRefusal)> = None;
-    for attempt in 0..eligible.len() {
-        let cursor_try = if matches!(*dist, 3 | 4) {
-            base_cursor
-                .checked_add(attempt)
-                .unwrap_or_else(|| (base_cursor % eligible.len()).saturating_add(attempt))
-        } else {
-            base_cursor
-        };
-        let roll_try = if matches!(*dist, 1 | 2) {
-            base_roll.wrapping_add(attempt)
-        } else {
-            0
-        };
-        let (cand_char_id, next_cursor) = state.sim.parties.preview_party_loot(
-            *pid,
-            is_spoil,
-            eligible,
-            cursor_try,
-            roll_try,
-            picker_char_id,
-        );
-        let Some((cid, rchar, rrace, rexp, rmax)) = online_actor(state, cand_char_id) else {
-            continue;
-        };
-        let pending = pending_by_char.get(&rchar).map(Vec::as_slice).unwrap_or(&[]);
-        match actor_pickup_capacity_refusal(
-            world_data,
-            st,
-            rchar,
-            rrace,
-            rexp,
-            rmax,
-            item_self_id,
-            item_enchant,
-            item_stackable,
-            item_mass,
-            item_amount,
-            item_has_pet_data,
-            pending,
-        ) {
-            None => {
-                return PartyLootPlan::Award(ResolvedLootTarget {
-                    conn_id: cid,
-                    char_id: rchar,
-                    next_cursor: matches!(*dist, 3 | 4).then_some((*pid, next_cursor)),
-                });
+    let mut selected_conn: Option<u64> = None;
+    if let Some((rchar, next_cursor)) = l2_party_core::select_party_loot_target(
+        *dist,
+        is_spoil,
+        eligible,
+        base_cursor,
+        base_roll,
+        picker_char_id,
+        |cand_char_id| {
+            let Some((cid, rchar, rrace, rexp, rmax)) = online_actor(state, cand_char_id) else {
+                return false;
+            };
+            let pending = pending_by_char.get(&rchar).map(Vec::as_slice).unwrap_or(&[]);
+            match actor_pickup_capacity_refusal(
+                world_data,
+                st,
+                rchar,
+                rrace,
+                rexp,
+                rmax,
+                item_self_id,
+                item_enchant,
+                item_stackable,
+                item_mass,
+                item_amount,
+                item_has_pet_data,
+                pending,
+            ) {
+                None => {
+                    selected_conn = Some(cid);
+                    true
+                }
+                Some(reason) => {
+                    first_refusal.get_or_insert((cid, reason));
+                    false
+                }
             }
-            Some(reason) => {
-                first_refusal.get_or_insert((cid, reason));
-            }
-        }
+        },
+    ) && let Some(conn_id) = selected_conn
+    {
+        return PartyLootPlan::Award(ResolvedLootTarget {
+            conn_id,
+            char_id: rchar,
+            next_cursor: next_cursor.map(|c| (*pid, c)),
+        });
     }
 
     let (notify_conn_id, reason) = first_refusal.unwrap_or((picker_conn_id, PickupRefusal::Slots));
@@ -2544,6 +2543,111 @@ mod tests {
                 ),
                 None
             );
+        }
+    }
+
+    #[test]
+    fn quest_items_stay_with_picker_in_by_turn_and_random_all_party_modes() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data"));
+        let (_dir, store, rt, mut state, ch1_id, ch2_id, _x, _y, _z) =
+            setup_drop_world_with_data("quest_party_loot", world_data);
+        let empty = HashMap::new();
+        let st = store.lock().unwrap();
+        // Negative control: non-quest item (1864 Stem) rotates to ch2 at cursor=1 in By Turn (3).
+        let pid_turn = state.sim.parties.insert_test_party(
+            ch1_id,
+            3,
+            &[(ch1_id, "HeadlessPick1"), (ch2_id, "HeadlessPick2")],
+        );
+        let alloc_turn = (pid_turn, 3i32, vec![ch1_id, ch2_id]);
+        match resolve_party_item_recipient(
+            &rt.world_data,
+            &st,
+            &mut state,
+            1,
+            ch1_id,
+            Some(&alloc_turn),
+            false,
+            Some(1),
+            1864,
+            0,
+            true,
+            2.0,
+            1,
+            false,
+            &empty,
+        ) {
+            PartyLootPlan::Award(t) => {
+                assert_eq!(t.char_id, ch2_id, "non-quest item must rotate to ch2 at cursor=1");
+                assert_eq!(t.next_cursor, Some((pid_turn, 2)));
+            }
+            PartyLootPlan::Refused { .. } => panic!("non-quest item pickup unexpectedly refused"),
+        }
+        // Positive controls: Wolf Pelt (702, is_quest=true) stays on picker ch1 in BOTH mode 3 and mode 2.
+        // Pick a deterministic RNG seed whose first draw >= 0.5 so mode 2 selects ch2_id (index 1)
+        // for a non-quest item, proving !is_quest is what keeps Wolf Pelt on ch1_id.
+        let ch2_roll_seed = (1u64..10_000)
+            .find(|&seed| l2_hot_combat_core::CombatRng::new(seed).next_f64() >= 0.5)
+            .expect("deterministic seed selecting index 1");
+        let pid_rand = state.sim.parties.insert_test_party(
+            ch1_id,
+            2,
+            &[(ch1_id, "HeadlessPick1"), (ch2_id, "HeadlessPick2")],
+        );
+        let alloc_rand = (pid_rand, 2i32, vec![ch1_id, ch2_id]);
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(ch2_roll_seed);
+        match resolve_party_item_recipient(
+            &rt.world_data,
+            &st,
+            &mut state,
+            1,
+            ch1_id,
+            Some(&alloc_rand),
+            false,
+            Some(0),
+            1864,
+            0,
+            true,
+            2.0,
+            1,
+            false,
+            &empty,
+        ) {
+            PartyLootPlan::Award(t) => {
+                assert_eq!(t.char_id, ch2_id, "non-quest item with pinned seed must roll to ch2 in mode 2");
+            }
+            PartyLootPlan::Refused { .. } => panic!("non-quest random-all pickup unexpectedly refused"),
+        }
+        for (pid, dist) in [(pid_turn, 3i32), (pid_rand, 2i32)] {
+            let alloc = (pid, dist, vec![ch1_id, ch2_id]);
+            if dist == 2 {
+                state.npc_world.rng = l2_hot_combat_core::CombatRng::new(ch2_roll_seed);
+            }
+            match resolve_party_item_recipient(
+                &rt.world_data,
+                &st,
+                &mut state,
+                1,
+                ch1_id,
+                Some(&alloc),
+                false,
+                Some(1),
+                702,
+                0,
+                true,
+                0.0,
+                1,
+                false,
+                &empty,
+            ) {
+                PartyLootPlan::Award(t) => {
+                    assert_eq!(t.char_id, ch1_id, "quest item must stay on picker in mode {dist}");
+                    assert_eq!(t.next_cursor, None, "quest item must not advance loot cursor in mode {dist}");
+                }
+                PartyLootPlan::Refused { .. } => panic!("quest item pickup unexpectedly refused"),
+            }
         }
     }
 }

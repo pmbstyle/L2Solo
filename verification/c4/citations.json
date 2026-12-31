@@ -7302,7 +7302,7 @@
   },
   "oracleVectorFiles": {
     "oracle-vectors/aggro-detection.json": {
-      "sha256": "5194fc232c10aed48b91eea02da85e61af0c340a2fc68bfc6c5ed94dd9f69f74",
+      "sha256": "4a312e4617c314a6958c10d63abc98713cdbcd3b578ee3f8c6833536d279d2f2",
       "rules": [
         "aggro.detection",
         "aggro.spawn_grace",
@@ -7345,7 +7345,7 @@
       ]
     },
     "oracle-vectors/arena-duel.json": {
-      "sha256": "abbe8716a664050fa3e3b5236d3baf2063afba4eded53bccc1a03caf49270b4f",
+      "sha256": "967d3126b289b06c3f9fbf37732f5aee9e3cb8bb5e77c4e858411dcaf6a86d26",
       "rules": [
         "arena.giran_zone",
         "arena.duel_state_machine",
@@ -7370,7 +7370,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "7e9622ce6aff90c0bf248e57312660111f3db2662ae2aaf38d4d7cbef51ee8cf",
+      "sha256": "8e67d28f448e00b0f615ba948135737f70be95afd7dbad07c299712db142372f",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -7383,7 +7383,7 @@
       ]
     },
     "oracle-vectors/clan-hall.json": {
-      "sha256": "b833cb01f78d10b4e59882232553f7de71ad7de1f8c026f6be854456cbeeab74",
+      "sha256": "abb378ae7c329b6493e30fa7fbaa096cf0aac5fd2d9b169a3f332bcf7222d2eb",
       "rules": [
         "clan_hall.auction_and_rent",
         "clan_hall.functions"
@@ -7490,7 +7490,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "dcbdc1c16783ec949ccb3aa47f97f056ec77dc1e3aad8e31967c15f57b739a8a",
+      "sha256": "82233bf0714b1676ddbfa901197e9ee21aafc07aec8cefaf52240dc3ca1f222c",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -7543,7 +7543,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "122fe79de2973bbee7c724bab1634fc4b5b762ec79fdbe6483007d8d9d44006e",
+      "sha256": "4356ccd7676fc09cd805454932e8cb0733b029e725c8e534a2ca554a34c4e949",
       "rules": [
         "shop.price_resolution"
       ],
@@ -7596,7 +7596,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "8e063b7e1e1c8d44374f6d83826aa480478ba51ae0ff95b05a17d57478d8ee29",
+      "sha256": "7162cf9258e3ea3c011011f7ff731861a832170aa11d9d9223c9f4369eef3ef9",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -7748,7 +7748,7 @@
       ]
     },
     "oracle-vectors/enchant-rules.json": {
-      "sha256": "cbac5d231403c2a4d9e0f2b3b06313c7ac0ee02d4c3a3359ed7c10a080c7d6de",
+      "sha256": "6305a4225707fbc7f34745fbc3f1710e9c4b2273996b48822eddac7ac9f68d4f",
       "rules": [
         "enchant.valid_target",
         "enchant.chance_and_safe",
@@ -7827,7 +7827,7 @@
       ]
     },
     "oracle-vectors/exp-level-gap.json": {
-      "sha256": "ccffeb882cf3bdc7aa49bd708fea5d52cf2933bbf4dde88ee800f30d42084d0a",
+      "sha256": "7757963e0ac121e426c8c08a9cea1c7b2d90b694149f3f58077fc31fe786b552",
       "rules": [
         "exp.level_gap_factor"
       ],
@@ -7930,7 +7930,7 @@
       ]
     },
     "oracle-vectors/hit-crit.json": {
-      "sha256": "f122629d45e0d79fd5aa592597497576ee9d9896d65532e97ebf485bd4ca13ed",
+      "sha256": "5c09e9162aad69f04cbd9c70959bbb8b5b2b2c75e82e014f6ac8f71bca08ec58",
       "rules": [
         "crit.magic",
         "crit.physical",
@@ -7952,7 +7952,7 @@
       ]
     },
     "oracle-vectors/hit-land.json": {
-      "sha256": "81701fe116618d66c86b9b69697ad967d841dc6eba3f9746caad1dc5dfd42fa4",
+      "sha256": "f994f2f5cb5cf910502d0a90d1a12ce309fb338e74e952b443cf5074ebfe5f30",
       "rules": [
         "hit.physical",
         "hit.attack_timing",
@@ -7989,7 +7989,7 @@
       ]
     },
     "oracle-vectors/inventory-rules.json": {
-      "sha256": "187ab0a5f74cea5997c34017e66d643b14126104af227a7e98c30eb2b6bf2845",
+      "sha256": "da45f2c205e90fe095d08409b91d1deb4c9d623879486695e126bc2c214b3bac",
       "rules": [
         "inventory.slot_accounting",
         "inventory.weight_limit_and_penalty",
@@ -8008,7 +8008,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "e993e93e6f169b905c2df6ca99c58cd353c2837efb584f97563c8515b0ab45a7",
+      "sha256": "a232d3e814c5d28acf0617029652a5ad99a6140a89090000e35ffbc8fa514b2d",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -8032,7 +8032,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "68bdff8c327b5c1077192ef0dbc736b3bf02148fb1187dde2dd5a713ca7d4f27",
+      "sha256": "fd28735c3aa1fabb069b94312e0ca883aa724a3fd207a5e8d9f26c9da0c642d2",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -8061,7 +8061,7 @@
       ]
     },
     "oracle-vectors/karma-exp-wash.json": {
-      "sha256": "d1e2b08e02f631ff30a4ede353ab8867c4ccd674cf4c10a4f3f520853c633ee9",
+      "sha256": "602bb76e030081039fcba999f26066ebe99fe83f9af53353a4c42f3c5bc9f5bf",
       "rules": [
         "karma.exp_wash"
       ],
@@ -8075,7 +8075,7 @@
       ]
     },
     "oracle-vectors/karma-pk.json": {
-      "sha256": "6041bb1050d501864a500a369f93a984fd65353b27f0125e916f4abc484233c4",
+      "sha256": "05b977d6f80dbbf16bf0bab5a2a9dda6738315b0e528116cad3903bfdb417081",
       "rules": [
         "karma.pk_state",
         "karma.guard_engagement",
@@ -8099,7 +8099,7 @@
       ]
     },
     "oracle-vectors/manor-fishing-rift.json": {
-      "sha256": "733038920cdcee22b48ad09d04c9e00a740c86a1c914ae4d3a5b911f61d36ac1",
+      "sha256": "072b4623a2e1e0b8ea93db5c6c2d8dd40348660d7dc649e7567a5acd080a6ad3",
       "rules": [
         "manor.seed_catalog",
         "manor.sow_chance",
@@ -8186,7 +8186,7 @@
       ]
     },
     "oracle-vectors/npc-coefficient-comparison.json": {
-      "sha256": "a3e4be45a22e91285964730c99f10b32f8ea2cc74fb23af3cf823f1ab62c0688",
+      "sha256": "2d23bc3693a183d9ce595e9d070c68fe70870c203100c98b162b25293c281e19",
       "rules": [
         "exp.strong_type_reward"
       ],
@@ -8205,7 +8205,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "bf5c0090896ec9918cf0daaeade52150e50ad25bc6e39fe0a6652c80d1a4575c",
+      "sha256": "db56bea11887f4e6ee726e1a3e68ed16376ecba375ae2ec73e7bad5f8d7d8bbd",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -8265,7 +8265,7 @@
       ]
     },
     "oracle-vectors/npc-strong-type-hp.json": {
-      "sha256": "6d7379779fedb55b3f0af3c591c19fc95beabfb56406b6a23e5ed003753404b5",
+      "sha256": "0374f794daab506ac6ffb1e41aeb3b6d0de17537ec61003479a4ca577a13fb5c",
       "rules": [
         "npc.strong_type_max_hp"
       ],
@@ -8287,7 +8287,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "f7452ba212b2734e46488a7f32c9ab30e773ac78ca149845729582ee84ff8ed6",
+      "sha256": "cdc95521387c6c0398c8b203a58a98ea7f9882a3d06d92d211f4a8ea77ea13c4",
       "rules": [
         "npc.grand_boss_overlay"
       ],
@@ -8308,7 +8308,7 @@
       ]
     },
     "oracle-vectors/olympiad-noblesse.json": {
-      "sha256": "ea7422c4266d833f79c4c1addad8f663a00090102b4df2243d727ea24515a723",
+      "sha256": "ec21cb12ecde5dfd3afde6262bcf7d18ae477904755d971f2333be3cb7dd77e6",
       "rules": [
         "olympiad.competition",
         "olympiad.hero_selection_and_status",
@@ -8416,7 +8416,7 @@
       ]
     },
     "oracle-vectors/pk-item-drop.json": {
-      "sha256": "29c2da0c3d8f44a5d3d3265216212810a0faaf8b3a08cc63945c09329a651887",
+      "sha256": "21fd1d664c5cfd19dd3acb285bf9ccdaa2b8a077e83217cb3d08db4d4b9797ae",
       "rules": [
         "death.karma_item_drop"
       ],
@@ -8450,7 +8450,7 @@
       ]
     },
     "oracle-vectors/progression-level-up.json": {
-      "sha256": "c979ed9ee7674725f46fd7658140eb4ae1e0a71f04b61983128a16be31ca222f",
+      "sha256": "5bfdacec3ec39d949409ff46023353c379b71986223d751de6a94d76ad79aa24",
       "rules": [
         "progression.level_up_skills"
       ],
@@ -8463,7 +8463,7 @@
       ]
     },
     "oracle-vectors/pvp-flags.json": {
-      "sha256": "cf1bbd1be6b2f161f3a0457658382b10c83c9d10210539989e5fac23bc87495b",
+      "sha256": "b3cdb7c47bb5e90b3de9921860dc6ac30479860d0760b35ebb39de222ef7f120",
       "rules": [
         "pvp.flag_state",
         "pvp.flag_trigger",
@@ -8496,7 +8496,7 @@
       ]
     },
     "oracle-vectors/pvp-kill-tally.json": {
-      "sha256": "b587a5738b24e2c3ac947f6af10793db25ac33d158aaade6b15ab465798de529",
+      "sha256": "cc93668df0394185764331cbb1b7a74ad11e6c29a6beb3491955f7100b2f94c1",
       "rules": [
         "pvp.kill_tally"
       ],
@@ -8642,7 +8642,7 @@
       ]
     },
     "oracle-vectors/quest-runtime-state.json": {
-      "sha256": "414246129e93fa1251e30777a554a95b05f6f46fe82eace405d95589abaeb502",
+      "sha256": "189ec7af5e053222ae4c4ebcef826eb87d299de40ad16a8b2ad5a12de7c73d59",
       "rules": [
         "quest.registry_activation",
         "quest.family_runtime_adapters",
@@ -8788,7 +8788,7 @@
       ]
     },
     "oracle-vectors/resurrect-mass-pet.json": {
-      "sha256": "6387871e6422eee6b144c308d1a8017f6e069c9a5d25dd41adfab953e67b12ae",
+      "sha256": "e8043c5b27bd78d05a883fcd9265a828bc0098a34e4efd8c18f21cf307facfd0",
       "rules": [
         "resurrect.skill_recovery",
         "resurrect.mass",
@@ -8828,7 +8828,7 @@
       ]
     },
     "oracle-vectors/rng-roll-semantics.json": {
-      "sha256": "b06d62efe986cb63b2fab4e2b2e711eb5cc3e35b127a7ae1fd28ed1d28ad5344",
+      "sha256": "75c2e22c04c33f6a062394f7f9a4dfcf9fe42a26bedda03a3a8e4f95a8fd7a08",
       "rules": [
         "rng.roll_semantics"
       ],
@@ -8843,7 +8843,7 @@
       ]
     },
     "oracle-vectors/sa-sets-enchant.json": {
-      "sha256": "59d918ead6bc0f38b86d097776360904e5564742da726e64354875cbf8e9c2d4",
+      "sha256": "8df087aec5b0120c37df613dd9b87de09e5c2a5ecf7486a19eb5f051517e9129",
       "rules": [
         "sa.weapon_passives",
         "sa.weapon_procs",
@@ -8891,7 +8891,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "cb9ba14ea19fcc069b0097fde2a886ffa6f47554cc319ea54940216d8503e432",
+      "sha256": "46564db769be65d491b928e8be4744bce2572642e3408a6bde039ea4fc0643a9",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",
@@ -8959,7 +8959,7 @@
       ]
     },
     "oracle-vectors/shop-tax.json": {
-      "sha256": "73a841a4e03339a89c719177c3a9937cf9a1aaf442b9ecb106fdf29fe9e1f1e7",
+      "sha256": "e8b98eeff5305e3f3d09852e4e6edc8b268da9125ad7ca5f554bacbc8c32aed0",
       "rules": [
         "shop.castle_tax"
       ],
@@ -8977,7 +8977,7 @@
       ]
     },
     "oracle-vectors/shots.json": {
-      "sha256": "053951a93ae7cdb75ef1c65796bb25c7962681e6e168a2c71a9fefaa66a5fe5c",
+      "sha256": "451802ea514b34bc1e16b132bf14cd18bb0bb9f7601dc29944a6936755338bcb",
       "rules": [
         "shot.item_grade_compatibility",
         "shot.loading_consumption",
@@ -8999,7 +8999,7 @@
       ]
     },
     "oracle-vectors/siege-rules.json": {
-      "sha256": "9fbf935161a2e0c8efb0c99d5aa970f41972f2ec92b5e45ba30a15b5ba16dbb2",
+      "sha256": "69c475250fee5befc233b0ec90919fc9e20e29a5e908e58c856b3225f050e682",
       "rules": [
         "siege.registration_eligibility",
         "siege.side_and_participant",
@@ -9027,7 +9027,7 @@
       ]
     },
     "oracle-vectors/skill-restore.json": {
-      "sha256": "20046a5e827c072f4b6270bec089aa8fccdb701a85511f6b3a6347eea6901af8",
+      "sha256": "52bf30b07547ccf5647875ae2f41254170426a48e151dd370a5ee167ad7f669e",
       "rules": [
         "skill.cast_timeline",
         "skill.heal",
@@ -9054,7 +9054,7 @@
       ]
     },
     "oracle-vectors/skill-targets-summon.json": {
-      "sha256": "25bc36678c5e561906b55eb1cc74dd2d76d5f601c1f294496701f2c79f731b4b",
+      "sha256": "4cd919f820acc85fb1cd12d8f600127a60e8d76a98a7e3299efb26376cf00546",
       "rules": [
         "skill.area_and_party_targets",
         "skill.aggro_effects",
@@ -9105,7 +9105,7 @@
       ]
     },
     "oracle-vectors/spawn-respawn.json": {
-      "sha256": "6c766c95b828a23b2f200d80d36f3b176c8f9b5369fb2d8975020aa6f7c68eec",
+      "sha256": "ea1ef73b2c38634380f70db8af80b0ed8efae35fcf6b80a802c03306ad611bb9",
       "rules": [
         "spawn.territory_point",
         "spawn.respawn_delay",
@@ -9268,7 +9268,7 @@
       ]
     },
     "oracle-vectors/zones-water.json": {
-      "sha256": "37fc69efdbede721ddaf469b921f7ffd8546c0e0a2eabbc883b46e1db8ee6be3",
+      "sha256": "19c7ffa039bf6fee1e5e321e54a0928f9366fdbcadad88b69f5f57b866bba595",
       "rules": [
         "zone.town_peace_containment",
         "zone.peace_attack_refusal",

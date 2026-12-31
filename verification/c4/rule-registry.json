@@ -27091,7 +27091,7 @@
           "canHarm"
         ]
       },
-      "dataAudit": "Siege catalog census from l2-siege-core catalog_data instances and data_content_regressions tests: 80 doors, 35 towers, 37 NPC templates, 4 distinct guard skill ids (GUARD_SKILLS 82 rows / 37 distinct guard NPCs / skill ids 4026, 4027, 4045, 4290); Gludio service door HP 316500 and outer door HP 633000; all non-Gludio service doors differ from 158250; 7 castles, 8 artifacts, 38 support/mercenary/gate rows in data/World/c4_castle_services.json (verified in oracle-vectors/siege-rules.json); structureDataValid enforces the row schema and counts.",
+      "dataAudit": "Siege catalog census from l2-siege-core catalog_data instances and data_content_regressions tests: 80 doors, 35 towers, 37 NPC templates, 4 distinct guard skill ids (GUARD_SKILLS 82 rows / 37 distinct guard NPCs / skill ids 4026, 4027, 4045, 4290); Gludio service door HP 126600 and outer door HP 253200; all non-Gludio service doors differ from 158250; 7 castles, 8 artifacts, 38 support/mercenary/gate rows in data/World/c4_castle_services.json (verified in oracle-vectors/siege-rules.json); structureDataValid enforces the row schema and counts.",
       "leanSpecModule": "formal/c4-spec/C4Spec/Siege.lean",
       "leanStatus": "data-invariant",
       "refinementStatus": "none",
@@ -45283,8 +45283,8 @@
     {
       "id": "zone.arena_giran",
       "title": "Giran Arena cuboid zone (L2Solo extension; C4/Lisvus arenaZones 11010)",
-      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: a cuboid X 72496..73472, Y 142272..143248, Z -3800..-3600 (inclusive), restart point (73890,142656,-3778), manager NPC point (73579,142709,-3768), manager selfId 8225 with spawn group giran_arena_manager. The entrance is a separate peace-zone polygon. Pinned C4/Lisvus has no formal duel system; the Giran Arena is an L2Solo extension.",
-      "formula": "isInside(x,y,z): finite x/y/z && 72496<=x<=73472 && 142272<=y<=143248 && -3800<=z<=-3600; restart=(73890,142656,-3778); npc=(73579,142709,-3768)",
+      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: a 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope X 72493..73493, Y 142263..143261, Z -3850..-3350 inclusive), restart point (73890,142656,-3778), manager NPC point (73579,142709,-3768), manager selfId 8225 with spawn group giran_arena_manager. The entrance is a separate peace-zone polygon. Pinned C4/Lisvus has no formal duel system; the Giran Arena is an L2Solo extension.",
+      "formula": "isInside(x,y,z): finite x/y/z && polygon[(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope 72493..73493, 142263..143261) && -3850<=z<=-3350; restart=(73890,142656,-3778); npc=(73579,142709,-3768)",
       "authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "referenceSources": [
         {
@@ -45406,7 +45406,7 @@
       "inScope": true,
       "semanticOwner": "l2-world-data arena zone data (future) + D5 arena extension",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
-      "model": "Giran Arena cuboid: exact bounds (72496..73472, 142272..143248, -3800..-3600), corner/outside cases and restart/NPC coordinates proved in C4Spec/WorldRules.lean; the general AABB predicate iff (aabbContains_iff) and arena bound iff (aabbContains_giranArena_iff) are owned by arena.giran_zone (cross-referenced). Runtime arena zone registration/duel interaction is covered by arena.* rules.",
+      "model": "Giran Arena polygon: canonical 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] with envelope (72493..73493, 142263..143261, -3850..-3350), corner/outside cases and restart/NPC coordinates proved in C4Spec/WorldRules.lean and C4Spec/Geodata.lean; the general AABB predicate iff (aabbContains_iff) and arena envelope iff (aabbContains_giranArena_iff) are owned by arena.giran_zone (cross-referenced). Runtime arena zone registration/duel interaction is covered by arena.* rules.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -45446,9 +45446,9 @@
     {
       "id": "aggro.detection",
       "title": "1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace",
-      "description": "1 Hz sweep over live actors. A hostile attackable is eligible when not a town guard, alive, not already in combat and past its 10 s spawn grace. Range: siege guard uses effective physical attack range in 3-D; other NPCs use C4 aggro range from data/Npcs/aggro-ranges.json (fallback 500), 2-D squared distance and |dz| <= 400. Silent Move skips unless raid boss; a siege guard only sees silent actors within 250 units. Seven Signs festival runs only engage members and switch range to 1200 from swarmAt. Town guards are excluded from generic sweeps and use the red-name guard path; geodata LOS gates when loaded.",
+      "description": "1 Hz sweep over live actors. A hostile attackable is eligible when not a town guard, alive, not already in combat and past its 3..=7 s spawn grace. Range: siege guard uses effective physical attack range in 3-D; other NPCs use C4 aggro range from data/Npcs/aggro-ranges.json (fallback 500), 2-D squared distance and |dz| <= 400. Silent Move skips unless raid boss; a siege guard only sees silent actors within 250 units. Seven Signs festival runs only engage members and switch range to 1200 from swarmAt. Town guards are excluded from generic sweeps and use the red-name guard path; geodata LOS gates when loaded.",
       "formula": "eligible = hostile && !townGuard && !dead && !inCombat && aggroEligibleAt<=now; range = siegeGuard ? effectiveAtkRange (3-D) : aggroRange (2-D, |dz|<=400); festival member-only, range=1200 if now>=swarmAt; silent skip unless raidBoss || (siegeGuard && horizontalSq<=250^2); geodata LOS when loaded",
-      "authority": "C4/Lisvus L2AttackableAI aggro (10 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
+      "authority": "C4/Lisvus L2AttackableAI aggro (3..=7 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
       "referenceSources": [
         {
           "citationId": "l2solo-js-npc-aggro",
@@ -45610,8 +45610,8 @@
       "domain": "D4",
       "inScope": true,
       "semanticOwner": "l2-hot-world-core sweep_aggro + l2-server tick_npc_aggro",
-      "c4Authority": "C4/Lisvus L2AttackableAI aggro (10 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
-      "model": "Full aggro engagement predicate proved by general iff theorems: aggroEngages_iff decomposes hostility, town-guard exclusion, alive/combat/grace, range pass and LOS; aggroEngagesAt_iff folds the spawn-grace time gate; rangeAllowsNormal_iff/rangeAllowsSiegeGuard_iff/silentAllows_iff give the 2-D |dz|<=400 and 3-D siege-guard branches and the silent/raid-boss/250-unit rule. Festival member-only 1200 range is owned by aggro.festival_swarm and the 10 s spawn-grace predicate/claims are owned by aggro.spawn_grace (both cross-referenced). Numeric distance and candidate-order vectors remain replay-pinned.",
+      "c4Authority": "C4/Lisvus L2AttackableAI aggro (3..=7 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
+      "model": "Full aggro engagement predicate proved by general iff theorems: aggroEngages_iff decomposes hostility, town-guard exclusion, alive/combat/grace, range pass and LOS; aggroEngagesAt_iff folds the spawn-grace time gate; rangeAllowsNormal_iff/rangeAllowsSiegeGuard_iff/silentAllows_iff give the 2-D |dz|<=400 and 3-D siege-guard branches and the silent/raid-boss/250-unit rule. Festival member-only 1200 range is owned by aggro.festival_swarm and the 3..=7 s spawn-grace predicate/claims are owned by aggro.spawn_grace (both cross-referenced). Numeric distance and candidate-order vectors remain replay-pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-world-core/src/aosoa.rs::sweep_aggro"
@@ -45646,14 +45646,14 @@
           "tickLiveActors"
         ]
       },
-      "dataAudit": "aggro-detection.json: 22 detection cases (range -1/exact/+1, Z +/-400/401, silent normal/raid/siege guard inside/outside 250, siege guard 3-D, town guard, dead/combat/grace/no-LOS, festival member/nonmember/swarm 1200/1201), replayed against NpcAggro.canEngage; aggro-range table audit (1,140 entries, fallback 500, 400 Z, 1200 scan, 250 silent guard, 1000 guard, 10 s grace).",
+      "dataAudit": "aggro-detection.json: 22 detection cases (range -1/exact/+1, Z +/-400/401, silent normal/raid/siege guard inside/outside 250, siege guard 3-D, town guard, dead/combat/grace/no-LOS, festival member/nonmember/swarm 1200/1201), replayed against NpcAggro.canEngage; aggro-range table audit (1,140 entries, fallback 500, 400 Z, 1200 scan, 250 silent guard, 1000 guard, 3..=7 s grace).",
       "leanSpecModule": "formal/c4-spec/C4Spec/WorldRules.lean",
       "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Confirmed gaps (#296): hot sweep resolves only session players (hot bots and player-owned summons skipped); geodata LOS hard-coded clear; FLAG_SIEGE_GUARD never set by runtime so the 3-D siege-guard branch and canGuardAttack are dead; festival membership/swarm range absent. Other constants (scan 1200, Z 400, 250 silent, 1000 guard, 500 fallback, 10 s grace) match reference. Festival member/range claims live in aggro.festival_swarm; this rule claims the core engagement/range/silent/grace predicate evidence. The 10 s spawn-grace predicate and its boot/9999/10000 claims are owned by aggro.spawn_grace; this rule claims the core engagement/range/silent evidence plus the grace-time fold aggroEngagesAt_iff.",
+      "gapNotes": "Confirmed gaps (#296): hot sweep resolves only session players (hot bots and player-owned summons skipped); geodata LOS hard-coded clear; FLAG_SIEGE_GUARD never set by runtime so the 3-D siege-guard branch and canGuardAttack are dead; festival membership/swarm range absent. Other constants (scan 1200, Z 400, 250 silent, 1000 guard, 500 fallback, 3..=7 s grace) match reference. Festival member/range claims live in aggro.festival_swarm; this rule claims the core engagement/range/silent/grace predicate evidence. The 3..=7 s spawn-grace predicate and its boot/2999/3000/6999/7000 claims are owned by aggro.spawn_grace; this rule claims the core engagement/range/silent evidence plus the grace-time fold aggroEngagesAt_iff.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "crossDomains": [
@@ -45668,10 +45668,10 @@
     },
     {
       "id": "aggro.spawn_grace",
-      "title": "10-second spawn aggro grace for attackable NPCs",
-      "description": "Every hostile NPC starts with aggroEligibleAt = spawn time + 10000 ms (L2AttackableAI starts global aggro at -10 and decrements once per second; NpcAggro.SPAWN_AGGRO_DELAY_MS=10000); respawns re-arm from the respawn timestamp; non-hostile NPCs have aggro radius 0. Native uses SPAWN_AGGRO_DELAY_MS=10000 and aggro_spawn_at_ms set on respawn (0 at boot) so eligibility is spawn_at + 10000.",
-      "formula": "eligible(now) = spawnAt + 10000 <= now; respawn re-arms spawnAt = respawnTime; boot uses spawnAt = 0",
-      "authority": "C4/Lisvus L2AttackableAI spawn aggro grace (10 s) > pre-cutover NpcAggro.armSpawnGrace",
+      "title": "Discrete 3-to-7-second spawn aggro grace for attackable NPCs",
+      "description": "Every attackable NPC samples a discrete spawn aggro grace delay in {3000, 4000, 5000, 6000, 7000} ms (3000 + (roll % 5) * 1000 ms) so aggroEligibleAt = spawnAt + delayMs; respawns re-arm spawnAt from the respawn timestamp; non-attackable NPCs keep aggro_eligible_at_ms = 0 and non-hostile NPCs have aggro radius 0.",
+      "formula": "delayMs(roll) = 3000 + (roll % 5) * 1000; eligible(now) = spawnAt + delayMs(roll) <= now; respawn re-arms spawnAt = respawnTime; boot uses spawnAt = 0",
+      "authority": "C4 discrete 3..=7 s spawn aggro grace (overrides pre-cutover 10 s NpcAggro.armSpawnGrace)",
       "referenceSources": [
         {
           "citationId": "l2solo-js-npc-aggro",
@@ -45740,19 +45740,24 @@
       "oracleVectors": [
         "oracle-vectors/aggro-detection.json"
       ],
-      "arithmetic": "integer milliseconds; no RNG",
+      "arithmetic": "integer milliseconds; uniform discrete 1s roll in 0..5",
       "classification": "proven",
       "leanSpec": {
         "crate": "formal/c4-spec",
         "module": "C4Spec/WorldRules.lean",
         "theorems": [
-          "C4Spec.Proofs.WorldRules.spawnGrace_9999",
-          "C4Spec.Proofs.WorldRules.spawnGrace_10000",
+          "C4Spec.Proofs.WorldRules.spawnAggroDelayMs_bounds",
+          "C4Spec.Proofs.WorldRules.spawnGrace_min_2999",
+          "C4Spec.Proofs.WorldRules.spawnGrace_min_3000",
+          "C4Spec.Proofs.WorldRules.spawnGrace_max_6999",
+          "C4Spec.Proofs.WorldRules.spawnGrace_max_7000",
           "C4Spec.Proofs.WorldRules.spawnGraceEligible_iff",
-          "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot"
+          "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot",
+          "C4Spec.Proofs.WorldRules.spawnGraceEligible_never_before_min",
+          "C4Spec.Proofs.WorldRules.spawnGraceEligible_always_after_max"
         ],
         "status": "proven",
-        "notes": "C4Spec depth-round model in C4Spec/WorldRules.lean: 4 public theorem(s) resolving to namespace C4Spec.Proofs.WorldRules; all proofs audited via CheckAxioms (standard axioms only)."
+        "notes": "C4Spec model in C4Spec/WorldRules.lean: 9 public theorem(s) resolving to namespace C4Spec.Proofs.WorldRules; all proofs audited via CheckAxioms (standard axioms only)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -45764,8 +45769,8 @@
       "domain": "D4",
       "inScope": true,
       "semanticOwner": "l2-hot-world-core sweep_aggro + l2-server npc_world spawn/respawn timestamps",
-      "c4Authority": "C4/Lisvus L2AttackableAI spawn aggro grace (10 s) > pre-cutover NpcAggro.armSpawnGrace",
-      "model": "10 s spawn-grace rule proved by general iff (spawnGraceEligible_iff: eligible iff spawnAt+10000 <= now), boot/respawn boundary lemmas and exact 9999/10000 checks; the 1 Hz arming sweep is runtime-owned and vector-pinned.",
+      "c4Authority": "C4 discrete 3..=7 s spawn aggro grace (overrides pre-cutover 10 s NpcAggro.armSpawnGrace)",
+      "model": "Discrete 3..=7 s spawn-grace rule (spawnAggroDelayMs roll = 3000 + (roll % 5) * 1000) proved by bounds, general iff (spawnGraceEligible_iff), min/max universal bounds (never_before_min, always_after_max), and exact 2999/3000/6999/7000 checks; the 1 Hz arming sweep is runtime-owned and vector-pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-world-core/src/aosoa.rs::sweep_aggro"
@@ -45792,14 +45797,14 @@
           "tickLiveActors"
         ]
       },
-      "dataAudit": "aggro-detection.json: grace at now=9999/10000 and respawn at 14999/15000; existing aosoa and combat grace tests (mob 102) cover the same boundary.",
+      "dataAudit": "aggro-detection.json: 14 spawn-grace vectors covering all 5 discrete boot buckets (2999/3000..6999/7000) and respawn min/max boundaries (5000 + 2999/3000/6999/7000); unit tests in l2-hot-world-core and l2-server npc_world cover the same discrete distribution.",
       "leanSpecModule": "formal/c4-spec/C4Spec/WorldRules.lean",
       "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "No known gap for initial/respawn grace; both boot (spawn_at=0) and respawn semantics match the 10 s reference. Cross-links aggro.detection. The grace-time fold into the engagement predicate (aggroEngagesAt_iff) is claimed by aggro.detection.",
+      "gapNotes": "Updated from fixed 10 s grace to C4 discrete 3..=7 s window across pure core, runtime spawning, conformance vectors/adapter, Lean 4 proofs/CheckAxioms, and verifier boundaries. Cross-links aggro.detection. The grace-time fold into the engagement predicate (aggroEngagesAt_iff) is claimed by aggro.detection.",
       "owner": "m5-coverage",
       "issue": null,
       "crossDomains": [
@@ -52333,8 +52338,8 @@
     {
       "id": "arena.giran_zone",
       "title": "Giran Arena zone, restart point and manager data (L2Solo extension)",
-      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: cuboid X 72496..73472, Y 142272..143248, Z -3800..-3600 inclusive; restart group giran_arena with GiranArena.RESTART=(73890,142656,-3778); manager NPC point (73579,142709,-3768), selfId 8225, spawn group giran_arena_manager. isInside requires finite x/y/z and inclusive bounds; the entrance is a separate peace-zone polygon and not playable ground; manager interaction range is 250 and only outside the arena. Pinned C4/Lisvus has no formal duel; this is an L2Solo extension. Native has no arena zone/restart loader; NPC 8225 spawns as an inert citizen.",
-      "formula": "isInside(x,y,z) = finite && 72496<=x<=73472 && 142272<=y<=143248 && -3800<=z<=-3600; RESTART=(73890,142656,-3778); NPC=(73579,142709,-3768); manager 8225",
+      "description": "Giran Arena is Lisvus arenaZones.xml zone 11010: 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope X 72493..73493, Y 142263..143261, Z -3850..-3350 inclusive); restart group giran_arena with GiranArena.RESTART=(73890,142656,-3778); manager NPC point (73579,142709,-3768), selfId 8225, spawn group giran_arena_manager. isInside requires finite x/y/z and inclusive bounds; the entrance is a separate peace-zone polygon and not playable ground; manager interaction range is 250 and only outside the arena. Pinned C4/Lisvus has no formal duel; this is an L2Solo extension. Native has no arena zone/restart loader; NPC 8225 spawns as an inert citizen.",
+      "formula": "isInside(x,y,z) = finite && polygon[(72493,142263),(73493,142264),(73493,143261),(72495,143258)] (envelope 72493..73493, 142263..143261) && -3850<=z<=-3350; RESTART=(73890,142656,-3778); NPC=(73579,142709,-3768); manager 8225",
       "authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "referenceSources": [
         {
@@ -52456,7 +52461,7 @@
       "inScope": true,
       "semanticOwner": "D4 world-data arena zone data (future) + D5 arena extension",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
-      "model": "Giran Arena zone: general inclusive AABB containment iff (aabbContains_iff) and the exact arena bound iff (aabbContains_giranArena_iff) proved in C4Spec/WorldRules.lean; the arena bounds/known/restart/NPC values are owned by zone.arena_giran (cross-referenced). Runtime arena zone registration/duel checks are integration-owned (limit).",
+      "model": "Giran Arena zone: general inclusive AABB containment iff (aabbContains_iff) and the arena envelope iff (aabbContains_giranArena_iff, 72493..73493, 142263..143261, -3850..-3350) proved in C4Spec/WorldRules.lean, with 4-vertex polygon [(72493,142263),(73493,142264),(73493,143261),(72495,143258)] containment in C4Spec/WorldRules.lean and C4Spec/Geodata.lean; the arena bounds/known/restart/NPC values are owned by zone.arena_giran (cross-referenced). Runtime arena zone registration/duel checks are integration-owned (limit).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -61041,7 +61046,7 @@
     {
       "id": "skill.hot_mana_hot",
       "title": "HoT and mana-HoT periodic effect applications and tick schedules",
-      "description": "HOT (Chant of Life 1229, Heart of Paagrio 1256, potions 2001/2002/2031/2032/2037, NPC 4097, 4210/4784-4788) applies an effect whose hot tick heals amount every interval_ms for count ticks; MANA_HOT (mana drug 2003) applies mana_hot restoring MP. Amount resolves by level array then fixed amount then skill power; default intervals HoT/mana 1000 ms; tick state is wall-clock next_at_ms with expiry owned by expires_at_ms; final periodic heal is due at expiry; ticks stop at death. Party/ally fanout is skill.area_and_party_targets and potion reachability is skill.item_skill_use; periodic tick engine/persistence semantics are effect.periodic_ticks.",
+      "description": "HOT (Chant of Life 1229, Heart of Paagrio 1256, potions 2001/2002/2031/2032/2037, NPC 4097, 4210/4784-4788) applies an effect whose hot tick heals amount every interval_ms for count ticks; canonical healing potions 2031/2032/2037 tick 5x3000ms (8/24/50 HP). Amount resolves by level array then fixed amount then skill power; default intervals HoT/mana 1000 ms; tick state is wall-clock next_at_ms with expiry owned by expires_at_ms; final periodic heal is due at expiry; ticks stop at death. Party/ally fanout is skill.area_and_party_targets and potion reachability is skill.item_skill_use; periodic tick engine/persistence semantics are effect.periodic_ticks.",
       "formula": "tick = {count, intervalMs, amount}; amount = levelArray[level-1] ?? fixedAmount ?? skillPower; each interval while remaining>0: heal/mana += amount, clamp to max; next_at += intervalMs; final tick due at expiry; stop at death",
       "authority": "pre-cutover L2Solo JS C4SkillEffects HOT/MANA_HOT branches, EffectTicker.applyHot/applyManaHot and C4SkillRules hot tick mapping > C4 skill/item regeneration data",
       "referenceSources": [
@@ -61222,7 +61227,7 @@
           "MANA_HOT"
         ]
       },
-      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (19 vectors): hot-tick-1229, hot-tick-1256, hot-tick-2001, hot-tick-2002, hot-tick-2031, hot-tick-2032, hot-tick-2037, hot-tick-4097, hot-tick-4210, hot-tick-4784, hot-tick-4785, hot-tick-4786, hot-tick-4788, manahot-tick-2003, tick-schedule-hot-schedule, tick-schedule-hot-partial, tick-schedule-manahot-schedule, tick-schedule-hot-cap, tick-schedule-hot-stalled-once-per-tick. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (19 vectors): hot-tick-1229, hot-tick-1256, hot-tick-2001, hot-tick-2002, hot-tick-2031, hot-tick-2032, hot-tick-2037, hot-tick-4097, hot-tick-4210, hot-tick-4784, hot-tick-4785, hot-tick-4786, hot-tick-4787, hot-tick-4788, tick-schedule-hot-schedule, tick-schedule-hot-partial, tick-schedule-manahot-schedule, tick-schedule-hot-cap, tick-schedule-hot-stalled-once-per-tick. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "leanSpecModule": "formal/c4-spec/C4Spec/Skills.lean",
       "leanStatus": "proven-component",
       "refinementStatus": "none",
@@ -61412,7 +61417,7 @@
           "resolve"
         ]
       },
-      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (16 vectors): item-skill-65, item-skill-725, item-skill-726, item-skill-736, item-skill-737, item-skill-1060, item-skill-1061, item-skill-1062, item-skill-1538, item-skill-1539, item-skill-1540, item-skill-5587, item-skill-audit-totals, item-use-potion-hot-2031, item-use-potion-fail-no-consume, item-use-potion-success-consume-one. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (13 vectors): item-skill-729, item-skill-736, item-skill-737, item-skill-1060, item-skill-1061, item-skill-1538, item-skill-1539, item-skill-1540, item-skill-5587, item-skill-audit-totals, item-use-potion-hot-2031, item-use-potion-fail-no-consume, item-use-potion-success-consume-one. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "leanSpecModule": "formal/c4-spec/C4Spec/SkillTargets.lean",
       "leanStatus": "proven-component",
       "refinementStatus": "none",
@@ -66905,7 +66910,7 @@
   ],
   "oracleVectorHashes": {
     "oracle-vectors/aggro-detection.json": {
-      "sha256": "5194fc232c10aed48b91eea02da85e61af0c340a2fc68bfc6c5ed94dd9f69f74",
+      "sha256": "4a312e4617c314a6958c10d63abc98713cdbcd3b578ee3f8c6833536d279d2f2",
       "rules": [
         "aggro.detection",
         "aggro.spawn_grace",
@@ -66948,7 +66953,7 @@
       ]
     },
     "oracle-vectors/arena-duel.json": {
-      "sha256": "abbe8716a664050fa3e3b5236d3baf2063afba4eded53bccc1a03caf49270b4f",
+      "sha256": "967d3126b289b06c3f9fbf37732f5aee9e3cb8bb5e77c4e858411dcaf6a86d26",
       "rules": [
         "arena.giran_zone",
         "arena.duel_state_machine",
@@ -66973,7 +66978,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "7e9622ce6aff90c0bf248e57312660111f3db2662ae2aaf38d4d7cbef51ee8cf",
+      "sha256": "8e67d28f448e00b0f615ba948135737f70be95afd7dbad07c299712db142372f",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -66986,7 +66991,7 @@
       ]
     },
     "oracle-vectors/clan-hall.json": {
-      "sha256": "b833cb01f78d10b4e59882232553f7de71ad7de1f8c026f6be854456cbeeab74",
+      "sha256": "abb378ae7c329b6493e30fa7fbaa096cf0aac5fd2d9b169a3f332bcf7222d2eb",
       "rules": [
         "clan_hall.auction_and_rent",
         "clan_hall.functions"
@@ -67093,7 +67098,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "dcbdc1c16783ec949ccb3aa47f97f056ec77dc1e3aad8e31967c15f57b739a8a",
+      "sha256": "82233bf0714b1676ddbfa901197e9ee21aafc07aec8cefaf52240dc3ca1f222c",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -67146,7 +67151,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "122fe79de2973bbee7c724bab1634fc4b5b762ec79fdbe6483007d8d9d44006e",
+      "sha256": "4356ccd7676fc09cd805454932e8cb0733b029e725c8e534a2ca554a34c4e949",
       "rules": [
         "shop.price_resolution"
       ],
@@ -67199,7 +67204,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "8e063b7e1e1c8d44374f6d83826aa480478ba51ae0ff95b05a17d57478d8ee29",
+      "sha256": "7162cf9258e3ea3c011011f7ff731861a832170aa11d9d9223c9f4369eef3ef9",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -67351,7 +67356,7 @@
       ]
     },
     "oracle-vectors/enchant-rules.json": {
-      "sha256": "cbac5d231403c2a4d9e0f2b3b06313c7ac0ee02d4c3a3359ed7c10a080c7d6de",
+      "sha256": "6305a4225707fbc7f34745fbc3f1710e9c4b2273996b48822eddac7ac9f68d4f",
       "rules": [
         "enchant.valid_target",
         "enchant.chance_and_safe",
@@ -67430,7 +67435,7 @@
       ]
     },
     "oracle-vectors/exp-level-gap.json": {
-      "sha256": "ccffeb882cf3bdc7aa49bd708fea5d52cf2933bbf4dde88ee800f30d42084d0a",
+      "sha256": "7757963e0ac121e426c8c08a9cea1c7b2d90b694149f3f58077fc31fe786b552",
       "rules": [
         "exp.level_gap_factor"
       ],
@@ -67533,7 +67538,7 @@
       ]
     },
     "oracle-vectors/hit-crit.json": {
-      "sha256": "f122629d45e0d79fd5aa592597497576ee9d9896d65532e97ebf485bd4ca13ed",
+      "sha256": "5c09e9162aad69f04cbd9c70959bbb8b5b2b2c75e82e014f6ac8f71bca08ec58",
       "rules": [
         "crit.magic",
         "crit.physical",
@@ -67555,7 +67560,7 @@
       ]
     },
     "oracle-vectors/hit-land.json": {
-      "sha256": "81701fe116618d66c86b9b69697ad967d841dc6eba3f9746caad1dc5dfd42fa4",
+      "sha256": "f994f2f5cb5cf910502d0a90d1a12ce309fb338e74e952b443cf5074ebfe5f30",
       "rules": [
         "hit.physical",
         "hit.attack_timing",
@@ -67592,7 +67597,7 @@
       ]
     },
     "oracle-vectors/inventory-rules.json": {
-      "sha256": "187ab0a5f74cea5997c34017e66d643b14126104af227a7e98c30eb2b6bf2845",
+      "sha256": "da45f2c205e90fe095d08409b91d1deb4c9d623879486695e126bc2c214b3bac",
       "rules": [
         "inventory.slot_accounting",
         "inventory.weight_limit_and_penalty",
@@ -67611,7 +67616,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "e993e93e6f169b905c2df6ca99c58cd353c2837efb584f97563c8515b0ab45a7",
+      "sha256": "a232d3e814c5d28acf0617029652a5ad99a6140a89090000e35ffbc8fa514b2d",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -67635,7 +67640,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "68bdff8c327b5c1077192ef0dbc736b3bf02148fb1187dde2dd5a713ca7d4f27",
+      "sha256": "fd28735c3aa1fabb069b94312e0ca883aa724a3fd207a5e8d9f26c9da0c642d2",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -67664,7 +67669,7 @@
       ]
     },
     "oracle-vectors/karma-exp-wash.json": {
-      "sha256": "d1e2b08e02f631ff30a4ede353ab8867c4ccd674cf4c10a4f3f520853c633ee9",
+      "sha256": "602bb76e030081039fcba999f26066ebe99fe83f9af53353a4c42f3c5bc9f5bf",
       "rules": [
         "karma.exp_wash"
       ],
@@ -67678,7 +67683,7 @@
       ]
     },
     "oracle-vectors/karma-pk.json": {
-      "sha256": "6041bb1050d501864a500a369f93a984fd65353b27f0125e916f4abc484233c4",
+      "sha256": "05b977d6f80dbbf16bf0bab5a2a9dda6738315b0e528116cad3903bfdb417081",
       "rules": [
         "karma.pk_state",
         "karma.guard_engagement",
@@ -67702,7 +67707,7 @@
       ]
     },
     "oracle-vectors/manor-fishing-rift.json": {
-      "sha256": "733038920cdcee22b48ad09d04c9e00a740c86a1c914ae4d3a5b911f61d36ac1",
+      "sha256": "072b4623a2e1e0b8ea93db5c6c2d8dd40348660d7dc649e7567a5acd080a6ad3",
       "rules": [
         "manor.seed_catalog",
         "manor.sow_chance",
@@ -67789,7 +67794,7 @@
       ]
     },
     "oracle-vectors/npc-coefficient-comparison.json": {
-      "sha256": "a3e4be45a22e91285964730c99f10b32f8ea2cc74fb23af3cf823f1ab62c0688",
+      "sha256": "2d23bc3693a183d9ce595e9d070c68fe70870c203100c98b162b25293c281e19",
       "rules": [
         "exp.strong_type_reward"
       ],
@@ -67808,7 +67813,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "bf5c0090896ec9918cf0daaeade52150e50ad25bc6e39fe0a6652c80d1a4575c",
+      "sha256": "db56bea11887f4e6ee726e1a3e68ed16376ecba375ae2ec73e7bad5f8d7d8bbd",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -67868,7 +67873,7 @@
       ]
     },
     "oracle-vectors/npc-strong-type-hp.json": {
-      "sha256": "6d7379779fedb55b3f0af3c591c19fc95beabfb56406b6a23e5ed003753404b5",
+      "sha256": "0374f794daab506ac6ffb1e41aeb3b6d0de17537ec61003479a4ca577a13fb5c",
       "rules": [
         "npc.strong_type_max_hp"
       ],
@@ -67890,7 +67895,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "f7452ba212b2734e46488a7f32c9ab30e773ac78ca149845729582ee84ff8ed6",
+      "sha256": "cdc95521387c6c0398c8b203a58a98ea7f9882a3d06d92d211f4a8ea77ea13c4",
       "rules": [
         "npc.grand_boss_overlay"
       ],
@@ -67911,7 +67916,7 @@
       ]
     },
     "oracle-vectors/olympiad-noblesse.json": {
-      "sha256": "ea7422c4266d833f79c4c1addad8f663a00090102b4df2243d727ea24515a723",
+      "sha256": "ec21cb12ecde5dfd3afde6262bcf7d18ae477904755d971f2333be3cb7dd77e6",
       "rules": [
         "olympiad.competition",
         "olympiad.hero_selection_and_status",
@@ -68019,7 +68024,7 @@
       ]
     },
     "oracle-vectors/pk-item-drop.json": {
-      "sha256": "29c2da0c3d8f44a5d3d3265216212810a0faaf8b3a08cc63945c09329a651887",
+      "sha256": "21fd1d664c5cfd19dd3acb285bf9ccdaa2b8a077e83217cb3d08db4d4b9797ae",
       "rules": [
         "death.karma_item_drop"
       ],
@@ -68053,7 +68058,7 @@
       ]
     },
     "oracle-vectors/progression-level-up.json": {
-      "sha256": "c979ed9ee7674725f46fd7658140eb4ae1e0a71f04b61983128a16be31ca222f",
+      "sha256": "5bfdacec3ec39d949409ff46023353c379b71986223d751de6a94d76ad79aa24",
       "rules": [
         "progression.level_up_skills"
       ],
@@ -68066,7 +68071,7 @@
       ]
     },
     "oracle-vectors/pvp-flags.json": {
-      "sha256": "cf1bbd1be6b2f161f3a0457658382b10c83c9d10210539989e5fac23bc87495b",
+      "sha256": "b3cdb7c47bb5e90b3de9921860dc6ac30479860d0760b35ebb39de222ef7f120",
       "rules": [
         "pvp.flag_state",
         "pvp.flag_trigger",
@@ -68099,7 +68104,7 @@
       ]
     },
     "oracle-vectors/pvp-kill-tally.json": {
-      "sha256": "b587a5738b24e2c3ac947f6af10793db25ac33d158aaade6b15ab465798de529",
+      "sha256": "cc93668df0394185764331cbb1b7a74ad11e6c29a6beb3491955f7100b2f94c1",
       "rules": [
         "pvp.kill_tally"
       ],
@@ -68245,7 +68250,7 @@
       ]
     },
     "oracle-vectors/quest-runtime-state.json": {
-      "sha256": "414246129e93fa1251e30777a554a95b05f6f46fe82eace405d95589abaeb502",
+      "sha256": "189ec7af5e053222ae4c4ebcef826eb87d299de40ad16a8b2ad5a12de7c73d59",
       "rules": [
         "quest.registry_activation",
         "quest.family_runtime_adapters",
@@ -68391,7 +68396,7 @@
       ]
     },
     "oracle-vectors/resurrect-mass-pet.json": {
-      "sha256": "6387871e6422eee6b144c308d1a8017f6e069c9a5d25dd41adfab953e67b12ae",
+      "sha256": "e8043c5b27bd78d05a883fcd9265a828bc0098a34e4efd8c18f21cf307facfd0",
       "rules": [
         "resurrect.skill_recovery",
         "resurrect.mass",
@@ -68431,7 +68436,7 @@
       ]
     },
     "oracle-vectors/rng-roll-semantics.json": {
-      "sha256": "b06d62efe986cb63b2fab4e2b2e711eb5cc3e35b127a7ae1fd28ed1d28ad5344",
+      "sha256": "75c2e22c04c33f6a062394f7f9a4dfcf9fe42a26bedda03a3a8e4f95a8fd7a08",
       "rules": [
         "rng.roll_semantics"
       ],
@@ -68446,7 +68451,7 @@
       ]
     },
     "oracle-vectors/sa-sets-enchant.json": {
-      "sha256": "59d918ead6bc0f38b86d097776360904e5564742da726e64354875cbf8e9c2d4",
+      "sha256": "8df087aec5b0120c37df613dd9b87de09e5c2a5ecf7486a19eb5f051517e9129",
       "rules": [
         "sa.weapon_passives",
         "sa.weapon_procs",
@@ -68494,7 +68499,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "cb9ba14ea19fcc069b0097fde2a886ffa6f47554cc319ea54940216d8503e432",
+      "sha256": "46564db769be65d491b928e8be4744bce2572642e3408a6bde039ea4fc0643a9",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",
@@ -68562,7 +68567,7 @@
       ]
     },
     "oracle-vectors/shop-tax.json": {
-      "sha256": "73a841a4e03339a89c719177c3a9937cf9a1aaf442b9ecb106fdf29fe9e1f1e7",
+      "sha256": "e8b98eeff5305e3f3d09852e4e6edc8b268da9125ad7ca5f554bacbc8c32aed0",
       "rules": [
         "shop.castle_tax"
       ],
@@ -68580,7 +68585,7 @@
       ]
     },
     "oracle-vectors/shots.json": {
-      "sha256": "053951a93ae7cdb75ef1c65796bb25c7962681e6e168a2c71a9fefaa66a5fe5c",
+      "sha256": "451802ea514b34bc1e16b132bf14cd18bb0bb9f7601dc29944a6936755338bcb",
       "rules": [
         "shot.item_grade_compatibility",
         "shot.loading_consumption",
@@ -68602,7 +68607,7 @@
       ]
     },
     "oracle-vectors/siege-rules.json": {
-      "sha256": "9fbf935161a2e0c8efb0c99d5aa970f41972f2ec92b5e45ba30a15b5ba16dbb2",
+      "sha256": "69c475250fee5befc233b0ec90919fc9e20e29a5e908e58c856b3225f050e682",
       "rules": [
         "siege.registration_eligibility",
         "siege.side_and_participant",
@@ -68630,7 +68635,7 @@
       ]
     },
     "oracle-vectors/skill-restore.json": {
-      "sha256": "20046a5e827c072f4b6270bec089aa8fccdb701a85511f6b3a6347eea6901af8",
+      "sha256": "52bf30b07547ccf5647875ae2f41254170426a48e151dd370a5ee167ad7f669e",
       "rules": [
         "skill.cast_timeline",
         "skill.heal",
@@ -68657,7 +68662,7 @@
       ]
     },
     "oracle-vectors/skill-targets-summon.json": {
-      "sha256": "25bc36678c5e561906b55eb1cc74dd2d76d5f601c1f294496701f2c79f731b4b",
+      "sha256": "4cd919f820acc85fb1cd12d8f600127a60e8d76a98a7e3299efb26376cf00546",
       "rules": [
         "skill.area_and_party_targets",
         "skill.aggro_effects",
@@ -68708,7 +68713,7 @@
       ]
     },
     "oracle-vectors/spawn-respawn.json": {
-      "sha256": "6c766c95b828a23b2f200d80d36f3b176c8f9b5369fb2d8975020aa6f7c68eec",
+      "sha256": "ea1ef73b2c38634380f70db8af80b0ed8efae35fcf6b80a802c03306ad611bb9",
       "rules": [
         "spawn.territory_point",
         "spawn.respawn_delay",
@@ -68871,7 +68876,7 @@
       ]
     },
     "oracle-vectors/zones-water.json": {
-      "sha256": "37fc69efdbede721ddaf469b921f7ffd8546c0e0a2eabbc883b46e1db8ee6be3",
+      "sha256": "19c7ffa039bf6fee1e5e321e54a0928f9366fdbcadad88b69f5f57b866bba595",
       "rules": [
         "zone.town_peace_containment",
         "zone.peace_attack_refusal",

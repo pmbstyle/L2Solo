@@ -855,6 +855,13 @@ pub fn evaluate_alliance_formation(
     }
 }
 
+/// Evaluates whether a clan member may withdraw unreserved items from the clan warehouse.
+/// Both the clan leader and any member holding `CLAN_PRIV_VIEW_WAREHOUSE` (`0x04`) are allowed.
+#[inline]
+pub const fn can_withdraw_clan_warehouse(is_leader: bool, privileges: i32) -> bool {
+    is_leader || (privileges & CLAN_PRIV_VIEW_WAREHOUSE) == CLAN_PRIV_VIEW_WAREHOUSE
+}
+
 /// Evaluates dissolve/oust alliance cooldown gates (`alliance.management`).
 /// Returns `(create_after_dissolve_ok, oust_dismiss_penalty_ok)`.
 #[inline]
@@ -868,6 +875,18 @@ pub fn evaluate_alliance_cooldowns(days_since_dissolve: i64, hours_since_oust: i
 #[cfg(test)]
 mod crest_id_tests {
     use super::*;
+
+    #[test]
+    fn clan_warehouse_withdraw_allows_leader_or_view_warehouse_privilege() {
+        assert!(can_withdraw_clan_warehouse(true, 0));
+        assert!(can_withdraw_clan_warehouse(false, CLAN_PRIV_VIEW_WAREHOUSE));
+        assert!(can_withdraw_clan_warehouse(false, CLAN_PRIV_ALL));
+        assert!(!can_withdraw_clan_warehouse(false, 0));
+        assert!(!can_withdraw_clan_warehouse(
+            false,
+            CLAN_PRIV_JOIN | CLAN_PRIV_GIVE_TITLE | CLAN_PRIV_MANAGE_CREST
+        ));
+    }
 
     #[test]
     fn crest_id_mapping_stays_in_high_range_and_cleared_is_zero() {

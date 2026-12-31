@@ -57,10 +57,10 @@ theorem weight_penalty_grade_refines (load max_load : Std.U64) :
     · rw [if_pos h80]; exact h3.mpr ⟨h80, hlt0⟩
     rw [if_neg h80]
     have hlt3 : 5 * load.val < 4 * max_load.val := Nat.lt_of_not_le h80
-    by_cases h66 : 2 * max_load.val ≤ 3 * load.val
+    by_cases h66 : 333 * max_load.val ≤ 500 * load.val
     · rw [if_pos h66]; exact h2.mpr ⟨h66, hlt3⟩
     rw [if_neg h66]
-    have hlt2 : 3 * load.val < 2 * max_load.val := Nat.lt_of_not_le h66
+    have hlt2 : 500 * load.val < 333 * max_load.val := Nat.lt_of_not_le h66
     by_cases h50 : max_load.val ≤ 2 * load.val
     · rw [if_pos h50]; exact h1.mpr ⟨h50, hlt2⟩
     rw [if_neg h50]
@@ -101,17 +101,18 @@ theorem weight_penalty_regen_pct_refines (grade : Std.U8) (hle : grade.val ≤ 4
   · simp at hr; subst r; decide
   · simp at hr; subst r; decide
   · simp at hr; subst r; decide
-  · rename_i h0 h1 h2
+  · simp at hr; subst r; decide
+  · rename_i h0 h1 h2 h3
     simp at hr; subst r
-    have hge : 3 ≤ grade.val := by
-      by_contra hlt
-      have hcases : grade.val = 0 ∨ grade.val = 1 ∨ grade.val = 2 := by omega
-      rcases hcases with hv | hv | hv
+    have h4 : grade.val = 4 := by
+      by_contra hne
+      have hcases : grade.val = 0 ∨ grade.val = 1 ∨ grade.val = 2 ∨ grade.val = 3 := by omega
+      rcases hcases with hv | hv | hv | hv
       · exact h0 (UScalar.eq_of_val_eq (by rw [hv]; decide))
       · exact h1 (UScalar.eq_of_val_eq (by rw [hv]; decide))
       · exact h2 (UScalar.eq_of_val_eq (by rw [hv]; decide))
-    have h34 : grade.val = 3 ∨ grade.val = 4 := by omega
-    rcases h34 with hv | hv <;> (rw [hv]; decide)
+      · exact h3 (UScalar.eq_of_val_eq (by rw [hv]; decide))
+    rw [h4]; decide
 
 theorem weight_penalty_blocks_combat_refines (grade : Std.U8) :
     ∀ r, l2_c4_rules_verified.weight_penalty_blocks_combat grade = ok r →

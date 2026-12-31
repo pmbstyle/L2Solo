@@ -481,7 +481,7 @@ fn recv_user_info_with_crest(
 
 fn send_move(client: &mut RawClient, dst_x: i32, dst_y: i32, dst_z: i32, src_x: i32, src_y: i32, src_z: i32) {
     let mut buf = vec![0x01];
-    for value in [dst_x, dst_y, dst_z, src_x, src_y, src_z] {
+    for value in [dst_x, dst_y, dst_z, src_x, src_y, src_z, 1] {
         buf.extend_from_slice(&value.to_le_bytes());
     }
     client.send_packet(buf);
@@ -1068,12 +1068,12 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
     // Heavy Sword (5285, mass 1520): 22/23/31 swords -> 49.5%, 51.7%, 69.7%
     // -> C4 weight grades 0..2. Grade 1 also carries a C-grade weapon (5793,
     // 1380 mass) for the mid-leg equip test (total 36340 = 53.7%, still grade 1).
-    // Grade 3/4 use stackable 750-mass packages (5140): 73 packages = 54750
-    // (81.0%, grade 3) and 91 packages = 68250 (100.9%, grade 4).
+    // Grade 3/4 use stackable 1000-mass Elemental Stone Lumps (4435): 55 = 55000
+    // (81.3%, grade 3) and 68 = 68000 (100.6%, grade 4).
     let heavy_sword = 5285u32;
-    let stackable_package = 5140u32;
+    let stackable_package = 4435u32;
     let c_grade_weapon = 5793u32;
-    let amounts = [(0, 22i64), (1, 23), (2, 31), (3, 73), (4, 91)];
+    let amounts = [(0, 22i64), (1, 23), (2, 31), (3, 55), (4, 68)];
     let mut ids = Vec::new();
     for (grade, amount) in amounts {
         let items = match grade {
@@ -1102,7 +1102,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         ids.push((grade, id));
     }
     // Extra grade-2 character for the pickup -> grade-3 cast interruption test:
-    // 35 Heavy Swords = 53200 (78.7%); picking up 2 packages (1500) crosses 80%.
+    // 35 Heavy Swords = 53200 (78.7%); picking up 2 lumps (2000) crosses 80%.
     let w5 = env.seed_character(
         "headless_w5",
         "WeightHero5",
@@ -1242,6 +1242,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
     };
     let mut equip_weapon = vec![0x14];
     equip_weapon.extend_from_slice(&(c_weapon_id as i32).to_le_bytes());
+    equip_weapon.extend_from_slice(&0i32.to_le_bytes());
     clients[1].send_packet(equip_weapon);
     let w1_speed_updated = env.wait_until(Duration::from_millis(1000), |state| {
         let Some(conn) = state.char_to_conn.get(&w1_id).copied() else {
@@ -1294,7 +1295,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         }),
         "grade 3 movement must start"
     );
-    // Mid-leg load change: trashing 20 of 73 packages leaves 53 (39750 = 58.8%,
+    // Mid-leg load change: trashing 15 of 55 lumps leaves 40 (40000 = 59.2%,
     // grade 1) while w3 is moving; the new full run speed must replace the
     // half-speed destination leg and EtcStatusUpdate reports grade 1.
     let (w3_slow_run, w3_slow_move_speed) = {
@@ -1321,7 +1322,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         .id;
     let mut trash_w3 = vec![0x59];
     trash_w3.extend_from_slice(&(w3_package_id as i32).to_le_bytes());
-    trash_w3.extend_from_slice(&20i32.to_le_bytes());
+    trash_w3.extend_from_slice(&15i32.to_le_bytes());
     drain_packets(&mut clients[3], Duration::from_millis(80));
     clients[3].send_packet(trash_w3);
     let w3_etc = recv_until_any_packet(&mut clients[3], &[0xf3], Duration::from_millis(1000))
@@ -1329,7 +1330,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
     assert_eq!(
         parse_etc_status(&w3_etc)[1],
         1,
-        "dropping to 58.8% load reports weight grade 1"
+        "dropping to 59.2% load reports weight grade 1"
     );
     let w3_speed_updated = env.wait_until(Duration::from_millis(1000), |state| {
         let Some(conn) = state.char_to_conn.get(&w3_id).copied() else {
@@ -1393,8 +1394,8 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         state.sessions.get_mut(&w4_conn).unwrap().combat.active_cast = None;
     }
 
-    // Load change through TrashItem: dropping 45 of 91 stackable packages lowers
-    // load to 46*750 = 34500 (51.0%) -> grade 1. The refresh must emit
+    // Load change through TrashItem: dropping 33 of 68 stackable lumps lowers
+    // load to 35*1000 = 35000 (51.8%) -> grade 1. The refresh must emit
     // EtcStatusUpdate(weightPenalty=1) and re-enable movement.
     let package_id = env
         .store
@@ -1409,7 +1410,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         .id;
     let mut trash = vec![0x59];
     trash.extend_from_slice(&(package_id as i32).to_le_bytes());
-    trash.extend_from_slice(&45i32.to_le_bytes());
+    trash.extend_from_slice(&33i32.to_le_bytes());
     drain_packets(&mut clients[4], Duration::from_millis(80));
     clients[4].send_packet(trash);
     let etc_after = recv_until_any_packet(&mut clients[4], &[0xf3], Duration::from_millis(1000))
@@ -1417,7 +1418,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
     assert_eq!(
         parse_etc_status(&etc_after)[1],
         1,
-        "dropping to 51.7% load reports weight grade 1"
+        "dropping to 51.8% load reports weight grade 1"
     );
     drain_packets(&mut clients[4], Duration::from_millis(80));
     send_move(
@@ -1468,11 +1469,11 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         let snap = state.hot_world.get_entity(w5 as u32).unwrap();
         let (ground_id, _evicted) = state.ground_items.spawn(
             stackable_package,
-            "Compressed Package of Spiritshots: No Grade".to_string(),
+            "Elemental Stone Lump".to_string(),
             2,
             0,
             true,
-            750.0,
+            1000.0,
             snap.x as i32,
             snap.y as i32,
             snap.z as i32,

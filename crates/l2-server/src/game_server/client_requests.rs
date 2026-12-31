@@ -7,16 +7,20 @@
 //! - `SocialAction` (0x1b): social/emote broadcast
 //! - `TrashItem` (0x59): inventory delete + `ItemsList`/equipment refresh
 //! - `ExtendedAutoSoulShot` (0xd0/5): auto-shot toggle state + `ExAutoSoulShot`
-//! - `UserCommand` (0xaa): clan-war list commands answer with the C4 system text
+//! - `UserCommand` (0xaa): C4 slash commands (`0, 52, 61, 62, 77, 81, 88..=90, 93, 96, 97, 99, 100, 102, 109`)
 //! - `ShowMap` (0xcd): `ShowMap` (0x9d) response
 //!
 //! Explicit guards: every remaining decoded variant whose full feature is still
 //! outside the native domain answers `ActionFailed` (`0x25`) or is a documented
 //! no-op, so no client request silently falls through the dispatcher.
 
+use l2_c4_protocol::ex_responses::{
+    encode_ex_mail_arrived, encode_ex_show_quest_info, encode_ex_show_quest_mark,
+};
+use l2_c4_protocol::s2c_world_responses::encode_net_ping;
 use l2_c4_protocol::social_responses::encode_show_board;
 use l2_c4_protocol::game_responses::{
-    encode_action_failed, encode_auto_soul_shot, encode_console_text, encode_show_map,
+    encode_action_failed, encode_auto_soul_shot, encode_console_text, encode_show_map_with_period,
     encode_social_action, encode_speak, encode_walk_and_run, ConsoleParam,
 };
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
@@ -28,6 +32,74 @@ use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::html_esc;
 use super::*;
 
+const SYSMSG_NOT_IN_CLAN: i32 = 238;
+const SYSMSG_LINE_SEPARATOR: i32 = 490;
+const SYSMSG_WAR_SEPARATOR: i32 = 501;
+const SYSMSG_NO_SERVITORS_OR_PETS: i32 = 574;
+const SYSMSG_LOC_NEAR_TI: i32 = 910;
+const SYSMSG_TIME_DAY: i32 = 927;
+const SYSMSG_TIME_NIGHT: i32 = 928;
+const SYSMSG_PARTY_INFO_HEADER: i32 = 1030;
+const SYSMSG_WAR_CLAN_WITH_ALLY: i32 = 1200;
+const SYSMSG_WAR_CLAN_NO_ALLY: i32 = 1202;
+const SYSMSG_WAR_ATTACK_HEADER: i32 = 1571;
+const SYSMSG_WAR_UNDER_ATTACK_HEADER: i32 = 1572;
+const SYSMSG_WAR_NO_ATTACK_CLAN: i32 = 1573;
+const SYSMSG_WAR_NO_UNDER_ATTACK_CLAN: i32 = 1574;
+const SYSMSG_CC_INFO_HEADER: i32 = 1590;
+const SYSMSG_WAR_LIST_HEADER: i32 = 1612;
+const SYSMSG_WAR_LIST_EMPTY: i32 = 1613;
+const SYSMSG_FATIGUE_NONE: i32 = 1644;
+const SYSMSG_OLYMPIAD_STAT: i32 = 1673;
+const SYSMSG_OLYMPIAD_NOBLESSE_ONLY: i32 = 1674;
+const SYSMSG_CC_NO_PERMISSION: i32 = 1679;
+const SYSMSG_CC_DISMISS_CREATOR_ONLY: i32 = 1682;
+const SYSMSG_CC_LEAVE_LEADER_ONLY: i32 = 1683;
+const SYSMSG_SIEGE_STATUS_NOBLESSE_LEADER_ONLY: i32 = 1694;
+
+fn town_key_to_loc_sysmsg(key: &str) -> i32 {
+    match key {
+        "ti_village" => 910,
+        "gludin_village" => 911,
+        "gludio_town" => 912,
+        "elven_village" => 914,
+        "de_village" => 915,
+        "dion_town" => 916,
+        "floran_village" => 917,
+        "giran_town" => 918,
+        "orc_village" => 920,
+        "dwarven_village" => 921,
+        "oren_town" => 922,
+        "hunters_village" => 923,
+        "aden_town" => 924,
+        "innadril_town" => 926,
+        "rune_town" => 1537,
+        "goddard_town" => 1538,
+        _ => SYSMSG_LOC_NEAR_TI,
+    }
+}
+
+fn format_remaining_penalty(expiry_ms: i64, now_ms: i64) -> Option<String> {
+    let remaining_ms = expiry_ms.saturating_sub(now_ms);
+    if remaining_ms <= 0 {
+        return None;
+    }
+    let total_mins = (remaining_ms + 59_999) / 60_000;
+    let hours = total_mins / 60;
+    let mins = total_mins % 60;
+    Some(format!("{hours}h {mins:02}m remaining"))
+}
+
+fn send_console_msg(
+    state: &mut WorldState,
+    conn_id: u64,
+    msg_id: i32,
+    params: &[ConsoleParam<'_>],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let pkt = encode_console_text(msg_id, params);
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+}
 const SHOW_MAP_ID: i32 = 1665;
 const CHAT_SYSTEM: i32 = 10;
 const SOCIAL_ACTION_MIN_PLAYER_ID: i32 = 2;
@@ -272,6 +344,14 @@ impl GameRuntime {
             }
             None => return,
         };
+        if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+            let next_flags = if walking {
+                snap.flags | l2_hot_world_core::FLAG_WALKING
+            } else {
+                snap.flags & !l2_hot_world_core::FLAG_WALKING
+            };
+            let _ = state.hot_world.set_flags(char_id as u32, next_flags);
+        }
         // C4 WalkAndRun movement: 0 = walking, 1 = running (sent after the toggle).
         let walk_pkt = encode_walk_and_run(char_id as i32, i32::from(!walking));
         broadcast_to_player_and_viewers(state, conn_id, &walk_pkt, outbound);
@@ -453,7 +533,7 @@ impl GameRuntime {
     /// Handles `FinishRotating` (`0x4b`): explicit no-op matching the reference server.
     pub(super) fn on_finish_rotating(&self) {}
 
-    /// Handles `ShowMap` (`0xcd`): replies `ShowMap` (`0x9d`) with the C4 map id.
+    /// Handles `ShowMap` (`0xcd`): replies `ShowMiniMap` (`0x9d`, `cdc`) with map id and Seven Signs period.
     pub(super) fn on_show_map(
         &self,
         state: &mut WorldState,
@@ -463,7 +543,8 @@ impl GameRuntime {
         if actor_in_world(state, conn_id).is_none() {
             return;
         }
-        let pkt = encode_show_map(SHOW_MAP_ID);
+        let period = state.sim.seven_signs.period;
+        let pkt = encode_show_map_with_period(SHOW_MAP_ID, period);
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
 
@@ -507,7 +588,7 @@ impl GameRuntime {
         }
 
         let item_id = i64::from(id);
-        let destroyed = {
+        let destroyed_self_id = {
             let Ok(mut store) = self.store.lock() else {
                 return;
             };
@@ -517,7 +598,7 @@ impl GameRuntime {
                 .character_by_id(char_id)
                 .and_then(|ch| ch.items.into_iter().find(|it| it.id == item_id && it.amount > 0))
             {
-                None => false,
+                None => None,
                 Some(item) => {
                     let hero_indestructible =
                         super::olympiad::is_hero_weapon_indestructible(item.self_id)
@@ -529,13 +610,14 @@ impl GameRuntime {
                         pet_locked,
                         hero_indestructible,
                     ) {
-                        false
+                        None
                     } else {
                         let stackable = self
                             .world_data
                             .item_wire
                             .get(&item.self_id)
                             .is_some_and(|wire| wire.stackable);
+                        let self_id = item.self_id;
                         store
                             .consume_item_taking_pet_data(
                                 char_id,
@@ -543,14 +625,26 @@ impl GameRuntime {
                                 i64::from(count),
                                 stackable,
                             )
-                            .is_ok()
+                            .ok()
+                            .map(|_| self_id)
                     }
                 }
             }
         };
-        if !destroyed {
+        let Some(destroyed_self_id) = destroyed_self_id else {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
+        };
+        if destroyed_self_id == super::sepulchers::ITEM_CHAPEL_KEY
+            && let Some(wing_idx) = state.sim.sepulchers.wing_for_char(char_id)
+        {
+            super::sepulchers::ensure_chapel_key_box_after_key_loss(
+                &self.world_data,
+                &self.store,
+                state,
+                wing_idx,
+                outbound,
+            );
         }
 
         let _ = refresh_actor_equipment_and_stats(
@@ -661,9 +755,52 @@ impl GameRuntime {
     /// the reference server ignores them, so this is an explicit no-op.
     pub(super) fn on_extended_other(&self) {}
 
-    /// Handles `UserCommand` (`0xaa`): C4 `/unstuck` (`52`) starts recall skill
-    /// `2099` (`Escape: 5 minutes`), clan-war list commands `88/89/90` answer
-    /// with the system line; other commands are ignored.
+    /// Handles `RequestNetPing` (`0xa8`): echoes `ping_id` via C4 `NetPing` (`0xd3`, `cd`).
+    pub(super) fn on_net_ping(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        ping_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        if actor_in_world(state, conn_id).is_none() {
+            return;
+        }
+        let pkt = encode_net_ping(ping_id);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+
+    /// Emits C4 `ExShowQuestInfo` (`0xfe:0x0019`, `ch`) to an in-world session.
+    #[allow(dead_code)]
+    pub(super) fn send_ex_show_quest_info(
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        if actor_in_world(state, conn_id).is_none() {
+            return;
+        }
+        let pkt = encode_ex_show_quest_info();
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+
+    /// Emits C4 `ExShowQuestMark` (`0xfe:0x001a`, `chd`) to an in-world session.
+    #[allow(dead_code)]
+    pub(super) fn send_ex_show_quest_mark(
+        state: &mut WorldState,
+        conn_id: u64,
+        quest_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        if quest_id <= 0 || actor_in_world(state, conn_id).is_none() {
+            return;
+        }
+        let pkt = encode_ex_show_quest_mark(quest_id);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+
+    /// Handles `UserCommand` (`0xaa`): implements the 16 C4 656 slash commands using
+    /// live world, party, clan, siege, mount, and Olympiad state.
     pub(super) fn on_user_command(
         &self,
         state: &mut WorldState,
@@ -671,35 +808,439 @@ impl GameRuntime {
         command: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        if command == 52 {
-            let started = super::skills::start_recall_cast(
-                &self.world_data,
-                &self.store,
-                state,
-                conn_id,
-                2099,
-                1,
-                || true,
-                outbound,
-            );
-            if !started {
-                send_action_failed_in_world(state, conn_id, outbound);
-            }
-            return;
-        }
-        if !matches!(command, 88..=90) {
-            return;
-        }
-        let Some((char_id, name)) = actor_in_world(state, conn_id) else {
+        let Some((char_id, _)) = actor_in_world(state, conn_id) else {
             return;
         };
-        let pkt = encode_speak(
-            char_id as i32,
-            CHAT_SYSTEM,
-            &name,
-            "No clans on this war list.",
-        );
-        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        let now_ms = state.wall_clock.now_ms();
+        match command {
+            // /loc
+            0 => {
+                let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
+                    send_action_failed_in_world(state, conn_id, outbound);
+                    return;
+                };
+                let x = f64_to_i32(f64::from(snap.x));
+                let y = f64_to_i32(f64::from(snap.y));
+                let z = f64_to_i32(f64::from(snap.z));
+                let town = l2_world_data::restart::closest_town(x, y, Some(z));
+                let msg_id = town_key_to_loc_sysmsg(town.key);
+                send_console_msg(
+                    state,
+                    conn_id,
+                    msg_id,
+                    &[
+                        ConsoleParam::Int { kind: 1, value: x },
+                        ConsoleParam::Int { kind: 1, value: y },
+                        ConsoleParam::Int { kind: 1, value: z },
+                    ],
+                    outbound,
+                );
+            }
+            // /unstuck
+            52 => {
+                let started = super::skills::start_recall_cast(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    2099,
+                    1,
+                    || true,
+                    outbound,
+                );
+                if !started {
+                    send_action_failed_in_world(state, conn_id, outbound);
+                }
+            }
+            // /mount
+            61 => {
+                if !actor_alive_and_moving(state, char_id).is_some_and(|(alive, _)| alive) {
+                    send_action_failed_in_world(state, conn_id, outbound);
+                    return;
+                }
+                let mounted = state
+                    .sessions
+                    .get(&conn_id)
+                    .is_some_and(|s| s.mount_npc_id != 0);
+                if mounted {
+                    return;
+                }
+                if !state.npc_world.owner_to_summon.contains_key(&char_id) {
+                    send_console_msg(state, conn_id, SYSMSG_NO_SERVITORS_OR_PETS, &[], outbound);
+                    return;
+                }
+                super::summon::toggle_mount_strider(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    now_ms,
+                    outbound,
+                );
+            }
+            // /dismount
+            62 => {
+                let mounted = state
+                    .sessions
+                    .get(&conn_id)
+                    .is_some_and(|s| s.mount_npc_id != 0);
+                if !mounted {
+                    return;
+                }
+                if !super::siege::try_dismount_wyvern_with_refresh(
+                    Some((&self.world_data, &self.store)),
+                    state,
+                    conn_id,
+                    now_ms,
+                    outbound,
+                ) {
+                    super::summon::toggle_mount_strider(
+                        &self.world_data,
+                        &self.store,
+                        state,
+                        conn_id,
+                        now_ms,
+                        outbound,
+                    );
+                }
+            }
+            // /time
+            77 => {
+                let (hour, min, is_night) =
+                    super::world_time::game_clock_hm_and_night(state.epoch_now_ms());
+                let hh = format!("{hour:02}");
+                let mm = format!("{min:02}");
+                let msg_id = if is_night {
+                    SYSMSG_TIME_NIGHT
+                } else {
+                    SYSMSG_TIME_DAY
+                };
+                send_console_msg(
+                    state,
+                    conn_id,
+                    msg_id,
+                    &[ConsoleParam::Text(&hh), ConsoleParam::Text(&mm)],
+                    outbound,
+                );
+            }
+            // /partyinfo
+            81 => {
+                send_console_msg(state, conn_id, SYSMSG_PARTY_INFO_HEADER, &[], outbound);
+                if let Some((_, group)) = state.sim.parties.group_for_char(char_id) {
+                    let dist_msg = 1031 + group.roster.distribution().clamp(0, 4);
+                    send_console_msg(state, conn_id, dist_msg, &[], outbound);
+                }
+                send_console_msg(state, conn_id, SYSMSG_LINE_SEPARATOR, &[], outbound);
+            }
+            // /enemylist (88), /attackerlist (89), /clanwarlist (90)
+            88..=90 => {
+                let clan_id = state
+                    .sessions
+                    .get(&conn_id)
+                    .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+                    .unwrap_or(0);
+                if clan_id <= 0 {
+                    send_console_msg(state, conn_id, SYSMSG_NOT_IN_CLAN, &[], outbound);
+                    return;
+                }
+                let entries: Vec<(String, String)> = {
+                    let Ok(st) = self.store.lock() else {
+                        send_action_failed_in_world(state, conn_id, outbound);
+                        return;
+                    };
+                    let wars = st.fetch_all_clan_wars().unwrap_or_default();
+                    let outgoing: HashSet<i64> = wars
+                        .iter()
+                        .filter_map(|&(atk, def)| (atk == clan_id).then_some(def))
+                        .collect();
+                    let incoming: HashSet<i64> = wars
+                        .iter()
+                        .filter_map(|&(atk, def)| (def == clan_id).then_some(atk))
+                        .collect();
+                    let mut ids: Vec<i64> = match command {
+                        88 => outgoing.difference(&incoming).copied().collect(),
+                        89 => incoming.difference(&outgoing).copied().collect(),
+                        _ => outgoing.intersection(&incoming).copied().collect(),
+                    };
+                    ids.sort_unstable();
+                    ids.into_iter()
+                        .filter_map(|oid| {
+                            let c = st.clan_by_id(oid)?;
+                            Some((c.name, c.ally_name))
+                        })
+                        .collect()
+                };
+                let (header_id, empty_id) = match command {
+                    88 => (SYSMSG_WAR_ATTACK_HEADER, SYSMSG_WAR_NO_ATTACK_CLAN),
+                    89 => (
+                        SYSMSG_WAR_UNDER_ATTACK_HEADER,
+                        SYSMSG_WAR_NO_UNDER_ATTACK_CLAN,
+                    ),
+                    _ => (SYSMSG_WAR_LIST_HEADER, SYSMSG_WAR_LIST_EMPTY),
+                };
+                if entries.is_empty() {
+                    send_console_msg(state, conn_id, empty_id, &[], outbound);
+                } else {
+                    send_console_msg(state, conn_id, header_id, &[], outbound);
+                    for (clan_name, ally_name) in entries {
+                        if ally_name.is_empty() {
+                            send_console_msg(
+                                state,
+                                conn_id,
+                                SYSMSG_WAR_CLAN_NO_ALLY,
+                                &[ConsoleParam::Text(&clan_name)],
+                                outbound,
+                            );
+                        } else {
+                            send_console_msg(
+                                state,
+                                conn_id,
+                                SYSMSG_WAR_CLAN_WITH_ALLY,
+                                &[
+                                    ConsoleParam::Text(&clan_name),
+                                    ConsoleParam::Text(&ally_name),
+                                ],
+                                outbound,
+                            );
+                        }
+                    }
+                    send_console_msg(state, conn_id, SYSMSG_WAR_SEPARATOR, &[], outbound);
+                }
+            }
+            // /channeldelete
+            93 => {
+                let is_cc_leader = state
+                    .sim
+                    .parties
+                    .command_channel_for_char(char_id)
+                    .is_some_and(|cc| cc.leader_char_id == char_id);
+                if !is_cc_leader {
+                    send_console_msg(
+                        state,
+                        conn_id,
+                        SYSMSG_CC_DISMISS_CREATOR_ONLY,
+                        &[],
+                        outbound,
+                    );
+                    return;
+                }
+                self.on_command_channel_command(state, conn_id, "leave", outbound);
+            }
+            // /channelleave
+            96 => {
+                let is_party_leader_in_cc = state
+                    .sim
+                    .parties
+                    .group_for_char(char_id)
+                    .is_some_and(|(pid, g)| {
+                        g.roster.is_leader(char_id)
+                            && state
+                                .sim
+                                .parties
+                                .command_channel_for_party(pid)
+                                .is_some()
+                    });
+                if !is_party_leader_in_cc {
+                    send_console_msg(state, conn_id, SYSMSG_CC_LEAVE_LEADER_ONLY, &[], outbound);
+                    return;
+                }
+                self.on_command_channel_command(state, conn_id, "leave", outbound);
+            }
+            // /channelinfo
+            97 => {
+                let party_count = state
+                    .sim
+                    .parties
+                    .command_channel_for_char(char_id)
+                    .map(|cc| cc.party_ids.len() as i32);
+                let Some(total) = party_count else {
+                    send_console_msg(state, conn_id, SYSMSG_CC_NO_PERMISSION, &[], outbound);
+                    return;
+                };
+                send_console_msg(
+                    state,
+                    conn_id,
+                    SYSMSG_CC_INFO_HEADER,
+                    &[ConsoleParam::Int {
+                        kind: 1,
+                        value: total,
+                    }],
+                    outbound,
+                );
+                send_console_msg(state, conn_id, SYSMSG_WAR_SEPARATOR, &[], outbound);
+            }
+            // /siegestatus
+            99 => {
+                let clan_id = state
+                    .sessions
+                    .get(&conn_id)
+                    .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+                    .unwrap_or(0);
+                let is_noble = super::olympiad::is_noblesse(state, char_id);
+                let is_leader = clan_id > 0
+                    && self
+                        .store
+                        .lock()
+                        .ok()
+                        .and_then(|st| st.clan_by_id(clan_id))
+                        .is_some_and(|c| c.leader_id == char_id);
+                let active_entry = if is_noble && is_leader {
+                    state.sim.sieges.iter().find_map(|castle| {
+                        if !castle.active {
+                            return None;
+                        }
+                        let side = if castle.owner_clan_id == Some(clan_id) {
+                            Some("Defender")
+                        } else {
+                            castle
+                                .registrations
+                                .iter()
+                                .find(|(cid, _)| *cid == clan_id)
+                                .map(|(_, s)| {
+                                    if s.eq_ignore_ascii_case("defender") {
+                                        "Defender"
+                                    } else {
+                                        "Attacker"
+                                    }
+                                })
+                        }?;
+                        Some((super::siege::castle_name(castle.id), side))
+                    })
+                } else {
+                    None
+                };
+                let Some((castle_name, side)) = active_entry else {
+                    send_console_msg(
+                        state,
+                        conn_id,
+                        SYSMSG_SIEGE_STATUS_NOBLESSE_LEADER_ONLY,
+                        &[],
+                        outbound,
+                    );
+                    return;
+                };
+                let html = format!(
+                    "<html><body>Siege Status<br><br>\
+                     Castle: {}<br1>\
+                     Side: {side}<br1>\
+                     Kills: 0<br1>\
+                     Deaths: 0<br></body></html>",
+                    html_esc(castle_name),
+                );
+                send_npc_html(&mut state.sessions, conn_id, char_id as u32, &html, outbound);
+            }
+            // /clanpenalty
+            100 => {
+                let epoch_now = state.epoch_now_ms();
+                let clan_id = state
+                    .sessions
+                    .get(&conn_id)
+                    .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+                    .unwrap_or(0);
+                let mut rows: Vec<(&str, String)> = Vec::new();
+                if let Ok(st) = self.store.lock() {
+                    if let Some(ch) = st.character_by_id(char_id) {
+                        if let Some(rem) =
+                            format_remaining_penalty(ch.clan_join_expiry_time, epoch_now)
+                        {
+                            rows.push(("Unable to join a clan", rem));
+                        }
+                        if let Some(rem) =
+                            format_remaining_penalty(ch.clan_create_expiry_time, epoch_now)
+                        {
+                            rows.push(("Unable to create a clan", rem));
+                        }
+                    }
+                    if clan_id > 0 {
+                        if let Some(clan) = st.clan_by_id(clan_id) {
+                            if let Some(rem) =
+                                format_remaining_penalty(clan.char_penalty_expiry_time, epoch_now)
+                            {
+                                rows.push(("Unable to accept new clan members", rem));
+                            }
+                            if let Some(rem) =
+                                format_remaining_penalty(clan.dissolving_expiry_time, epoch_now)
+                            {
+                                rows.push(("Clan dissolution in progress", rem));
+                            }
+                            if clan.ally_id > 0 {
+                                if let Some(ally) = st.alliance_by_id(clan.ally_id) {
+                                    if let Some(rem) =
+                                        format_remaining_penalty(ally.oust_penalty_expiry, epoch_now)
+                                    {
+                                        rows.push(("Alliance invite penalty", rem));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let body = if rows.is_empty() {
+                    "No penalty is imposed.".to_string()
+                } else {
+                    rows.into_iter()
+                        .map(|(label, rem)| format!("{label}: {}", html_esc(&rem)))
+                        .collect::<Vec<_>>()
+                        .join("<br1>")
+                };
+                let html = format!("<html><body>Clan Penalty<br><br>{body}</body></html>");
+                send_npc_html(&mut state.sessions, conn_id, char_id as u32, &html, outbound);
+            }
+            // /fatiguetime (disabled on NA C4 -> system message 1644 "none")
+            102 => {
+                send_console_msg(state, conn_id, SYSMSG_FATIGUE_NONE, &[], outbound);
+            }
+            // /olympiadstat
+            109 => {
+                let stats = self
+                    .store
+                    .lock()
+                    .ok()
+                    .and_then(|st| st.olympiad_noble(char_id).ok().flatten())
+                    .filter(|row| row.is_noblesse)
+                    .map(|row| {
+                        (
+                            row.competitions_won.clamp(0, i64::from(i32::MAX)) as i32,
+                            row.competitions_lost.clamp(0, i64::from(i32::MAX)) as i32,
+                            row.olympiad_points.clamp(0, i64::from(i32::MAX)) as i32,
+                        )
+                    });
+                match stats {
+                    Some((wins, defeats, points)) => {
+                        send_console_msg(
+                            state,
+                            conn_id,
+                            SYSMSG_OLYMPIAD_STAT,
+                            &[
+                                ConsoleParam::Int {
+                                    kind: 1,
+                                    value: wins,
+                                },
+                                ConsoleParam::Int {
+                                    kind: 1,
+                                    value: defeats,
+                                },
+                                ConsoleParam::Int {
+                                    kind: 1,
+                                    value: points,
+                                },
+                            ],
+                            outbound,
+                        );
+                    }
+                    None => {
+                        send_console_msg(
+                            state,
+                            conn_id,
+                            SYSMSG_OLYMPIAD_NOBLESSE_ONLY,
+                            &[],
+                            outbound,
+                        );
+                    }
+                }
+            }
+            _ => send_action_failed_in_world(state, conn_id, outbound),
+        }
     }
 
     /// Handles `ShowBoard` (`0x57`): emits C4 `ShowBoard` (`0x6e`) with the home page.
@@ -1522,6 +2063,178 @@ fn render_bbs_clan(
     }
 }
 
+fn require_clan_leader_for_bbs(
+    runtime: &GameRuntime,
+    char_id: i64,
+) -> Option<(i64, String, Option<crate::persistence::BbsClanNoticeRecord>)> {
+    let st = runtime.store.lock().ok()?;
+    let clan_id = st.character_by_id(char_id).map_or(0, |c| c.clan_id);
+    if clan_id <= 0 {
+        return None;
+    }
+    let clan = st.clan_by_id(clan_id)?;
+    if clan.leader_id != char_id {
+        return None;
+    }
+    let notice = st.get_clan_notice(clan_id).ok().flatten();
+    Some((clan.id, clan.name, notice))
+}
+
+fn render_bbs_clan_announce_write_form(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((clan_id, clan_name, notice)) = require_clan_leader_for_bbs(runtime, char_id) else {
+        send_action_failed_in_world(state, conn_id, outbound);
+        return;
+    };
+    let current_text = notice.as_ref().map_or("", |n| n.notice.as_str());
+    let enabled = notice.as_ref().is_some_and(|n| n.enabled);
+    let html = format!(
+        "<html><body><center><font color=\"LEVEL\">Clan Notice Write Form - {}</font></center><br>\
+         Current Status: {}<br>Current Notice: {}<br><br>\
+         <edit var=\"notice\" width=240 height=16 length=512><br>\
+         <a action=\"bypass _bbsclan setnotice 1 $notice\">Save &amp; Enable</a> | \
+         <a action=\"bypass _bbsclan setnotice 0 $notice\">Save &amp; Disable</a><br><br>\
+         <a action=\"bypass _clbbsadmi\">Back to Clan Admin</a> | \
+         <a action=\"bypass _bbsclan view {clan_id}\">View Clan Page</a></body></html>",
+        html_esc(&clan_name),
+        if enabled { "enabled" } else { "disabled" },
+        html_esc(current_text),
+    );
+    send_show_board(state, conn_id, &html, outbound);
+}
+
+fn render_bbs_clan_admin(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((clan_id, clan_name, notice)) = require_clan_leader_for_bbs(runtime, char_id) else {
+        send_action_failed_in_world(state, conn_id, outbound);
+        return;
+    };
+    let member_count = runtime
+        .store
+        .lock()
+        .map(|st| st.fetch_clan_members(clan_id).len())
+        .unwrap_or(0);
+    let enabled = notice.as_ref().is_some_and(|n| n.enabled);
+    let html = format!(
+        "<html><body><center><font color=\"LEVEL\">Clan Board Administration - {}</font></center><br>\
+         Members: {member_count} | Notice: {}<br><br>\
+         <a action=\"bypass _announcepledgewriteform_\">Write Clan Announcement / Notice</a><br>\
+         <a action=\"bypass _mailwritepledgeform_\">Write Clan Mail</a><br>\
+         <a action=\"bypass _bbsclan view {clan_id}\">View Clan Page</a><br>\
+         <a action=\"bypass _bbsclan\">Back to Clan List</a></body></html>",
+        html_esc(&clan_name),
+        if enabled { "enabled" } else { "disabled" },
+    );
+    send_show_board(state, conn_id, &html, outbound);
+}
+
+fn render_bbs_clan_mail_write_form(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    char_name: &str,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((clan_id, clan_name, _)) = require_clan_leader_for_bbs(runtime, char_id) else {
+        send_action_failed_in_world(state, conn_id, outbound);
+        return;
+    };
+    let sub = parts.get(1).copied().unwrap_or("");
+    if sub.is_empty() {
+        let html = format!(
+            "<html><body><center><font color=\"LEVEL\">Clan Mail - {}</font></center><br>\
+             Send a Community Board mail to all other members of your clan.<br><br>\
+             Title: <edit var=\"title\" width=200 height=16 length=64><br>\
+             Body: <edit var=\"body\" width=240 height=32 length=512><br>\
+             <a action=\"bypass _mailwritepledgeform_ send $title|$body\">Send Clan Mail</a><br><br>\
+             <a action=\"bypass _clbbsadmi\">Back to Clan Admin</a> | \
+             <a action=\"bypass _bbsclan view {clan_id}\">View Clan Page</a></body></html>",
+            html_esc(&clan_name),
+        );
+        send_show_board(state, conn_id, &html, outbound);
+        return;
+    }
+    if sub != "send" {
+        send_action_failed_in_world(state, conn_id, outbound);
+        return;
+    }
+    let joined = parts.get(2..).map(|r| r.join(" ")).unwrap_or_default();
+    let Some((raw_title, raw_body)) = joined.split_once('|') else {
+        send_action_failed_in_world(state, conn_id, outbound);
+        return;
+    };
+    let title = raw_title.trim();
+    let body = raw_body.trim();
+    let tlen = utf16_count(title);
+    let blen = utf16_count(body);
+    if tlen == 0 || tlen > MAX_BBS_MAIL_TITLE_UTF16 || blen == 0 || blen > MAX_BBS_MAIL_BODY_UTF16 {
+        send_action_failed_in_world(state, conn_id, outbound);
+        return;
+    }
+    let now_ms = state.epoch_now_ms();
+    let batch = {
+        let Ok(mut st) = runtime.store.lock() else {
+            send_action_failed_in_world(state, conn_id, outbound);
+            return;
+        };
+        let recipients: Vec<(i64, String)> = st
+            .fetch_clan_members(clan_id)
+            .into_iter()
+            .filter(|m| m.id != char_id)
+            .map(|m| (m.id, m.name))
+            .collect();
+        st.send_bbs_mail_batch_atomic(char_id, char_name, &recipients, title, body, now_ms)
+    };
+    let Ok((delivered_ids, skipped_full, skipped_other)) = batch else {
+        send_action_failed_in_world(state, conn_id, outbound);
+        return;
+    };
+    let skip_summary = if skipped_full > 0 || skipped_other > 0 {
+        format!(
+            "<br>Skipped: {skipped_full} (inbox full), {skipped_other} (error)."
+        )
+    } else {
+        String::new()
+    };
+    let html = format!(
+        "<html><body><center><font color=\"LEVEL\">Clan Mail Sent</font></center><br>\
+         Delivered to {} member(s) of {}.{skip_summary}<br>Title: {}<br><br>\
+         <a action=\"bypass _clbbsadmi\">Back to Clan Admin</a> | \
+         <a action=\"bypass _bbsclan view {clan_id}\">View Clan Page</a></body></html>",
+        delivered_ids.len(),
+        html_esc(&clan_name),
+        html_esc(title),
+    );
+    send_show_board(state, conn_id, &html, outbound);
+    let mail_arrived_pkt = encode_ex_mail_arrived();
+    for recipient_id in delivered_ids {
+        if let Some(&target_conn) = state.char_to_conn.get(&recipient_id)
+            && recipient_id != char_id
+        {
+            queue_send(&mut state.sessions, target_conn, &mail_arrived_pkt, outbound);
+            let note = encode_speak(
+                char_id as i32,
+                CHAT_SYSTEM,
+                char_name,
+                &format!("You received new clan mail from {char_name}."),
+            );
+            queue_send(&mut state.sessions, target_conn, &note, outbound);
+        }
+    }
+}
+
 fn render_bbs_memo(
     runtime: &GameRuntime,
     state: &mut WorldState,
@@ -1771,6 +2484,8 @@ fn render_bbs_mail(
             if let Some(&target_conn) = state.char_to_conn.get(&recipient_id)
                 && recipient_id != char_id
             {
+                let mail_arrived_pkt = encode_ex_mail_arrived();
+                queue_send(&mut state.sessions, target_conn, &mail_arrived_pkt, outbound);
                 let note = encode_speak(
                     char_id as i32,
                     CHAT_SYSTEM,
@@ -1976,6 +2691,15 @@ pub(super) fn handle_bypass_bbs(
             send_show_board(state, conn_id, &html, outbound);
         }
         "_bbsclan" => render_bbs_clan(runtime, state, conn_id, char_id, parts, outbound),
+        "_announcepledgewriteform_" => {
+            render_bbs_clan_announce_write_form(runtime, state, conn_id, char_id, outbound);
+        }
+        "_clbbsadmi" => {
+            render_bbs_clan_admin(runtime, state, conn_id, char_id, outbound);
+        }
+        "_mailwritepledgeform_" => {
+            render_bbs_clan_mail_write_form(runtime, state, conn_id, char_id, &char_name, parts, outbound);
+        }
         "_bbsmemo" => render_bbs_memo(runtime, state, conn_id, char_id, parts, outbound),
         "_bbsmail" => render_bbs_mail(runtime, state, conn_id, char_id, &char_name, parts, outbound),
         "_bbsfriends" => {
@@ -2158,5 +2882,778 @@ mod d9_social_tests {
         }
         assert!(seen_32, "pagination must expose petition #32");
         assert!(page0.contains("petition-gm list 1"), "page 0 must link to Next page");
+    }
+
+    #[test]
+    fn on_basic_walk_run_toggles_flag_walking_and_step_vitals_regen_multiplier() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
+        let dir = std::env::temp_dir().join(format!("l2_walk_run_regen_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (mut store, _) = WorldStore::open(&dir.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "test").unwrap();
+        let ch = store
+            .create_character(crate::persistence::NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "WalkRegen".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 500.0,
+                max_hp: 1000.0,
+                mp: 200.0,
+                max_mp: 500.0,
+                cp: 200.0,
+                max_cp: 500.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap();
+        let (_, view) = build_user_info_and_view_with_stats(&ch, &world_data, 0, true);
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: ch.id as u32,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 1000.0,
+                mp: 200.0,
+                max_mp: 500.0,
+                cp: 200.0,
+                max_cp: 500.0,
+                hp_regen: 100.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        assert!(hot_world.set_destination(ch.id as u32, 5000.0, 0.0, 0.0, 120.0));
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(ch.id);
+        session.actor = Some(view);
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::from([(1, session)]),
+            char_to_conn: HashMap::from([(ch.id, 1)]),
+            hot_world,
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let state_wall = WallClock::new();
+        let state_start = state_wall.now_ms();
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store,
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(WorldState {
+                sim: WorldSim::default(),
+                sessions: HashMap::new(),
+                char_to_conn: HashMap::new(),
+                hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+                aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+                npc_world: NpcWorld::new(state_start),
+                ground_items: GroundItemWorld::new(),
+                geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+                arena_duel: None,
+                clock: MultiRateClock::new(state_start),
+                wall_clock: state_wall,
+                tick_count: 0,
+                last_committed_pos: HashMap::new(),
+                last_checkpoint_ms: state_start,
+                closing: false,
+                scratch_combat_conns: Vec::new(),
+                aoi_online_scratch: Vec::new(),
+                aoi_scratch_ids: Vec::new(),
+                aoi_desired_actors: HashSet::new(),
+                aoi_desired_npcs: HashSet::new(),
+                aoi_desired_ground_items: HashSet::new(),
+                aoi_arrived_actors: Vec::new(),
+                aoi_departed_actors: Vec::new(),
+                aoi_arrived_npcs: Vec::new(),
+                aoi_departed_npcs: Vec::new(),
+                aoi_arrived_ground_items: Vec::new(),
+                aoi_departed_ground_items: Vec::new(),
+            }),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        // Toggle off -> walking (FLAG_WALKING set, step_vitals uses x1.0).
+        let mut out = Vec::new();
+        runtime.on_basic_walk_run(&mut state, 1, &mut out);
+        let snap_walk = state.hot_world.get_entity(ch.id as u32).unwrap();
+        assert_ne!(snap_walk.flags & l2_hot_world_core::FLAG_WALKING, 0);
+        let _ = state.hot_world.set_vitals(ch.id as u32, 500.0, 1000.0, 200.0, 500.0, 200.0, 500.0);
+        // Set explicit regen after refresh_actor_equipment_and_stats recomputed it.
+        let _ = state.hot_world.set_regen(ch.id as u32, 100.0, 0.0, 0.0);
+        let _ = state.hot_world.step_vitals(1.0, false);
+        assert_eq!(state.hot_world.get_entity(ch.id as u32).unwrap().hp, 600.0, "walking regen x1.0");
+
+        // Toggle back -> running (FLAG_WALKING cleared, step_vitals uses x0.7).
+        out.clear();
+        runtime.on_basic_walk_run(&mut state, 1, &mut out);
+        let snap_run = state.hot_world.get_entity(ch.id as u32).unwrap();
+        assert_eq!(snap_run.flags & l2_hot_world_core::FLAG_WALKING, 0);
+        let _ = state.hot_world.set_vitals(ch.id as u32, 500.0, 1000.0, 200.0, 500.0, 200.0, 500.0);
+        let _ = state.hot_world.set_regen(ch.id as u32, 100.0, 0.0, 0.0);
+        let _ = state.hot_world.step_vitals(1.0, false);
+        assert_eq!(state.hot_world.get_entity(ch.id as u32).unwrap().hp, 570.0, "running regen x0.7");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bbs_mail_and_clan_mail_emit_ex_mail_arrived_to_online_recipients_only() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2_solo_mail_arrived_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("test.sqlite");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut store_inner, _) = WorldStore::open(&db_path).unwrap();
+        store_inner.set_world_data(Arc::clone(&world_data));
+        let mk_char = |st: &mut WorldStore, acc: &str, name: &str| {
+            st.ensure_account(acc, "test").unwrap();
+            st.create_character(crate::persistence::NewCharacterSpec {
+                username: acc.to_string(),
+                name: name.to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 500.0,
+                max_hp: 1000.0,
+                mp: 200.0,
+                max_mp: 500.0,
+                cp: 200.0,
+                max_cp: 500.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap()
+        };
+        let ch1 = mk_char(&mut store_inner, "headless_ml1", "MailSender");
+        let ch2 = mk_char(&mut store_inner, "headless_ml2", "MailOnline");
+        let ch3 = mk_char(&mut store_inner, "headless_ml3", "MailOffline");
+        let clan = store_inner.create_clan("MailClan", ch1.id).unwrap();
+        store_inner.add_clan_member(ch2.id, clan.id, 0).unwrap();
+        store_inner.add_clan_member(ch3.id, clan.id, 0).unwrap();
+        let store = Arc::new(Mutex::new(store_inner));
+        let wall = WallClock::new();
+        let now = wall.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(now),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(now),
+            wall_clock: wall,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: now,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        for (conn, ch) in [(1_u64, &ch1), (2_u64, &ch2)] {
+            let mut s = ConnSession::new([0; 8]);
+            s.phase = ConnPhase::InWorld;
+            s.actor = Some(build_user_info_and_view_with_stats(ch, &world_data, 0, true).1);
+            state.sessions.insert(conn, s);
+            state.char_to_conn.insert(ch.id, conn);
+        }
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(WorldState {
+                sim: WorldSim::default(),
+                sessions: HashMap::new(),
+                char_to_conn: HashMap::new(),
+                hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+                aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+                npc_world: NpcWorld::new(now),
+                ground_items: GroundItemWorld::new(),
+                geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+                arena_duel: None,
+                clock: MultiRateClock::new(now),
+                wall_clock: WallClock::new(),
+                tick_count: 0,
+                last_committed_pos: HashMap::new(),
+                last_checkpoint_ms: now,
+                closing: false,
+                scratch_combat_conns: Vec::new(),
+                aoi_online_scratch: Vec::new(),
+                aoi_scratch_ids: Vec::new(),
+                aoi_desired_actors: HashSet::new(),
+                aoi_desired_npcs: HashSet::new(),
+                aoi_desired_ground_items: HashSet::new(),
+                aoi_arrived_actors: Vec::new(),
+                aoi_departed_actors: Vec::new(),
+                aoi_arrived_npcs: Vec::new(),
+                aoi_departed_npcs: Vec::new(),
+                aoi_arrived_ground_items: Vec::new(),
+                aoi_departed_ground_items: Vec::new(),
+            }),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        let has_mail_arrived = |cmds: &[OutboundCmd], cid: u64| -> bool {
+            cmds.iter().any(|c| match c {
+                OutboundCmd::Send(id, f) if *id == cid => {
+                    l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| {
+                        b.len() >= 3
+                            && b[0] == 0xfe
+                            && u16::from_le_bytes([b[1], b[2]]) == 0x002d
+                            && b.len() % 8 == 0
+                    })
+                }
+                _ => false,
+            })
+        };
+
+        // Direct BBS mail: online recipient receives 0xfe:0x2d; sender does not.
+        let mut out = Vec::new();
+        render_bbs_mail(
+            &runtime,
+            &mut state,
+            1,
+            ch1.id,
+            "MailSender",
+            &["_bbsmail", "send", "MailOnline", "Hello|World"],
+            &mut out,
+        );
+        assert!(has_mail_arrived(&out, 2), "online recipient must receive ExMailArrived");
+        assert!(!has_mail_arrived(&out, 1), "sender must not receive ExMailArrived");
+
+        // Clan mass mail: online member receives 0xfe:0x2d; sender does not.
+        out.clear();
+        render_bbs_clan_mail_write_form(
+            &runtime,
+            &mut state,
+            1,
+            ch1.id,
+            "MailSender",
+            &["_mailwritepledgeform_", "send", "Notice|Raid tonight"],
+            &mut out,
+        );
+        assert!(has_mail_arrived(&out, 2), "online clan member must receive ExMailArrived");
+        assert!(!has_mail_arrived(&out, 1), "clan mail sender must not receive ExMailArrived");
+        assert!(
+            !out.iter().any(|c| matches!(c, OutboundCmd::Send(id, _) if *id != 1 && *id != 2)),
+            "offline clan member ch3 must not receive any outbound packet"
+        );
+        let ch3_inbox = store.lock().unwrap().fetch_bbs_mail_inbox(ch3.id).unwrap();
+        assert_eq!(ch3_inbox.len(), 1, "offline clan member mail must still persist in DB");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn net_ping_and_ex_quest_emitters_use_checksum_padded_c4_frames() {
+        use l2_c4_protocol::PacketReader;
+
+        let dir = std::env::temp_dir().join(format!(
+            "l2_net_ping_ex_quest_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut st, _) = WorldStore::open(&dir.join("world.sqlite")).unwrap();
+        st.set_world_data(Arc::clone(&world_data));
+        st.ensure_account("headless_np1", "test").unwrap();
+        let ch = st
+            .create_character(crate::persistence::NewCharacterSpec {
+                username: "headless_np1".to_string(),
+                name: "PingTester".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 40.0,
+                max_cp: 40.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap();
+        let store = Arc::new(Mutex::new(st));
+        let wall = WallClock::new();
+        let now = wall.now_ms();
+        let make_state = |w: WallClock| WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(now),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(now),
+            wall_clock: w,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: now,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let mut state = make_state(wall);
+        let mut s = ConnSession::new([0; 8]);
+        s.phase = ConnPhase::InWorld;
+        s.username = Some(ch.username.clone());
+        s.selected_char_id = Some(ch.id);
+        s.actor = Some(build_user_info_and_view_with_stats(&ch, &world_data, 0, true).1);
+        state.char_to_conn.insert(ch.id, 1);
+        state.sessions.insert(1, s);
+
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store,
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(make_state(WallClock::new())),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        let mut out = Vec::new();
+
+        runtime.on_net_ping(&mut state, 1, 777, &mut out);
+        assert_eq!(out.len(), 1);
+        let OutboundCmd::Send(1, ref frame) = out[0] else {
+            panic!("expected Send to conn 1");
+        };
+        let body = l2_c4_protocol::unframe_body(frame).unwrap();
+        assert_eq!(body.len(), 16, "NetPing (0xd3) must be 16B finish(true)");
+        assert_eq!(body[0], 0xd3);
+        let mut r = PacketReader::new(&body);
+        assert_eq!(r.read_d().unwrap(), 777);
+        assert!(body[5..].iter().all(|&b| b == 0));
+
+        out.clear();
+        GameRuntime::send_ex_show_quest_info(&mut state, 1, &mut out);
+        let OutboundCmd::Send(1, ref frame) = out[0] else {
+            panic!("expected Send to conn 1");
+        };
+        let body = l2_c4_protocol::unframe_body(frame).unwrap();
+        assert_eq!(body.len(), 8, "ExShowQuestInfo (0xfe:0x19) must be 8B finish(true)");
+        let mut r = PacketReader::new(&body);
+        assert_eq!(r.opcode(), Some(0xfe));
+        assert_eq!(r.read_h().unwrap(), 0x0019);
+        assert!(body[3..].iter().all(|&b| b == 0));
+
+        out.clear();
+        GameRuntime::send_ex_show_quest_mark(&mut state, 1, 258, &mut out);
+        let OutboundCmd::Send(1, ref frame) = out[0] else {
+            panic!("expected Send to conn 1");
+        };
+        let body = l2_c4_protocol::unframe_body(frame).unwrap();
+        assert_eq!(body.len(), 16, "ExShowQuestMark (0xfe:0x1a) must be 16B finish(true)");
+        let mut r = PacketReader::new(&body);
+        assert_eq!(r.opcode(), Some(0xfe));
+        assert_eq!(r.read_h().unwrap(), 0x001a);
+        assert_eq!(r.read_d().unwrap(), 258);
+        assert!(body[7..].iter().all(|&b| b == 0));
+
+        // Guard: quest_id <= 0 and non-world sessions emit nothing.
+        out.clear();
+        GameRuntime::send_ex_show_quest_mark(&mut state, 1, 0, &mut out);
+        runtime.on_net_ping(&mut state, 99, 1, &mut out);
+        assert!(out.is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn user_commands_emit_native_c4_system_messages_and_html() {
+        use l2_c4_protocol::wire::PacketReader;
+
+        let dir = std::env::temp_dir().join(format!("l2_user_cmds_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).unwrap());
+        let (mut st, _) = WorldStore::open(&dir.join("w.sqlite")).unwrap();
+        let mk_char = |st: &mut WorldStore, acc: &str, name: &str| {
+            st.ensure_account(acc, "").unwrap();
+            st.create_character(NewCharacterSpec {
+                username: acc.to_string(),
+                name: name.to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 40,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                loc_x: 83400,
+                loc_y: 147943,
+                loc_z: -3404,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap()
+        };
+        let ch = mk_char(&mut st, "uc_acc1", "UcHero");
+        let ch2 = mk_char(&mut st, "uc_acc2", "UcBeta");
+        let ch3 = mk_char(&mut st, "uc_acc3", "UcGamma");
+        let store = Arc::new(Mutex::new(st));
+        let wall = WallClock::new();
+        let now = wall.now_ms();
+        let make_state = |w: WallClock| WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(now),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(now),
+            wall_clock: w,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: now,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let mut state = make_state(wall);
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: ch.id as u32,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: 83400.0,
+                y: 147943.0,
+                z: -3404.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        let mut s = ConnSession::new([0; 8]);
+        s.phase = ConnPhase::InWorld;
+        s.username = Some(ch.username.clone());
+        s.selected_char_id = Some(ch.id);
+        s.actor = Some(build_user_info_and_view_with_stats(&ch, &world_data, 0, true).1);
+        state.char_to_conn.insert(ch.id, 1);
+        state.sessions.insert(1, s);
+
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(make_state(WallClock::new())),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+
+        let bodies_of = |out: &[OutboundCmd]| -> Vec<Vec<u8>> {
+            out.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(1, frame) => l2_c4_protocol::unframe_body(frame).ok().map(|b| b.to_vec()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let sysmsg_ids = |out: &[OutboundCmd]| -> Vec<i32> {
+            bodies_of(out)
+                .into_iter()
+                .filter(|b| b.first() == Some(&0x64))
+                .map(|b| PacketReader::new(&b).read_d().unwrap())
+                .collect()
+        };
+
+        // /loc (0) near Giran -> 918 with 3 int params.
+        let mut out = Vec::new();
+        runtime.on_user_command(&mut state, 1, 0, &mut out);
+        let loc_body = bodies_of(&out).into_iter().find(|b| b[0] == 0x64).unwrap();
+        let mut lr = PacketReader::new(&loc_body);
+        assert_eq!(lr.read_d().unwrap(), 918);
+        assert_eq!(lr.read_d().unwrap(), 3);
+        assert_eq!(lr.read_d().unwrap(), 1);
+        assert_eq!(lr.read_d().unwrap(), 83400);
+
+        // /time (77) -> 927 (day) or 928 (night) with 2 text params.
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 77, &mut out);
+        let ids = sysmsg_ids(&out);
+        assert_eq!(ids.len(), 1);
+        assert!(matches!(ids[0], 927 | 928));
+
+        // /partyinfo (81) -> 1030, 1031..=1035 (when in party), 490.
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 81, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1030, 490]);
+        state
+            .sim
+            .parties
+            .insert_test_party(ch.id, 2, &[(ch.id, "UcHero")]);
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 81, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1030, 1033, 490]);
+
+        // /mount (61) without pet -> 574; /dismount (62) while unmounted -> silent.
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 61, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![574]);
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 62, &mut out);
+        assert!(out.is_empty());
+
+        // /enemylist (88), /attackerlist (89), /clanwarlist (90) without clan -> 238 (no Say2 stub!).
+        for cmd in [88, 89, 90] {
+            out.clear();
+            runtime.on_user_command(&mut state, 1, cmd, &mut out);
+            assert_eq!(sysmsg_ids(&out), vec![238]);
+            assert!(!bodies_of(&out).iter().any(|b| b[0] == 0x4a));
+        }
+
+        // /enemylist (88) with outgoing war, /attackerlist (89) empty -> 1574, /clanwarlist (90) mutual.
+        let c1_id = {
+            let mut st = store.lock().unwrap();
+            let c1 = st.create_clan("Alpha", ch.id).unwrap();
+            let c2 = st.create_clan("Beta", ch2.id).unwrap();
+            let c3 = st.create_clan("Gamma", ch3.id).unwrap();
+            st.declare_clan_war(c1.id, c2.id, 1000).unwrap();
+            st.declare_clan_war_pair(c1.id, c3.id, 1000).unwrap();
+            c1.id
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = c1_id;
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 88, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1571, 1202, 501]);
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 89, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1574]);
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 90, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1612, 1202, 501]);
+
+        // /channeldelete (93), /channelleave (96), /channelinfo (97) outside CC -> C4 SystemMessages.
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 93, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1682]);
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 96, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1683]);
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 97, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1679]);
+
+        // /siegestatus (99) non-noble -> 1694; /clanpenalty (100) -> NpcHtmlMessage (0x0f).
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 99, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1694]);
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 100, &mut out);
+        let penalty_html = bodies_of(&out)
+            .into_iter()
+            .find(|b| b[0] == 0x0f)
+            .map(|b| {
+                let mut r = PacketReader::new(&b);
+                let _ = r.read_d().unwrap();
+                r.read_s().unwrap()
+            })
+            .unwrap();
+        assert!(penalty_html.contains("No penalty is imposed."));
+
+        // Character-level clan join/create penalties appear even when clanless.
+        {
+            let mut st = store.lock().unwrap();
+            let now_epoch = state.epoch_now_ms();
+            let future_expiry = now_epoch + 3_600_000;
+            st.schedule_clan_dissolve(c1_id, ch.id, now_epoch, now_epoch - 1, future_expiry)
+                .unwrap()
+                .unwrap();
+            st.finalize_expired_dissolving_clans(now_epoch).unwrap();
+        }
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 0;
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 100, &mut out);
+        let create_pen_html = bodies_of(&out)
+            .into_iter()
+            .find(|b| b[0] == 0x0f)
+            .map(|b| {
+                let mut r = PacketReader::new(&b);
+                let _ = r.read_d().unwrap();
+                r.read_s().unwrap()
+            })
+            .unwrap();
+        assert!(
+            create_pen_html.contains("Unable to create a clan"),
+            "expected clan create penalty on clanless leader: {create_pen_html}"
+        );
+        // Also verify clan_join_expiry_time on a clanless character.
+        {
+            let mut st = store.lock().unwrap();
+            let beta_id = st.character_by_id(ch2.id).unwrap().clan_id;
+            st.remove_clan_member(ch2.id, state.epoch_now_ms() + 3_600_000).unwrap();
+            let _ = beta_id;
+        }
+        state.sessions.get_mut(&1).unwrap().selected_char_id = Some(ch2.id);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().char_id = ch2.id;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 0;
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 100, &mut out);
+        let join_pen_html = bodies_of(&out)
+            .into_iter()
+            .find(|b| b[0] == 0x0f)
+            .map(|b| {
+                let mut r = PacketReader::new(&b);
+                let _ = r.read_d().unwrap();
+                r.read_s().unwrap()
+            })
+            .unwrap();
+        assert!(
+            join_pen_html.contains("Unable to join a clan"),
+            "expected clan join penalty on clanless member: {join_pen_html}"
+        );
+        // Restore ch on session 1 for subsequent assertions.
+        state.sessions.get_mut(&1).unwrap().selected_char_id = Some(ch.id);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().char_id = ch.id;
+
+        // /fatiguetime (102) -> 1644; /olympiadstat (109) non-noble -> 1674.
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 102, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1644]);
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 109, &mut out);
+        assert_eq!(sysmsg_ids(&out), vec![1674]);
+
+        // Negative control: unknown command -> ActionFailed (0x25).
+        out.clear();
+        runtime.on_user_command(&mut state, 1, 999, &mut out);
+        assert_eq!(bodies_of(&out).into_iter().map(|b| b[0]).collect::<Vec<_>>(), vec![0x25]);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

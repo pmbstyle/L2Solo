@@ -12,8 +12,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use l2_base_c4_verifier::server_harness::{HarnessOptions, ServerHarness};
 use l2_base_c4_verifier::wire_client::{
-    decode_abnormal_status_entries, decode_door_info, decode_npc_html_message, decode_npc_info,
-    decode_teleport_to_location, C4WireClient, DoorInfoPacket, NpcInfoPacket,
+    decode_abnormal_status_entries, decode_door_info, decode_door_status_update,
+    decode_npc_html_message, decode_npc_info, decode_teleport_to_location, C4WireClient,
+    DoorInfoPacket, DoorStatusUpdatePacket, NpcInfoPacket,
 };
 use l2_items_core::equipment_skills_data::ITEM_SKILLS;
 use l2_server::data_loader::LoadedWorldData;
@@ -332,6 +333,13 @@ fn door_infos_from(c: &C4WireClient, since: u64) -> Vec<DoorInfoPacket> {
     c.packets_from(since)
         .filter(|p| p.opcode == Some(0x4c))
         .filter_map(|p| decode_door_info(&p.body).ok())
+        .collect()
+}
+
+fn door_statuses_from(c: &C4WireClient, since: u64) -> Vec<DoorStatusUpdatePacket> {
+    c.packets_from(since)
+        .filter(|p| p.opcode == Some(0x4d))
+        .filter_map(|p| decode_door_status_update(&p.body).ok())
         .collect()
 }
 
@@ -747,13 +755,23 @@ fn all_seven_c4_castles_live_tcp_matrix_and_c5_exclusion() {
             visited_spots.push(pos);
             let seq = c.next_seq();
             admin_teleport(&mut c, pos.0, pos.1, pos.2);
+            let statuses = door_statuses_from(&c, seq);
             for pkt in door_infos_from(&c, seq) {
+                let status = statuses
+                    .iter()
+                    .find(|s| s.object_id == pkt.object_id && s.door_id == pkt.door_id)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{} door {} (oid {}) missing matching DoorStatusUpdate(0x4d)",
+                            spec.name, pkt.door_id, pkt.object_id
+                        )
+                    });
                 assert!(
-                    pkt.max_hp.unwrap_or(0) > 0,
-                    "{} door {} reported non-positive max_hp {:?}",
+                    status.max_hp > 0,
+                    "{} door {} reported non-positive max_hp {}",
                     spec.name,
                     pkt.door_id,
-                    pkt.max_hp
+                    status.max_hp
                 );
                 let did = pkt.door_id as u32;
                 assert_ne!(did, 99_999_999, "impossible bogus door id observed");

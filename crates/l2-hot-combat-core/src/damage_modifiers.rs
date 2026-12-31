@@ -214,6 +214,8 @@ pub struct DamageModifierStats {
     pub pvp_phys_dmg_mul: f64,
     pub pvp_phys_skills_dmg_mul: f64,
     pub pvp_magical_dmg_mul: f64,
+    /// Elemental attack attribute imbued on physical hits (`ATTACK_ATTR_*`).
+    pub attack_attribute: u8,
 }
 
 impl Default for DamageModifierStats {
@@ -239,6 +241,7 @@ impl Default for DamageModifierStats {
             pvp_phys_dmg_mul: 1.0,
             pvp_phys_skills_dmg_mul: 1.0,
             pvp_magical_dmg_mul: 1.0,
+            attack_attribute: crate::effects::ATTACK_ATTR_NONE,
         }
     }
 }
@@ -268,6 +271,7 @@ impl DamageModifierStats {
             pvp_phys_dmg_mul: mods.pvp_phys_dmg_mul,
             pvp_phys_skills_dmg_mul: mods.pvp_phys_skills_dmg_mul,
             pvp_magical_dmg_mul: mods.pvp_magical_dmg_mul,
+            attack_attribute: mods.attack_attribute,
         }
     }
 
@@ -294,6 +298,23 @@ impl DamageModifierStats {
         self.pvp_phys_dmg_mul *= other.pvp_phys_dmg_mul;
         self.pvp_phys_skills_dmg_mul *= other.pvp_phys_skills_dmg_mul;
         self.pvp_magical_dmg_mul *= other.pvp_magical_dmg_mul;
+        if other.attack_attribute != crate::effects::ATTACK_ATTR_NONE {
+            self.attack_attribute = other.attack_attribute;
+        }
+    }
+
+    /// Maps `p_attack_attribute` code to the corresponding elemental `DamageTrait`.
+    #[inline]
+    pub const fn attack_attribute_trait(&self) -> DamageTrait {
+        match self.attack_attribute {
+            crate::effects::ATTACK_ATTR_FIRE => DamageTrait::Fire,
+            crate::effects::ATTACK_ATTR_WATER => DamageTrait::Water,
+            crate::effects::ATTACK_ATTR_WIND => DamageTrait::Wind,
+            crate::effects::ATTACK_ATTR_EARTH => DamageTrait::Earth,
+            crate::effects::ATTACK_ATTR_HOLY => DamageTrait::Holy,
+            crate::effects::ATTACK_ATTR_DARK => DamageTrait::Dark,
+            _ => DamageTrait::Other,
+        }
     }
 
     /// Target weakness multiplier for a `DAMAGE_VULN_STAT_KEYS` entry (1.0
@@ -394,6 +415,11 @@ pub fn target_modifier_from_parts(
     let mut modifier = weapon_vuln_stat(weapon_kind, trait_kind, skill)
         .map(|stat| target.target_vuln_mul(stat))
         .unwrap_or(1.0);
+    if let Some(stat) = element_vuln_stat(trait_kind)
+        .or_else(|| element_vuln_stat(attacker.attack_attribute_trait()))
+    {
+        modifier *= target.target_vuln_mul(stat);
+    }
     if undead {
         modifier *= attacker.attacker_bonus_mul("pAtkUndeadMul");
     }
@@ -680,5 +706,27 @@ mod tests {
         assert_eq!(element_vuln_stat(DamageTrait::Dark), Some("darkVuln"));
         assert_eq!(element_vuln_stat(DamageTrait::Bow), None);
         assert_eq!(element_vuln_stat(DamageTrait::None), None);
+    }
+
+    #[test]
+    fn attack_attribute_scales_physical_hits_by_target_element_vuln() {
+        let holy_attacker = mods_with_stat("attackAttrHoly", 1.0);
+        let neutral_attacker = DamageModifierStats::default();
+        let weak_to_holy = mods_with_stat("holyVuln", 1.25);
+        let resistant_to_holy = mods_with_stat("holyVuln", 0.7);
+        let hit = TargetModifierHit {
+            magic: false,
+            skill: false,
+            trait_name: "physical",
+            weapon_kind: WeaponKind::Sword,
+            race: "",
+            undead: false,
+        };
+        assert!((target_modifier(hit, &weak_to_holy, &holy_attacker) - 1.25).abs() < 1e-12);
+        assert!((target_modifier(hit, &resistant_to_holy, &holy_attacker) - 0.7).abs() < 1e-12);
+        assert!((target_modifier(hit, &weak_to_holy, &neutral_attacker) - 1.0).abs() < 1e-12);
+        let mut merged = neutral_attacker;
+        merged.merge(&holy_attacker);
+        assert_eq!(merged.attack_attribute_trait(), DamageTrait::Holy);
     }
 }

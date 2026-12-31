@@ -45,19 +45,31 @@ pub const REST_DECISION_OUT_LEN: usize = 7;
 pub const REST_POSTURE_SEATED: u8 = 0;
 pub const REST_POSTURE_STANDING: u8 = 1;
 pub const REST_POSTURE_MOVING: u8 = 2;
+pub const REST_POSTURE_WALKING: u8 = 3;
 pub const REGEN_TICK_SECONDS: f64 = 3.0;
 
-/// C4 regeneration posture multiplier (`Formulas.regenStateMultiplier`):
-/// seated x1.5, moving x0.7, standing still x1.1.
+/// Canonical C4 regeneration posture multiplier (`https://l2hub.info/c4/basics`):
+/// seated x1.5, standing still x1.1, walking x1.0, running x0.7.
 #[inline]
-pub fn regen_state_multiplier(seated: bool, moving: bool) -> f64 {
+pub fn regen_posture_multiplier(seated: bool, moving: bool, walking: bool) -> f64 {
     if seated {
         1.5
     } else if moving {
-        0.7
+        if walking {
+            1.0
+        } else {
+            0.7
+        }
     } else {
         1.1
     }
+}
+
+/// C4 regeneration posture multiplier for seated / running / standing states
+/// (delegates to [`regen_posture_multiplier`] with `walking = false`).
+#[inline]
+pub fn regen_state_multiplier(seated: bool, moving: bool) -> f64 {
+    regen_posture_multiplier(seated, moving, false)
 }
 
 /// Per-tick (3 s) HP, MP, and CP regeneration amounts before the posture state
@@ -1116,6 +1128,7 @@ impl StatCatalog {
         let state_mul = match posture {
             REST_POSTURE_SEATED => 1.5,
             REST_POSTURE_MOVING => 0.7,
+            REST_POSTURE_WALKING => 1.0,
             _ => 1.1,
         };
         let (hp, mp, _) = player_regen_tick_amounts(
@@ -1959,5 +1972,18 @@ mod tests {
             .expect("cleared revitalize regen");
         assert_eq!(clr_hp, 0.0, "empty set_revitalize_hp must override shared world hp");
         assert_eq!(clr_mp, 0.0, "empty set_revitalize_mp must override shared world mp");
+    }
+
+    #[test]
+    fn regen_posture_multiplier_distinguishes_sit_stand_walk_and_run() {
+        assert_eq!(regen_posture_multiplier(true, false, false), 1.5);
+        assert_eq!(regen_posture_multiplier(true, true, true), 1.5);
+        assert_eq!(regen_posture_multiplier(false, false, false), 1.1);
+        assert_eq!(regen_posture_multiplier(false, false, true), 1.1);
+        assert_eq!(regen_posture_multiplier(false, true, true), 1.0);
+        assert_eq!(regen_posture_multiplier(false, true, false), 0.7);
+        assert_eq!(regen_state_multiplier(true, false), 1.5);
+        assert_eq!(regen_state_multiplier(false, false), 1.1);
+        assert_eq!(regen_state_multiplier(false, true), 0.7);
     }
 }

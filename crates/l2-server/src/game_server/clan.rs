@@ -1,11 +1,16 @@
 //! Player clan lifecycle (create / invite / join / leave / dissolve) and party invites.
 
-use l2_c4_protocol::game_requests::SetPledgeCrestOutcome;
+use l2_c4_protocol::ex_responses::{encode_ex_pledge_crest, encode_ex_pledge_crest_missing};
+use l2_c4_protocol::game_requests::{SetPledgeCrestOutcome, SetPledgeEmblemOutcome};
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_ally_crest, encode_ask_join_ally, encode_ask_join_pledge,
     encode_console_text, encode_join_pledge, encode_manage_pledge_power, encode_pledge_crest,
     encode_pledge_info, encode_pledge_show_member_list_delete,
     encode_pledge_show_member_list_delete_all, ConsoleParam,
+};
+use l2_c4_protocol::s2c_world_responses::{
+    encode_alliance_info, encode_alliance_info_empty, encode_nickname_changed,
+    encode_pledge_status_changed, AllianceClanEntry, AllianceInfo,
 };
 use l2_c4_protocol::social_responses::{
     encode_pledge_show_info_update, encode_pledge_show_member_list_add,
@@ -272,6 +277,52 @@ fn online_clan_conns(state: &WorldState, clan_id: i64) -> Vec<u64> {
             }
         })
         .collect()
+}
+
+fn broadcast_pledge_status_changed_for_clan(
+    state: &mut WorldState,
+    clan: &ClanRecord,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let conns = online_clan_conns(state, clan.id);
+    for cid in conns {
+        let Some(actor_id) = state
+            .sessions
+            .get(&cid)
+            .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
+        else {
+            continue;
+        };
+        let pkt = encode_pledge_status_changed(
+            actor_id as i32,
+            clan.id as i32,
+            clan.crest_id,
+            clan.ally_id as i32,
+            clan.ally_crest_id,
+            clan.crest_large_id,
+        );
+        broadcast_to_player_and_viewers(state, cid, &pkt, outbound);
+    }
+}
+
+fn broadcast_pledge_member_list_update(
+    state: &mut WorldState,
+    clan_id: i64,
+    member_name: &str,
+    member_level: i32,
+    member_class_id: i32,
+    online_object_id: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let pkt = encode_pledge_show_member_list_update(
+        member_name,
+        member_level,
+        member_class_id,
+        online_object_id,
+    );
+    for cid in online_clan_conns(state, clan_id) {
+        queue_send(&mut state.sessions, cid, &pkt, outbound);
+    }
 }
 
 pub(super) fn handle_bypass_clan(
@@ -832,6 +883,7 @@ fn dissolve_clan(
     for cid in online_clan_conns(state, clan_id) {
         queue_send(&mut state.sessions, cid, &info_pkt, outbound);
     }
+    broadcast_pledge_status_changed_for_clan(state, &clan, outbound);
     speak_to(
         state,
         conn_id,
@@ -936,6 +988,7 @@ fn cancel_dissolve_clan(
     for cid in online_clan_conns(state, clan_id) {
         queue_send(&mut state.sessions, cid, &info_pkt, outbound);
     }
+    broadcast_pledge_status_changed_for_clan(state, &clan, outbound);
     speak_to(
         state,
         conn_id,
@@ -982,6 +1035,7 @@ pub(super) fn tick_clan_wars(
     };
     for (attacker_id, defender_id) in expired {
         state.sim.player_clan_wars.remove(&(attacker_id, defender_id));
+        super::bots::remove_clan_war_edge(&mut state.sim.living, attacker_id, defender_id);
         refresh_clan_war_relations(store, state, attacker_id, defender_id, outbound);
     }
 }
@@ -1021,6 +1075,7 @@ pub(super) fn tick_clans(
             .sim
             .player_clan_wars
             .retain(|&(a, d)| a != clan_id && d != clan_id);
+        super::bots::remove_clan_wars_for_clan(&mut state.sim.living, clan_id);
         let members: HashSet<i64> = member_ids.into_iter().collect();
         let conns: Vec<u64> = state
             .sessions
@@ -1349,12 +1404,12 @@ pub(super) fn invite_clan_to_alliance(
             } else if at_war {
                 Err("Cannot invite a clan that is at war with an alliance member.")
             } else {
-                Ok((ally.id, ally.name, clan.id))
+                Ok((ally.id, ally.name, clan.id, clan.name))
             }
         }
     };
     match check {
-        Ok((ally_id, ally_name, inviter_clan_id)) => {
+        Ok((ally_id, ally_name, inviter_clan_id, inviter_clan_name)) => {
             if let Some(target_sess) = state.sessions.get_mut(&target_conn_id) {
                 target_sess.pending_ally_invite = Some(PendingAllyInvite {
                     ally_id,
@@ -1363,7 +1418,12 @@ pub(super) fn invite_clan_to_alliance(
                     expires_at_ms: now_ms + ALLY_INVITE_TTL_MS,
                 });
             }
-            let ask_pkt = encode_ask_join_ally(i32::try_from(char_id).unwrap_or(0), &char_name);
+            let ask_pkt = encode_ask_join_ally(
+                i32::try_from(char_id).unwrap_or(0),
+                &inviter_clan_name,
+                &ally_name,
+                &char_name,
+            );
             queue_send(&mut state.sessions, target_conn_id, &ask_pkt, outbound);
             clan_html(
                 state,
@@ -2017,6 +2077,7 @@ impl GameRuntime {
         match result {
             Ok((attacker_id, defender_id, target_name)) => {
                 state.sim.player_clan_wars.remove(&(attacker_id, defender_id));
+                super::bots::remove_clan_war_edge(&mut state.sim.living, attacker_id, defender_id);
                 refresh_clan_war_relations(&self.store, state, attacker_id, defender_id, outbound);
                 system_to(
                     state,
@@ -2415,7 +2476,25 @@ impl GameRuntime {
                     queue_send(&mut state.sessions, cid, &add_pkt, outbound);
                 }
             }
+            broadcast_pledge_member_list_update(
+                state,
+                clan.id,
+                &member.name,
+                member.level,
+                member.class_id,
+                char_id as i32,
+                outbound,
+            );
         }
+        let status_pkt = encode_pledge_status_changed(
+            char_id as i32,
+            clan.id as i32,
+            clan.crest_id,
+            clan.ally_id as i32,
+            clan.ally_crest_id,
+            clan.crest_large_id,
+        );
+        broadcast_to_player_and_viewers(state, conn_id, &status_pkt, outbound);
     }
 
     pub(super) fn on_request_pledge_member_list(
@@ -2498,6 +2577,8 @@ impl GameRuntime {
         }
         let del_all = encode_pledge_show_member_list_delete_all();
         queue_send(&mut state.sessions, conn_id, &del_all, outbound);
+        let status_pkt = encode_pledge_status_changed(char_id as i32, 0, 0, 0, 0, 0);
+        broadcast_to_player_and_viewers(state, conn_id, &status_pkt, outbound);
         let _ = refresh_actor_equipment_and_stats(
             &self.world_data,
             &self.store,
@@ -2593,6 +2674,113 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
             }
         }
+    }
+
+    /// Handles `ExRequestPledgeEmblem` (`0xd0:0x0010`): replies `ExPledgeCrest`
+    /// (`0xfe:0x0028`) with stored large emblem bytes (`kind == "pledge_large"`),
+    /// or the zero-length missing reply when absent.
+    pub(super) fn on_request_pledge_emblem(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        crest_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((_char_id, _name, _level, viewer_clan_id, _privs)) = actor_info(state, conn_id)
+        else {
+            return;
+        };
+        let crest = if crest_id > 0 {
+            let Ok(store) = self.store.lock() else {
+                return;
+            };
+            store
+                .fetch_clan_crest(crest_id)
+                .filter(|c| c.kind == "pledge_large")
+        } else {
+            None
+        };
+        let pkt = match crest {
+            Some(c) => {
+                let wire_data = client_crest_data(&c.data);
+                encode_ex_pledge_crest(c.clan_id as i32, c.id, &wire_data)
+            }
+            None => encode_ex_pledge_crest_missing(viewer_clan_id as i32, crest_id),
+        };
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+
+    /// Handles `ExSetPledgeEmblem` (`0xd0:0x0011`): stores (`<= 3072B`) or clears (`0B`)
+    /// the clan's large emblem and broadcasts `PledgeStatusChanged` (`0xcd`).
+    pub(super) fn on_request_set_pledge_emblem(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outcome: SetPledgeEmblemOutcome,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let fail = encode_action_failed();
+        let Some((_char_id, _name, _level, clan_id, privileges)) = actor_info(state, conn_id) else {
+            return;
+        };
+        let data: Vec<u8> = match outcome {
+            SetPledgeEmblemOutcome::Empty => Vec::new(),
+            SetPledgeEmblemOutcome::Valid(bytes) => bytes,
+            SetPledgeEmblemOutcome::TooLarge { .. } => {
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+        };
+        if check_set_clan_crest(clan_id != 0, privileges, false, i32::MAX, data.len()).is_err() {
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let clan_ok = {
+            let Ok(store) = self.store.lock() else {
+                return;
+            };
+            store.clan_by_id(clan_id).is_some_and(|clan| {
+                check_set_clan_crest(
+                    true,
+                    privileges,
+                    clan.dissolving_expiry_time > 0,
+                    clan.level,
+                    data.len(),
+                )
+                .is_ok()
+            })
+        };
+        if !clan_ok {
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let stored = {
+            let Ok(mut store) = self.store.lock() else {
+                return;
+            };
+            store.set_clan_large_crest(clan_id, &data).is_ok()
+        };
+        if !stored {
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let now_ms = state.epoch_now_ms();
+        let (clan, info_pkt, leader_id) = {
+            let Ok(store) = self.store.lock() else {
+                return;
+            };
+            let Some(clan) = store.clan_by_id(clan_id) else {
+                return;
+            };
+            let pkt = build_pledge_info_packet(&store, state, &clan, now_ms.max(0) as u64);
+            let lid = clan.leader_id;
+            (clan, pkt, lid)
+        };
+        for cid in online_clan_conns(state, clan_id) {
+            queue_send(&mut state.sessions, cid, &info_pkt, outbound);
+            broadcast_relation_changed_for(state, cid, clan_id, Some(leader_id), outbound);
+        }
+        broadcast_pledge_status_changed_for_clan(state, &clan, outbound);
     }
 
     /// Handles `RequestJoinAlly` (`0x82`): resolves the target online character and sends `AskJoinAlly` (`0xa8`).
@@ -2711,7 +2899,8 @@ impl GameRuntime {
         }
     }
 
-    /// Handles `RequestAllyInfo` (`0x8e`): emits C4 `SystemMessage` (`0x64`) alliance summary lines (`491..=501`).
+    /// Handles `RequestAllyInfo` (`0x8e`): emits C4 `AllianceInfo` (`0xb4`) and
+    /// `SystemMessage` (`0x64`) alliance summary lines (`491..=501`).
     pub(super) fn on_request_ally_info(
         &self,
         state: &mut WorldState,
@@ -2763,11 +2952,40 @@ impl GameRuntime {
                         leader_clan_name.clone_from(&mc.name);
                         leader_char_name.clone_from(&mc_leader_name);
                     }
-                    clan_rows.push((mc.name, mc_leader_name, mc.level));
+                    clan_rows.push((mc.name, mc.crest_id, mc.level, mc_leader_name, m_total, m_online));
                 }
             }
             let clan_total = i32::try_from(clan_rows.len()).unwrap_or(i32::MAX);
-            let mut out = Vec::with_capacity(6 + clan_rows.len() * 5);
+            let mut out = Vec::with_capacity(7 + clan_rows.len() * 5);
+            if clan_rows.is_empty() {
+                out.push(encode_alliance_info_empty(
+                    &ally.name,
+                    total_members,
+                    total_online,
+                    &leader_clan_name,
+                    &leader_char_name,
+                ));
+            } else {
+                let ally_entries: Vec<AllianceClanEntry<'_>> = clan_rows
+                    .iter()
+                    .map(|(cname, crest_id, level, lname, m_total, m_online)| AllianceClanEntry {
+                        clan_name: cname,
+                        crest_id: *crest_id,
+                        level: *level,
+                        leader_name: lname,
+                        member_count: *m_total,
+                        online_count: *m_online,
+                    })
+                    .collect();
+                out.push(encode_alliance_info(&AllianceInfo {
+                    ally_name: &ally.name,
+                    total_members,
+                    online_members: total_online,
+                    leader_clan_name: &leader_clan_name,
+                    leader_name: &leader_char_name,
+                    clans: &ally_entries,
+                }));
+            }
             out.push(encode_console_text(491, &[]));
             out.push(encode_console_text(492, &[ConsoleParam::Text(&ally.name)]));
             out.push(encode_console_text(
@@ -2798,7 +3016,7 @@ impl GameRuntime {
                 }],
             ));
             out.push(encode_console_text(496, &[]));
-            for (cname, lname, level) in &clan_rows {
+            for (cname, _crest_id, level, lname, _m_total, _m_online) in &clan_rows {
                 out.push(encode_console_text(497, &[ConsoleParam::Text(cname)]));
                 out.push(encode_console_text(498, &[ConsoleParam::Text(lname)]));
                 out.push(encode_console_text(
@@ -2877,18 +3095,17 @@ impl GameRuntime {
         // broadcastAppearance to every online clan member (UserInfo, viewer
         // CharInfo and RelationChanged) so the new crest id reaches UserInfo and
         // CharInfo fields immediately.
-        let (info_pkt, clan_conns, leader_id) = {
+        let (clan, info_pkt, clan_conns, leader_id) = {
             let Ok(store) = self.store.lock() else {
                 return;
             };
             let Some(clan) = store.clan_by_id(clan_id) else {
                 return;
             };
-            (
-                build_pledge_info_packet(&store, state, &clan, now_ms.max(0) as u64),
-                online_clan_conns(state, clan_id),
-                clan.leader_id,
-            )
+            let pkt = build_pledge_info_packet(&store, state, &clan, now_ms.max(0) as u64);
+            let conns = online_clan_conns(state, clan_id);
+            let lid = clan.leader_id;
+            (clan, pkt, conns, lid)
         };
         for cid in clan_conns {
             queue_send(&mut state.sessions, cid, &info_pkt, outbound);
@@ -2904,6 +3121,7 @@ impl GameRuntime {
             );
             broadcast_relation_changed_for(state, cid, clan_id, Some(leader_id), outbound);
         }
+        broadcast_pledge_status_changed_for_clan(state, &clan, outbound);
     }
 
     /// Handles `RequestGiveNickName` (`0x55`): clan members with `CP_CL_GIVE_TITLE`
@@ -2965,7 +3183,7 @@ impl GameRuntime {
             return;
         }
 
-        // UserInfo to the target, CharInfo to the target's viewers.
+        // UserInfo to the target, CharInfo to the target's viewers, plus NicknameChanged (0xcc).
         let _ = refresh_actor_equipment_and_stats(
             &self.world_data,
             &self.store,
@@ -2974,6 +3192,17 @@ impl GameRuntime {
             true,
             true,
             false,
+            outbound,
+        );
+        let nick_pkt = encode_nickname_changed(member.id as i32, &title);
+        broadcast_to_player_and_viewers(state, target_conn, &nick_pkt, outbound);
+        broadcast_pledge_member_list_update(
+            state,
+            clan_id,
+            &member.name,
+            member.level,
+            member.class_id,
+            member.id as i32,
             outbound,
         );
         broadcast_relation_changed_for(
@@ -3087,16 +3316,34 @@ impl GameRuntime {
                     false,
                     outbound,
                 );
-                let info_pkt = {
+                let (info_pkt, updated_member) = {
                     let Ok(store) = self.store.lock() else {
                         return;
                     };
                     let Some(clan) = store.clan_by_id(clan_id) else {
                         return;
                     };
-                    build_pledge_info_packet(&store, state, &clan, state.epoch_now_ms().max(0) as u64)
+                    let m = store
+                        .fetch_clan_members(clan_id)
+                        .into_iter()
+                        .find(|m| m.id == i64::from(member_id));
+                    (
+                        build_pledge_info_packet(&store, state, &clan, state.epoch_now_ms().max(0) as u64),
+                        m,
+                    )
                 };
                 queue_send(&mut state.sessions, target_conn, &info_pkt, outbound);
+                if let Some(m) = updated_member {
+                    broadcast_pledge_member_list_update(
+                        state,
+                        clan_id,
+                        &m.name,
+                        m.level,
+                        m.class_id,
+                        m.id as i32,
+                        outbound,
+                    );
+                }
             }
             _ => {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3204,6 +3451,8 @@ impl GameRuntime {
             );
             let delete_pkt = encode_pledge_show_member_list_delete(&member.name);
             queue_send(&mut state.sessions, target_conn, &delete_pkt, outbound);
+            let status_pkt = encode_pledge_status_changed(member.id as i32, 0, 0, 0, 0, 0);
+            broadcast_to_player_and_viewers(state, target_conn, &status_pkt, outbound);
             broadcast_relation_changed_for(state, target_conn, 0, None, outbound);
         } else if super::bots::contains_bot_id(&state.sim.living, member.id) {
             super::bots::refresh_bot_clan_view(state, member.id, 0, outbound);
@@ -4523,10 +4772,22 @@ pub(super) mod tests {
             state.sim.player_clan_wars.contains(&(clan_a, clan_b)),
             "declaring clan war must not be blocked by member PvP flag"
         );
+        #[cfg(feature = "bots")]
+        state.sim.living.clans.push(super::bots::living_world::SimClan {
+            id: clan_a,
+            name: "GuardClanA".to_string(),
+            level: 3,
+            leader_id: leader_a,
+            members: vec![leader_a],
+            founded_at: now_wall as i64,
+            at_war_with: vec![clan_b],
+        });
         out.clear();
         runtime.on_clan_war_withdraw(&mut state, 1, Some("GuardClanB"), &mut out);
         assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
         assert!(state.sim.player_clan_wars.contains(&(clan_a, clan_b)));
+        #[cfg(feature = "bots")]
+        assert!(state.sim.living.clans[0].at_war_with.contains(&clan_b));
         {
             let s = state.sessions.get_mut(&1).unwrap();
             s.pvp_flag_started_ms = 0;
@@ -4598,6 +4859,11 @@ pub(super) mod tests {
         out.clear();
         runtime.on_clan_war_withdraw(&mut state, 1, Some("GuardClanB"), &mut out);
         assert!(!state.sim.player_clan_wars.contains(&(clan_a, clan_b)));
+        #[cfg(feature = "bots")]
+        assert!(
+            !state.sim.living.clans[0].at_war_with.contains(&clan_b),
+            "withdrawn war must be mirrored out of LivingWorld::clans[*].at_war_with"
+        );
 
         // Dissolving clan cannot create or join an alliance (including after 7d expiry
         // before tick_clans finalizes it, and when ally leader starts dissolving after invite).
@@ -4804,17 +5070,34 @@ pub(super) mod tests {
         state.sessions.get_mut(&2).unwrap().known_actors.insert(lead_a);
         runtime.store.lock().unwrap().declare_clan_war(clan_a, clan_b, t0).unwrap();
         state.sim.player_clan_wars.insert((clan_a, clan_b));
+        #[cfg(feature = "bots")]
+        state.sim.living.clans.push(super::bots::living_world::SimClan {
+            id: clan_a,
+            name: "WarTimeClanA".to_string(),
+            level: 3,
+            leader_id: lead_a,
+            members: vec![lead_a],
+            founded_at: t0,
+            at_war_with: vec![clan_b],
+        });
 
         // 1ms before 24h timeout: war remains active.
         let mut out = Vec::new();
         tick_clan_wars(&runtime.store, &mut state, t0 + C4_WAR_TIMEOUT_MS as i64 - 1, &mut out);
         assert!(state.sim.player_clan_wars.contains(&(clan_a, clan_b)));
+        #[cfg(feature = "bots")]
+        assert!(state.sim.living.clans[0].at_war_with.contains(&clan_b));
         assert!(runtime.store.lock().unwrap().has_clan_war(clan_a, clan_b).unwrap());
 
         // Exactly at 24h timeout: war expires from DB + memory and emits RelationChanged (0xce) clearing 0x10000.
         out.clear();
         tick_clan_wars(&runtime.store, &mut state, t0 + C4_WAR_TIMEOUT_MS as i64, &mut out);
         assert!(!state.sim.player_clan_wars.contains(&(clan_a, clan_b)));
+        #[cfg(feature = "bots")]
+        assert!(
+            !state.sim.living.clans[0].at_war_with.contains(&clan_b),
+            "expired war must be mirrored out of LivingWorld::clans[*].at_war_with"
+        );
         assert!(!runtime.store.lock().unwrap().has_clan_war(clan_a, clan_b).unwrap());
         let rel_pkts: Vec<Vec<u8>> = pkts_for(&out, 1)
             .into_iter()
@@ -4827,13 +5110,183 @@ pub(super) mod tests {
         assert_eq!(relation & 0x18000, 0);
         assert_eq!(auto_atk, 0);
 
-        // Canonical C4 runtime target: no 5-day server redeclare cooldown (`C4_SERVER_REDECLARE_COOLDOWN_CHECK == false`).
-        assert!(!l2_clan_core::clan_rules_ext::C4_SERVER_REDECLARE_COOLDOWN_CHECK);
+        // Canonical C4 runtime target: no 5-day server redeclare cooldown.
         assert!(runtime
             .store
             .lock()
             .unwrap()
             .declare_clan_war(clan_a, clan_b, t0 + C4_WAR_TIMEOUT_MS as i64 + 1_000)
             .unwrap());
+    }
+
+    #[test]
+    fn clan_emblem_ally_info_nickname_status_and_member_update_wire_opcodes() {
+        use l2_c4_protocol::PacketReader;
+
+        let assert_checksum_pad = |r: &mut PacketReader<'_>| {
+            let off = r.offset();
+            let aligned4 = (off + 3) & !3;
+            let expected_total = aligned4 + 4 + ((aligned4 + 4) % 8);
+            assert_eq!(expected_total % 8, 0);
+            assert_eq!(off + r.remaining(), expected_total);
+            let rem = r.remaining();
+            assert!(r.read_b(rem).unwrap().iter().all(|&b| b == 0));
+        };
+        let (_dir, runtime) = setup_clan_runtime("wire_opcodes_2c4b");
+        let mut state = runtime.state.lock().unwrap();
+        let t0 = 1_700_000_000_000_i64;
+        state.sim.epoch_origin_ms = t0;
+        let leader = spawn_clan_player(&runtime, &mut state, 1, "headless_wc1", "WireLead", 50);
+        let member = spawn_clan_player(&runtime, &mut state, 2, "headless_wc2", "WireMem", 45);
+        let _outsider = spawn_clan_player(&runtime, &mut state, 3, "headless_wc3", "WireOut", 45);
+        let clan_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let c = st.create_clan("WireClan", leader).unwrap();
+            st.set_clan_level(c.id, 5).unwrap();
+            st.add_clan_member(member, c.id, 0).unwrap();
+            c.id
+        };
+        let all_privs = l2_clan_core::lifecycle::CLAN_PRIV_ALL;
+        for (cid, clid, privs) in [(1, clan_id, all_privs), (2, clan_id, 0)] {
+            let a = state.sessions.get_mut(&cid).unwrap().actor.as_mut().unwrap();
+            a.clan_id = clid;
+            a.clan_privileges = privs;
+        }
+        state.sessions.get_mut(&1).unwrap().known_actors.insert(member);
+        state.sessions.get_mut(&2).unwrap().known_actors.insert(leader);
+        state.sessions.get_mut(&3).unwrap().known_actors.insert(leader);
+
+        // Negative control: non-ally actor receives ActionFailed and no 0xb4.
+        let mut out = Vec::new();
+        runtime.on_request_ally_info(&mut state, 1, &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+        assert!(!pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0xb4)));
+
+        // Positive control: form alliance -> RequestAllyInfo (0x8e) emits valid 0xb4.
+        out.clear();
+        create_alliance(&runtime, &mut state, 1, "WireAlly", &mut out);
+        assert!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().ally_id > 0);
+        out.clear();
+        runtime.on_request_ally_info(&mut state, 1, &mut out);
+        let b4 = pkts_for(&out, 1)
+            .into_iter()
+            .find(|p| p.first() == Some(&0xb4))
+            .expect("expected AllianceInfo 0xb4");
+        let mut r = PacketReader::new(&b4);
+        assert_eq!(r.opcode(), Some(0xb4));
+        assert_eq!(r.read_s().unwrap(), "WireAlly");
+        assert_eq!((r.read_d().unwrap(), r.read_d().unwrap()), (2, 2));
+        assert_eq!(r.read_s().unwrap(), "WireClan");
+        assert_eq!(r.read_s().unwrap(), "WireLead");
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(r.read_s().unwrap(), "WireClan");
+        let _crest = r.read_d().unwrap();
+        assert_eq!(r.read_d().unwrap(), 5);
+        assert_eq!(r.read_s().unwrap(), "WireLead");
+        assert_eq!((r.read_d().unwrap(), r.read_d().unwrap()), (2, 2));
+        assert_checksum_pad(&mut r);
+
+        // ExSetPledgeEmblem (0xd0:0x11) negative controls: non-leader and oversized rejected.
+        let emblem = vec![0x44, 0x44, 0x53, 0x20, 1, 2, 3, 4];
+        out.clear();
+        runtime.on_request_set_pledge_emblem(
+            &mut state,
+            2,
+            SetPledgeEmblemOutcome::Valid(emblem.clone()),
+            &mut out,
+        );
+        assert!(pkts_for(&out, 2).iter().any(|p| p.first() == Some(&0x25)));
+        assert!(!pkts_for(&out, 2).iter().any(|p| p.first() == Some(&0xcd)));
+        out.clear();
+        runtime.on_request_set_pledge_emblem(
+            &mut state,
+            1,
+            SetPledgeEmblemOutcome::TooLarge { size: 4096 },
+            &mut out,
+        );
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+
+        // Positive control: leader uploads emblem -> emits 0xcd with matching crest_large_id.
+        out.clear();
+        runtime.on_request_set_pledge_emblem(
+            &mut state,
+            1,
+            SetPledgeEmblemOutcome::Valid(emblem.clone()),
+            &mut out,
+        );
+        let large_id = runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().crest_large_id;
+        assert!(large_id > 0);
+        let cd_pkt = pkts_for(&out, 1)
+            .into_iter()
+            .find(|p| {
+                p.len() >= 5
+                    && p[0] == 0xcd
+                    && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == leader as i32
+            })
+            .expect("expected PledgeStatusChanged 0xcd for leader");
+        let mut r = PacketReader::new(&cd_pkt);
+        assert_eq!(r.opcode(), Some(0xcd));
+        assert_eq!(r.read_d().unwrap(), leader as i32);
+        assert_eq!(r.read_d().unwrap(), clan_id as i32);
+        let _ = (r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap());
+        assert_eq!(r.read_d().unwrap(), large_id);
+        assert_checksum_pad(&mut r);
+
+        // ExRequestPledgeEmblem (0xd0:0x10): found returns bytes, missing returns len=0.
+        out.clear();
+        runtime.on_request_pledge_emblem(&mut state, 1, large_id, &mut out);
+        let ex_found = pkts_for(&out, 1)
+            .into_iter()
+            .find(|p| p.len() >= 3 && p[0] == 0xfe && u16::from_le_bytes([p[1], p[2]]) == 0x0028)
+            .expect("expected ExPledgeCrest 0xfe:0x28");
+        let mut r = PacketReader::new(&ex_found);
+        assert_eq!(r.read_h().unwrap(), 0x0028);
+        assert_eq!(r.read_d().unwrap(), clan_id as i32);
+        assert_eq!(r.read_d().unwrap(), large_id);
+        assert_eq!(r.read_d().unwrap(), emblem.len() as i32);
+        assert_eq!(r.read_b(emblem.len()).unwrap(), emblem.as_slice());
+        assert_checksum_pad(&mut r);
+
+        out.clear();
+        runtime.on_request_pledge_emblem(&mut state, 3, 999_999, &mut out);
+        let ex_miss = pkts_for(&out, 3)
+            .into_iter()
+            .find(|p| p.len() >= 3 && p[0] == 0xfe && u16::from_le_bytes([p[1], p[2]]) == 0x0028)
+            .expect("expected missing ExPledgeCrest 0xfe:0x28");
+        let mut r = PacketReader::new(&ex_miss);
+        assert_eq!(r.read_h().unwrap(), 0x0028);
+        assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (0, 999_999, 0));
+        assert_checksum_pad(&mut r);
+
+        // NicknameChanged (0xcc) + PledgeShowMemberListUpdate (0x54): non-privileged rejected, leader succeeds.
+        out.clear();
+        runtime.on_request_give_nick_name(&mut state, 2, "WireMem".into(), "Nope".into(), &mut out);
+        assert!(pkts_for(&out, 2).iter().any(|p| p.first() == Some(&0x25)));
+        assert!(!pkts_for(&out, 2).iter().any(|p| p.first() == Some(&0xcc)));
+
+        out.clear();
+        runtime.on_request_give_nick_name(&mut state, 1, "WireMem".into(), "Warden".into(), &mut out);
+        let cc_pkt = pkts_for(&out, 1)
+            .into_iter()
+            .find(|p| p.first() == Some(&0xcc))
+            .expect("expected NicknameChanged 0xcc to viewer");
+        let mut r = PacketReader::new(&cc_pkt);
+        assert_eq!(r.opcode(), Some(0xcc));
+        assert_eq!(r.read_d().unwrap(), member as i32);
+        assert_eq!(r.read_s().unwrap(), "Warden");
+        assert_checksum_pad(&mut r);
+
+        let upd_pkt = pkts_for(&out, 1)
+            .into_iter()
+            .find(|p| p.first() == Some(&0x54))
+            .expect("expected PledgeShowMemberListUpdate 0x54");
+        let mut r = PacketReader::new(&upd_pkt);
+        assert_eq!(r.opcode(), Some(0x54));
+        assert_eq!(r.read_s().unwrap(), "WireMem");
+        assert_eq!(r.read_d().unwrap(), 45);
+        let _class = r.read_d().unwrap();
+        let (_sex, _race) = (r.read_d().unwrap(), r.read_d().unwrap());
+        assert_eq!(r.read_d().unwrap(), member as i32);
+        assert_checksum_pad(&mut r);
     }
 }

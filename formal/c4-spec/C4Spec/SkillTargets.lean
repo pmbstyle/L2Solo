@@ -258,14 +258,13 @@ structure ItemSkillDef where
   consume : Bool := true
   deriving DecidableEq, Repr
 
-/-- Sampled item-skill catalog rows (the full 431-row catalog is vector-pinned). -/
+/-- Sampled canonical C4 item-skill catalog rows (the full 716-row catalog is vector-pinned). -/
 def itemSkillCatalog : List ItemSkillDef :=
-  [ { selfId := 65, skillId := 2001 }, { selfId := 725, skillId := 2002 },
-    { selfId := 726, skillId := 2003 }, { selfId := 736, skillId := 2013 },
+  [ { selfId := 729, skillId := 2006 }, { selfId := 736, skillId := 2013 },
     { selfId := 737, skillId := 2014 }, { selfId := 1060, skillId := 2031 },
-    { selfId := 1061, skillId := 2032 }, { selfId := 1062, skillId := 2033 },
-    { selfId := 1538, skillId := 2036 }, { selfId := 1539, skillId := 2037 },
-    { selfId := 1540, skillId := 2038 }, { selfId := 5587, skillId := 2149 } ]
+    { selfId := 1061, skillId := 2032 }, { selfId := 1538, skillId := 2036 },
+    { selfId := 1539, skillId := 2037 }, { selfId := 1540, skillId := 2038 },
+    { selfId := 5587, skillId := 2149 } ]
 
 def lookupItemSkill (selfId : Nat) : Option ItemSkillDef :=
   itemSkillCatalog.find? (fun d => d.selfId == selfId)
@@ -281,9 +280,9 @@ def itemConsume (success : Bool) (owned : Nat) : ItemConsume :=
   if success && decide (0 < owned) then { consumed := 1, remaining := owned - 1 }
   else { consumed := 0, remaining := owned }
 
-/-- Potion hot skill 2031: 7 ticks of 16 HP every 2000 ms. -/
-def hotPotionIntervalMs : Nat := 2000
-def hotPotionTickHeal : Nat := 16
+/-- Potion hot skill 2031: 5 ticks of 8 HP every 3000 ms (15 s total). -/
+def hotPotionIntervalMs : Nat := 3000
+def hotPotionTickHeal : Nat := 8
 def hotPotionTotal (ticks : Nat) : Nat := hotPotionTickHeal * ticks
 
 end C4Spec.SkillTargets

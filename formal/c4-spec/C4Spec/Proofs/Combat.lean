@@ -316,6 +316,43 @@ theorem hitLands_neutral_boundary :
   · rw [decide_eq_true_iff]; grind
   · rw [decide_eq_false_iff_not]; grind
 
+/-! ## C4 hit curve, positional and height bonuses (no global night penalty) -/
+
+theorem hitLocBonus_values :
+    hitLocBonus false true = 1 ∧
+    hitLocBonus false false = 6 / 5 ∧
+    hitLocBonus true false = 13 / 10 := by
+  unfold hitLocBonus
+  refine ⟨?_, ?_, ?_⟩ <;> simp
+
+theorem hitHeightBonus_values :
+    hitHeightBonus (-1100) = 0 ∧
+    hitHeightBonus (-700) = 1 / 2 ∧
+    hitHeightBonus (-300) = 1 ∧
+    hitHeightBonus 0 = 1 ∧
+    hitHeightBonus 100 = 1 ∧
+    hitHeightBonus 300 = 1 / 2 ∧
+    hitHeightBonus 500 = 0 ∧
+    hitHeightBonus 501 = 0 := by
+  unfold hitHeightBonus
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [if_pos (by grind)]
+  · rw [if_neg (by grind), if_pos (by grind)]; grind
+  · rw [if_neg (by grind), if_pos (by grind)]; grind
+  · rw [if_neg (by grind), if_neg (by grind), if_pos (by grind)]
+  · rw [if_neg (by grind), if_neg (by grind), if_pos (by grind)]
+  · rw [if_neg (by grind), if_neg (by grind), if_neg (by grind), if_pos (by grind)]; grind
+  · rw [if_neg (by grind), if_neg (by grind), if_neg (by grind), if_pos (by grind)]; grind
+  · rw [if_neg (by grind), if_neg (by grind), if_neg (by grind), if_neg (by grind)]
+
+theorem hitChanceC4_bounds (cbrtArg dz : Rat) (behind front : Bool) :
+    3 / 10 ≤ hitChanceC4 cbrtArg dz behind front ∧
+      hitChanceC4 cbrtArg dz behind front ≤ 49 / 50 := by
+  unfold hitChanceC4
+  have h := clampRat_bounds
+    (hitHeightBonus dz * hitLocBonus behind front * (cbrtArg + 5)) 30 98 (by grind)
+  constructor <;> grind
+
 /-! ## Shield block (`hit.shield_block`) -/
 
 theorem shieldBlockRate_melee {s d : Rat} (h : 0 < s) :
@@ -1759,7 +1796,7 @@ theorem reflectionSplit_spec (damage percent maxHp : Nat) (bow : Bool) :
       if bow ∨ percent = 0 ∨ damage = 0 then (damage, 0)
       else let redirected := reflectionRedirect damage percent
            let reflected := min redirected maxHp
-           (damage - redirected, reflected) := rfl
+           (damage, reflected) := rfl
 
 theorem reflectionSplit_bow (damage percent maxHp : Nat) :
     reflectionSplit damage percent maxHp true = (damage, 0) := by
@@ -1773,50 +1810,41 @@ theorem reflectionSplit_damage_zero (percent maxHp : Nat) :
     reflectionSplit 0 percent maxHp false = (0, 0) := by
   unfold reflectionSplit; simp
 
+/-- Additive Damage Shield invariant: target always takes full `damage`,
+    and `reflected` never exceeds `min damage maxHp`. -/
 theorem reflectionSplit_conservation (damage percent maxHp : Nat) (bow : Bool) :
-    (reflectionSplit damage percent maxHp bow).1 +
-      (reflectionSplit damage percent maxHp bow).2 ≤ damage := by
+    (reflectionSplit damage percent maxHp bow).1 = damage ∧
+      (reflectionSplit damage percent maxHp bow).2 ≤ min damage maxHp := by
   unfold reflectionSplit
   by_cases h : bow ∨ percent = 0 ∨ damage = 0
   · rw [if_pos h]; simp
   · rw [if_neg h]; dsimp only
     have hr : reflectionRedirect damage percent ≤ damage := reflectionRedirect_le damage percent
-    have hmin : min (reflectionRedirect damage percent) maxHp ≤ reflectionRedirect damage percent := by
-      by_cases hm : reflectionRedirect damage percent ≤ maxHp
-      · rw [show min (reflectionRedirect damage percent) maxHp = reflectionRedirect damage percent by grind]
-        exact Nat.le_refl _
-      · rw [show min (reflectionRedirect damage percent) maxHp = maxHp by grind]
-        exact Nat.le_of_lt (by omega)
-    omega
+    exact ⟨rfl, by omega⟩
 
 theorem reflectionSplit_reflected_le_damage (damage percent maxHp : Nat) (bow : Bool) :
     (reflectionSplit damage percent maxHp bow).2 ≤ damage := by
-  have h := reflectionSplit_conservation damage percent maxHp bow
-  have hout : 0 ≤ (reflectionSplit damage percent maxHp bow).1 := Nat.zero_le _
+  have h := (reflectionSplit_conservation damage percent maxHp bow).2
   omega
 
 theorem reflectionSplit_reflected_le_maxhp (damage percent maxHp : Nat) (bow : Bool) :
     (reflectionSplit damage percent maxHp bow).2 ≤ maxHp := by
-  unfold reflectionSplit
-  by_cases h : bow ∨ percent = 0 ∨ damage = 0
-  · rw [if_pos h]; simp
-  · rw [if_neg h]; dsimp only; grind
+  have h := (reflectionSplit_conservation damage percent maxHp bow).2
+  omega
 
 theorem reflectionSplit_out_le_damage (damage percent maxHp : Nat) (bow : Bool) :
     (reflectionSplit damage percent maxHp bow).1 ≤ damage := by
-  unfold reflectionSplit
-  by_cases h : bow ∨ percent = 0 ∨ damage = 0
-  · rw [if_pos h]; simp
-  · rw [if_neg h]; dsimp only; omega
+  have h := (reflectionSplit_conservation damage percent maxHp bow).1
+  omega
 
 theorem reflectionSplit_known_values :
-    reflectionSplit 100 20 1000 false = (80, 20) ∧
+    reflectionSplit 100 20 1000 false = (100, 20) ∧
     reflectionSplit 100 20 1000 true = (100, 0) ∧
     reflectionSplit 100 0 1000 false = (100, 0) ∧
     reflectionSplit 0 20 1000 false = (0, 0) ∧
-    reflectionSplit 100 100 30 false = (0, 30) ∧
-    reflectionSplit 99 9 1000 false = (91, 8) ∧
-    reflectionSplit 100 20 0 false = (80, 0) := by
+    reflectionSplit 100 100 30 false = (100, 30) ∧
+    reflectionSplit 99 9 1000 false = (99, 8) ∧
+    reflectionSplit 100 20 0 false = (100, 0) := by
   decide
 
 /-! ## Overhit capture state machine (`damage.overhit_capture`) -/

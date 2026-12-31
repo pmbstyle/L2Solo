@@ -218,10 +218,17 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     )
     .map_err(err_msg)?;
     let db_path = harness.db_path().to_path_buf();
-    harness.stop_strict("schema bootstrap").map_err(err_msg)?;
-    let ids = seed_world(&db_path).map_err(err_msg)?;
+    let ids = if harness.is_external() {
+        return Err(err_msg(
+            "death-quest requires an isolated managed server (cannot seed world against an external endpoint)",
+        ));
+    } else {
+        harness.stop_strict("schema bootstrap").map_err(err_msg)?;
+        let ids = seed_world(&db_path).map_err(err_msg)?;
+        harness.restart(Duration::from_secs(30)).map_err(err_msg)?;
+        ids
+    };
     let _ = ids.oracle;
-    harness.restart(Duration::from_secs(30)).map_err(err_msg)?;
     let port = harness.game_port();
     let timeout = config.timeout;
 

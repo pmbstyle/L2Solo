@@ -71,7 +71,8 @@
     },
     "etc": {
       "stackable": true,
-      "consumable": false
+      "consumable": false,
+      "rank": "d"
     }
   },
   {
@@ -86,7 +87,8 @@
     },
     "etc": {
       "stackable": true,
-      "consumable": false
+      "consumable": false,
+      "rank": "c"
     }
   },
   {
@@ -101,7 +103,8 @@
     },
     "etc": {
       "stackable": true,
-      "consumable": false
+      "consumable": false,
+      "rank": "b"
     }
   },
   {
@@ -116,7 +119,8 @@
     },
     "etc": {
       "stackable": true,
-      "consumable": false
+      "consumable": false,
+      "rank": "a"
     }
   },
   {
@@ -131,7 +135,8 @@
     },
     "etc": {
       "stackable": true,
-      "consumable": false
+      "consumable": false,
+      "rank": "s"
     }
   },
   {

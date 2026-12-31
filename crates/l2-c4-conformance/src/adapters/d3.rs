@@ -14,11 +14,12 @@ use crate::{
     AdapterFn, Outcome,
 };
 use super::d4::cmp_value;
+use l2_c4_rules_core::skills_buffs::c4_skill_reflect_applies_bucket;
 use l2_c4_rules_core::{
     base_stat_mod, calc_magic_success_rate, debuff_resist_stat_code, enchant_stat_bonus,
     is_magic_weapon, magic_resist_outcome, resolve_effect_level_depend, weapon_enchant_class,
     MAGIC_WEAPON_IDS, STAT_CON, STAT_DEX, STAT_INT, STAT_MEN, STAT_WIT, MAGIC_OUTCOME_FULL,
-    MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_CAST_SPD, MAX_CRIT_RATE, MAX_PATK_SPD,
+    MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_CAST_SPD, MAX_PATK_SPD,
     MAX_RUN_SPD,
 };
 use l2_c4_rules_verified::{
@@ -41,7 +42,7 @@ use l2_cold_world_core::rng::{js_round as cold_js_round, SliceRng};
 use l2_hot_combat_core::effects::{
     abnormal_mask_for_key, can_attack, can_cast, can_move, can_use_basic_action,
     check_effect_displacement, residence_regen_rate, resolve_effect_stack_order,
-    select_slot_evictions, skill_reflects, EffectImpairments, EffectKind, EffectStackMeta,
+    select_slot_evictions, EffectImpairments, EffectKind, EffectStackMeta,
     BUFF_LIMIT, DEBUFF_RESERVED_SLOTS, HP_REGEN_UP_SKILL_IDS, PARTY_PACKET_LIMIT,
     SELF_PACKET_LIMIT, STACK_FAMILY_ORDER_STATS,
 };
@@ -54,7 +55,7 @@ use l2_hot_combat_core::{
     attack_times, c4_blow_crit_chance_pct, c4_blow_crit_rolls, c4_blow_land_chance, c4_blow_lands, c4_blow_raw_damage, c4_calc_melee_damage,
     c4_magic_crit_rate_pct, c4_magic_outcome, c4_magic_outcome_damage, c4_roll_shield,
     c4_shield_chances, calc_accur, calc_atk_spd, calc_blow_damage, calc_bow_attack_times,
-    calc_cast_spd, calc_critical, calc_critical_with_mods, calc_evasion, calc_level_mod, calc_magic_damage,
+    calc_cast_spd, calc_critical_with_mods, calc_evasion, calc_level_mod, calc_magic_damage,
     calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def, calc_skill_hit_time,
     calc_skill_mp_cost, calc_speed, critical_anger_add, critical_anger_proc, hit_chance,
     is_playable_entity_id, js_round, magic_crit_and_damage, physical_skill_crit_rate,
@@ -71,12 +72,12 @@ use l2_items_core::equipment_skills_data::StatKv;
 use l2_items_core::item_skills::{resolve as resolve_item_skill, ItemSkillDef, ITEM_SKILLS};
 use l2_skills_core::lifecycle::{
     aggro_hate_for_skill, aggro_reduce_amount, calc_heal_clamped, calc_heal_percent,
-    calc_heal_with_gain_mul, select_bane_effects, select_cancel_effects, select_negate_effects,
-    select_skill_targets, CleanEffectEntry, TargetCandidate,
+    calc_heal_with_gain_mul, select_bane_effects, select_cancel_effects_with_vuln,
+    select_negate_effects, select_skill_targets, CleanEffectEntry, TargetCandidate,
 };
 use l2_skills_core::skill_rules::{hits_area, provokes_npc, resolve_rule};
 use l2_skills_core::weapon_mask::compute_weapon_mask;
-use l2_stat_core::{player_regen_tick_amounts, regen_state_multiplier};
+use l2_stat_core::{player_regen_tick_amounts, regen_posture_multiplier};
 use l2_world_data::{
     RevitalizeTable, RESIST_STAT_CON, RESIST_STAT_MEN, RESIST_STAT_NONE, RESIST_STAT_WIT,
 };
@@ -999,7 +1000,8 @@ fn effect_damage_reflection(vector: &Value) -> Outcome {
         let chance = f_or(inputs, "chance", 0.0);
         let roll = f_or(inputs, "roll", 1.0);
         let mut diffs = Vec::new();
-        compare_b(exp, "reflectsSkill", skill_reflects(chance, roll), &mut diffs);
+        let reflects = c4_skill_reflect_applies_bucket(true, 1, 0.0, chance, 0.0, roll * 100.0);
+        compare_b(exp, "reflectsSkill", reflects, &mut diffs);
         return finish(diffs);
     }
     if s(inputs, "audit") == Some("reflect stat entries") {
@@ -1688,8 +1690,9 @@ fn regen_posture_residence(vector: &Value) -> Outcome {
     let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
     let seated = b_or(inputs, "seated", false);
     let moving = b_or(inputs, "moving", false);
+    let walking = b_or(inputs, "walking", false);
     if exp.get("multiplier").is_some() {
-        let multiplier = regen_state_multiplier(seated, moving);
+        let multiplier = regen_posture_multiplier(seated, moving, walking);
         let mut diffs = Vec::new();
         compare_f(exp, "multiplier", multiplier, &mut diffs);
         return finish(diffs);
@@ -1699,7 +1702,7 @@ fn regen_posture_residence(vector: &Value) -> Outcome {
         let max_hp = f_or(inputs, "maxHp", 0.0);
         let base_rate = f_or(inputs, "baseRate", 0.0);
         let dt = f_or(inputs, "dt", 0.0);
-        let rate = base_rate * regen_state_multiplier(seated, moving) * dt;
+        let rate = base_rate * regen_posture_multiplier(seated, moving, walking) * dt;
         let new_hp = (hp + rate).min(max_hp);
         let mut diffs = Vec::new();
         compare_f(exp, "newHp", new_hp, &mut diffs);
@@ -2185,10 +2188,12 @@ fn stats_accuracy_evasion_crit_speed(vector: &Value) -> Outcome {
             compare_f(exp, "evasion", evasion, &mut diffs);
         }
         "critical" => {
-            let raw = calc_critical(dex, f_or(inputs, "weaponCrit", 0.0))
-                * f_or(inputs, "pCritRateMul", 1.0)
-                + f_or(inputs, "pCritRateAdd", 0.0);
-            let crit = raw.clamp(0.0, f64::from(MAX_CRIT_RATE));
+            let crit = calc_critical_with_mods(
+                dex,
+                f_or(inputs, "weaponCrit", 0.0),
+                f_or(inputs, "pCritRateMul", 1.0),
+                f_or(inputs, "pCritRateAdd", 0.0),
+            );
             compare_f(exp, "critical", crit, &mut diffs);
         }
         "atkSpd" => {
@@ -2797,13 +2802,17 @@ fn skill_item_skill_use(vector: &Value) -> Outcome {
     if exp.get("totalEntries").is_some() {
         compare_i(exp, "totalEntries", ITEM_SKILLS.len() as i64, &mut diffs);
         if let Some(first) = exp.get("sampleFirst") {
-            if let Some(def) = resolve_item_skill(65) {
+            if let Some(def) = resolve_item_skill(729) {
                 compare_item_skill_fields(first, &def, &mut diffs);
+            } else {
+                diffs.push("sampleFirst item 729 missing".to_string());
             }
         }
         if let Some(last) = exp.get("sampleLast") {
-            if let Some(def) = resolve_item_skill(7619) {
-                compare_item_skill_fields(last, &def, &mut diffs);
+            if let Some(def) = ITEM_SKILLS.last() {
+                compare_item_skill_fields(last, def, &mut diffs);
+            } else {
+                diffs.push("sampleLast ITEM_SKILLS empty".to_string());
             }
         }
         return finish(diffs);
@@ -3234,11 +3243,13 @@ fn skill_cleanse_cancel_bane(vector: &Value) -> Outcome {
                 .map(|vs| vs.iter().filter_map(as_f64).collect())
                 .unwrap_or_default();
             let max_c = u(options, "maxCancelled").unwrap_or(0) as usize;
-            let sel = select_cancel_effects(
+            let sel = select_cancel_effects_with_vuln(
                 &entries,
                 max_c,
                 &rolls,
                 b_or(options, "landed", true),
+                0.0,
+                1.0,
             );
             let mut diffs = Vec::new();
             if let Some(er) = expected.get("removed") {
@@ -3454,6 +3465,11 @@ fn skillreq_conditions_and_reagents(vector: &Value) -> Outcome {
                 .get("siegeAttacker")
                 .and_then(Value::as_bool)
                 .unwrap_or(true),
+            in_restricted_territory: state_obj
+                .get("inRestrictedTerritory")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            ..Default::default()
         };
         let req = l2_skills_core::lifecycle::SkillRequirementInput {
             hp_cost: req_obj.get("hpCost").and_then(as_f64),
@@ -3509,6 +3525,11 @@ fn skillreq_conditions_and_reagents(vector: &Value) -> Outcome {
                 .get("siegeAttacker")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            not_territory: req_obj
+                .get("notTerritory")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            ..Default::default()
         };
         let failure = l2_skills_core::lifecycle::evaluate_active_skill_requirements(&st, &req);
         let allowed = failure.is_none();
@@ -6009,21 +6030,16 @@ fn hit_cast_break(vector: &Value) -> Outcome {
         Some(max_hp),
         Some(target_lv_i),
         Some(attacker_lv_i),
-        Some(is_crit),
-        Some(is_magic),
         Some(cancel_add),
     ) = (
         opt_f(inputs, "damage"),
         opt_f(inputs, "maxHp"),
         i(inputs, "targetLevel"),
         i(inputs, "attackerLevel"),
-        b(inputs, "isCrit"),
-        b(inputs, "isMagic"),
         opt_f(inputs, "cancelAdd"),
     ) else {
         return Outcome::Unsupported(
-            "hit.cast_break: missing damage/maxHp/targetLevel/attackerLevel/isCrit/isMagic/cancelAdd"
-                .into(),
+            "hit.cast_break: missing damage/maxHp/targetLevel/attackerLevel/cancelAdd".into(),
         );
     };
     let (Ok(target_level), Ok(attacker_level)) =
@@ -6031,13 +6047,15 @@ fn hit_cast_break(vector: &Value) -> Outcome {
     else {
         return Outcome::Unsupported("hit.cast_break: level out of i32".into());
     };
+    let target_men = i(inputs, "men").unwrap_or(20) as i32;
+    let cancel_mul = opt_f(inputs, "cancelMul").unwrap_or(1.0);
     let chance = c4_cast_break_chance_pct(
         damage,
         max_hp,
         target_level,
         attacker_level,
-        is_crit,
-        is_magic,
+        target_men,
+        cancel_mul,
         cancel_add,
     );
     let mut diffs = Vec::new();
@@ -6057,8 +6075,8 @@ fn hit_cast_break(vector: &Value) -> Outcome {
                 max_hp,
                 target_level,
                 attacker_level,
-                is_crit,
-                is_magic,
+                target_men,
+                cancel_mul,
                 cancel_add,
                 roll,
             ),
@@ -7232,17 +7250,17 @@ mod w6_d3_closure_tests {
         let dtm_pos = json!({
             "inputs": { "audit": "loaded_npc_passive_modifiers" },
             "expected": {
-                "passiveModifiedTemplates": 960,
+                "passiveModifiedTemplates": 1327,
                 "modifierKeyTemplateCounts": {
-                    "bowWpnVuln": 300,
-                    "holyVuln": 389,
-                    "fireVuln": 139,
-                    "darkVuln": 235,
-                    "daggerWpnVuln": 136,
-                    "bluntWpnVuln": 249,
-                    "windVuln": 117,
+                    "bowWpnVuln": 384,
+                    "holyVuln": 588,
+                    "fireVuln": 155,
+                    "darkVuln": 346,
+                    "daggerWpnVuln": 155,
+                    "bluntWpnVuln": 322,
+                    "windVuln": 129,
                     "earthVuln": 12,
-                    "waterVuln": 26
+                    "waterVuln": 34
                 },
                 "contributingSkills": [
                     "4009:2", "4009:3", "4010:3", "4011:3", "4021:1",
@@ -7301,5 +7319,45 @@ mod w6_d3_closure_tests {
             "expected": { "table": { "3": [{ "id": 4052, "name": "Poison", "powers": [201, 241] }] }, "cubicSkillIds": [4052] }
         });
         assert!(matches!(summon_pet_cubic(&cubic_bad_id), Outcome::Fail(_)));
+    }
+
+    #[test]
+    fn hit_physical_c4_curve_positional_height_and_no_night_penalty() {
+        let base_80_100 = 0.5085375171909481;
+        let front = json!({
+            "inputs": { "accuracy": 80.0, "evasion": 100.0, "context": { "behind": false, "front": true, "night": false }, "zDiff": 0.0 },
+            "expected": { "chance": base_80_100 }
+        });
+        let side = json!({
+            "inputs": { "accuracy": 80.0, "evasion": 100.0, "context": { "behind": false, "front": false, "night": false }, "zDiff": 0.0 },
+            "expected": { "chance": base_80_100 * 1.2 }
+        });
+        let behind = json!({
+            "inputs": { "accuracy": 80.0, "evasion": 100.0, "context": { "behind": true, "front": false, "night": false }, "zDiff": 0.0 },
+            "expected": { "chance": base_80_100 * 1.3 }
+        });
+        let night = json!({
+            "inputs": { "accuracy": 80.0, "evasion": 100.0, "context": { "behind": false, "front": true, "night": true }, "zDiff": 0.0 },
+            "expected": { "chance": base_80_100 }
+        });
+        let uphill = json!({
+            "inputs": { "accuracy": 20.0, "evasion": 20.0, "context": { "behind": false, "front": true, "night": false }, "zDiff": -300.0 },
+            "expected": { "chance": 0.45423076923076915 }
+        });
+        let low_clamp = json!({
+            "inputs": { "accuracy": 0.0, "evasion": 500.0, "context": { "behind": false, "front": true, "night": false }, "zDiff": 0.0 },
+            "expected": { "chance": 0.30 }
+        });
+        let neg_old_linear = json!({
+            "inputs": { "accuracy": 80.0, "evasion": 100.0, "context": { "behind": false, "front": true, "night": false }, "zDiff": 0.0 },
+            "expected": { "chance": 0.40 }
+        });
+        assert_eq!(hit_physical(&front), Outcome::Pass);
+        assert_eq!(hit_physical(&side), Outcome::Pass);
+        assert_eq!(hit_physical(&behind), Outcome::Pass);
+        assert_eq!(hit_physical(&night), Outcome::Pass);
+        assert_eq!(hit_physical(&uphill), Outcome::Pass);
+        assert_eq!(hit_physical(&low_clamp), Outcome::Pass);
+        assert!(matches!(hit_physical(&neg_old_linear), Outcome::Fail(_)));
     }
 }

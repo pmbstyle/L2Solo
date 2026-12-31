@@ -109,6 +109,8 @@ pub(super) struct SevenSignsState {
     pub pending_cleanup_members: Vec<i64>,
     pub last_festival_tick_ms: i64,
     pub mammon_npcs: Vec<(u32, u32)>,
+    /// Winning cabal side currently backing dynamic `preacher_of_doom_*` / `orator_of_revelations_*` spawns.
+    pub mammon_gnosis_winner: u8,
 }
 
 /// `Rules.periods[period]`.
@@ -121,19 +123,6 @@ fn period_name(period: u8) -> &'static str {
     }
 }
 
-fn pause_ms(cfg: &SevenSignsConfig) -> i64 {
-    ssq_core::pause_ms(cfg.phase_minutes)
-}
-
-/// JS `Rules.monday(now, hour)` computed in UTC.
-fn monday_start(now_ms: i64, hour: u8) -> i64 {
-    ssq_core::monday_start_utc(now_ms, hour)
-}
-
-fn next_week(start_ms: i64, cfg: &SevenSignsConfig) -> i64 {
-    ssq_core::next_week_ms(start_ms, cfg.phase_minutes, cfg.change_hour)
-}
-
 impl SevenSignsState {
     /// `SevenSigns.strife()`: the winning cabal (1 = Dusk, 2 = Dawn) when it
     /// controls the Strife seal during seal validation, otherwise 0. The castle
@@ -144,18 +133,18 @@ impl SevenSignsState {
 
     pub(super) fn initialize(&mut self, cfg: &SevenSignsConfig, now_ms: i64) {
         if !self.initialized {
-            let start = if cfg.phase_minutes > 0 {
-                now_ms
-            } else {
-                monday_start(now_ms, cfg.change_hour)
-            };
-            self.cycle = 1;
-            self.period = SSQ_PREPARE;
-            self.start_ms = start;
-            self.next_ms = start + pause_ms(cfg);
-            self.winner = 0;
-            self.owners = [0; 4];
-            self.previous_owners = None;
+            let init = ssq_core::SevenSignsCycleState::initial(
+                now_ms,
+                cfg.phase_minutes,
+                cfg.change_hour,
+            );
+            self.cycle = init.cycle;
+            self.period = init.period;
+            self.start_ms = init.start;
+            self.next_ms = init.next;
+            self.winner = init.winner;
+            self.owners = init.owners;
+            self.previous_owners = init.previous_owners;
             self.initialized = true;
         }
         self.advance(cfg, now_ms);
@@ -165,22 +154,46 @@ impl SevenSignsState {
         let mut guard = 0;
         while now_ms >= self.next_ms && guard < 10_000 {
             guard += 1;
-            if self.period == SSQ_PREPARE || self.period == SSQ_RESULTS {
-                self.period = self.period.saturating_add(1);
-                self.next_ms = next_week(self.start_ms, cfg);
+            let prev_period = self.period;
+            let mut cycle_state = ssq_core::SevenSignsCycleState {
+                cycle: self.cycle,
+                period: self.period,
+                start: self.start_ms,
+                next: self.next_ms,
+                winner: self.winner,
+                owners: self.owners,
+                previous_owners: self.previous_owners,
+                players: if matches!(prev_period, SSQ_COMPETE | SSQ_VALIDATE) {
+                    self.core_records()
+                } else {
+                    std::collections::BTreeMap::new()
+                },
+                records: if prev_period == SSQ_COMPETE {
+                    self.core_festival_records()
+                } else {
+                    std::collections::BTreeMap::new()
+                },
+                // Leave pots empty so `SevenSignsCycleState::advance_step` never credits
+                // winning festival pots into `SsqPlayer::bonus`; runtime prizes are
+                // paid exclusively via `seven_signs_festival_prizes`.
+                pots: std::collections::BTreeMap::new(),
+                certificates: std::collections::BTreeMap::new(),
+                runs: std::collections::BTreeMap::new(),
+                best: None,
+            };
+            cycle_state.advance_step(cfg.phase_minutes, cfg.change_hour);
+            self.cycle = cycle_state.cycle;
+            self.period = cycle_state.period;
+            self.start_ms = cycle_state.start;
+            self.next_ms = cycle_state.next;
+            self.winner = cycle_state.winner;
+            self.owners = cycle_state.owners;
+            self.previous_owners = cycle_state.previous_owners;
+            if prev_period == SSQ_PREPARE || prev_period == SSQ_RESULTS {
                 continue;
             }
-            self.start_ms = self.next_ms;
-            self.next_ms += pause_ms(cfg);
-            if self.period == SSQ_COMPETE {
-                self.period = SSQ_RESULTS;
+            if prev_period == SSQ_COMPETE {
                 self.enqueue_festival_cleanup();
-                let records = self.core_records();
-                let fest_records = self.core_festival_records();
-                let outcome = compute_standings(&records, &fest_records, self.owners);
-                self.winner = outcome.winner;
-                self.previous_owners = Some(self.owners);
-                self.owners = outcome.owners;
                 // Winning-side festival prize pots (including pooled losing/tied
                 // bracket fees weighted by `FESTIVAL_POINTS`) are paid exclusively
                 // through `seven_signs_festival_prizes` (claimed at the Festival Guide)
@@ -206,18 +219,14 @@ impl SevenSignsState {
                     }
                 }
             } else {
-                self.period = SSQ_PREPARE;
-                self.cycle = self.cycle.saturating_add(1);
-                self.winner = 0;
-                self.previous_owners = None;
                 self.enqueue_festival_cleanup();
                 self.festival_scores.clear();
                 self.festival_pots.clear();
                 self.db_hydrated = false;
-                // Carry only players who still have credit/bonus into the new
-                // cycle; their side/seal choices reset like the JS Rules.advance.
-                let carried = ssq_core::carry_over_unclaimed_players(&self.core_records());
-                self.players = carried
+                // Carried players were computed by `SevenSignsCycleState::advance_step`
+                // using `carry_over_unclaimed_players`.
+                self.players = cycle_state
+                    .players
                     .into_iter()
                     .map(|(id, p)| {
                         (
@@ -439,10 +448,22 @@ impl SevenSignsState {
     }
 
     fn status_page4(&self, page: u8) -> Vec<u8> {
-        let decided = self.period >= SSQ_RESULTS;
-        let outcome_winner = if decided { self.winner } else { 0 };
-        let outcome_owners = self.owners;
-        let prior = self.previous_owners.unwrap_or(self.owners);
+        let (outcome_winner, outcome_owners, prior) = match self.period {
+            SSQ_COMPETE => {
+                let live = compute_standings(
+                    &self.core_records(),
+                    &self.core_festival_records(),
+                    self.owners,
+                );
+                (live.winner, live.owners, self.owners)
+            }
+            p if p >= SSQ_RESULTS => (
+                self.winner,
+                self.owners,
+                self.previous_owners.unwrap_or(self.owners),
+            ),
+            _ => (0, [0; 4], self.owners),
+        };
         let mut seal_owners = [0u8; 3];
         let mut messages = [0u16; 3];
         for seal in 1..=3usize {
@@ -520,8 +541,22 @@ fn is_mammon_npc(npc_self_id: u32) -> bool {
     )
 }
 
+fn is_preacher_npc(npc_self_id: u32) -> bool {
+    npc_self_id == GNOSIS_NPC_PREACHER
+        || ((8172..=8200).contains(&npc_self_id) && npc_self_id % 2 == 0)
+        || (8231..=8246).contains(&npc_self_id)
+        || (8713..=8720).contains(&npc_self_id)
+}
+
+fn is_orator_npc(npc_self_id: u32) -> bool {
+    npc_self_id == GNOSIS_NPC_ORATOR
+        || ((8173..=8201).contains(&npc_self_id) && npc_self_id % 2 == 1)
+        || (8247..=8254).contains(&npc_self_id)
+        || (8721..=8728).contains(&npc_self_id)
+}
+
 fn is_gnosis_priest_npc(npc_self_id: u32) -> bool {
-    matches!(npc_self_id, GNOSIS_NPC_PREACHER | GNOSIS_NPC_ORATOR)
+    is_preacher_npc(npc_self_id) || is_orator_npc(npc_self_id)
 }
 
 fn controls_seal(state: &SevenSignsState, seal: u8) -> bool {
@@ -529,7 +564,7 @@ fn controls_seal(state: &SevenSignsState, seal: u8) -> bool {
 }
 
 fn gnosis_priest_html(state: &SevenSignsState, npc_self_id: u32, npc_name: &str) -> String {
-    let message = if npc_self_id == GNOSIS_NPC_ORATOR {
+    let message = if is_orator_npc(npc_self_id) {
         "I bless nearby members of the winning faction."
     } else {
         "I curse nearby members of the defeated faction."
@@ -675,6 +710,7 @@ fn dialog_html_with_notice(
         if i64::from(p.credit).saturating_add(i64::from(p.bonus)) > 0 {
             body.push_str(&link("claim", "Claim Ancient Adena reward"));
         }
+        body.push_str(&link("travel", "Teleport to hunting grounds (Ancient Adena)"));
     }
     if matches!(state.period, SSQ_RESULTS | SSQ_VALIDATE) {
         body.push_str(&link("cash", "Exchange Ancient Adena for Adena (1:1)"));
@@ -892,11 +928,21 @@ fn festival_dialog_html(
     body.push_str(&link("festival submit-score", "Submit Blood Offerings"));
     body.push_str(&link("festival claim-prize", "Claim Festival prize"));
     body.push_str(&link("festival leave", "Leave Festival"));
-    format!(
+    let html = format!(
         "<html><body><font color=\"LEVEL\">{}</font><br>{}</body></html>",
         escape_html(npc_name),
         body
-    )
+    );
+    let npc_self_id = match side {
+        SIDE_DAWN if bracket < 5 => Some(8127 + u32::from(bracket)),
+        SIDE_DUSK if bracket < 5 => Some(8137 + u32::from(bracket)),
+        _ => None,
+    };
+    if let Some(id) = npc_self_id {
+        super::npc_dialog::with_quest_link(&html, id)
+    } else {
+        html
+    }
 }
 
 fn chamberlain_cert_html(
@@ -1057,11 +1103,35 @@ fn spawn_festival_wave(
         };
         let npc_id = state.npc_world.allocate_id();
         let max_hp = tmpl.effective_max_hp() as f32;
-        let flags = FLAG_ALIVE
-            | FLAG_NPC
-            | FLAG_HOSTILE
-            | FLAG_FESTIVAL_MOB
-            | FLAG_FESTIVAL_SWARM;
+        let explicit_aggro = world_data.npc_aggro_ranges.get(&pt.npc_id).copied();
+        let is_passive = explicit_aggro == Some(0.0);
+        let (flags, aggro_radius) = if is_passive {
+            (FLAG_ALIVE | FLAG_NPC | FLAG_HOSTILE | FLAG_FESTIVAL_MOB, 0.0)
+        } else {
+            (
+                FLAG_ALIVE | FLAG_NPC | FLAG_HOSTILE | FLAG_FESTIVAL_MOB | FLAG_FESTIVAL_SWARM,
+                l2_hot_world_core::FESTIVAL_SWARM_AGGRO_RANGE as f32,
+            )
+        };
+        let blueprint = world_data.npc_clans.get(&pt.npc_id).map(|clan| {
+            Arc::new(super::npc_world::SpawnBlueprint {
+                template: Arc::clone(&tmpl),
+                fixed_coord: Some(crate::data_loader::NpcSpawnCoord {
+                    loc_x: pt.loc_x,
+                    loc_y: pt.loc_y,
+                    loc_z: pt.loc_z,
+                    head: pt.head,
+                }),
+                bounds: Arc::from([]),
+                respawn_sec: 0,
+                bias_sec: 0,
+                period: crate::data_loader::SpawnPeriod::Always,
+                aggro_radius,
+                clan_name: Arc::from(clan.clan_name.as_str()),
+                help_radius: clan.help_radius,
+                has_spoils: false,
+            })
+        });
         let spec = EntitySpec {
             entity_id: npc_id,
             flags,
@@ -1078,7 +1148,7 @@ fn spawn_festival_wave(
             y: pt.loc_y as f32,
             z: pt.loc_z as f32,
             move_speed: tmpl.run_spd as f32,
-            aggro_radius: l2_hot_world_core::FESTIVAL_SWARM_AGGRO_RANGE as f32,
+            aggro_radius,
             aggro_eligible_at_ms: now_u64,
             lod_tier: 0,
         };
@@ -1093,7 +1163,7 @@ fn spawn_festival_wave(
             NpcInstance {
                 id: npc_id,
                 template: tmpl,
-                blueprint: None,
+                blueprint,
                 head: pt.head,
                 dead: false,
                 state_run: false,
@@ -1338,15 +1408,15 @@ fn sync_mammon_npcs(
     let validating = state.sim.seven_signs.period == SSQ_VALIDATE && state.sim.seven_signs.winner != 0;
     let want_merchant = validating && controls_seal(&state.sim.seven_signs, ssq_core::SEAL_AVARICE);
     let want_gnosis = validating && controls_seal(&state.sim.seven_signs, ssq_core::SEAL_GNOSIS);
+    let winner = state.sim.seven_signs.winner;
+    let gnosis_winner_changed = state.sim.seven_signs.mammon_gnosis_winner != winner;
 
     let mut keep = Vec::new();
     let mut despawn = Vec::new();
     for (obj_id, self_id) in std::mem::take(&mut state.sim.seven_signs.mammon_npcs) {
         let still_wanted = (self_id == MAMMON_NPC_MERCHANT && want_merchant)
-            || (matches!(
-                self_id,
-                MAMMON_NPC_BLACKSMITH | GNOSIS_NPC_PREACHER | GNOSIS_NPC_ORATOR
-            ) && want_gnosis);
+            || (self_id == MAMMON_NPC_BLACKSMITH && want_gnosis)
+            || (is_gnosis_priest_npc(self_id) && want_gnosis && !gnosis_winner_changed);
         if still_wanted {
             keep.push((obj_id, self_id));
         } else {
@@ -1356,6 +1426,7 @@ fn sync_mammon_npcs(
     if !despawn.is_empty() {
         despawn_festival_npcs(state, &despawn, outbound);
     }
+    state.sim.seven_signs.mammon_gnosis_winner = if want_gnosis { winner } else { 0 };
 
     let now_u64 = state.wall_clock.now_ms();
     for (wanted, self_id, fallback_name) in [
@@ -1412,6 +1483,53 @@ fn sync_mammon_npcs(
                 }
             }
         }
+        // Spawn winning-cabal Preachers/Orators (2..40 / 2..32) from event-scoped catalog.
+        let event_prefix = if winner == SIDE_DAWN {
+            "ssq:ssq_seal2_dawn:"
+        } else if winner == SIDE_DUSK {
+            "ssq:ssq_seal2_twilight:"
+        } else {
+            ""
+        };
+        if !event_prefix.is_empty() {
+            for area in &world_data.ssq_dynamic_spawns {
+                if !area.self_id.starts_with(event_prefix) {
+                    continue;
+                }
+                for def in &area.spawns {
+                    if matches!(def.self_id, GNOSIS_NPC_PREACHER | GNOSIS_NPC_ORATOR)
+                        || !is_gnosis_priest_npc(def.self_id)
+                        || keep.iter().any(|&(_, sid)| sid == def.self_id)
+                    {
+                        continue;
+                    }
+                    let Some(pt) = def.coords.first() else {
+                        continue;
+                    };
+                    let fallback = if is_orator_npc(def.self_id) {
+                        "Orator of Revelations"
+                    } else {
+                        "Preacher of Doom"
+                    };
+                    if let Some(npc_id) = spawn_dynamic_ssq_npc(
+                        world_data,
+                        state,
+                        def.self_id,
+                        fallback,
+                        pt.loc_x,
+                        pt.loc_y,
+                        pt.loc_z,
+                        pt.head,
+                        now_u64,
+                        aoi_radius,
+                        show_monster_level,
+                        outbound,
+                    ) {
+                        keep.push((npc_id, def.self_id));
+                    }
+                }
+            }
+        }
     }
     state.sim.seven_signs.mammon_npcs = keep;
 }
@@ -1452,7 +1570,7 @@ fn tick_priest_blessings(
     let mut preacher_pts: Vec<(i32, i32, i32)> = Vec::new();
     let mut orator_pts: Vec<(i32, i32, i32)> = Vec::new();
     for &(obj_id, self_id) in &state.sim.seven_signs.mammon_npcs {
-        if !matches!(self_id, GNOSIS_NPC_PREACHER | GNOSIS_NPC_ORATOR) {
+        if !is_gnosis_priest_npc(self_id) {
             continue;
         }
         let Some(npc) = state.npc_world.npcs.get(&obj_id) else {
@@ -1462,7 +1580,7 @@ fn tick_priest_blessings(
             continue;
         }
         let pt = (npc.home_x, npc.home_y, npc.home_z);
-        if self_id == GNOSIS_NPC_PREACHER {
+        if is_preacher_npc(self_id) {
             preacher_pts.push(pt);
         } else {
             orator_pts.push(pt);
@@ -1960,6 +2078,204 @@ pub(super) fn tick_festival_rounds(
             }
         }
     }
+}
+
+pub(super) fn submit_festival_offerings_from_quest(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    actor_id: i64,
+    npc_obj: u32,
+    npc_self_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let cfg = state.sim.config.seven_signs.clone();
+    if !cfg.enabled {
+        return false;
+    }
+    let Some((fest_side, bracket)) = festival_guide_side_bracket(npc_self_id) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    };
+    let now = now_ms(state);
+    state.sim.seven_signs.initialize(&cfg, now);
+    state.sim.seven_signs.hydrate_from_store(&runtime.store);
+    state.sim.seven_signs.flush_pending_prizes(&runtime.store);
+    drain_pending_festival_cleanup(state, outbound);
+    let Some((busy, npc_name)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        let talk = s.active_npc_talk.as_ref()?;
+        let busy = actor.private_store_type != 0
+            || s.active_trade.is_some()
+            || s.active_merchant_trade.is_some()
+            || s.active_enchant_item.is_some();
+        Some((busy, talk.name.clone()))
+    }) else {
+        return false;
+    };
+    let is_alive = state
+        .hot_world
+        .get_entity(actor_id as u32)
+        .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+    if !is_alive || busy || super::teleport::has_nearby_talk_npc(state, conn_id).is_none() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    }
+    submit_festival_offerings_inner(
+        runtime,
+        state,
+        conn_id,
+        actor_id,
+        npc_obj,
+        fest_side,
+        bracket,
+        &npc_name,
+        &cfg,
+        now,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn submit_festival_offerings_inner(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    actor_id: i64,
+    npc_obj: u32,
+    fest_side: u8,
+    bracket: u8,
+    npc_name: &str,
+    cfg: &SevenSignsConfig,
+    now: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let key = festival_key(fest_side, bracket);
+    let offered = runtime
+        .store
+        .lock()
+        .ok()
+        .and_then(|st| st.character_by_id(actor_id))
+        .map_or(0, |ch| held_unequipped_amount(&ch.items, BLOOD_OFFERING));
+    let guide_pos = state
+        .hot_world
+        .get_entity(npc_obj)
+        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)));
+    let player_pos = state
+        .hot_world
+        .get_entity(actor_id as u32)
+        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)));
+    let within_1300 = match (guide_pos, player_pos) {
+        (Some((gx, gy, gz)), Some((px, py, pz))) => {
+            let dx = px - gx;
+            let dy = py - gy;
+            let dz = pz - gz;
+            (dx * dx + dy * dy + dz * dz).sqrt() <= FESTIVAL_SCORE_RANGE
+        }
+        _ => false,
+    };
+    let (
+        admitted,
+        same_start,
+        before_end,
+        member_in_roster,
+        round_members,
+        next_score_base,
+        remaining_earned,
+    ) = match state.sim.seven_signs.festival_rounds.get(&key) {
+        Some(r) => (
+            r.admitted,
+            true,
+            now < r.end_ms,
+            r.members.contains(&actor_id),
+            r.members.clone(),
+            r.score,
+            r.offerings_earned.saturating_sub(r.score).max(0),
+        ),
+        None => (false, false, false, false, Vec::new(), 0, 0),
+    };
+    let accepted_offering = offered.min(remaining_earned);
+    let (counted, delta) = ssq_core::check_festival_score(
+        admitted,
+        same_start,
+        before_end,
+        member_in_roster,
+        within_1300,
+        accepted_offering,
+        false,
+    );
+    if !counted || delta <= 0 {
+        let html = festival_dialog_html(
+            &state.sim.seven_signs,
+            cfg,
+            npc_name,
+            fest_side,
+            bracket,
+            now,
+            "No valid Blood Offerings could be submitted for an active Festival round.",
+        );
+        send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+        return false;
+    }
+    let total_score = next_score_base.saturating_add(delta);
+    let cycle = state.sim.seven_signs.cycle;
+    let submit_res = runtime.store.lock().ok().and_then(|mut st| {
+        st.submit_festival_offerings(
+            actor_id,
+            cycle,
+            bracket,
+            fest_side,
+            BLOOD_OFFERING,
+            delta,
+            total_score,
+            &round_members,
+            now,
+        )
+        .ok()
+    });
+    let Some(high_updated) = submit_res else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    };
+    if let Some(r) = state.sim.seven_signs.festival_rounds.get_mut(&key) {
+        r.score = total_score;
+    }
+    if high_updated {
+        state.sim.seven_signs.festival_scores.insert(
+            (bracket, fest_side),
+            FestivalScoreEntry {
+                score: total_score,
+                members: round_members,
+            },
+        );
+    }
+    refresh_actor_equipment_and_stats(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        false,
+        false,
+        true,
+        outbound,
+    );
+    let html = festival_dialog_html(
+        &state.sim.seven_signs,
+        cfg,
+        npc_name,
+        fest_side,
+        bracket,
+        now,
+        &format!("Submitted {delta} Blood Offerings. Round score: {total_score}."),
+    );
+    send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+    true
 }
 
 pub(super) fn seven_signs_npc_talk(
@@ -2511,126 +2827,30 @@ pub(super) fn seven_signs_bypass(
                     send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
                 }
                 "submit-score" => {
-                    let key = festival_key(fest_side, bracket);
-                    let offered = runtime
-                        .store
-                        .lock()
-                        .ok()
-                        .and_then(|st| st.character_by_id(actor_id))
-                        .map_or(0, |ch| held_unequipped_amount(&ch.items, BLOOD_OFFERING));
-                    let guide_pos = state
-                        .hot_world
-                        .get_entity(npc_obj)
-                        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)));
-                    let player_pos = state
-                        .hot_world
-                        .get_entity(actor_id as u32)
-                        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)));
-                    let within_1300 = match (guide_pos, player_pos) {
-                        (Some((gx, gy, gz)), Some((px, py, pz))) => {
-                            let dx = px - gx;
-                            let dy = py - gy;
-                            let dz = pz - gz;
-                            (dx * dx + dy * dy + dz * dz).sqrt() <= FESTIVAL_SCORE_RANGE
-                        }
-                        _ => false,
-                    };
-                    let (
-                        admitted,
-                        same_start,
-                        before_end,
-                        member_in_roster,
-                        round_members,
-                        next_score_base,
-                        remaining_earned,
-                    ) = match state.sim.seven_signs.festival_rounds.get(&key) {
-                        Some(r) => (
-                            r.admitted,
-                            true,
-                            now < r.end_ms,
-                            r.members.contains(&actor_id),
-                            r.members.clone(),
-                            r.score,
-                            r.offerings_earned.saturating_sub(r.score).max(0),
-                        ),
-                        None => (false, false, false, false, Vec::new(), 0, 0),
-                    };
-                    let accepted_offering = offered.min(remaining_earned);
-                    let (counted, delta) = ssq_core::check_festival_score(
-                        admitted,
-                        same_start,
-                        before_end,
-                        member_in_roster,
-                        within_1300,
-                        accepted_offering,
-                        false,
+                    let submitted = submit_festival_offerings_inner(
+                        runtime,
+                        state,
+                        conn_id,
+                        actor_id,
+                        npc_obj,
+                        fest_side,
+                        bracket,
+                        &npc_name,
+                        &cfg,
+                        now,
+                        outbound,
                     );
-                    if !counted || delta <= 0 {
-                        let html = festival_dialog_html(
-                            &state.sim.seven_signs,
-                            &cfg,
-                            &npc_name,
-                            fest_side,
-                            bracket,
-                            now,
-                            "No valid Blood Offerings could be submitted for an active Festival round.",
-                        );
-                        send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                    if !submitted {
                         return;
                     }
-                    let total_score = next_score_base.saturating_add(delta);
-                    let cycle = state.sim.seven_signs.cycle;
-                    let submit_res = runtime.store.lock().ok().and_then(|mut st| {
-                        st.submit_festival_offerings(
-                            actor_id,
-                            cycle,
-                            bracket,
-                            fest_side,
-                            BLOOD_OFFERING,
-                            delta,
-                            total_score,
-                            &round_members,
-                            now,
-                        )
-                        .ok()
-                    });
-                    let Some(high_updated) = submit_res else {
-                        let fail = encode_action_failed();
-                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                        return;
-                    };
-                    if let Some(r) = state.sim.seven_signs.festival_rounds.get_mut(&key) {
-                        r.score = total_score;
-                    }
-                    if high_updated {
-                        state.sim.seven_signs.festival_scores.insert(
-                            (bracket, fest_side),
-                            FestivalScoreEntry {
-                                score: total_score,
-                                members: round_members,
-                            },
-                        );
-                    }
-                    refresh_actor_equipment_and_stats(
+                    super::quests::complete_q505_if_started(
                         &runtime.world_data,
                         &runtime.store,
                         state,
                         conn_id,
-                        false,
-                        false,
-                        true,
+                        actor_id,
                         outbound,
                     );
-                    let html = festival_dialog_html(
-                        &state.sim.seven_signs,
-                        &cfg,
-                        &npc_name,
-                        fest_side,
-                        bracket,
-                        now,
-                        &format!("Submitted {delta} Blood Offerings. Round score: {total_score}."),
-                    );
-                    send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
                 }
                 "claim-prize" => {
                     let pending = runtime
@@ -3762,6 +3982,170 @@ pub(super) fn seven_signs_bypass(
             );
             send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
         }
+        "travel" => {
+            let Some(side) = side else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let p = state.sim.seven_signs.players.get(&actor_id).cloned().unwrap_or_default();
+            if state.sim.seven_signs.period != SSQ_VALIDATE
+                || state.sim.seven_signs.winner != side
+                || p.side != side
+            {
+                let html = dialog_html_with_notice(
+                    &state.sim.seven_signs,
+                    &cfg,
+                    &npc_name,
+                    side,
+                    actor_id,
+                    "Hunting ground teleport is only available to the winning side during Seal Validation.",
+                );
+                send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                return;
+            }
+            let page = parts
+                .get(2)
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            const PAGE_SIZE: usize = 20;
+            let dests = runtime
+                .world_data
+                .seven_signs_catalog
+                .priest_travel_for(npc_self);
+            let max_page = dests.len().saturating_sub(1) / PAGE_SIZE;
+            let current = page.min(max_page);
+            let start = current * PAGE_SIZE;
+            let end = (start + PAGE_SIZE).min(dests.len());
+            let mut body = format!(
+                "Teleport Destinations (Ancient Adena, page {} / {}):<br>",
+                current + 1,
+                max_page + 1
+            );
+            for (idx, d) in dests[start..end].iter().enumerate() {
+                body.push_str(&link(&format!("tp {}", start + idx), &d.name));
+            }
+            if current > 0 {
+                body.push_str(&link(&format!("travel {}", current - 1), "Prev"));
+            }
+            if current < max_page {
+                body.push_str(&link(&format!("travel {}", current + 1), "Next"));
+            }
+            body.push_str(&link("home", "Back"));
+            let html = format!(
+                "<html><body><font color=\"LEVEL\">{}</font><br>{}</body></html>",
+                escape_html(&npc_name),
+                body
+            );
+            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+        }
+        "tp" => {
+            let (Some(side), Some(idx)) = (side, parts.get(2).and_then(|s| s.parse::<usize>().ok())) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let p = state.sim.seven_signs.players.get(&actor_id).cloned().unwrap_or_default();
+            if state.sim.seven_signs.period != SSQ_VALIDATE
+                || state.sim.seven_signs.winner != side
+                || p.side != side
+            {
+                let html = dialog_html_with_notice(
+                    &state.sim.seven_signs,
+                    &cfg,
+                    &npc_name,
+                    side,
+                    actor_id,
+                    "Hunting ground teleport is only available to the winning side during Seal Validation.",
+                );
+                send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                return;
+            }
+            let Some(dest) = runtime
+                .world_data
+                .seven_signs_catalog
+                .priest_travel_for(npc_self)
+                .get(idx)
+                .cloned()
+            else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            if dest.price > 0 {
+                let debited = runtime
+                    .store
+                    .lock()
+                    .ok()
+                    .is_some_and(|mut st| st.consume_item_atomic(actor_id, ssq_core::ANCIENT_ADENA, dest.price).is_ok());
+                if !debited {
+                    let html = dialog_html_with_notice(
+                        &state.sim.seven_signs,
+                        &cfg,
+                        &npc_name,
+                        side,
+                        actor_id,
+                        "Not enough Ancient Adena.",
+                    );
+                    send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                    return;
+                }
+            }
+            let origin_coords = state
+                .hot_world
+                .get_entity(actor_id as u32)
+                .map(|s| (s.x as i32, s.y as i32, s.z as i32));
+            if !super::teleport::teleport_to(runtime, state, conn_id, dest.x, dest.y, dest.z, 0, false, outbound) {
+                if dest.price > 0 {
+                    let refund = ssq_item_spec(&runtime.world_data, ssq_core::ANCIENT_ADENA, dest.price);
+                    match runtime.store.lock() {
+                        Ok(mut st) => {
+                            if let Err(err) = st.add_items_atomic(&[(actor_id, refund)]) {
+                                eprintln!(
+                                    "[seven-signs] failed to refund {} AA to char {actor_id} after teleport failure: {err}",
+                                    dest.price
+                                );
+                            }
+                        }
+                        Err(_) => {
+                            eprintln!(
+                                "[seven-signs] store lock poisoned; could not refund {} AA to char {actor_id}",
+                                dest.price
+                            );
+                        }
+                    }
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            if let Some((ox, oy, oz)) = origin_coords {
+                if !super::quests::has_q507_oracle_return(state, conn_id) {
+                    super::quests::record_q507_oracle_return(
+                        &runtime.store,
+                        state,
+                        conn_id,
+                        actor_id,
+                        ox,
+                        oy,
+                        oz,
+                        outbound,
+                    );
+                }
+            }
+            if dest.price > 0 {
+                refresh_actor_equipment_and_stats(
+                    &runtime.world_data,
+                    &runtime.store,
+                    state,
+                    conn_id,
+                    false,
+                    false,
+                    true,
+                    outbound,
+                );
+            }
+        }
         _ => {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3914,7 +4298,7 @@ mod tests {
                 face: 0,
                 hair: 0,
                 hair_color: 0,
-                level: 20,
+                level: 21,
                 hp: 200.0,
                 max_hp: 200.0,
                 mp: 100.0,
@@ -5514,5 +5898,551 @@ mod tests {
         state.sim.seven_signs.owners = [0; 4];
         sync_mammon_npcs(world_data, &mut state, 1000.0, false, &mut out);
         assert!(!state.sim.seven_signs.mammon_npcs.iter().any(|&(_, sid)| is_gnosis_priest_npc(sid)));
+    }
+
+    #[test]
+    fn ssq_dynamic_preachers_and_orators_spawn_per_winning_cabal_only() {
+        let (_tmp, rt, _conn_id, _char_id) =
+            setup_ssq_runtime("ssq-dyn-gnosis", GNOSIS_NPC_ORATOR, "Orator of Revelations");
+        let wd = &rt.world_data;
+        assert_eq!(wd.ssq_dynamic_spawns.len(), 136);
+        let total_entries: u64 = wd
+            .ssq_dynamic_spawns
+            .iter()
+            .flat_map(|a| a.spawns.iter().map(|s| u64::from(s.total)))
+            .sum();
+        assert_eq!(total_entries, 152);
+        let mut per_id: HashMap<u32, u32> = HashMap::new();
+        for a in &wd.ssq_dynamic_spawns {
+            for s in &a.spawns {
+                *per_id.entry(s.self_id).or_default() += s.total;
+            }
+        }
+        assert_eq!(per_id.len(), 74);
+        assert_eq!(per_id.get(&8093).copied(), Some(2));
+        assert_eq!(per_id.get(&8094).copied(), Some(2));
+        assert_eq!(per_id.get(&8113).copied(), Some(4));
+        assert_eq!(per_id.get(&8126).copied(), Some(4));
+
+        // Dawn controls Gnosis -> 70 dynamic Preacher/Orator 2..40/2..32 spawn once each (no duplicates).
+        let mut state = rt.state.lock().unwrap();
+        let mut out = Vec::new();
+        state.sim.seven_signs.period = SSQ_VALIDATE;
+        state.sim.seven_signs.winner = SIDE_DAWN;
+        state.sim.seven_signs.owners = [0, 0, SIDE_DAWN, 0];
+        sync_mammon_npcs(wd, &mut state, 1000.0, false, &mut out);
+        let dawn_dyn: Vec<(u32, u32)> = state
+            .sim
+            .seven_signs
+            .mammon_npcs
+            .iter()
+            .copied()
+            .filter(|&(_, sid)| {
+                is_gnosis_priest_npc(sid)
+                    && !matches!(sid, GNOSIS_NPC_PREACHER | GNOSIS_NPC_ORATOR)
+            })
+            .collect();
+        let dawn_obj_ids: HashSet<u32> = dawn_dyn.iter().map(|&(oid, _)| oid).collect();
+        let mut dyn_ids: Vec<u32> = dawn_dyn.iter().map(|&(_, sid)| sid).collect();
+        dyn_ids.sort_unstable();
+        let unique_len = {
+            let mut u = dyn_ids.clone();
+            u.dedup();
+            u.len()
+        };
+        assert_eq!(dawn_dyn.len(), 70);
+        assert_eq!(unique_len, 70, "opposite-cabal NPCs must not double-spawn");
+
+        // Switching winner to Dusk despawns all 70 previous Dawn object IDs and spawns 70 new Dusk ones.
+        state.sim.seven_signs.winner = SIDE_DUSK;
+        state.sim.seven_signs.owners = [0, 0, SIDE_DUSK, 0];
+        sync_mammon_npcs(wd, &mut state, 1000.0, false, &mut out);
+        let dusk_dyn: Vec<(u32, u32)> = state
+            .sim
+            .seven_signs
+            .mammon_npcs
+            .iter()
+            .copied()
+            .filter(|&(_, sid)| {
+                is_gnosis_priest_npc(sid)
+                    && !matches!(sid, GNOSIS_NPC_PREACHER | GNOSIS_NPC_ORATOR)
+            })
+            .collect();
+        assert_eq!(dusk_dyn.len(), 70);
+        for dawn_oid in &dawn_obj_ids {
+            assert!(
+                !state.npc_world.npcs.contains_key(dawn_oid),
+                "stale Dawn NPC obj_id {dawn_oid} was not despawned on winner flip"
+            );
+            assert!(
+                !dusk_dyn.iter().any(|&(oid, _)| oid == *dawn_oid),
+                "Dawn NPC obj_id {dawn_oid} remained in mammon_npcs after winner flip"
+            );
+        }
+
+        // Verify tick_priest_blessings applies winner buff (4364) from a dynamic Orator (!= 8094)
+        // and loser curse (4361) from a dynamic Preacher (!= 8093).
+        let dyn_orator_oid = dusk_dyn
+            .iter()
+            .find(|&&(_, sid)| is_orator_npc(sid))
+            .expect("dynamic orator present")
+            .0;
+        let dyn_preacher_oid = dusk_dyn
+            .iter()
+            .find(|&&(_, sid)| is_preacher_npc(sid))
+            .expect("dynamic preacher present")
+            .0;
+        let (ox, oy, oz) = {
+            let n = state.npc_world.npcs.get(&dyn_orator_oid).unwrap();
+            (n.home_x, n.home_y, n.home_z)
+        };
+        let (px, py, pz) = {
+            let n = state.npc_world.npcs.get(&dyn_preacher_oid).unwrap();
+            (n.home_x, n.home_y, n.home_z)
+        };
+        state.sim.seven_signs.players.insert(
+            _char_id,
+            SsqPlayer {
+                side: SIDE_DUSK,
+                seal: ssq_core::SEAL_GNOSIS,
+                ..SsqPlayer::default()
+            },
+        );
+        state.sessions.get_mut(&_conn_id).unwrap().effects.clear();
+        state.sessions.get_mut(&_conn_id).unwrap().next_effect_expiry_ms = None;
+        state.hot_world.set_position(_char_id as u32, (ox + 100) as f32, oy as f32, oz as f32);
+        tick_priest_blessings(wd, &rt.store, &mut state, &mut out);
+        assert_eq!(
+            state.sessions.get(&_conn_id).unwrap().effects[0].id,
+            ssq_core::SSQ_BLESSING_WINNER_FIGHTER as u32,
+            "dynamic Orator (!= 8094) must grant winner fighter buff 4364"
+        );
+        state.sessions.get_mut(&_conn_id).unwrap().effects.clear();
+        state.sessions.get_mut(&_conn_id).unwrap().next_effect_expiry_ms = None;
+        state.sim.seven_signs.players.get_mut(&_char_id).unwrap().side = SIDE_DAWN;
+        state.hot_world.set_position(_char_id as u32, (px + 100) as f32, py as f32, pz as f32);
+        tick_priest_blessings(wd, &rt.store, &mut state, &mut out);
+        assert_eq!(
+            state.sessions.get(&_conn_id).unwrap().effects[0].id,
+            ssq_core::SSQ_BLESSING_LOSER_FIGHTER as u32,
+            "dynamic Preacher (!= 8093) must apply loser fighter curse 4361"
+        );
+
+        // Losing Gnosis despawns every dynamic Preacher/Orator.
+        state.sim.seven_signs.owners = [0; 4];
+        sync_mammon_npcs(wd, &mut state, 1000.0, false, &mut out);
+        assert!(!state
+            .sim
+            .seven_signs
+            .mammon_npcs
+            .iter()
+            .any(|&(_, sid)| is_gnosis_priest_npc(sid)));
+    }
+
+    #[test]
+    fn ssq_priest_travel_gates_and_ancient_adena_debit() {
+        let (_tmp, rt, conn_id, char_id) = setup_ssq_runtime("travel", 8078, "Priest of Dawn");
+        assert_eq!(rt.world_data.seven_signs_catalog.travel_destinations.len(), 71);
+        let dests = rt
+            .world_data
+            .seven_signs_catalog
+            .priest_travel_for(8078)
+            .to_vec();
+        assert_eq!(dests.len(), 17);
+        let dest0 = dests[0].clone();
+        let mut state = rt.state.lock().unwrap();
+        let mut out = Vec::new();
+        let has_tp = |cmds: &[OutboundCmd]| -> bool {
+            cmds.iter().any(|c| matches!(c, OutboundCmd::Send(_, payload) if payload.get(2) == Some(&0x28)))
+        };
+        let html_has = |cmds: &[OutboundCmd], needle: &str| -> bool {
+            cmds.iter().any(|c| match c {
+                OutboundCmd::Send(_, payload)
+                    if payload.get(2) == Some(&0x0f) && payload.len() >= 7 =>
+                {
+                    let s = String::from_utf16_lossy(
+                        &payload[7..]
+                            .chunks_exact(2)
+                            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                            .collect::<Vec<_>>(),
+                    );
+                    s.contains(needle)
+                }
+                _ => false,
+            })
+        };
+
+        // Negative control 1: competition period blocks travel.
+        state.sim.seven_signs.period = SSQ_COMPETE;
+        state.sim.seven_signs.winner = SIDE_DAWN;
+        state.sim.seven_signs.players.insert(
+            char_id,
+            SsqPlayer { side: SIDE_DAWN, seal: ssq_core::SEAL_AVARICE, ..SsqPlayer::default() },
+        );
+        seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "tp", "0"], &mut out);
+        assert!(!has_tp(&out));
+        assert!(html_has(&out, "winning side during Seal Validation"));
+
+        // Negative control 2: losing side during Seal Validation blocked.
+        out.clear();
+        state.sim.seven_signs.period = SSQ_VALIDATE;
+        state.sim.seven_signs.players.get_mut(&char_id).unwrap().side = SIDE_DUSK;
+        seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "tp", "0"], &mut out);
+        assert!(!has_tp(&out));
+        assert!(html_has(&out, "winning side during Seal Validation"));
+
+        // Winning side menu renders destinations; insufficient AA rejects without teleporting.
+        out.clear();
+        state.sim.seven_signs.players.get_mut(&char_id).unwrap().side = SIDE_DAWN;
+        seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "travel"], &mut out);
+        assert!(html_has(&out, &dest0.name));
+        out.clear();
+        seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "tp", "0"], &mut out);
+        assert!(!has_tp(&out));
+        assert!(html_has(&out, "Not enough Ancient Adena"));
+
+        // Positive control: exact AA debited and teleport packet emitted.
+        let aa_spec = ssq_item_spec(&rt.world_data, ssq_core::ANCIENT_ADENA, dest0.price);
+        rt.store.lock().unwrap().add_items_atomic(&[(char_id, aa_spec)]).unwrap();
+        out.clear();
+        seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "tp", "0"], &mut out);
+        assert!(has_tp(&out), "expected 0x28 teleport packet for SSQ priest travel");
+        assert_eq!(item_count(&rt, char_id, ssq_core::ANCIENT_ADENA), 0);
+    }
+
+    #[test]
+    fn spawn_festival_wave_respects_passive_aggro_and_clan_blueprint() {
+        let (_tmp, rt, _conn_id, _char_id) = setup_ssq_runtime("fest-wave", 8127, "Festival Guide");
+        let mut state = rt.state.lock().unwrap();
+        let mut out = Vec::new();
+        let pts = vec![
+            FestivalSpawnPoint {
+                npc_id: 12764,
+                loc_x: 83_400,
+                loc_y: 147_943,
+                loc_z: -3_404,
+                head: 0,
+            },
+            FestivalSpawnPoint {
+                npc_id: 12622,
+                loc_x: 83_500,
+                loc_y: 147_943,
+                loc_z: -3_404,
+                head: 0,
+            },
+            FestivalSpawnPoint {
+                npc_id: 12625,
+                loc_x: 83_600,
+                loc_y: 147_943,
+                loc_z: -3_404,
+                head: 0,
+            },
+        ];
+        let ids = spawn_festival_wave(
+            &rt.world_data,
+            &mut state,
+            "test-wave",
+            0,
+            &pts,
+            2_000.0,
+            false,
+            &mut out,
+        );
+        assert_eq!(ids.len(), 3);
+
+        // Passive chest (12764): explicit 0 aggro range suppresses FLAG_FESTIVAL_SWARM.
+        let chest_snap = state.hot_world.get_entity(ids[0]).expect("chest entity");
+        assert_eq!(chest_snap.aggro_radius, 0.0);
+        assert_eq!(chest_snap.flags & FLAG_FESTIVAL_SWARM, 0);
+        assert_ne!(chest_snap.flags & FLAG_FESTIVAL_MOB, 0);
+
+        // Leader (12622): carries social clan blueprint for notify_social_aggro and stays swarm.
+        let leader_snap = state.hot_world.get_entity(ids[1]).expect("leader entity");
+        assert_eq!(
+            leader_snap.aggro_radius,
+            l2_hot_world_core::FESTIVAL_SWARM_AGGRO_RANGE as f32
+        );
+        assert_ne!(leader_snap.flags & FLAG_FESTIVAL_SWARM, 0);
+        let leader_bp = state.npc_world.npcs[&ids[1]]
+            .blueprint
+            .as_ref()
+            .expect("12622 blueprint must be attached");
+        assert_eq!(leader_bp.clan_name.as_ref(), "door_clan, mercenary_siege_clan");
+        assert_eq!(leader_bp.help_radius, 500.0);
+
+        // Positive control (12625): normal aggressive festival mob keeps swarm flag and 1200 radius.
+        let mob_snap = state.hot_world.get_entity(ids[2]).expect("mob entity");
+        assert_eq!(
+            mob_snap.aggro_radius,
+            l2_hot_world_core::FESTIVAL_SWARM_AGGRO_RANGE as f32
+        );
+        assert_ne!(mob_snap.flags & FLAG_FESTIVAL_SWARM, 0);
+    }
+
+    #[test]
+    fn ssq_festival_acolyte_exposes_quest_link_for_q635() {
+        let (_tmp, rt, conn_id, char_id) = setup_ssq_runtime("q635_acolyte", 8127, "Festival Guide");
+        let mut state = rt.state.lock().unwrap();
+        let mut out = Vec::new();
+        assert!(seven_signs_npc_talk(
+            &rt.world_data,
+            &rt.store,
+            &mut state,
+            conn_id,
+            100,
+            8127,
+            "Festival Guide",
+            &mut out,
+        ));
+        let talk_html = html_of(&out);
+        assert!(
+            talk_html.contains(r#"<a action="bypass -h html 8127-quest">Quest</a>"#),
+            "festival acolyte dialog must expose Quest link for Q635: {talk_html}"
+        );
+
+        // Negative control: without a Fragment of Dimension (7079), Q635 refuses passage.
+        out.clear();
+        rt.on_html_link(&mut state, conn_id, "html 8127-quest", &mut out);
+        let q_no_frag = html_of(&out);
+        assert!(
+            q_no_frag.contains("Fragment of Dimension"),
+            "Quest bypass should route into Q635 even without fragment: {q_no_frag}"
+        );
+        assert!(!q_no_frag.contains("bypass -h quest 635 passage"));
+
+        // Positive control: with Fragment of Dimension (7079), Quest bypass offers Q635 passage.
+        give_item(&rt, char_id, 7079, 1);
+        out.clear();
+        rt.on_html_link(&mut state, conn_id, "html 8127-quest", &mut out);
+        let q_ok = html_of(&out);
+        assert!(
+            q_ok.contains("bypass -h quest 635 passage"),
+            "Quest bypass should offer Q635 passage link with fragment held: {q_ok}"
+        );
+    }
+
+    #[test]
+    fn ssq_status_page4_and_default_max_contribution_controls() {
+        // Default cap check: 1,000,000 points per cycle; enforce positive & negative controls.
+        let cfg = SevenSignsConfig::default();
+        assert_eq!(cfg.max_contribution, 1_000_000);
+        let ok = ssq_core::evaluate_stone_exchange(
+            SSQ_COMPETE,
+            0,
+            SIDE_DAWN,
+            SIDE_DAWN,
+            ssq_core::SEAL_AVARICE,
+            0,
+            "contribute",
+            ssq_core::SEAL_STONE_RED,
+            100_000,
+            0,
+            0,
+            0,
+            cfg.max_contribution,
+        );
+        assert!(ok.is_ok(), "100,000 red stones = 1,000,000 pts must be accepted");
+        let over = ssq_core::evaluate_stone_exchange(
+            SSQ_COMPETE,
+            0,
+            SIDE_DAWN,
+            SIDE_DAWN,
+            ssq_core::SEAL_AVARICE,
+            0,
+            "contribute",
+            ssq_core::SEAL_STONE_RED,
+            1,
+            cfg.max_contribution,
+            cfg.max_contribution,
+            0,
+            cfg.max_contribution,
+        );
+        assert_eq!(over.unwrap_err(), "contribution_limit");
+
+        let parse_page4 = |pkt: &[u8]| -> (u8, u8, u8, [(u8, u8, u16); 3]) {
+            let mut r = PacketReader::new(pkt);
+            assert_eq!(r.opcode(), Some(0xf5));
+            let page = r.read_c().unwrap();
+            let period = r.read_c().unwrap();
+            let winner = r.read_c().unwrap();
+            let count = r.read_c().unwrap();
+            assert_eq!(count, 3);
+            let mut seals = [(0u8, 0u8, 0u16); 3];
+            for entry in &mut seals {
+                let sid = r.read_c().unwrap();
+                let owner = r.read_c().unwrap();
+                let msg = r.read_h().unwrap() as u16;
+                assert_eq!(r.read_h().unwrap(), 0);
+                *entry = (sid, owner, msg);
+            }
+            (page, period, winner, seals)
+        };
+
+        // Positive control during SSQ_COMPETE: live standings project winner & seal messages.
+        let mut st = competing_state();
+        st.owners = [0, SIDE_DUSK, 0, SIDE_DUSK];
+        // Dusk voters: seal 1 -> 1/10 (10%, retain -> 1289), seal 2 -> 4/10 (40%, claim -> 1290),
+        // seal 3 -> 0/10 (0%, lost -> 1291); Dawn voter gives fewer points so Dusk leads.
+        for id in 1..=10 {
+            let seal = match id {
+                1 => ssq_core::SEAL_AVARICE,
+                2..=5 => ssq_core::SEAL_GNOSIS,
+                _ => 0,
+            };
+            st.players.insert(
+                id,
+                SsqPlayer {
+                    side: SIDE_DUSK,
+                    seal,
+                    contribution: 100,
+                    ..SsqPlayer::default()
+                },
+            );
+        }
+        st.players.insert(
+            99,
+            SsqPlayer {
+                side: SIDE_DAWN,
+                seal: ssq_core::SEAL_STRIFE,
+                contribution: 50,
+                ..SsqPlayer::default()
+            },
+        );
+        let (page, period, winner, seals) = parse_page4(&st.status_packet(0, 4, 0));
+        assert_eq!((page, period, winner), (4, SSQ_COMPETE, SIDE_DUSK));
+        assert_eq!(seals[0], (1, SIDE_DUSK, 1289)); // retained (>= 10%)
+        assert_eq!(seals[1], (2, SIDE_DUSK, 1290)); // claimed (>= 35%)
+        assert_eq!(seals[2], (3, 0, 1291)); // lost (< 10%)
+
+        // Negative control during SSQ_COMPETE: claim under 35% returns 1292 with owner 0.
+        st.owners = [0, 0, 0, 0];
+        st.players.get_mut(&2).unwrap().seal = 0; // seal 2 drops to 3/10 (30% < 35%)
+        let (_, _, winner2, seals2) = parse_page4(&st.status_packet(0, 4, 0));
+        assert_eq!(winner2, SIDE_DUSK);
+        assert_eq!(seals2[1], (2, 0, 1292));
+
+        // Negative control during SSQ_PREPARE: winner and outcome owners are gated to 0
+        // (even when prior-cycle owners are non-zero) and all messages are 1294.
+        st.owners = [0, SIDE_DUSK, SIDE_DAWN, SIDE_DUSK];
+        st.period = SSQ_PREPARE;
+        let (_, p_prep, w_prep, s_prep) = parse_page4(&st.status_packet(0, 4, 0));
+        assert_eq!((p_prep, w_prep), (SSQ_PREPARE, 0));
+        assert_eq!(s_prep, [(1, 0, 1294), (2, 0, 1294), (3, 0, 1294)]);
+
+        // Decided periods (SSQ_RESULTS / SSQ_VALIDATE) report stored winner/owners vs previous_owners.
+        st.period = SSQ_VALIDATE;
+        st.winner = SIDE_DAWN;
+        st.previous_owners = Some([0, SIDE_DAWN, 0, SIDE_DAWN]);
+        st.owners = [0, SIDE_DAWN, SIDE_DAWN, 0];
+        let (_, p_val, w_val, s_val) = parse_page4(&st.status_packet(0, 4, 0));
+        assert_eq!((p_val, w_val), (SSQ_VALIDATE, SIDE_DAWN));
+        assert_eq!(s_val, [(1, SIDE_DAWN, 1289), (2, SIDE_DAWN, 1290), (3, 0, 1291)]);
+    }
+
+    #[test]
+    fn advance_lowered_phase_minutes_preserves_festival_prizes_and_cycle_side_effects() {
+        let mut cfg = SevenSignsConfig::default();
+        cfg.phase_minutes = 5;
+        cfg.change_hour = 18;
+
+        for prev_next in [120 * 60_000_i64, 7 * 86_400_000_i64] {
+            // SSQ_PREPARE with skewed/lowered next_ms must still run the SSQ_COMPETE
+            // payout + cleanup hook instead of collapsing PREPARE -> RESULTS in one step.
+            let mut st = SevenSignsState {
+                initialized: true,
+                cycle: 1,
+                period: SSQ_PREPARE,
+                start_ms: 0,
+                next_ms: prev_next,
+                ..SevenSignsState::default()
+            };
+            st.players.insert(
+                42,
+                SsqPlayer {
+                    side: SIDE_DAWN,
+                    seal: 1,
+                    contribution: 100,
+                    ..SsqPlayer::default()
+                },
+            );
+            st.festival_scores.insert(
+                (0, SIDE_DAWN),
+                FestivalScoreEntry {
+                    score: 10,
+                    members: vec![42],
+                },
+            );
+            st.festival_pots.insert(0, 60_000);
+            st.festival_mob_tags.insert(
+                999,
+                ssq_core::FestivalTag {
+                    key: "2-0".to_string(),
+                    start: 0,
+                    delay: 0,
+                    offerings: 1,
+                    counted: false,
+                    respawn: None,
+                },
+            );
+            st.advance(&cfg, prev_next);
+            // Because `prev_next` (120m / 7d) exceeds multiple 5m phases, `advance`
+            // runs multiple single-step transitions until `next_ms > prev_next`;
+            // the critical invariant is that Cycle 1's SSQ_COMPETE -> SSQ_RESULTS
+            // hook ran (recording the prize batch, clearing mob tags, and leaving
+            // `bonus == 0` so player 42 is not carried over).
+            assert!(st.cycle >= 2);
+            assert!(st.festival_mob_tags.is_empty());
+            assert_eq!(st.pending_prize_batches.len(), 1);
+            assert_eq!(st.pending_prize_batches[0].0, 1);
+            assert_eq!(st.pending_prize_batches[0].1, vec![(0, vec![(42, 60_000)])]);
+            assert!(!st.players.contains_key(&42));
+
+            // SSQ_RESULTS with skewed/lowered next_ms must still run the SSQ_VALIDATE
+            // cycle-reset hook (cycle bump, score/pot clear, carry_over_unclaimed_players).
+            let mut st_res = SevenSignsState {
+                initialized: true,
+                cycle: 1,
+                period: SSQ_RESULTS,
+                start_ms: 0,
+                next_ms: prev_next,
+                winner: SIDE_DAWN,
+                owners: [0, SIDE_DAWN, 0, 0],
+                previous_owners: Some([0; 4]),
+                db_hydrated: true,
+                ..SevenSignsState::default()
+            };
+            st_res.players.insert(
+                7,
+                SsqPlayer {
+                    side: SIDE_DAWN,
+                    seal: 1,
+                    credit: 500,
+                    ..SsqPlayer::default()
+                },
+            );
+            st_res.players.insert(
+                8,
+                SsqPlayer {
+                    side: SIDE_DUSK,
+                    seal: 2,
+                    ..SsqPlayer::default()
+                },
+            );
+            st_res.festival_scores.insert(
+                (0, SIDE_DAWN),
+                FestivalScoreEntry {
+                    score: 10,
+                    members: vec![7],
+                },
+            );
+            st_res.festival_pots.insert(0, 60_000);
+            st_res.advance(&cfg, prev_next);
+            assert!(st_res.cycle >= 2);
+            assert!(st_res.festival_scores.is_empty());
+            assert!(st_res.festival_pots.is_empty());
+            assert!(!st_res.db_hydrated);
+            assert!(st_res.players.contains_key(&7));
+            assert!(!st_res.players.contains_key(&8));
+        }
     }
 }

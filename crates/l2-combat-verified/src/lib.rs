@@ -13,7 +13,7 @@
 //!   specifications of the corresponding C4 rules (whose continuous expected-hit `f64`
 //!   counterparts live in `l2-matchup-core` to maintain bit-exact IEEE-754 JS parity).
 
-pub const HIT_CHANCE_MIN_PERMILLE: u64 = 200;
+pub const HIT_CHANCE_MIN_PERMILLE: u64 = 300;
 pub const HIT_CHANCE_MAX_PERMILLE: u64 = 980;
 pub const MAGIC_SUCCESS_MIN_CENTIPCT: u64 = 100;
 pub const MAGIC_SUCCESS_MAX_CENTIPCT: u64 = 9900;
@@ -29,7 +29,7 @@ pub fn whole_pull(size: u64) -> u64 {
     }
 }
 
-/// Clamps raw C4 hit-chance permille into `[200, 980]` (`Formulas.hitChance`).
+/// Clamps raw C4 hit-chance permille into `[300, 980]` (`[30%, 98%]`).
 /// Called directly by `l2-matchup-core` for non-negative integer permille inputs.
 pub fn clamp_hit_chance_permille(raw_permille: u64) -> u64 {
     if raw_permille < HIT_CHANCE_MIN_PERMILLE {
@@ -67,9 +67,10 @@ pub struct ReflectionSplit {
     pub reflected: u64,
 }
 
-/// Discrete integer specification of `HitRules.meleeReflection` (rolled melee hits):
-/// a bow redirects nothing; otherwise `floor(damage * percent / 100)` (at most `damage`)
-/// is redirected out of `damage` and capped at `max_hp` for `reflected`.
+/// Discrete integer specification of C4 additive Damage Shield melee reflection:
+/// the target always takes the full `damage`; bows, zero percent, and zero damage
+/// reflect nothing; otherwise `floor(damage * percent / 100)` (capped at `damage`
+/// and `max_hp`) is returned in `reflected`.
 pub fn melee_reflection_split(
     damage: u64,
     percent: u64,
@@ -90,7 +91,7 @@ pub fn melee_reflection_split(
         max_hp
     };
     ReflectionSplit {
-        out_damage: damage - redirected,
+        out_damage: damage,
         reflected,
     }
 }
@@ -139,7 +140,8 @@ mod tests {
     fn test_bounds_and_conservation() {
         assert_eq!(whole_pull(0), 1);
         assert_eq!(whole_pull(4), 4);
-        assert_eq!(clamp_hit_chance_permille(0), 200);
+        assert_eq!(clamp_hit_chance_permille(0), 300);
+        assert_eq!(clamp_hit_chance_permille(250), 300);
         assert_eq!(clamp_hit_chance_permille(500), 500);
         assert_eq!(clamp_hit_chance_permille(1500), 980);
         assert_eq!(clamp_magic_success_centipct(0), 9900);
@@ -148,8 +150,11 @@ mod tests {
         assert_eq!(clamp_magic_success_centipct(99999), 100);
 
         let r = melee_reflection_split(1000, 20, 150, false);
-        assert_eq!(r.out_damage, 800);
+        assert_eq!(r.out_damage, 1000);
         assert_eq!(r.reflected, 150);
+        let r2 = melee_reflection_split(50, 10, 5000, false);
+        assert_eq!(r2.out_damage, 50);
+        assert_eq!(r2.reflected, 5);
         let rb = melee_reflection_split(1000, 20, 150, true);
         assert_eq!(rb.out_damage, 1000);
         assert_eq!(rb.reflected, 0);

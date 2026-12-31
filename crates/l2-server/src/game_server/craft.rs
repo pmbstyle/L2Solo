@@ -186,6 +186,70 @@ fn send_make_info_packet(
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
+/// Opens the Dwarven (`1321`) or Common (`1322`) recipe book from either the
+/// `RecipeBookOpen (0xac)` client request or direct active-skill invocation.
+pub(super) fn open_recipe_book_from_skill(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    dwarven: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some((can_open, max_mp, recipe_ids)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| {
+            let actor = s.actor.as_ref()?;
+            let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+            let level = craft_level_for(world_data, s, actor, dwarven);
+            let can_open = actor.private_store_type == 0 && level > 0;
+            let ids = if dwarven {
+                s.dwarven_recipes.clone()
+            } else {
+                s.common_recipes.clone()
+            };
+            Some((can_open, f64::from(snap.max_mp), ids))
+        })
+    else {
+        return false;
+    };
+
+    if !can_open {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    }
+
+    let pkt = encode_recipe_book_item_list(
+        dwarven,
+        js_num_to_wire_i32(max_mp.max(0.0)),
+        &recipe_ids,
+    );
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    true
+}
+
+/// Opens the Dwarven recipe book for skill `1321` (`i_open_dwarf_recipebook`).
+pub(super) fn open_dwarf_recipe_book_from_skill(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    open_recipe_book_from_skill(world_data, state, conn_id, true, outbound)
+}
+
+/// Opens the Common recipe book for skill `1322` (`i_open_common_recipebook`).
+pub(super) fn open_common_recipe_book_from_skill(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    open_recipe_book_from_skill(world_data, state, conn_id, false, outbound)
+}
+
 impl GameRuntime {
     pub(super) fn on_use_recipe_item(
         &self,
@@ -284,38 +348,7 @@ impl GameRuntime {
         dwarven: bool,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((can_open, max_mp, recipe_ids)) = state
-            .sessions
-            .get(&conn_id)
-            .filter(|s| s.phase == ConnPhase::InWorld)
-            .and_then(|s| {
-                let actor = s.actor.as_ref()?;
-                let snap = state.hot_world.get_entity(actor.char_id as u32)?;
-                let level = craft_level_for(&self.world_data, s, actor, dwarven);
-                let can_open = actor.private_store_type == 0 && level > 0;
-                let ids = if dwarven {
-                    s.dwarven_recipes.clone()
-                } else {
-                    s.common_recipes.clone()
-                };
-                Some((can_open, f64::from(snap.max_mp), ids))
-            })
-        else {
-            return;
-        };
-
-        if !can_open {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
-
-        let pkt = encode_recipe_book_item_list(
-            dwarven,
-            js_num_to_wire_i32(max_mp.max(0.0)),
-            &recipe_ids,
-        );
-        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        let _ = open_recipe_book_from_skill(&self.world_data, state, conn_id, dwarven, outbound);
     }
 
     pub(super) fn on_recipe_item_make_info(
@@ -354,7 +387,172 @@ impl GameRuntime {
 
         send_make_info_packet(state, conn_id, recipe_id, dwarven, mp, max_mp, -1, outbound);
     }
+}
 
+/// Handles canonical C4 `bypass -h recipe [dwarven|common|<recipe_id>]`.
+pub(super) fn handle_bypass_recipe(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let arg = parts.get(1).copied().unwrap_or("dwarven");
+    match arg {
+        "" | "dwarven" => runtime.on_recipe_book_open(state, conn_id, true, outbound),
+        "common" => runtime.on_recipe_book_open(state, conn_id, false, outbound),
+        "book" => match parts.get(2).copied().unwrap_or("0") {
+            "0" | "dwarven" => runtime.on_recipe_book_open(state, conn_id, true, outbound),
+            "1" | "common" => runtime.on_recipe_book_open(state, conn_id, false, outbound),
+            _ => {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
+        },
+        other => {
+            if let Ok(recipe_id) = other.parse::<i32>()
+                && recipe_id > 0
+            {
+                runtime.on_recipe_item_make_info(state, conn_id, recipe_id, outbound);
+            } else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
+        }
+    }
+}
+
+/// Handles canonical C4 `bypass -h recipenpc [list [page]|<recipe_id>]` (read-only NPC recipe browser).
+pub(super) fn handle_bypass_recipe_npc(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(talk_obj_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        let talk = s.active_npc_talk.as_ref()?;
+        let npc = state.npc_world.npcs.get(&talk.object_id)?;
+        if npc.dead || npc.template.self_id != talk.self_id {
+            return None;
+        }
+        let psnap = state.hot_world.get_entity(actor.char_id as u32)?;
+        if (psnap.flags & FLAG_ALIVE) == 0 {
+            return None;
+        }
+        let nsnap = state.hot_world.get_entity(talk.object_id)?;
+        let dx = f64::from(psnap.x) - f64::from(nsnap.x);
+        let dy = f64::from(psnap.y) - f64::from(nsnap.y);
+        let dz = (f64::from(psnap.z) - f64::from(nsnap.z)).abs();
+        let r = super::npc_dialog::TALK_RANGE;
+        (dx * dx + dy * dy <= r * r && dz <= r).then_some(talk.object_id)
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    const PAGE_SIZE: usize = 20;
+    let sub = parts.get(1).copied().unwrap_or("list");
+    if let Ok(recipe_id) = sub.parse::<i32>()
+        && recipe_id > 0
+        && let Some(rec) = runtime.world_data.recipe_by_id(recipe_id)
+    {
+        let prod_name = u32::try_from(rec.product_id)
+            .ok()
+            .and_then(|id| runtime.world_data.static_world.get_item_meta(id))
+            .map_or("Unknown", |m| m.name.as_str());
+        let mut html = format!(
+            "<html><body><center><font color=\"LEVEL\">Recipe #{}</font></center><br>\
+             Type: {} | Lv.{} | Product: {} x{} (id {})<br>\
+             MP Cost: {} | Success Rate: {}%<br><br>Ingredients:<br>",
+            rec.recipe_id,
+            rec.recipe_type,
+            rec.level,
+            super::npc_dialog::html_esc(prod_name),
+            rec.product_count,
+            rec.product_id,
+            rec.mp_cost,
+            rec.success_rate,
+        );
+        for mat in &rec.materials {
+            let mname = u32::try_from(mat.self_id)
+                .ok()
+                .and_then(|id| runtime.world_data.static_world.get_item_meta(id))
+                .map_or("Item", |m| m.name.as_str());
+            html.push_str(&format!(
+                "- {} (id {}) x{}<br>",
+                super::npc_dialog::html_esc(mname),
+                mat.self_id,
+                mat.amount
+            ));
+        }
+        html.push_str(&format!(
+            "<br><a action=\"bypass -h recipe {}\">Open Craft Window</a><br>\
+             <a action=\"bypass -h recipenpc list 0\">Back to Recipe List</a></body></html>",
+            rec.recipe_id
+        ));
+        super::npc_dialog::send_npc_html(&mut state.sessions, conn_id, talk_obj_id, &html, outbound);
+        return;
+    }
+
+    if sub != "list" && sub != "" {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let req_page = parts
+        .get(2)
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(0);
+    let mut ids: Vec<i32> = runtime.world_data.recipes_by_id.keys().copied().collect();
+    ids.sort_unstable();
+    let total_pages = ids.len().div_ceil(PAGE_SIZE).max(1);
+    let page = req_page.min(total_pages - 1);
+    let start = page * PAGE_SIZE;
+    let end = (start + PAGE_SIZE).min(ids.len());
+    let mut html = format!(
+        "<html><body><center><font color=\"LEVEL\">NPC Recipe Catalog (Page {}/{total_pages})</font></center><br>",
+        page + 1
+    );
+    for rid in &ids[start..end] {
+        if let Some(rec) = runtime.world_data.recipe_by_id(*rid) {
+            let prod_name = u32::try_from(rec.product_id)
+                .ok()
+                .and_then(|id| runtime.world_data.static_world.get_item_meta(id))
+                .map_or("Item", |m| m.name.as_str());
+            html.push_str(&format!(
+                "<a action=\"bypass -h recipenpc {rid}\">#{} {} ({}, Lv.{})</a><br>",
+                rec.recipe_id,
+                super::npc_dialog::html_esc(prod_name),
+                rec.recipe_type,
+                rec.level
+            ));
+        }
+    }
+    html.push_str("<br>");
+    if page > 0 {
+        html.push_str(&format!(
+            "<a action=\"bypass -h recipenpc list {}\">Prev</a> ",
+            page - 1
+        ));
+    }
+    if page + 1 < total_pages {
+        html.push_str(&format!(
+            "<a action=\"bypass -h recipenpc list {}\">Next</a>",
+            page + 1
+        ));
+    }
+    html.push_str("<br><a action=\"bypass -h recipe dwarven\">Dwarven Recipe Book</a> | ");
+    html.push_str("<a action=\"bypass -h recipe common\">Common Recipe Book</a></body></html>");
+    super::npc_dialog::send_npc_html(&mut state.sessions, conn_id, talk_obj_id, &html, outbound);
+}
+
+impl GameRuntime {
     pub(super) fn on_recipe_item_make_self(
         &self,
         state: &mut WorldState,
@@ -402,10 +600,14 @@ impl GameRuntime {
                 let level_ok = craft_level_for(&self.world_data, s, actor, dwarven) >= recipe.level;
                 let known = has_recipe(s, recipe.recipe_id);
                 let can_craft = alive && !busy && known && level_ok;
-                let expand_lv = s
-                    .known_skills
-                    .get(&EXPAND_INVENTORY_SKILL_ID)
-                    .map_or(0, |&(lv, _)| lv);
+                let expand_lv = crate::warehouse_limits::effective_expand_inventory_level(
+                    s.known_skills
+                        .get(&EXPAND_INVENTORY_SKILL_ID)
+                        .map_or(0, |&(lv, _)| lv),
+                    s.known_skills
+                        .get(&crate::warehouse_limits::EXTRA_INVENTORY_SKILL_ID)
+                        .map_or(0, |&(lv, _)| lv),
+                );
                 Some((
                     actor.char_id,
                     actor.race,
@@ -1006,6 +1208,14 @@ impl GameRuntime {
         let dx = f64::from(bsnap.x) - f64::from(csnap.x);
         let dy = f64::from(bsnap.y) - f64::from(csnap.y);
         let dz = f64::from(bsnap.z) - f64::from(csnap.z);
+        let preview_fee = state.sessions.get(&crafter_conn_id).and_then(|cs| {
+            cs.manufacture_shop
+                .as_ref()?
+                .entries
+                .iter()
+                .find(|e| e.recipe_id == recipe_id)
+                .map(|e| e.price)
+        });
         let listed = (bsnap.flags & FLAG_ALIVE) != 0
             && (csnap.flags & FLAG_ALIVE) != 0
             && (dx * dx + dy * dy + dz * dz) <= (MANUFACTURE_CRAFT_RANGE * MANUFACTURE_CRAFT_RANGE)
@@ -1015,11 +1225,8 @@ impl GameRuntime {
                         .actor
                         .as_ref()
                         .is_some_and(|a| a.private_store_type == PRIVATE_STORE_MANUFACTURE)
-                    && cs
-                        .manufacture_shop
-                        .as_ref()
-                        .is_some_and(|m| m.entries.iter().any(|e| e.recipe_id == recipe_id))
-            });
+            })
+            && preview_fee.is_some();
         if !listed || self.world_data.recipe_by_id(recipe_id).is_none() {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1031,6 +1238,7 @@ impl GameRuntime {
             js_num_to_wire_i32(f64::from(csnap.mp.max(0.0))),
             js_num_to_wire_i32(f64::from(csnap.max_mp.max(0.0))),
             -1,
+            i32::try_from(preview_fee.unwrap_or(0).max(0)).unwrap_or(i32::MAX),
         );
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
@@ -1087,10 +1295,14 @@ impl GameRuntime {
                     return None;
                 }
                 let c_conn = *state.char_to_conn.get(&crafter_id_i64)?;
-                let expand_lv = s
-                    .known_skills
-                    .get(&EXPAND_INVENTORY_SKILL_ID)
-                    .map_or(0, |&(lv, _)| lv);
+                let expand_lv = crate::warehouse_limits::effective_expand_inventory_level(
+                    s.known_skills
+                        .get(&EXPAND_INVENTORY_SKILL_ID)
+                        .map_or(0, |&(lv, _)| lv),
+                    s.known_skills
+                        .get(&crate::warehouse_limits::EXTRA_INVENTORY_SKILL_ID)
+                        .map_or(0, |&(lv, _)| lv),
+                );
                 Some((
                     actor.char_id,
                     actor.race,
@@ -1159,6 +1371,7 @@ impl GameRuntime {
                 js_num_to_wire_i32(crafter_mp.max(0.0)),
                 js_num_to_wire_i32(crafter_max_mp.max(0.0)),
                 0,
+                i32::try_from(fee.max(0)).unwrap_or(i32::MAX),
             );
             queue_send(&mut state.sessions, conn_id, &info, outbound);
             let fail = encode_action_failed();
@@ -1336,32 +1549,35 @@ impl GameRuntime {
             js_num_to_wire_i32(crafter_next_mp.max(0.0)),
             js_num_to_wire_i32(crafter_max_mp.max(0.0)),
             i32::from(success),
+            i32::try_from(fee.max(0)).unwrap_or(i32::MAX),
         );
         queue_send(&mut state.sessions, conn_id, &done_pkt, outbound);
     }
 
-    /// Handles `RequestRecipeShopManagePrev` (`0xb7`).
+    /// Handles `RequestRecipeShopSellList` (`0xb7`, wire format `d(crafter_id)`).
     pub(super) fn on_recipe_shop_manage_prev(
         &self,
         state: &mut WorldState,
         conn_id: u64,
+        crafter_id_wire: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
         let Some((buyer_id, crafter_id, shop)) = state.sessions.get(&conn_id).and_then(|s| {
-            if s.phase != ConnPhase::InWorld {
+            if s.phase != ConnPhase::InWorld || crafter_id_wire <= 0 {
                 return None;
             }
             let buyer_id = s.actor.as_ref()?.char_id;
-            let crafter_id = s.viewed_manufacture_crafter?;
-            if buyer_id == crafter_id {
+            let crafter_id = i64::from(crafter_id_wire);
+            if buyer_id == crafter_id || s.fishing.is_some() {
                 return None;
             }
             let c_conn = *state.char_to_conn.get(&crafter_id)?;
             let cs = state.sessions.get(&c_conn)?;
-            if cs
-                .actor
-                .as_ref()
-                .is_none_or(|a| a.private_store_type != PRIVATE_STORE_MANUFACTURE)
+            if cs.phase != ConnPhase::InWorld
+                || cs
+                    .actor
+                    .as_ref()
+                    .is_none_or(|a| a.private_store_type != PRIVATE_STORE_MANUFACTURE)
             {
                 return None;
             }
@@ -1394,6 +1610,12 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.active_npc_shop = None;
+            s.active_npc_sell_shop = None;
+            s.active_merchant_trade = None;
+            s.viewed_manufacture_crafter = Some(crafter_id);
+        }
         queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
     }
 }
@@ -1872,6 +2094,7 @@ mod tests {
                     "fishing" => s.fishing = Some(super::fishing::ActiveFishingSession {
                         fight: l2_items_core::fishing::FishingFightState::new_waiting(10, false, 0.5),
                         rod_grade: l2_items_core::fishing::FishingGrade::D,
+                        lure_item_id: 6519,
                         is_beginner_lure: false,
                         next_tick_ms: 1_000,
                     }),
@@ -2128,7 +2351,7 @@ mod tests {
 
         // 1. Register recipe via UseItem (0x14) and wait for ItemsList refresh.
         let mut use_w = PacketWriter::new(0x14);
-        use_w.write_d(rec_item.0);
+        use_w.write_d(rec_item.0).write_d(0);
         c2.send_packet(use_w.finish(false));
         let _ = c2.recv_until_opcode(0x1b);
 
@@ -2309,6 +2532,7 @@ mod tests {
         state.sessions.get_mut(&1).unwrap().fishing = Some(super::fishing::ActiveFishingSession {
             fight: l2_items_core::fishing::FishingFightState::new_waiting(10, false, 0.5),
             rod_grade: l2_items_core::fishing::FishingGrade::D,
+            lure_item_id: 6519,
             is_beginner_lure: false,
             next_tick_ms: 1_000,
         });
@@ -2380,6 +2604,7 @@ mod tests {
         assert_eq!(ir.read_d().unwrap(), 106);
         assert_eq!(ir.read_d().unwrap(), 106);
         assert_eq!(ir.read_d().unwrap(), -1);
+        assert_eq!(ir.read_d().unwrap(), 250);
 
         // Self-preview guard on 0xb5 must emit ActionFailed (0x25).
         out.clear();
@@ -2407,6 +2632,7 @@ mod tests {
         assert_eq!(dr.read_d().unwrap(), 76);
         assert_eq!(dr.read_d().unwrap(), 106);
         assert_eq!(dr.read_d().unwrap(), 1);
+        assert_eq!(dr.read_d().unwrap(), 250);
         {
             let st = store.lock().unwrap();
             let b = st.character_by_id(buyer_id).unwrap();
@@ -2445,6 +2671,7 @@ mod tests {
         assert_eq!(fir.read_d().unwrap(), 76);
         assert_eq!(fir.read_d().unwrap(), 106);
         assert_eq!(fir.read_d().unwrap(), 0);
+        assert_eq!(fir.read_d().unwrap(), 900);
         assert!(fail_frames.iter().any(|(_, op, _)| *op == 0x25));
         {
             let st = store.lock().unwrap();

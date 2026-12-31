@@ -16,6 +16,16 @@ use crate::paperdoll::{is_castle_regalia, is_drop_restricted};
 pub const WAREHOUSE_INTERACTION_RADIUS: f64 = 300.0;
 /// Arena Manager NPC id (excluded from warehouse talk even if title matches).
 pub const ARENA_MANAGER_NPC_ID: u32 = 8225;
+/// Chronicle 4 castle warehouse keeper NPC ids whose template titles hold the castle name.
+pub const CASTLE_WAREHOUSE_KEEPER_NPC_IDS: &[u32] = &[
+    8068, // Gludio Castle Warehouse Keeper
+    8069, // Dion Castle Warehouse Keeper
+    8070, // Giran Castle Warehouse Keeper
+    8071, // Oren Castle Warehouse Keeper
+    8072, // Aden Castle Warehouse Keeper
+    8073, // Innadril Castle Warehouse Keeper
+    8754, // Goddard Castle Warehouse Keeper
+];
 /// Defensive upper bound on one side's offered lines in a direct P2P trade.
 pub const MAX_TRADE_LINES: usize = 64;
 
@@ -24,6 +34,9 @@ pub const MAX_TRADE_LINES: usize = 64;
 pub fn is_warehouse_npc_talk(npc_self_id: u32, title: &str) -> bool {
     if npc_self_id == ARENA_MANAGER_NPC_ID {
         return false;
+    }
+    if CASTLE_WAREHOUSE_KEEPER_NPC_IDS.contains(&npc_self_id) {
+        return true;
     }
     title.eq_ignore_ascii_case("Warehouse Keeper")
         || title.eq_ignore_ascii_case("Warehouse Chief")
@@ -236,7 +249,16 @@ mod tests {
         assert!(is_warehouse_npc_talk(7005, "Warehouse Chief"));
         assert!(is_warehouse_npc_talk(7005, "Warehouse Freightman"));
         assert!(is_warehouse_npc_talk(7005, "Freightman"));
+        for &castle_keeper_id in CASTLE_WAREHOUSE_KEEPER_NPC_IDS {
+            assert!(
+                is_warehouse_npc_talk(castle_keeper_id, ""),
+                "castle keeper {castle_keeper_id} must expose warehouse access"
+            );
+        }
+        assert!(is_warehouse_npc_talk(8068, "Gludio"));
+        assert!(is_warehouse_npc_talk(8754, ""));
         assert!(!is_warehouse_npc_talk(ARENA_MANAGER_NPC_ID, "Warehouse Keeper"));
+        assert!(!is_warehouse_npc_talk(8226, ""));
         assert!(!is_warehouse_npc_talk(7005, "Merchant"));
     }
 

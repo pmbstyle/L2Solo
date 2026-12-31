@@ -314,6 +314,6728 @@
           "y": 220980
         }
       ]
+    },
+    {
+      "id": 9,
+      "name": "balakas_lava_1",
+      "minZ": -1700,
+      "maxZ": -1500,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 212916,
+          "y": -117204
+        },
+        {
+          "x": 213404,
+          "y": -117248
+        },
+        {
+          "x": 213444,
+          "y": -116584
+        },
+        {
+          "x": 213012,
+          "y": -116444
+        },
+        {
+          "x": 212828,
+          "y": -116928
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "balakas_lava_10",
+      "minZ": -1732,
+      "maxZ": -1532,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 210596,
+          "y": -116292
+        },
+        {
+          "x": 210904,
+          "y": -116088
+        },
+        {
+          "x": 210972,
+          "y": -115760
+        },
+        {
+          "x": 210784,
+          "y": -115612
+        },
+        {
+          "x": 210308,
+          "y": -115904
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "balakas_lava_11",
+      "minZ": -1736,
+      "maxZ": -1536,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 211272,
+          "y": -117352
+        },
+        {
+          "x": 211660,
+          "y": -117220
+        },
+        {
+          "x": 211552,
+          "y": -117000
+        },
+        {
+          "x": 211792,
+          "y": -116936
+        },
+        {
+          "x": 212072,
+          "y": -116412
+        },
+        {
+          "x": 211916,
+          "y": -115952
+        },
+        {
+          "x": 211600,
+          "y": -115956
+        },
+        {
+          "x": 211356,
+          "y": -116588
+        },
+        {
+          "x": 210928,
+          "y": -116296
+        },
+        {
+          "x": 210872,
+          "y": -117028
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "balakas_lava_12",
+      "minZ": -1748,
+      "maxZ": -1548,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 211528,
+          "y": -117312
+        },
+        {
+          "x": 212828,
+          "y": -117884
+        },
+        {
+          "x": 212756,
+          "y": -117068
+        },
+        {
+          "x": 212584,
+          "y": -116828
+        },
+        {
+          "x": 212300,
+          "y": -116812
+        },
+        {
+          "x": 211796,
+          "y": -117168
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "balakas_lava_13",
+      "minZ": -1792,
+      "maxZ": -1592,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 213224,
+          "y": -117956
+        },
+        {
+          "x": 213204,
+          "y": -117548
+        },
+        {
+          "x": 213016,
+          "y": -117412
+        },
+        {
+          "x": 212792,
+          "y": -117456
+        },
+        {
+          "x": 212836,
+          "y": -117916
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "balakas_lava_14",
+      "minZ": -1812,
+      "maxZ": -1612,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 213440,
+          "y": -118004
+        },
+        {
+          "x": 213852,
+          "y": -118004
+        },
+        {
+          "x": 213728,
+          "y": -117728
+        },
+        {
+          "x": 213584,
+          "y": -117748
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "balakas_lava_15",
+      "minZ": -1764,
+      "maxZ": -1564,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 213988,
+          "y": -117184
+        },
+        {
+          "x": 213808,
+          "y": -117232
+        },
+        {
+          "x": 213952,
+          "y": -117772
+        },
+        {
+          "x": 213636,
+          "y": -118036
+        },
+        {
+          "x": 214660,
+          "y": -117924
+        },
+        {
+          "x": 214232,
+          "y": -117560
+        },
+        {
+          "x": 214224,
+          "y": -117412
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "balakas_lava_16",
+      "minZ": -1716,
+      "maxZ": -1516,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 214564,
+          "y": -117840
+        },
+        {
+          "x": 214844,
+          "y": -117352
+        },
+        {
+          "x": 214616,
+          "y": -117172
+        },
+        {
+          "x": 214436,
+          "y": -117300
+        },
+        {
+          "x": 214304,
+          "y": -117592
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "balakas_lava_17",
+      "minZ": -1700,
+      "maxZ": -1500,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 215148,
+          "y": -117144
+        },
+        {
+          "x": 215300,
+          "y": -117208
+        },
+        {
+          "x": 215516,
+          "y": -116568
+        },
+        {
+          "x": 215296,
+          "y": -116592
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "balakas_lava_18",
+      "minZ": -1684,
+      "maxZ": -1484,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 215356,
+          "y": -116304
+        },
+        {
+          "x": 215584,
+          "y": -116508
+        },
+        {
+          "x": 216472,
+          "y": -114732
+        },
+        {
+          "x": 215428,
+          "y": -114700
+        },
+        {
+          "x": 215204,
+          "y": -114556
+        },
+        {
+          "x": 214916,
+          "y": -114664
+        },
+        {
+          "x": 214932,
+          "y": -114920
+        },
+        {
+          "x": 215244,
+          "y": -115184
+        },
+        {
+          "x": 215116,
+          "y": -115408
+        },
+        {
+          "x": 215420,
+          "y": -115756
+        },
+        {
+          "x": 215296,
+          "y": -115852
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "balakas_lava_19",
+      "minZ": -1740,
+      "maxZ": -1540,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 214888,
+          "y": -114200
+        },
+        {
+          "x": 216164,
+          "y": -114560
+        },
+        {
+          "x": 216120,
+          "y": -113212
+        },
+        {
+          "x": 215380,
+          "y": -112272
+        },
+        {
+          "x": 214240,
+          "y": -113388
+        },
+        {
+          "x": 215420,
+          "y": -113568
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "balakas_lava_2",
+      "minZ": -1800,
+      "maxZ": -1600,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 212304,
+          "y": -116608
+        },
+        {
+          "x": 212708,
+          "y": -116660
+        },
+        {
+          "x": 212820,
+          "y": -116300
+        },
+        {
+          "x": 212416,
+          "y": -116144
+        },
+        {
+          "x": 212140,
+          "y": -116336
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "balakas_lava_20",
+      "minZ": -1792,
+      "maxZ": -1592,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 213792,
+          "y": -112592
+        },
+        {
+          "x": 214948,
+          "y": -111748
+        },
+        {
+          "x": 213932,
+          "y": -111516
+        },
+        {
+          "x": 213624,
+          "y": -112404
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "balakas_lava_21",
+      "minZ": -1772,
+      "maxZ": -1572,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 212408,
+          "y": -112372
+        },
+        {
+          "x": 212800,
+          "y": -111924
+        },
+        {
+          "x": 212656,
+          "y": -111156
+        },
+        {
+          "x": 211096,
+          "y": -111788
+        },
+        {
+          "x": 211460,
+          "y": -112196
+        },
+        {
+          "x": 211904,
+          "y": -112736
+        },
+        {
+          "x": 212280,
+          "y": -112092
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "balakas_lava_22",
+      "minZ": -1744,
+      "maxZ": -1544,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 211120,
+          "y": -112784
+        },
+        {
+          "x": 211300,
+          "y": -112484
+        },
+        {
+          "x": 211116,
+          "y": -112048
+        },
+        {
+          "x": 209044,
+          "y": -113592
+        },
+        {
+          "x": 209900,
+          "y": -113652
+        },
+        {
+          "x": 210020,
+          "y": -113412
+        },
+        {
+          "x": 210812,
+          "y": -113544
+        },
+        {
+          "x": 211088,
+          "y": -113220
+        },
+        {
+          "x": 210720,
+          "y": -112888
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "balakas_lava_23",
+      "minZ": -1600,
+      "maxZ": -1400,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 209504,
+          "y": -113076
+        },
+        {
+          "x": 209808,
+          "y": -113412
+        },
+        {
+          "x": 210004,
+          "y": -112864
+        },
+        {
+          "x": 209596,
+          "y": -112916
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "balakas_lava_24",
+      "minZ": -1528,
+      "maxZ": -1328,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 210400,
+          "y": -112656
+        },
+        {
+          "x": 210308,
+          "y": -112356
+        },
+        {
+          "x": 210152,
+          "y": -112260
+        },
+        {
+          "x": 209944,
+          "y": -112384
+        },
+        {
+          "x": 209804,
+          "y": -112308
+        },
+        {
+          "x": 209688,
+          "y": -112448
+        },
+        {
+          "x": 209804,
+          "y": -112564
+        },
+        {
+          "x": 209772,
+          "y": -112672
+        },
+        {
+          "x": 209968,
+          "y": -112884
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "name": "balakas_lava_25",
+      "minZ": -1564,
+      "maxZ": -1364,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 210032,
+          "y": -112148
+        },
+        {
+          "x": 210392,
+          "y": -112060
+        },
+        {
+          "x": 210104,
+          "y": -111444
+        },
+        {
+          "x": 209496,
+          "y": -112008
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "name": "balakas_lava_26",
+      "minZ": -1572,
+      "maxZ": -1372,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 211096,
+          "y": -112400
+        },
+        {
+          "x": 211436,
+          "y": -111804
+        },
+        {
+          "x": 210812,
+          "y": -111712
+        },
+        {
+          "x": 210628,
+          "y": -111792
+        },
+        {
+          "x": 210600,
+          "y": -112004
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "name": "balakas_lava_27",
+      "minZ": -1488,
+      "maxZ": -1288,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 210552,
+          "y": -111368
+        },
+        {
+          "x": 210904,
+          "y": -111412
+        },
+        {
+          "x": 210864,
+          "y": -111236
+        },
+        {
+          "x": 210492,
+          "y": -111100
+        },
+        {
+          "x": 210100,
+          "y": -111432
+        },
+        {
+          "x": 210408,
+          "y": -111488
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "name": "balakas_lava_28",
+      "minZ": -1492,
+      "maxZ": -1292,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 212136,
+          "y": -110836
+        },
+        {
+          "x": 212552,
+          "y": -110896
+        },
+        {
+          "x": 212704,
+          "y": -110776
+        },
+        {
+          "x": 212724,
+          "y": -110460
+        },
+        {
+          "x": 212064,
+          "y": -110576
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "name": "balakas_lava_29",
+      "minZ": -1476,
+      "maxZ": -1276,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 212620,
+          "y": -111604
+        },
+        {
+          "x": 213060,
+          "y": -111604
+        },
+        {
+          "x": 212740,
+          "y": -111304
+        },
+        {
+          "x": 212436,
+          "y": -111620
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "name": "balakas_lava_3",
+      "minZ": -1772,
+      "maxZ": -1572,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 214032,
+          "y": -116748
+        },
+        {
+          "x": 214488,
+          "y": -116652
+        },
+        {
+          "x": 214548,
+          "y": -116352
+        },
+        {
+          "x": 214064,
+          "y": -116232
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "name": "balakas_lava_30",
+      "minZ": -1452,
+      "maxZ": -1252,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 213416,
+          "y": -110968
+        },
+        {
+          "x": 213716,
+          "y": -110772
+        },
+        {
+          "x": 213752,
+          "y": -110376
+        },
+        {
+          "x": 213356,
+          "y": -110388
+        },
+        {
+          "x": 213328,
+          "y": -110760
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "name": "balakas_lava_31",
+      "minZ": -1548,
+      "maxZ": -1348,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 214228,
+          "y": -111556
+        },
+        {
+          "x": 214196,
+          "y": -111120
+        },
+        {
+          "x": 213972,
+          "y": -111020
+        },
+        {
+          "x": 213624,
+          "y": -111248
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "balakas_lava_32",
+      "minZ": -1484,
+      "maxZ": -1284,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 215120,
+          "y": -112132
+        },
+        {
+          "x": 215460,
+          "y": -112124
+        },
+        {
+          "x": 215564,
+          "y": -111836
+        },
+        {
+          "x": 215376,
+          "y": -111736
+        },
+        {
+          "x": 214924,
+          "y": -111792
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "balakas_lava_33",
+      "minZ": -1456,
+      "maxZ": -1256,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 215564,
+          "y": -111380
+        },
+        {
+          "x": 215764,
+          "y": -111380
+        },
+        {
+          "x": 215764,
+          "y": -111180
+        },
+        {
+          "x": 215564,
+          "y": -111180
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "name": "balakas_lava_34",
+      "minZ": -1616,
+      "maxZ": -1416,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 215776,
+          "y": -112812
+        },
+        {
+          "x": 216348,
+          "y": -112536
+        },
+        {
+          "x": 216268,
+          "y": -112392
+        },
+        {
+          "x": 215684,
+          "y": -112660
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "name": "balakas_lava_35",
+      "minZ": -1480,
+      "maxZ": -1280,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 216040,
+          "y": -114340
+        },
+        {
+          "x": 216868,
+          "y": -114436
+        },
+        {
+          "x": 216648,
+          "y": -112948
+        },
+        {
+          "x": 216148,
+          "y": -113132
+        },
+        {
+          "x": 215996,
+          "y": -113324
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "name": "balakas_lava_36",
+      "minZ": -1520,
+      "maxZ": -1320,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 216136,
+          "y": -115280
+        },
+        {
+          "x": 216760,
+          "y": -115372
+        },
+        {
+          "x": 216880,
+          "y": -114792
+        },
+        {
+          "x": 216636,
+          "y": -114964
+        },
+        {
+          "x": 216428,
+          "y": -114976
+        },
+        {
+          "x": 216364,
+          "y": -114832
+        },
+        {
+          "x": 216068,
+          "y": -114768
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "name": "balakas_lava_37",
+      "minZ": -1568,
+      "maxZ": -1368,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 215964,
+          "y": -115796
+        },
+        {
+          "x": 216592,
+          "y": -115892
+        },
+        {
+          "x": 216592,
+          "y": -115580
+        },
+        {
+          "x": 216032,
+          "y": -115452
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "name": "balakas_lava_38",
+      "minZ": -1444,
+      "maxZ": -1244,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 216040,
+          "y": -117792
+        },
+        {
+          "x": 216088,
+          "y": -117536
+        },
+        {
+          "x": 215972,
+          "y": -117352
+        },
+        {
+          "x": 215812,
+          "y": -117256
+        },
+        {
+          "x": 215600,
+          "y": -117324
+        },
+        {
+          "x": 215692,
+          "y": -117736
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "name": "balakas_lava_39",
+      "minZ": -1448,
+      "maxZ": -1248,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 214896,
+          "y": -117908
+        },
+        {
+          "x": 215156,
+          "y": -118020
+        },
+        {
+          "x": 215396,
+          "y": -117668
+        },
+        {
+          "x": 215204,
+          "y": -117084
+        },
+        {
+          "x": 214744,
+          "y": -117508
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "name": "balakas_lava_4",
+      "minZ": -1800,
+      "maxZ": -1600,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 214424,
+          "y": -115452
+        },
+        {
+          "x": 214776,
+          "y": -115520
+        },
+        {
+          "x": 214944,
+          "y": -115248
+        },
+        {
+          "x": 214652,
+          "y": -114784
+        },
+        {
+          "x": 214460,
+          "y": -114824
+        },
+        {
+          "x": 214412,
+          "y": -115080
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "name": "balakas_lava_40",
+      "minZ": -1516,
+      "maxZ": -1316,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 214468,
+          "y": -118700
+        },
+        {
+          "x": 214748,
+          "y": -118780
+        },
+        {
+          "x": 214484,
+          "y": -117908
+        },
+        {
+          "x": 214188,
+          "y": -118000
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "name": "balakas_lava_41",
+      "minZ": -1508,
+      "maxZ": -1308,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 213396,
+          "y": -118452
+        },
+        {
+          "x": 213652,
+          "y": -118588
+        },
+        {
+          "x": 213832,
+          "y": -118492
+        },
+        {
+          "x": 213776,
+          "y": -118092
+        },
+        {
+          "x": 213312,
+          "y": -118056
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "name": "balakas_lava_42",
+      "minZ": -1480,
+      "maxZ": -1280,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 212684,
+          "y": -118456
+        },
+        {
+          "x": 213148,
+          "y": -118436
+        },
+        {
+          "x": 213168,
+          "y": -118308
+        },
+        {
+          "x": 213008,
+          "y": -118204
+        },
+        {
+          "x": 212668,
+          "y": -118300
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "name": "balakas_lava_43",
+      "minZ": -1500,
+      "maxZ": -1300,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 212156,
+          "y": -118020
+        },
+        {
+          "x": 212424,
+          "y": -118208
+        },
+        {
+          "x": 213256,
+          "y": -118080
+        },
+        {
+          "x": 211416,
+          "y": -117244
+        },
+        {
+          "x": 211676,
+          "y": -118104
+        },
+        {
+          "x": 211880,
+          "y": -118132
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "name": "balakas_lava_44",
+      "minZ": -1576,
+      "maxZ": -1376,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 210792,
+          "y": -117952
+        },
+        {
+          "x": 211464,
+          "y": -117376
+        },
+        {
+          "x": 210832,
+          "y": -116852
+        },
+        {
+          "x": 210296,
+          "y": -117456
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "name": "balakas_lava_45",
+      "minZ": -1556,
+      "maxZ": -1356,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 209932,
+          "y": -116124
+        },
+        {
+          "x": 210112,
+          "y": -116340
+        },
+        {
+          "x": 210756,
+          "y": -116432
+        },
+        {
+          "x": 210080,
+          "y": -115704
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "name": "balakas_lava_46",
+      "minZ": -1508,
+      "maxZ": -1308,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 209604,
+          "y": -115832
+        },
+        {
+          "x": 209676,
+          "y": -115672
+        },
+        {
+          "x": 209480,
+          "y": -115472
+        },
+        {
+          "x": 209064,
+          "y": -115396
+        },
+        {
+          "x": 209064,
+          "y": -116060
+        }
+      ]
+    },
+    {
+      "id": 50,
+      "name": "balakas_lava_47",
+      "minZ": -1544,
+      "maxZ": -1344,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 209596,
+          "y": -114804
+        },
+        {
+          "x": 209880,
+          "y": -114812
+        },
+        {
+          "x": 209852,
+          "y": -114156
+        },
+        {
+          "x": 209528,
+          "y": -114576
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "name": "balakas_lava_48",
+      "minZ": -1656,
+      "maxZ": -1456,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 209452,
+          "y": -113908
+        },
+        {
+          "x": 209720,
+          "y": -114032
+        },
+        {
+          "x": 209648,
+          "y": -113588
+        },
+        {
+          "x": 209452,
+          "y": -113708
+        }
+      ]
+    },
+    {
+      "id": 52,
+      "name": "balakas_lava_49",
+      "minZ": -1608,
+      "maxZ": -1408,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 211652,
+          "y": -111708
+        },
+        {
+          "x": 212000,
+          "y": -111640
+        },
+        {
+          "x": 211652,
+          "y": -110812
+        },
+        {
+          "x": 211420,
+          "y": -110828
+        }
+      ]
+    },
+    {
+      "id": 53,
+      "name": "balakas_lava_5",
+      "minZ": -1820,
+      "maxZ": -1620,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 214668,
+          "y": -114276
+        },
+        {
+          "x": 214948,
+          "y": -113876
+        },
+        {
+          "x": 214612,
+          "y": -113588
+        },
+        {
+          "x": 214228,
+          "y": -113884
+        },
+        {
+          "x": 214340,
+          "y": -114148
+        }
+      ]
+    },
+    {
+      "id": 54,
+      "name": "balakas_lava_6",
+      "minZ": -1768,
+      "maxZ": -1568,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 213916,
+          "y": -115660
+        },
+        {
+          "x": 214220,
+          "y": -114648
+        },
+        {
+          "x": 213392,
+          "y": -113112
+        },
+        {
+          "x": 212100,
+          "y": -113460
+        },
+        {
+          "x": 211292,
+          "y": -115164
+        },
+        {
+          "x": 211948,
+          "y": -115196
+        },
+        {
+          "x": 211976,
+          "y": -115628
+        },
+        {
+          "x": 212696,
+          "y": -116036
+        },
+        {
+          "x": 213200,
+          "y": -116136
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "name": "balakas_lava_7",
+      "minZ": -1764,
+      "maxZ": -1564,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 210524,
+          "y": -114376
+        },
+        {
+          "x": 211144,
+          "y": -114604
+        },
+        {
+          "x": 211148,
+          "y": -114340
+        },
+        {
+          "x": 210764,
+          "y": -114116
+        }
+      ]
+    },
+    {
+      "id": 56,
+      "name": "balakas_lava_8",
+      "minZ": -1716,
+      "maxZ": -1516,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 212276,
+          "y": -113016
+        },
+        {
+          "x": 212932,
+          "y": -112836
+        },
+        {
+          "x": 212860,
+          "y": -112600
+        },
+        {
+          "x": 212616,
+          "y": -112488
+        },
+        {
+          "x": 212188,
+          "y": -112604
+        },
+        {
+          "x": 212144,
+          "y": -112820
+        }
+      ]
+    },
+    {
+      "id": 57,
+      "name": "balakas_lava_9",
+      "minZ": -1720,
+      "maxZ": -1520,
+      "skillId": 4150,
+      "skillLevel": 7,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 68.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 211608,
+          "y": -113560
+        },
+        {
+          "x": 211944,
+          "y": -113408
+        },
+        {
+          "x": 211880,
+          "y": -112888
+        },
+        {
+          "x": 211220,
+          "y": -112780
+        },
+        {
+          "x": 211204,
+          "y": -113400
+        }
+      ]
+    },
+    {
+      "id": 58,
+      "name": "conquerors_nonheal",
+      "minZ": -7260,
+      "maxZ": -7010,
+      "skillId": 4624,
+      "skillLevel": 9,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 186739,
+          "y": -86322
+        },
+        {
+          "x": 190108,
+          "y": -86335
+        },
+        {
+          "x": 190110,
+          "y": -84794
+        },
+        {
+          "x": 186736,
+          "y": -84786
+        }
+      ]
+    },
+    {
+      "id": 59,
+      "name": "conquerors_pddown",
+      "minZ": -7260,
+      "maxZ": -7010,
+      "skillId": 4145,
+      "skillLevel": 3,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_up",
+      "outline": [
+        {
+          "x": 186739,
+          "y": -86322
+        },
+        {
+          "x": 190108,
+          "y": -86335
+        },
+        {
+          "x": 190110,
+          "y": -84794
+        },
+        {
+          "x": 186736,
+          "y": -84786
+        }
+      ]
+    },
+    {
+      "id": 60,
+      "name": "conquerors_weakness",
+      "minZ": -7260,
+      "maxZ": -7010,
+      "skillId": 4146,
+      "skillLevel": 3,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "pd_down",
+      "outline": [
+        {
+          "x": 186739,
+          "y": -86322
+        },
+        {
+          "x": 190108,
+          "y": -86335
+        },
+        {
+          "x": 190110,
+          "y": -84794
+        },
+        {
+          "x": 186736,
+          "y": -84786
+        }
+      ]
+    },
+    {
+      "id": 61,
+      "name": "fire_pot_god_hp_regen1",
+      "minZ": -3359,
+      "maxZ": -2959,
+      "skillId": 4698,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 185241,
+          "y": -118610
+        },
+        {
+          "x": 185966,
+          "y": -119586
+        },
+        {
+          "x": 187638,
+          "y": -117286
+        },
+        {
+          "x": 186478,
+          "y": -116565
+        }
+      ]
+    },
+    {
+      "id": 62,
+      "name": "fire_pot_god_hp_regen2",
+      "minZ": -3246,
+      "maxZ": -2846,
+      "skillId": 4698,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 182713,
+          "y": -119880
+        },
+        {
+          "x": 183822,
+          "y": -120471
+        },
+        {
+          "x": 184986,
+          "y": -118671
+        },
+        {
+          "x": 183254,
+          "y": -118355
+        }
+      ]
+    },
+    {
+      "id": 63,
+      "name": "fire_pot_god_hp_regen3",
+      "minZ": -3180,
+      "maxZ": -2780,
+      "skillId": 4698,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 184021,
+          "y": -121547
+        },
+        {
+          "x": 185825,
+          "y": -121596
+        },
+        {
+          "x": 185937,
+          "y": -119732
+        },
+        {
+          "x": 184633,
+          "y": -119645
+        }
+      ]
+    },
+    {
+      "id": 64,
+      "name": "fire_pot_god_hp_regen4",
+      "minZ": -3164,
+      "maxZ": -2764,
+      "skillId": 4698,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 186868,
+          "y": -121700
+        },
+        {
+          "x": 188500,
+          "y": -121604
+        },
+        {
+          "x": 188608,
+          "y": -119980
+        },
+        {
+          "x": 187088,
+          "y": -120020
+        }
+      ]
+    },
+    {
+      "id": 65,
+      "name": "fire_pot_god_hp_regen5",
+      "minZ": -3152,
+      "maxZ": -2752,
+      "skillId": 4698,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 189116,
+          "y": -121636
+        },
+        {
+          "x": 190732,
+          "y": -121116
+        },
+        {
+          "x": 190108,
+          "y": -119288
+        },
+        {
+          "x": 188672,
+          "y": -119984
+        }
+      ]
+    },
+    {
+      "id": 66,
+      "name": "fire_pot_god_hp_regen6",
+      "minZ": -3388,
+      "maxZ": -2988,
+      "skillId": 4698,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 187636,
+          "y": -120012
+        },
+        {
+          "x": 189680,
+          "y": -119284
+        },
+        {
+          "x": 188696,
+          "y": -117896
+        },
+        {
+          "x": 187504,
+          "y": -118572
+        }
+      ]
+    },
+    {
+      "id": 67,
+      "name": "fire_pot_god_hp_regen7",
+      "minZ": -3356,
+      "maxZ": -2956,
+      "skillId": 4698,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 188888,
+          "y": -118252
+        },
+        {
+          "x": 191124,
+          "y": -118348
+        },
+        {
+          "x": 190324,
+          "y": -115548
+        },
+        {
+          "x": 188992,
+          "y": -116344
+        }
+      ]
+    },
+    {
+      "id": 68,
+      "name": "fireswamp_1",
+      "minZ": -4752,
+      "maxZ": -4352,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 141408,
+          "y": -9676
+        },
+        {
+          "x": 142248,
+          "y": -9284
+        },
+        {
+          "x": 142428,
+          "y": -8732
+        },
+        {
+          "x": 142344,
+          "y": -8256
+        },
+        {
+          "x": 142096,
+          "y": -8136
+        },
+        {
+          "x": 141600,
+          "y": -8444
+        },
+        {
+          "x": 141264,
+          "y": -9352
+        }
+      ]
+    },
+    {
+      "id": 69,
+      "name": "fireswamp_10",
+      "minZ": -4572,
+      "maxZ": -3972,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 145032,
+          "y": -15132
+        },
+        {
+          "x": 146108,
+          "y": -15008
+        },
+        {
+          "x": 148212,
+          "y": -11784
+        },
+        {
+          "x": 147528,
+          "y": -10992
+        },
+        {
+          "x": 146000,
+          "y": -11072
+        }
+      ]
+    },
+    {
+      "id": 70,
+      "name": "fireswamp_11",
+      "minZ": -4572,
+      "maxZ": -4172,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 148288,
+          "y": -14420
+        },
+        {
+          "x": 148432,
+          "y": -14428
+        },
+        {
+          "x": 147984,
+          "y": -12448
+        },
+        {
+          "x": 147228,
+          "y": -13572
+        }
+      ]
+    },
+    {
+      "id": 71,
+      "name": "fireswamp_12",
+      "minZ": -4476,
+      "maxZ": -2976,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 146120,
+          "y": -18720
+        },
+        {
+          "x": 146276,
+          "y": -18884
+        },
+        {
+          "x": 145976,
+          "y": -15072
+        },
+        {
+          "x": 145056,
+          "y": -15200
+        }
+      ]
+    },
+    {
+      "id": 72,
+      "name": "fireswamp_13",
+      "minZ": -4604,
+      "maxZ": -4204,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 140616,
+          "y": -16808
+        },
+        {
+          "x": 143708,
+          "y": -17160
+        },
+        {
+          "x": 143152,
+          "y": -16000
+        },
+        {
+          "x": 141268,
+          "y": -15872
+        }
+      ]
+    },
+    {
+      "id": 73,
+      "name": "fireswamp_14",
+      "minZ": -3476,
+      "maxZ": -3076,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 148892,
+          "y": -23044
+        },
+        {
+          "x": 149160,
+          "y": -22280
+        },
+        {
+          "x": 148292,
+          "y": -21148
+        },
+        {
+          "x": 148080,
+          "y": -21508
+        },
+        {
+          "x": 147584,
+          "y": -24204
+        },
+        {
+          "x": 147948,
+          "y": -24056
+        }
+      ]
+    },
+    {
+      "id": 74,
+      "name": "fireswamp_15",
+      "minZ": -3208,
+      "maxZ": -1608,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 143804,
+          "y": -27456
+        },
+        {
+          "x": 147168,
+          "y": -25768
+        },
+        {
+          "x": 147164,
+          "y": -25372
+        },
+        {
+          "x": 143308,
+          "y": -26812
+        }
+      ]
+    },
+    {
+      "id": 75,
+      "name": "fireswamp_2",
+      "minZ": -4908,
+      "maxZ": -4508,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 143780,
+          "y": -8144
+        },
+        {
+          "x": 144504,
+          "y": -8484
+        },
+        {
+          "x": 145000,
+          "y": -8064
+        },
+        {
+          "x": 144948,
+          "y": -7372
+        },
+        {
+          "x": 144552,
+          "y": -6872
+        },
+        {
+          "x": 144120,
+          "y": -7076
+        },
+        {
+          "x": 143716,
+          "y": -7672
+        }
+      ]
+    },
+    {
+      "id": 76,
+      "name": "fireswamp_3",
+      "minZ": -4776,
+      "maxZ": -4376,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 144144,
+          "y": -7020
+        },
+        {
+          "x": 144552,
+          "y": -6836
+        },
+        {
+          "x": 144564,
+          "y": -6324
+        },
+        {
+          "x": 144072,
+          "y": -6280
+        }
+      ]
+    },
+    {
+      "id": 77,
+      "name": "fireswamp_4",
+      "minZ": -4888,
+      "maxZ": -4288,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 144060,
+          "y": -6240
+        },
+        {
+          "x": 144548,
+          "y": -6276
+        },
+        {
+          "x": 145416,
+          "y": -5772
+        },
+        {
+          "x": 145292,
+          "y": -4940
+        },
+        {
+          "x": 144208,
+          "y": -5076
+        },
+        {
+          "x": 143920,
+          "y": -5540
+        }
+      ]
+    },
+    {
+      "id": 78,
+      "name": "fireswamp_5",
+      "minZ": -4672,
+      "maxZ": -4272,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 148616,
+          "y": -9208
+        },
+        {
+          "x": 149200,
+          "y": -9492
+        },
+        {
+          "x": 149992,
+          "y": -9472
+        },
+        {
+          "x": 149880,
+          "y": -8348
+        },
+        {
+          "x": 148452,
+          "y": -8308
+        },
+        {
+          "x": 148340,
+          "y": -8600
+        }
+      ]
+    },
+    {
+      "id": 79,
+      "name": "fireswamp_6",
+      "minZ": -4676,
+      "maxZ": -4276,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 151636,
+          "y": -8512
+        },
+        {
+          "x": 151592,
+          "y": -8196
+        },
+        {
+          "x": 150644,
+          "y": -7904
+        },
+        {
+          "x": 149912,
+          "y": -8420
+        },
+        {
+          "x": 150040,
+          "y": -9404
+        }
+      ]
+    },
+    {
+      "id": 80,
+      "name": "fireswamp_7",
+      "minZ": -4728,
+      "maxZ": -4328,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 150728,
+          "y": -10176
+        },
+        {
+          "x": 151352,
+          "y": -10536
+        },
+        {
+          "x": 150404,
+          "y": -9264
+        },
+        {
+          "x": 150072,
+          "y": -9444
+        }
+      ]
+    },
+    {
+      "id": 81,
+      "name": "fireswamp_8",
+      "minZ": -4636,
+      "maxZ": -4036,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 151192,
+          "y": -12588
+        },
+        {
+          "x": 151612,
+          "y": -11884
+        },
+        {
+          "x": 151772,
+          "y": -11248
+        },
+        {
+          "x": 151572,
+          "y": -10860
+        }
+      ]
+    },
+    {
+      "id": 82,
+      "name": "fireswamp_9",
+      "minZ": -4700,
+      "maxZ": -4300,
+      "skillId": 4150,
+      "skillLevel": 1,
+      "chance": 50,
+      "initialDelayMs": 1000,
+      "reuseMs": 30000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 14.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 150456,
+          "y": -15148
+        },
+        {
+          "x": 151760,
+          "y": -15072
+        },
+        {
+          "x": 151556,
+          "y": -13400
+        },
+        {
+          "x": 151148,
+          "y": -12856
+        },
+        {
+          "x": 150384,
+          "y": -13904
+        }
+      ]
+    },
+    {
+      "id": 83,
+      "name": "godad_fire_zone1",
+      "minZ": -1896,
+      "maxZ": -1696,
+      "skillId": 4150,
+      "skillLevel": 5,
+      "chance": 100,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 51.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 192073,
+          "y": -118243
+        },
+        {
+          "x": 192185,
+          "y": -116883
+        },
+        {
+          "x": 191921,
+          "y": -116651
+        },
+        {
+          "x": 191330,
+          "y": -116793
+        },
+        {
+          "x": 190997,
+          "y": -118195
+        }
+      ]
+    },
+    {
+      "id": 84,
+      "name": "godad_fire_zone2",
+      "minZ": -3384,
+      "maxZ": -3184,
+      "skillId": 4150,
+      "skillLevel": 5,
+      "chance": 100,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 51.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 183700,
+          "y": -114976
+        },
+        {
+          "x": 183996,
+          "y": -115008
+        },
+        {
+          "x": 183988,
+          "y": -114940
+        },
+        {
+          "x": 183892,
+          "y": -114896
+        },
+        {
+          "x": 183768,
+          "y": -114912
+        }
+      ]
+    },
+    {
+      "id": 85,
+      "name": "godad_fire_zone3",
+      "minZ": -4728,
+      "maxZ": -4028,
+      "skillId": 4150,
+      "skillLevel": 5,
+      "chance": 100,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 51.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 170882,
+          "y": -116919
+        },
+        {
+          "x": 173775,
+          "y": -116885
+        },
+        {
+          "x": 173761,
+          "y": -113989
+        },
+        {
+          "x": 170896,
+          "y": -113924
+        }
+      ]
+    },
+    {
+      "id": 86,
+      "name": "godad_fire_zone4",
+      "minZ": -6160,
+      "maxZ": -5260,
+      "skillId": 4150,
+      "skillLevel": 5,
+      "chance": 100,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 1000,
+      "dmgPerTick": 51.0,
+      "pAtkSpdMul": null,
+      "abnormal": "dot_attr",
+      "outline": [
+        {
+          "x": 170947,
+          "y": -113900
+        },
+        {
+          "x": 173759,
+          "y": -113954
+        },
+        {
+          "x": 173776,
+          "y": -111044
+        },
+        {
+          "x": 170920,
+          "y": -111048
+        }
+      ]
+    },
+    {
+      "id": 87,
+      "name": "godad_swamp_monster1",
+      "minZ": -3375,
+      "maxZ": -2975,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 71030,
+          "y": -60113
+        },
+        {
+          "x": 70966,
+          "y": -59549
+        },
+        {
+          "x": 70250,
+          "y": -59173
+        },
+        {
+          "x": 69622,
+          "y": -59597
+        },
+        {
+          "x": 69634,
+          "y": -60261
+        },
+        {
+          "x": 70026,
+          "y": -60593
+        },
+        {
+          "x": 70566,
+          "y": -60601
+        }
+      ]
+    },
+    {
+      "id": 88,
+      "name": "godad_swamp_monster10",
+      "minZ": -3370,
+      "maxZ": -3070,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 83118,
+          "y": -41483
+        },
+        {
+          "x": 82686,
+          "y": -40931
+        },
+        {
+          "x": 82046,
+          "y": -40887
+        },
+        {
+          "x": 82050,
+          "y": -41079
+        },
+        {
+          "x": 81734,
+          "y": -41263
+        },
+        {
+          "x": 81610,
+          "y": -41879
+        },
+        {
+          "x": 82366,
+          "y": -42299
+        },
+        {
+          "x": 82758,
+          "y": -42155
+        },
+        {
+          "x": 82910,
+          "y": -41879
+        },
+        {
+          "x": 83086,
+          "y": -41823
+        }
+      ]
+    },
+    {
+      "id": 89,
+      "name": "godad_swamp_monster11",
+      "minZ": -3366,
+      "maxZ": -3066,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 81654,
+          "y": -45503
+        },
+        {
+          "x": 81886,
+          "y": -45267
+        },
+        {
+          "x": 82222,
+          "y": -44899
+        },
+        {
+          "x": 82266,
+          "y": -44547
+        },
+        {
+          "x": 82098,
+          "y": -44207
+        },
+        {
+          "x": 81506,
+          "y": -44063
+        },
+        {
+          "x": 80846,
+          "y": -44375
+        },
+        {
+          "x": 80786,
+          "y": -44795
+        },
+        {
+          "x": 81094,
+          "y": -45271
+        }
+      ]
+    },
+    {
+      "id": 90,
+      "name": "godad_swamp_monster12",
+      "minZ": -2522,
+      "maxZ": -2222,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 79526,
+          "y": -51746
+        },
+        {
+          "x": 79638,
+          "y": -51098
+        },
+        {
+          "x": 79190,
+          "y": -50458
+        },
+        {
+          "x": 78398,
+          "y": -50694
+        },
+        {
+          "x": 78158,
+          "y": -51298
+        },
+        {
+          "x": 78570,
+          "y": -51934
+        },
+        {
+          "x": 79214,
+          "y": -51898
+        }
+      ]
+    },
+    {
+      "id": 91,
+      "name": "godad_swamp_monster13",
+      "minZ": -2470,
+      "maxZ": -2170,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 83615,
+          "y": -50828
+        },
+        {
+          "x": 83507,
+          "y": -50428
+        },
+        {
+          "x": 83115,
+          "y": -50032
+        },
+        {
+          "x": 82447,
+          "y": -50180
+        },
+        {
+          "x": 82231,
+          "y": -50752
+        },
+        {
+          "x": 82535,
+          "y": -51328
+        },
+        {
+          "x": 82855,
+          "y": -51444
+        },
+        {
+          "x": 83535,
+          "y": -51204
+        }
+      ]
+    },
+    {
+      "id": 92,
+      "name": "godad_swamp_monster14",
+      "minZ": -2458,
+      "maxZ": -2158,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 81946,
+          "y": -53719
+        },
+        {
+          "x": 81398,
+          "y": -53767
+        },
+        {
+          "x": 80642,
+          "y": -53691
+        },
+        {
+          "x": 79554,
+          "y": -54587
+        },
+        {
+          "x": 79782,
+          "y": -55123
+        },
+        {
+          "x": 79886,
+          "y": -56423
+        },
+        {
+          "x": 81054,
+          "y": -57231
+        },
+        {
+          "x": 81802,
+          "y": -57111
+        },
+        {
+          "x": 82970,
+          "y": -56139
+        },
+        {
+          "x": 82738,
+          "y": -54227
+        }
+      ]
+    },
+    {
+      "id": 93,
+      "name": "godad_swamp_monster15",
+      "minZ": -2542,
+      "maxZ": -2242,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 78226,
+          "y": -58454
+        },
+        {
+          "x": 78206,
+          "y": -58026
+        },
+        {
+          "x": 77858,
+          "y": -57766
+        },
+        {
+          "x": 77370,
+          "y": -57814
+        },
+        {
+          "x": 77058,
+          "y": -58266
+        },
+        {
+          "x": 77374,
+          "y": -58806
+        },
+        {
+          "x": 77966,
+          "y": -58870
+        }
+      ]
+    },
+    {
+      "id": 94,
+      "name": "godad_swamp_monster16",
+      "minZ": -2558,
+      "maxZ": -2258,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 77796,
+          "y": -61961
+        },
+        {
+          "x": 77836,
+          "y": -61333
+        },
+        {
+          "x": 77524,
+          "y": -60969
+        },
+        {
+          "x": 77100,
+          "y": -61041
+        },
+        {
+          "x": 76796,
+          "y": -61233
+        },
+        {
+          "x": 76728,
+          "y": -61865
+        },
+        {
+          "x": 77368,
+          "y": -62213
+        }
+      ]
+    },
+    {
+      "id": 95,
+      "name": "godad_swamp_monster17",
+      "minZ": -2414,
+      "maxZ": -2114,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 82052,
+          "y": -59979
+        },
+        {
+          "x": 81588,
+          "y": -59123
+        },
+        {
+          "x": 80692,
+          "y": -59059
+        },
+        {
+          "x": 80152,
+          "y": -59707
+        },
+        {
+          "x": 80172,
+          "y": -60535
+        },
+        {
+          "x": 80824,
+          "y": -61043
+        },
+        {
+          "x": 81552,
+          "y": -60955
+        }
+      ]
+    },
+    {
+      "id": 96,
+      "name": "godad_swamp_monster18",
+      "minZ": -2522,
+      "maxZ": -2222,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 85533,
+          "y": -63207
+        },
+        {
+          "x": 85685,
+          "y": -62647
+        },
+        {
+          "x": 85249,
+          "y": -62239
+        },
+        {
+          "x": 84589,
+          "y": -62535
+        },
+        {
+          "x": 84549,
+          "y": -63151
+        },
+        {
+          "x": 85101,
+          "y": -63443
+        }
+      ]
+    },
+    {
+      "id": 97,
+      "name": "godad_swamp_monster19",
+      "minZ": -2462,
+      "maxZ": -2162,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 89512,
+          "y": -60985
+        },
+        {
+          "x": 89712,
+          "y": -60141
+        },
+        {
+          "x": 88888,
+          "y": -59441
+        },
+        {
+          "x": 87948,
+          "y": -59557
+        },
+        {
+          "x": 87620,
+          "y": -60545
+        },
+        {
+          "x": 88136,
+          "y": -61165
+        },
+        {
+          "x": 88544,
+          "y": -61437
+        }
+      ]
+    },
+    {
+      "id": 98,
+      "name": "godad_swamp_monster2",
+      "minZ": -3191,
+      "maxZ": -2991,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 73522,
+          "y": -59473
+        },
+        {
+          "x": 73454,
+          "y": -58861
+        },
+        {
+          "x": 73194,
+          "y": -58629
+        },
+        {
+          "x": 72642,
+          "y": -58433
+        },
+        {
+          "x": 72110,
+          "y": -58501
+        },
+        {
+          "x": 71782,
+          "y": -59013
+        },
+        {
+          "x": 71922,
+          "y": -59817
+        },
+        {
+          "x": 72482,
+          "y": -60149
+        },
+        {
+          "x": 72986,
+          "y": -60085
+        }
+      ]
+    },
+    {
+      "id": 99,
+      "name": "godad_swamp_monster20",
+      "minZ": -2574,
+      "maxZ": -2274,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 86034,
+          "y": -54576
+        },
+        {
+          "x": 85642,
+          "y": -54220
+        },
+        {
+          "x": 85238,
+          "y": -54224
+        },
+        {
+          "x": 84862,
+          "y": -54636
+        },
+        {
+          "x": 85082,
+          "y": -55248
+        },
+        {
+          "x": 85526,
+          "y": -55364
+        },
+        {
+          "x": 85950,
+          "y": -55020
+        }
+      ]
+    },
+    {
+      "id": 100,
+      "name": "godad_swamp_monster21",
+      "minZ": -2727,
+      "maxZ": -2427,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 90080,
+          "y": -52443
+        },
+        {
+          "x": 90212,
+          "y": -51947
+        },
+        {
+          "x": 89700,
+          "y": -51239
+        },
+        {
+          "x": 88928,
+          "y": -51583
+        },
+        {
+          "x": 88764,
+          "y": -51991
+        },
+        {
+          "x": 89008,
+          "y": -52687
+        },
+        {
+          "x": 89688,
+          "y": -52723
+        }
+      ]
+    },
+    {
+      "id": 101,
+      "name": "godad_swamp_monster22",
+      "minZ": -2767,
+      "maxZ": -2467,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 92777,
+          "y": -52363
+        },
+        {
+          "x": 91981,
+          "y": -51967
+        },
+        {
+          "x": 91281,
+          "y": -52519
+        },
+        {
+          "x": 91229,
+          "y": -53299
+        },
+        {
+          "x": 91385,
+          "y": -53679
+        },
+        {
+          "x": 92405,
+          "y": -53943
+        },
+        {
+          "x": 93025,
+          "y": -53439
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "name": "godad_swamp_monster23",
+      "minZ": -2763,
+      "maxZ": -2463,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 95179,
+          "y": -52286
+        },
+        {
+          "x": 94747,
+          "y": -51982
+        },
+        {
+          "x": 94303,
+          "y": -52062
+        },
+        {
+          "x": 93927,
+          "y": -52458
+        },
+        {
+          "x": 94187,
+          "y": -53042
+        },
+        {
+          "x": 94707,
+          "y": -53150
+        },
+        {
+          "x": 95043,
+          "y": -53058
+        },
+        {
+          "x": 95211,
+          "y": -52546
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "name": "godad_swamp_monster24",
+      "minZ": -2550,
+      "maxZ": -2150,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 85757,
+          "y": -59957
+        },
+        {
+          "x": 86073,
+          "y": -59585
+        },
+        {
+          "x": 86085,
+          "y": -59117
+        },
+        {
+          "x": 85761,
+          "y": -58801
+        },
+        {
+          "x": 85177,
+          "y": -58893
+        },
+        {
+          "x": 84905,
+          "y": -59329
+        },
+        {
+          "x": 85229,
+          "y": -59869
+        }
+      ]
+    },
+    {
+      "id": 104,
+      "name": "godad_swamp_monster25",
+      "minZ": -2486,
+      "maxZ": -2286,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 81382,
+          "y": -63921
+        },
+        {
+          "x": 81826,
+          "y": -63537
+        },
+        {
+          "x": 81834,
+          "y": -62985
+        },
+        {
+          "x": 81298,
+          "y": -62773
+        },
+        {
+          "x": 80870,
+          "y": -62985
+        },
+        {
+          "x": 80798,
+          "y": -63309
+        },
+        {
+          "x": 80946,
+          "y": -63769
+        }
+      ]
+    },
+    {
+      "id": 105,
+      "name": "godad_swamp_monster26",
+      "minZ": -2819,
+      "maxZ": -2619,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 93421,
+          "y": -55220
+        },
+        {
+          "x": 94109,
+          "y": -55536
+        },
+        {
+          "x": 94601,
+          "y": -55164
+        },
+        {
+          "x": 94581,
+          "y": -54740
+        },
+        {
+          "x": 94185,
+          "y": -54360
+        },
+        {
+          "x": 93565,
+          "y": -54344
+        },
+        {
+          "x": 93365,
+          "y": -54760
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "name": "godad_swamp_monster3",
+      "minZ": -3335,
+      "maxZ": -2935,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 72376,
+          "y": -55558
+        },
+        {
+          "x": 72036,
+          "y": -54506
+        },
+        {
+          "x": 71188,
+          "y": -54130
+        },
+        {
+          "x": 70264,
+          "y": -54442
+        },
+        {
+          "x": 69748,
+          "y": -55206
+        },
+        {
+          "x": 69860,
+          "y": -56066
+        },
+        {
+          "x": 70708,
+          "y": -56830
+        },
+        {
+          "x": 71632,
+          "y": -56706
+        },
+        {
+          "x": 72132,
+          "y": -56258
+        }
+      ]
+    },
+    {
+      "id": 107,
+      "name": "godad_swamp_monster4",
+      "minZ": -3179,
+      "maxZ": -2979,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 76091,
+          "y": -53873
+        },
+        {
+          "x": 75447,
+          "y": -53721
+        },
+        {
+          "x": 75135,
+          "y": -54069
+        },
+        {
+          "x": 75047,
+          "y": -54749
+        },
+        {
+          "x": 75491,
+          "y": -55125
+        },
+        {
+          "x": 76171,
+          "y": -54993
+        },
+        {
+          "x": 76323,
+          "y": -54677
+        },
+        {
+          "x": 76339,
+          "y": -54281
+        }
+      ]
+    },
+    {
+      "id": 108,
+      "name": "godad_swamp_monster5",
+      "minZ": -3255,
+      "maxZ": -2955,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 74415,
+          "y": -51769
+        },
+        {
+          "x": 74351,
+          "y": -51081
+        },
+        {
+          "x": 74075,
+          "y": -50837
+        },
+        {
+          "x": 74007,
+          "y": -50597
+        },
+        {
+          "x": 73335,
+          "y": -50669
+        },
+        {
+          "x": 72983,
+          "y": -51393
+        },
+        {
+          "x": 73167,
+          "y": -51845
+        },
+        {
+          "x": 73995,
+          "y": -52025
+        }
+      ]
+    },
+    {
+      "id": 109,
+      "name": "godad_swamp_monster6",
+      "minZ": -3458,
+      "maxZ": -3158,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 73198,
+          "y": -44860
+        },
+        {
+          "x": 72682,
+          "y": -44392
+        },
+        {
+          "x": 71766,
+          "y": -44416
+        },
+        {
+          "x": 71314,
+          "y": -44836
+        },
+        {
+          "x": 71378,
+          "y": -45248
+        },
+        {
+          "x": 71430,
+          "y": -45960
+        },
+        {
+          "x": 71850,
+          "y": -46264
+        },
+        {
+          "x": 72594,
+          "y": -46236
+        },
+        {
+          "x": 73034,
+          "y": -45800
+        }
+      ]
+    },
+    {
+      "id": 110,
+      "name": "godad_swamp_monster7",
+      "minZ": -3418,
+      "maxZ": -3118,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 74049,
+          "y": -42558
+        },
+        {
+          "x": 73997,
+          "y": -41998
+        },
+        {
+          "x": 73513,
+          "y": -41622
+        },
+        {
+          "x": 73093,
+          "y": -41610
+        },
+        {
+          "x": 72537,
+          "y": -42338
+        },
+        {
+          "x": 72661,
+          "y": -42830
+        },
+        {
+          "x": 73325,
+          "y": -43018
+        },
+        {
+          "x": 73641,
+          "y": -42942
+        }
+      ]
+    },
+    {
+      "id": 111,
+      "name": "godad_swamp_monster8",
+      "minZ": -3410,
+      "maxZ": -3110,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 77309,
+          "y": -42410
+        },
+        {
+          "x": 76629,
+          "y": -41878
+        },
+        {
+          "x": 75557,
+          "y": -41990
+        },
+        {
+          "x": 74781,
+          "y": -42802
+        },
+        {
+          "x": 74745,
+          "y": -43802
+        },
+        {
+          "x": 75581,
+          "y": -44790
+        },
+        {
+          "x": 76761,
+          "y": -44770
+        },
+        {
+          "x": 77597,
+          "y": -44062
+        },
+        {
+          "x": 77641,
+          "y": -43006
+        }
+      ]
+    },
+    {
+      "id": 112,
+      "name": "godad_swamp_monster9",
+      "minZ": -3422,
+      "maxZ": -3122,
+      "skillId": 4644,
+      "skillLevel": 2,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_down",
+      "outline": [
+        {
+          "x": 80214,
+          "y": -42670
+        },
+        {
+          "x": 80438,
+          "y": -42094
+        },
+        {
+          "x": 80314,
+          "y": -41546
+        },
+        {
+          "x": 79614,
+          "y": -41342
+        },
+        {
+          "x": 78754,
+          "y": -41710
+        },
+        {
+          "x": 78662,
+          "y": -42230
+        },
+        {
+          "x": 79062,
+          "y": -42894
+        },
+        {
+          "x": 79758,
+          "y": -43070
+        },
+        {
+          "x": 79930,
+          "y": -42834
+        }
+      ]
+    },
+    {
+      "id": 113,
+      "name": "godad_swamp_pc1",
+      "minZ": -3375,
+      "maxZ": -2975,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 71030,
+          "y": -60113
+        },
+        {
+          "x": 70966,
+          "y": -59549
+        },
+        {
+          "x": 70250,
+          "y": -59173
+        },
+        {
+          "x": 69622,
+          "y": -59597
+        },
+        {
+          "x": 69634,
+          "y": -60261
+        },
+        {
+          "x": 70026,
+          "y": -60593
+        },
+        {
+          "x": 70566,
+          "y": -60601
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 114,
+      "name": "godad_swamp_pc10",
+      "minZ": -3370,
+      "maxZ": -3070,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 83118,
+          "y": -41483
+        },
+        {
+          "x": 82686,
+          "y": -40931
+        },
+        {
+          "x": 82046,
+          "y": -40887
+        },
+        {
+          "x": 82050,
+          "y": -41079
+        },
+        {
+          "x": 81734,
+          "y": -41263
+        },
+        {
+          "x": 81610,
+          "y": -41879
+        },
+        {
+          "x": 82366,
+          "y": -42299
+        },
+        {
+          "x": 82758,
+          "y": -42155
+        },
+        {
+          "x": 82910,
+          "y": -41879
+        },
+        {
+          "x": 83086,
+          "y": -41823
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 115,
+      "name": "godad_swamp_pc11",
+      "minZ": -3366,
+      "maxZ": -3066,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 81654,
+          "y": -45503
+        },
+        {
+          "x": 81886,
+          "y": -45267
+        },
+        {
+          "x": 82222,
+          "y": -44899
+        },
+        {
+          "x": 82266,
+          "y": -44547
+        },
+        {
+          "x": 82098,
+          "y": -44207
+        },
+        {
+          "x": 81506,
+          "y": -44063
+        },
+        {
+          "x": 80846,
+          "y": -44375
+        },
+        {
+          "x": 80786,
+          "y": -44795
+        },
+        {
+          "x": 81094,
+          "y": -45271
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 116,
+      "name": "godad_swamp_pc12",
+      "minZ": -2522,
+      "maxZ": -2222,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 79526,
+          "y": -51746
+        },
+        {
+          "x": 79638,
+          "y": -51098
+        },
+        {
+          "x": 79190,
+          "y": -50458
+        },
+        {
+          "x": 78398,
+          "y": -50694
+        },
+        {
+          "x": 78158,
+          "y": -51298
+        },
+        {
+          "x": 78570,
+          "y": -51934
+        },
+        {
+          "x": 79214,
+          "y": -51898
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 117,
+      "name": "godad_swamp_pc13",
+      "minZ": -2470,
+      "maxZ": -2170,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 83615,
+          "y": -50828
+        },
+        {
+          "x": 83507,
+          "y": -50428
+        },
+        {
+          "x": 83115,
+          "y": -50032
+        },
+        {
+          "x": 82447,
+          "y": -50180
+        },
+        {
+          "x": 82231,
+          "y": -50752
+        },
+        {
+          "x": 82535,
+          "y": -51328
+        },
+        {
+          "x": 82855,
+          "y": -51444
+        },
+        {
+          "x": 83535,
+          "y": -51204
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 118,
+      "name": "godad_swamp_pc14",
+      "minZ": -2458,
+      "maxZ": -2158,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 81946,
+          "y": -53719
+        },
+        {
+          "x": 81398,
+          "y": -53767
+        },
+        {
+          "x": 80642,
+          "y": -53691
+        },
+        {
+          "x": 79554,
+          "y": -54587
+        },
+        {
+          "x": 79782,
+          "y": -55123
+        },
+        {
+          "x": 79886,
+          "y": -56423
+        },
+        {
+          "x": 81054,
+          "y": -57231
+        },
+        {
+          "x": 81802,
+          "y": -57111
+        },
+        {
+          "x": 82970,
+          "y": -56139
+        },
+        {
+          "x": 82738,
+          "y": -54227
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 119,
+      "name": "godad_swamp_pc15",
+      "minZ": -2542,
+      "maxZ": -2242,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 78226,
+          "y": -58454
+        },
+        {
+          "x": 78206,
+          "y": -58026
+        },
+        {
+          "x": 77858,
+          "y": -57766
+        },
+        {
+          "x": 77370,
+          "y": -57814
+        },
+        {
+          "x": 77058,
+          "y": -58266
+        },
+        {
+          "x": 77374,
+          "y": -58806
+        },
+        {
+          "x": 77966,
+          "y": -58870
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 120,
+      "name": "godad_swamp_pc16",
+      "minZ": -2558,
+      "maxZ": -2258,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 77796,
+          "y": -61961
+        },
+        {
+          "x": 77836,
+          "y": -61333
+        },
+        {
+          "x": 77524,
+          "y": -60969
+        },
+        {
+          "x": 77100,
+          "y": -61041
+        },
+        {
+          "x": 76796,
+          "y": -61233
+        },
+        {
+          "x": 76728,
+          "y": -61865
+        },
+        {
+          "x": 77368,
+          "y": -62213
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 121,
+      "name": "godad_swamp_pc17",
+      "minZ": -2414,
+      "maxZ": -2114,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 82052,
+          "y": -59979
+        },
+        {
+          "x": 81588,
+          "y": -59123
+        },
+        {
+          "x": 80692,
+          "y": -59059
+        },
+        {
+          "x": 80152,
+          "y": -59707
+        },
+        {
+          "x": 80172,
+          "y": -60535
+        },
+        {
+          "x": 80824,
+          "y": -61043
+        },
+        {
+          "x": 81552,
+          "y": -60955
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 122,
+      "name": "godad_swamp_pc18",
+      "minZ": -2522,
+      "maxZ": -2222,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 85533,
+          "y": -63207
+        },
+        {
+          "x": 85685,
+          "y": -62647
+        },
+        {
+          "x": 85249,
+          "y": -62239
+        },
+        {
+          "x": 84589,
+          "y": -62535
+        },
+        {
+          "x": 84549,
+          "y": -63151
+        },
+        {
+          "x": 85101,
+          "y": -63443
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 123,
+      "name": "godad_swamp_pc19",
+      "minZ": -2462,
+      "maxZ": -2162,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 89512,
+          "y": -60985
+        },
+        {
+          "x": 89712,
+          "y": -60141
+        },
+        {
+          "x": 88888,
+          "y": -59441
+        },
+        {
+          "x": 87948,
+          "y": -59557
+        },
+        {
+          "x": 87620,
+          "y": -60545
+        },
+        {
+          "x": 88136,
+          "y": -61165
+        },
+        {
+          "x": 88544,
+          "y": -61437
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 124,
+      "name": "godad_swamp_pc2",
+      "minZ": -3191,
+      "maxZ": -2991,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 73522,
+          "y": -59473
+        },
+        {
+          "x": 73454,
+          "y": -58861
+        },
+        {
+          "x": 73194,
+          "y": -58629
+        },
+        {
+          "x": 72642,
+          "y": -58433
+        },
+        {
+          "x": 72110,
+          "y": -58501
+        },
+        {
+          "x": 71782,
+          "y": -59013
+        },
+        {
+          "x": 71922,
+          "y": -59817
+        },
+        {
+          "x": 72482,
+          "y": -60149
+        },
+        {
+          "x": 72986,
+          "y": -60085
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 125,
+      "name": "godad_swamp_pc20",
+      "minZ": -2574,
+      "maxZ": -2274,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 86034,
+          "y": -54576
+        },
+        {
+          "x": 85642,
+          "y": -54220
+        },
+        {
+          "x": 85238,
+          "y": -54224
+        },
+        {
+          "x": 84862,
+          "y": -54636
+        },
+        {
+          "x": 85082,
+          "y": -55248
+        },
+        {
+          "x": 85526,
+          "y": -55364
+        },
+        {
+          "x": 85950,
+          "y": -55020
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 126,
+      "name": "godad_swamp_pc22",
+      "minZ": -2767,
+      "maxZ": -2467,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 92777,
+          "y": -52363
+        },
+        {
+          "x": 91981,
+          "y": -51967
+        },
+        {
+          "x": 91281,
+          "y": -52519
+        },
+        {
+          "x": 91229,
+          "y": -53299
+        },
+        {
+          "x": 91385,
+          "y": -53679
+        },
+        {
+          "x": 92405,
+          "y": -53943
+        },
+        {
+          "x": 93025,
+          "y": -53439
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 127,
+      "name": "godad_swamp_pc23",
+      "minZ": -2763,
+      "maxZ": -2463,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 95179,
+          "y": -52286
+        },
+        {
+          "x": 94747,
+          "y": -51982
+        },
+        {
+          "x": 94303,
+          "y": -52062
+        },
+        {
+          "x": 93927,
+          "y": -52458
+        },
+        {
+          "x": 94187,
+          "y": -53042
+        },
+        {
+          "x": 94707,
+          "y": -53150
+        },
+        {
+          "x": 95043,
+          "y": -53058
+        },
+        {
+          "x": 95211,
+          "y": -52546
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 128,
+      "name": "godad_swamp_pc24",
+      "minZ": -2550,
+      "maxZ": -2150,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 85757,
+          "y": -59957
+        },
+        {
+          "x": 86073,
+          "y": -59585
+        },
+        {
+          "x": 86085,
+          "y": -59117
+        },
+        {
+          "x": 85761,
+          "y": -58801
+        },
+        {
+          "x": 85177,
+          "y": -58893
+        },
+        {
+          "x": 84905,
+          "y": -59329
+        },
+        {
+          "x": 85229,
+          "y": -59869
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 129,
+      "name": "godad_swamp_pc25",
+      "minZ": -2486,
+      "maxZ": -2286,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 81382,
+          "y": -63921
+        },
+        {
+          "x": 81826,
+          "y": -63537
+        },
+        {
+          "x": 81834,
+          "y": -62985
+        },
+        {
+          "x": 81298,
+          "y": -62773
+        },
+        {
+          "x": 80870,
+          "y": -62985
+        },
+        {
+          "x": 80798,
+          "y": -63309
+        },
+        {
+          "x": 80946,
+          "y": -63769
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 130,
+      "name": "godad_swamp_pc26",
+      "minZ": -2819,
+      "maxZ": -2619,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 93421,
+          "y": -55220
+        },
+        {
+          "x": 94109,
+          "y": -55536
+        },
+        {
+          "x": 94601,
+          "y": -55164
+        },
+        {
+          "x": 94581,
+          "y": -54740
+        },
+        {
+          "x": 94185,
+          "y": -54360
+        },
+        {
+          "x": 93565,
+          "y": -54344
+        },
+        {
+          "x": 93365,
+          "y": -54760
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 131,
+      "name": "godad_swamp_pc3",
+      "minZ": -3335,
+      "maxZ": -2935,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 72376,
+          "y": -55558
+        },
+        {
+          "x": 72036,
+          "y": -54506
+        },
+        {
+          "x": 71188,
+          "y": -54130
+        },
+        {
+          "x": 70264,
+          "y": -54442
+        },
+        {
+          "x": 69748,
+          "y": -55206
+        },
+        {
+          "x": 69860,
+          "y": -56066
+        },
+        {
+          "x": 70708,
+          "y": -56830
+        },
+        {
+          "x": 71632,
+          "y": -56706
+        },
+        {
+          "x": 72132,
+          "y": -56258
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 132,
+      "name": "godad_swamp_pc4",
+      "minZ": -3179,
+      "maxZ": -2979,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 76091,
+          "y": -53873
+        },
+        {
+          "x": 75447,
+          "y": -53721
+        },
+        {
+          "x": 75135,
+          "y": -54069
+        },
+        {
+          "x": 75047,
+          "y": -54749
+        },
+        {
+          "x": 75491,
+          "y": -55125
+        },
+        {
+          "x": 76171,
+          "y": -54993
+        },
+        {
+          "x": 76323,
+          "y": -54677
+        },
+        {
+          "x": 76339,
+          "y": -54281
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 133,
+      "name": "godad_swamp_pc5",
+      "minZ": -3255,
+      "maxZ": -2955,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 74415,
+          "y": -51769
+        },
+        {
+          "x": 74351,
+          "y": -51081
+        },
+        {
+          "x": 74075,
+          "y": -50837
+        },
+        {
+          "x": 74007,
+          "y": -50597
+        },
+        {
+          "x": 73335,
+          "y": -50669
+        },
+        {
+          "x": 72983,
+          "y": -51393
+        },
+        {
+          "x": 73167,
+          "y": -51845
+        },
+        {
+          "x": 73995,
+          "y": -52025
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 134,
+      "name": "godad_swamp_pc6",
+      "minZ": -3458,
+      "maxZ": -3158,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 73198,
+          "y": -44860
+        },
+        {
+          "x": 72682,
+          "y": -44392
+        },
+        {
+          "x": 71766,
+          "y": -44416
+        },
+        {
+          "x": 71314,
+          "y": -44836
+        },
+        {
+          "x": 71378,
+          "y": -45248
+        },
+        {
+          "x": 71430,
+          "y": -45960
+        },
+        {
+          "x": 71850,
+          "y": -46264
+        },
+        {
+          "x": 72594,
+          "y": -46236
+        },
+        {
+          "x": 73034,
+          "y": -45800
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 135,
+      "name": "godad_swamp_pc7",
+      "minZ": -3418,
+      "maxZ": -3118,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 74049,
+          "y": -42558
+        },
+        {
+          "x": 73997,
+          "y": -41998
+        },
+        {
+          "x": 73513,
+          "y": -41622
+        },
+        {
+          "x": 73093,
+          "y": -41610
+        },
+        {
+          "x": 72537,
+          "y": -42338
+        },
+        {
+          "x": 72661,
+          "y": -42830
+        },
+        {
+          "x": 73325,
+          "y": -43018
+        },
+        {
+          "x": 73641,
+          "y": -42942
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 136,
+      "name": "godad_swamp_pc8",
+      "minZ": -3410,
+      "maxZ": -3110,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 77309,
+          "y": -42410
+        },
+        {
+          "x": 76629,
+          "y": -41878
+        },
+        {
+          "x": 75557,
+          "y": -41990
+        },
+        {
+          "x": 74781,
+          "y": -42802
+        },
+        {
+          "x": 74745,
+          "y": -43802
+        },
+        {
+          "x": 75581,
+          "y": -44790
+        },
+        {
+          "x": 76761,
+          "y": -44770
+        },
+        {
+          "x": 77597,
+          "y": -44062
+        },
+        {
+          "x": 77641,
+          "y": -43006
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 137,
+      "name": "godad_swamp_pc9",
+      "minZ": -3422,
+      "maxZ": -3122,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 80214,
+          "y": -42670
+        },
+        {
+          "x": 80438,
+          "y": -42094
+        },
+        {
+          "x": 80314,
+          "y": -41546
+        },
+        {
+          "x": 79614,
+          "y": -41342
+        },
+        {
+          "x": 78754,
+          "y": -41710
+        },
+        {
+          "x": 78662,
+          "y": -42230
+        },
+        {
+          "x": 79062,
+          "y": -42894
+        },
+        {
+          "x": 79758,
+          "y": -43070
+        },
+        {
+          "x": 79930,
+          "y": -42834
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 138,
+      "name": "godad_swamp_pcr21",
+      "minZ": -2727,
+      "maxZ": -2427,
+      "skillId": 4148,
+      "skillLevel": 7,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 5000,
+      "tickMs": 5000,
+      "dmgPerTick": 48.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 90080,
+          "y": -52443
+        },
+        {
+          "x": 90212,
+          "y": -51947
+        },
+        {
+          "x": 89700,
+          "y": -51239
+        },
+        {
+          "x": 88928,
+          "y": -51583
+        },
+        {
+          "x": 88764,
+          "y": -51991
+        },
+        {
+          "x": 89008,
+          "y": -52687
+        },
+        {
+          "x": 89688,
+          "y": -52723
+        }
+      ],
+      "extraSkills": [
+        {
+          "skillId": 4146,
+          "skillLevel": 3,
+          "durationMs": 5000,
+          "tickMs": 0,
+          "dmgPerTick": 0.0,
+          "pDefMul": 0.77,
+          "abnormal": "pd_down"
+        }
+      ]
+    },
+    {
+      "id": 139,
+      "name": "lords_nonheal",
+      "minZ": -7265,
+      "maxZ": -7015,
+      "skillId": 4624,
+      "skillLevel": 9,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 185028,
+          "y": -89729
+        },
+        {
+          "x": 188398,
+          "y": -89741
+        },
+        {
+          "x": 188400,
+          "y": -88200
+        },
+        {
+          "x": 185026,
+          "y": -88192
+        }
+      ]
+    },
+    {
+      "id": 140,
+      "name": "lords_pddown",
+      "minZ": -7265,
+      "maxZ": -7015,
+      "skillId": 4145,
+      "skillLevel": 3,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_up",
+      "outline": [
+        {
+          "x": 185028,
+          "y": -89729
+        },
+        {
+          "x": 188398,
+          "y": -89741
+        },
+        {
+          "x": 188400,
+          "y": -88200
+        },
+        {
+          "x": 185026,
+          "y": -88192
+        }
+      ]
+    },
+    {
+      "id": 141,
+      "name": "lords_weakness",
+      "minZ": -7265,
+      "maxZ": -7015,
+      "skillId": 4146,
+      "skillLevel": 3,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "pd_down",
+      "outline": [
+        {
+          "x": 185028,
+          "y": -89729
+        },
+        {
+          "x": 188398,
+          "y": -89741
+        },
+        {
+          "x": 188400,
+          "y": -88200
+        },
+        {
+          "x": 185026,
+          "y": -88192
+        }
+      ]
+    },
+    {
+      "id": 142,
+      "name": "magistrates_nonheal",
+      "minZ": -7262,
+      "maxZ": -7012,
+      "skillId": 4624,
+      "skillLevel": 9,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 174822,
+          "y": -77261
+        },
+        {
+          "x": 176354,
+          "y": -77251
+        },
+        {
+          "x": 176342,
+          "y": -73817
+        },
+        {
+          "x": 174829,
+          "y": -73822
+        }
+      ]
+    },
+    {
+      "id": 143,
+      "name": "magistrates_pddown",
+      "minZ": -7262,
+      "maxZ": -7012,
+      "skillId": 4145,
+      "skillLevel": 3,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_up",
+      "outline": [
+        {
+          "x": 174822,
+          "y": -77261
+        },
+        {
+          "x": 176354,
+          "y": -77251
+        },
+        {
+          "x": 176342,
+          "y": -73817
+        },
+        {
+          "x": 174829,
+          "y": -73822
+        }
+      ]
+    },
+    {
+      "id": 144,
+      "name": "magistrates_weakness",
+      "minZ": -7262,
+      "maxZ": -7012,
+      "skillId": 4146,
+      "skillLevel": 3,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "pd_down",
+      "outline": [
+        {
+          "x": 174822,
+          "y": -77261
+        },
+        {
+          "x": 176354,
+          "y": -77251
+        },
+        {
+          "x": 176342,
+          "y": -73817
+        },
+        {
+          "x": 174829,
+          "y": -73822
+        }
+      ]
+    },
+    {
+      "id": 145,
+      "name": "savants_nonheal",
+      "minZ": -7262,
+      "maxZ": -7012,
+      "skillId": 4624,
+      "skillLevel": 9,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "heal_effect_down",
+      "outline": [
+        {
+          "x": 172411,
+          "y": -81083
+        },
+        {
+          "x": 173942,
+          "y": -81073
+        },
+        {
+          "x": 173931,
+          "y": -77639
+        },
+        {
+          "x": 172418,
+          "y": -77644
+        }
+      ]
+    },
+    {
+      "id": 146,
+      "name": "savants_pddown",
+      "minZ": -7262,
+      "maxZ": -7012,
+      "skillId": 4145,
+      "skillLevel": 3,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "attack_time_up",
+      "outline": [
+        {
+          "x": 172411,
+          "y": -81083
+        },
+        {
+          "x": 173942,
+          "y": -81073
+        },
+        {
+          "x": 173931,
+          "y": -77639
+        },
+        {
+          "x": 172418,
+          "y": -77644
+        }
+      ]
+    },
+    {
+      "id": 147,
+      "name": "savants_weakness",
+      "minZ": -7262,
+      "maxZ": -7012,
+      "skillId": 4146,
+      "skillLevel": 3,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 9000,
+      "defaultEnabled": false,
+      "durationMs": 5000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "pd_down",
+      "outline": [
+        {
+          "x": 172411,
+          "y": -81083
+        },
+        {
+          "x": 173942,
+          "y": -81073
+        },
+        {
+          "x": 173931,
+          "y": -77639
+        },
+        {
+          "x": 172418,
+          "y": -77644
+        }
+      ]
+    },
+    {
+      "id": 148,
+      "name": "spa_11",
+      "minZ": -3634,
+      "maxZ": -3434,
+      "skillId": 4559,
+      "skillLevel": 1,
+      "chance": 100,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 600000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "big_head",
+      "outline": [
+        {
+          "x": 141249,
+          "y": -109636
+        },
+        {
+          "x": 141473,
+          "y": -109798
+        },
+        {
+          "x": 141739,
+          "y": -109821
+        },
+        {
+          "x": 141924,
+          "y": -109669
+        },
+        {
+          "x": 142038,
+          "y": -109397
+        },
+        {
+          "x": 141852,
+          "y": -109130
+        },
+        {
+          "x": 141604,
+          "y": -109051
+        },
+        {
+          "x": 141321,
+          "y": -109091
+        },
+        {
+          "x": 141213,
+          "y": -109266
+        }
+      ]
+    },
+    {
+      "id": 149,
+      "name": "spa_21",
+      "minZ": -3668,
+      "maxZ": -3468,
+      "skillId": 4559,
+      "skillLevel": 1,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 600000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "big_head",
+      "outline": [
+        {
+          "x": 140174,
+          "y": -105832
+        },
+        {
+          "x": 140490,
+          "y": -105875
+        },
+        {
+          "x": 140962,
+          "y": -105738
+        },
+        {
+          "x": 141039,
+          "y": -105378
+        },
+        {
+          "x": 140872,
+          "y": -105119
+        },
+        {
+          "x": 140081,
+          "y": -105295
+        }
+      ]
+    },
+    {
+      "id": 150,
+      "name": "spa_31",
+      "minZ": -3724,
+      "maxZ": -3524,
+      "skillId": 4559,
+      "skillLevel": 1,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 600000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "big_head",
+      "outline": [
+        {
+          "x": 144927,
+          "y": -105193
+        },
+        {
+          "x": 145226,
+          "y": -105412
+        },
+        {
+          "x": 145576,
+          "y": -105344
+        },
+        {
+          "x": 145819,
+          "y": -104976
+        },
+        {
+          "x": 145575,
+          "y": -104555
+        },
+        {
+          "x": 145217,
+          "y": -104490
+        },
+        {
+          "x": 144935,
+          "y": -104684
+        },
+        {
+          "x": 144832,
+          "y": -104959
+        }
+      ]
+    },
+    {
+      "id": 151,
+      "name": "spa_41",
+      "minZ": -2871,
+      "maxZ": -2671,
+      "skillId": 4559,
+      "skillLevel": 1,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 600000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "big_head",
+      "outline": [
+        {
+          "x": 152081,
+          "y": -108262
+        },
+        {
+          "x": 152455,
+          "y": -108588
+        },
+        {
+          "x": 152835,
+          "y": -108448
+        },
+        {
+          "x": 152992,
+          "y": -108120
+        },
+        {
+          "x": 152817,
+          "y": -107670
+        },
+        {
+          "x": 152310,
+          "y": -107632
+        },
+        {
+          "x": 152069,
+          "y": -107905
+        }
+      ]
+    },
+    {
+      "id": 152,
+      "name": "spa_51",
+      "minZ": -2787,
+      "maxZ": -2587,
+      "skillId": 4559,
+      "skillLevel": 1,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 600000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "big_head",
+      "outline": [
+        {
+          "x": 155279,
+          "y": -105735
+        },
+        {
+          "x": 155448,
+          "y": -105880
+        },
+        {
+          "x": 155992,
+          "y": -105963
+        },
+        {
+          "x": 156201,
+          "y": -105790
+        },
+        {
+          "x": 156133,
+          "y": -105320
+        },
+        {
+          "x": 155896,
+          "y": -105229
+        },
+        {
+          "x": 155459,
+          "y": -105254
+        },
+        {
+          "x": 155283,
+          "y": -105478
+        }
+      ]
+    },
+    {
+      "id": 153,
+      "name": "spa_61",
+      "minZ": -2717,
+      "maxZ": -2517,
+      "skillId": 4559,
+      "skillLevel": 1,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 600000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "big_head",
+      "outline": [
+        {
+          "x": 156838,
+          "y": -109948
+        },
+        {
+          "x": 157133,
+          "y": -110046
+        },
+        {
+          "x": 157436,
+          "y": -109918
+        },
+        {
+          "x": 157491,
+          "y": -109405
+        },
+        {
+          "x": 157197,
+          "y": -109197
+        },
+        {
+          "x": 156843,
+          "y": -109261
+        },
+        {
+          "x": 156683,
+          "y": -109569
+        }
+      ]
+    },
+    {
+      "id": 154,
+      "name": "spa_71",
+      "minZ": -1609,
+      "maxZ": -1409,
+      "skillId": 4559,
+      "skillLevel": 1,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 600000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "big_head",
+      "outline": [
+        {
+          "x": 152063,
+          "y": -116732
+        },
+        {
+          "x": 152505,
+          "y": -116982
+        },
+        {
+          "x": 152904,
+          "y": -116927
+        },
+        {
+          "x": 153020,
+          "y": -116469
+        },
+        {
+          "x": 152881,
+          "y": -116221
+        },
+        {
+          "x": 152555,
+          "y": -116100
+        },
+        {
+          "x": 152285,
+          "y": -116160
+        },
+        {
+          "x": 152099,
+          "y": -116415
+        }
+      ]
+    },
+    {
+      "id": 155,
+      "name": "spa_81",
+      "minZ": -1694,
+      "maxZ": -1494,
+      "skillId": 4559,
+      "skillLevel": 1,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 600000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "big_head",
+      "outline": [
+        {
+          "x": 152683,
+          "y": -112829
+        },
+        {
+          "x": 152796,
+          "y": -113129
+        },
+        {
+          "x": 153125,
+          "y": -113339
+        },
+        {
+          "x": 153557,
+          "y": -113190
+        },
+        {
+          "x": 153649,
+          "y": -112721
+        },
+        {
+          "x": 153344,
+          "y": -112385
+        },
+        {
+          "x": 152937,
+          "y": -112409
+        }
+      ]
+    },
+    {
+      "id": 156,
+      "name": "spa_91",
+      "minZ": -1979,
+      "maxZ": -1779,
+      "skillId": 4559,
+      "skillLevel": 1,
+      "chance": 70,
+      "initialDelayMs": 1000,
+      "reuseMs": 9000,
+      "defaultEnabled": true,
+      "durationMs": 600000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": null,
+      "abnormal": "big_head",
+      "outline": [
+        {
+          "x": 157444,
+          "y": -115790
+        },
+        {
+          "x": 157774,
+          "y": -115907
+        },
+        {
+          "x": 158174,
+          "y": -115759
+        },
+        {
+          "x": 158017,
+          "y": -114971
+        },
+        {
+          "x": 157625,
+          "y": -114984
+        },
+        {
+          "x": 157439,
+          "y": -115101
+        }
+      ]
     }
   ]
 }

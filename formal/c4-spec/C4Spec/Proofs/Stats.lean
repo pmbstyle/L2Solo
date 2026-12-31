@@ -1053,7 +1053,7 @@ theorem weightGrade_below_lv4_effects {load maxLoad : Rat} (h : weightGrade load
   rcases hc with h' | h' | h' | h' <;> rw [h'] <;> decide
 
 theorem weight_canonical_parity_divergence :
-    weightRegenPct 3 ≠ C4Spec.Inventory.weightPenaltyRegenPct 3 ∧
+    weightRegenPct 3 = C4Spec.Inventory.weightPenaltyRegenPct 3 ∧
     weightBlocksCombat 3 ≠ C4Spec.Inventory.weightPenaltyBlocksCombat 3 ∧
     weightWireRunSpdPct 4 ≠ C4Spec.Inventory.weightPenaltyWireRunSpdPct 4 := by decide
 

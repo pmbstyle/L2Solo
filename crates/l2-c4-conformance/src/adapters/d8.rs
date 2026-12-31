@@ -669,3 +669,36 @@ fn data_c4_table_schema(vector: &Value) -> Outcome {
         inputs
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn rng_roll_semantics_hit_uses_c4_curve_and_30_pct_floor() {
+        let cold_low = json!({
+            "inputs": { "kind": "hit", "accuracy": 0.0, "evasion": 100.0, "roll": 0.30, "mode": "cold" },
+            "expected": { "chance": 0.30, "hit": false }
+        });
+        let hot_night = json!({
+            "inputs": {
+                "kind": "hit",
+                "accuracy": 80.0,
+                "evasion": 100.0,
+                "roll": 0.50,
+                "mode": "hot",
+                "context": { "behind": false, "front": true, "night": true },
+                "zDiff": 0.0
+            },
+            "expected": { "chance": 0.5085375171909481, "hit": true }
+        });
+        let neg_old_floor = json!({
+            "inputs": { "kind": "hit", "accuracy": 0.0, "evasion": 100.0, "roll": 0.20, "mode": "cold" },
+            "expected": { "chance": 0.20, "hit": false }
+        });
+        assert_eq!(rng_roll_semantics(&cold_low), Outcome::Pass);
+        assert_eq!(rng_roll_semantics(&hot_night), Outcome::Pass);
+        assert!(matches!(rng_roll_semantics(&neg_old_floor), Outcome::Fail(_)));
+    }
+}

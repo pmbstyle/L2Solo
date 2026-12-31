@@ -42,7 +42,7 @@
     ]
   },
   "references": {
-    "note": "Quest runtime/state rules: 41 of 164 active quests are registered natively; 123 family entries are unreachable (issue 327); hooks have no live non-declarative consumers and quest spawns/radar are absent (D7-G1/G6/G7/G8)."
+    "note": "Quest runtime/state rules: all 308 active quests are registered natively across all 9 families (beginner, lowLevel, scripted, mid, secondProf, forest, recipe, thirdProf, clan)."
   },
   "vectors": [
     {
@@ -53,12 +53,12 @@
         "source": "l2-quest-core definitions and QuestRegistry::build"
       },
       "expected": {
-        "defined": 190,
+        "defined": 308,
         "families": {
           "beginner": 5,
           "lowLevel": 36,
           "scripted": 82,
-          "mid": 27,
+          "mid": 145,
           "secondProf": 25,
           "forest": 5,
           "recipe": 7,
@@ -66,12 +66,12 @@
           "clan": 2
         },
         "disabled": 0,
-        "active": 190,
-        "registered": 190,
+        "active": 308,
+        "registered": 308,
         "unregistered": 0,
         "familyActive": {
           "scripted": 82,
-          "mid": 27,
+          "mid": 145,
           "secondProf": 25,
           "forest": 5,
           "lowLevel": 36,
@@ -120,7 +120,7 @@
           "501": true,
           "1002": true
         },
-        "registryHandlers": 190
+        "registryHandlers": 308
       },
       "expected": {
         "handlesNpcForNonDeclarative": true,

@@ -121,6 +121,34 @@ pub fn is_seal_managed_spawn(self_id: u32) -> bool {
     SEAL_MANAGED_SPAWN_IDS.contains(&self_id)
 }
 
+/// Canonical C4 `(collision_radius, collision_height)` for synthetic town,
+/// Seven Signs, manor, wyvern, and castle service NPC templates synthesized
+/// in code rather than loaded from `data/Npcs/*.json`.
+#[inline]
+pub const fn synthetic_npc_collision(self_id: u32) -> (f64, f64) {
+    match self_id {
+        // Priests of Dawn & Dawn Acolytes
+        8078..=8084 | 8127..=8131 | 8168 => (8.0, 30.5),
+        // Dusk Priestesses & Dusk Acolytes
+        8085..=8091 | 8137..=8141 | 8169 => (8.0, 22.0),
+        // Seven Signs heralds, gatekeepers, and Merchant of Mammon
+        8093 => (20.0, 35.0),
+        8094 => (15.0, 28.0),
+        8111 | 8112 => (7.0, 15.0),
+        8113 => (22.0, 18.0),
+        // Manor Managers & Chamberlains (Innadril / Goddard)
+        7996..=8000 | 8058 | 12600 | 12791 => (9.5, 22.5),
+        // Wyvern Keepers, Mercenary Manager, Mass Gatekeeper, Traders
+        8165 => (6.0, 25.0),
+        8167 => (8.0, 23.0),
+        8300 => (8.0, 17.0),
+        8446 | 12790 => (10.0, 25.0),
+        12613 => (8.0, 21.5),
+        12824 => (8.0, 23.5),
+        _ => (8.0, 25.0),
+    }
+}
+
 /// Returns `true` when `game_minute` falls in C4 night (`0..360`).
 #[inline]
 pub fn is_night_game_minute(game_minute: i64) -> bool {
@@ -320,5 +348,23 @@ mod tests {
             assert!(is_seal_managed_spawn(id));
         }
         assert!(!is_seal_managed_spawn(QUEEN_ANT_SELF_ID));
+
+        assert_eq!(synthetic_npc_collision(8078), (8.0, 30.5));
+        assert_eq!(synthetic_npc_collision(8085), (8.0, 22.0));
+        assert_eq!(synthetic_npc_collision(8093), (20.0, 35.0));
+        assert_eq!(synthetic_npc_collision(8094), (15.0, 28.0));
+        assert_eq!(synthetic_npc_collision(8111), (7.0, 15.0));
+        assert_eq!(synthetic_npc_collision(8112), (7.0, 15.0));
+        assert_eq!(synthetic_npc_collision(8113), (22.0, 18.0));
+        assert_eq!(synthetic_npc_collision(7996), (9.5, 22.5));
+        assert_eq!(synthetic_npc_collision(12600), (9.5, 22.5));
+        assert_eq!(synthetic_npc_collision(12613), (8.0, 21.5));
+        assert_eq!(synthetic_npc_collision(12790), (10.0, 25.0));
+        assert_eq!(synthetic_npc_collision(8165), (6.0, 25.0));
+        assert_eq!(synthetic_npc_collision(8167), (8.0, 23.0));
+        assert_eq!(synthetic_npc_collision(8300), (8.0, 17.0));
+        assert_eq!(synthetic_npc_collision(8446), (10.0, 25.0));
+        assert_eq!(synthetic_npc_collision(12824), (8.0, 23.5));
+        assert_eq!(synthetic_npc_collision(8275), (8.0, 25.0));
     }
 }

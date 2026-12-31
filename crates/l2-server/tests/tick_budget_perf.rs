@@ -138,7 +138,12 @@ impl BenchPlayerClient {
         }
 
         let mut w = PacketWriter::new(0x08);
-        w.write_s(account).write_d(key2).write_d(key1);
+        w.write_s(account)
+            .write_d(key2)
+            .write_d(key1)
+            .write_d(key1)
+            .write_d(key2)
+            .write_d(0);
         client.send(w.finish(false));
         let _ = client.recv_until(0x13);
 

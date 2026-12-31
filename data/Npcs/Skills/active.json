@@ -200,7 +200,7 @@
       {
         "level": 10,
         "power": 122,
-        "mp": 112,
+        "mp": 113,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -233,7 +233,7 @@
     },
     "time": {
       "hitTime": 1300,
-      "reuse": 8000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -257,7 +257,7 @@
     },
     "time": {
       "hitTime": 2200,
-      "reuse": 8000,
+      "reuse": 0,
       "buff": 120000
     },
     "levels": [
@@ -281,7 +281,7 @@
     },
     "time": {
       "hitTime": 1700,
-      "reuse": 8000,
+      "reuse": 0,
       "buff": 120000
     },
     "levels": [
@@ -368,7 +368,7 @@
       {
         "level": 8,
         "power": 138,
-        "mp": 128,
+        "mp": 138,
         "hp": 0,
         "itemId": 0,
         "itemCount": 0
@@ -2272,6 +2272,390 @@
     ]
   },
   {
+    "selfId": 4073,
+    "template": {
+      "name": "Shock",
+      "passive": false,
+      "spell": false,
+      "distance": 40
+    },
+    "time": {
+      "hitTime": 1000,
+      "reuse": 6000,
+      "buff": 9000
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 16,
+        "mp": 14,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 35,
+        "mp": 22,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 73,
+        "mp": 31,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 139,
+        "mp": 43,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 241,
+        "mp": 55,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 379,
+        "mp": 68,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 542,
+        "mp": 79,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 626,
+        "mp": 84,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 704,
+        "mp": 89,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 10,
+        "power": 774,
+        "mp": 92,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 11,
+        "power": 829,
+        "mp": 94,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 12,
+        "power": 873,
+        "mp": 95,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4078,
+    "template": {
+      "name": "NPC Flamestrike",
+      "passive": false,
+      "spell": true,
+      "distance": 500
+    },
+    "time": {
+      "hitTime": 4000,
+      "reuse": 8000,
+      "buff": 0
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 9,
+        "mp": 18,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 4,
+        "mpConsume2": 14
+      },
+      {
+        "level": 2,
+        "power": 13,
+        "mp": 29,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 6,
+        "mpConsume2": 23
+      },
+      {
+        "level": 3,
+        "power": 19,
+        "mp": 40,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 8,
+        "mpConsume2": 32
+      },
+      {
+        "level": 4,
+        "power": 26,
+        "mp": 53,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 11,
+        "mpConsume2": 42
+      },
+      {
+        "level": 5,
+        "power": 34,
+        "mp": 68,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 14,
+        "mpConsume2": 54
+      },
+      {
+        "level": 6,
+        "power": 43,
+        "mp": 83,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 17,
+        "mpConsume2": 66
+      },
+      {
+        "level": 7,
+        "power": 51,
+        "mp": 98,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 20,
+        "mpConsume2": 78
+      },
+      {
+        "level": 8,
+        "power": 55,
+        "mp": 104,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 21,
+        "mpConsume2": 83
+      },
+      {
+        "level": 9,
+        "power": 58,
+        "mp": 109,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 22,
+        "mpConsume2": 87
+      },
+      {
+        "level": 10,
+        "power": 61,
+        "mp": 113,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 23,
+        "mpConsume2": 90
+      },
+      {
+        "level": 11,
+        "power": 63,
+        "mp": 115,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 23,
+        "mpConsume2": 92
+      },
+      {
+        "level": 12,
+        "power": 65,
+        "mp": 117,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 24,
+        "mpConsume2": 93
+      }
+    ]
+  },
+  {
+    "selfId": 4087,
+    "template": {
+      "name": "NPC Blaze",
+      "passive": false,
+      "spell": true,
+      "distance": 600
+    },
+    "time": {
+      "hitTime": 4000,
+      "reuse": 8000,
+      "buff": 0
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 18,
+        "mp": 13,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 10
+      },
+      {
+        "level": 2,
+        "power": 26,
+        "mp": 20,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 4,
+        "mpConsume2": 16
+      },
+      {
+        "level": 3,
+        "power": 38,
+        "mp": 27,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 6,
+        "mpConsume2": 21
+      },
+      {
+        "level": 4,
+        "power": 52,
+        "mp": 35,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 7,
+        "mpConsume2": 28
+      },
+      {
+        "level": 5,
+        "power": 68,
+        "mp": 45,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 9,
+        "mpConsume2": 36
+      },
+      {
+        "level": 6,
+        "power": 85,
+        "mp": 55,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 11,
+        "mpConsume2": 44
+      },
+      {
+        "level": 7,
+        "power": 102,
+        "mp": 65,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 13,
+        "mpConsume2": 52
+      },
+      {
+        "level": 8,
+        "power": 110,
+        "mp": 69,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 14,
+        "mpConsume2": 55
+      },
+      {
+        "level": 9,
+        "power": 116,
+        "mp": 73,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 15,
+        "mpConsume2": 58
+      },
+      {
+        "level": 10,
+        "power": 122,
+        "mp": 75,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 15,
+        "mpConsume2": 60
+      },
+      {
+        "level": 11,
+        "power": 126,
+        "mp": 77,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 16,
+        "mpConsume2": 61
+      },
+      {
+        "level": 12,
+        "power": 129,
+        "mp": 78,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 16,
+        "mpConsume2": 62
+      }
+    ]
+  },
+  {
     "selfId": 4151,
     "template": {
       "name": "NPC Windstrike - Magic",
@@ -2281,7 +2665,7 @@
     },
     "time": {
       "hitTime": 4000,
-      "reuse": 3000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -2393,7 +2777,7 @@
     },
     "time": {
       "hitTime": 4000,
-      "reuse": 3000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -2505,7 +2889,7 @@
     },
     "time": {
       "hitTime": 3100,
-      "reuse": 3000,
+      "reuse": 0,
       "buff": 120000
     },
     "levels": [
@@ -2617,7 +3001,7 @@
     },
     "time": {
       "hitTime": 4000,
-      "reuse": 3000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -2729,7 +3113,7 @@
     },
     "time": {
       "hitTime": 4000,
-      "reuse": 3000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -2841,7 +3225,7 @@
     },
     "time": {
       "hitTime": 4000,
-      "reuse": 3000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -2953,7 +3337,7 @@
     },
     "time": {
       "hitTime": 4000,
-      "reuse": 3000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -3065,7 +3449,7 @@
     },
     "time": {
       "hitTime": 1500,
-      "reuse": 1000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -3168,6 +3552,166 @@
     ]
   },
   {
+    "selfId": 4217,
+    "template": {
+      "name": "Zaken Range Teleport PC",
+      "passive": false,
+      "spell": false,
+      "distance": 800
+    },
+    "time": {
+      "hitTime": 2900,
+      "reuse": 0,
+      "buff": 0
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4235,
+    "template": {
+      "name": "Devastated Recall",
+      "passive": false,
+      "spell": false,
+      "distance": -1
+    },
+    "time": {
+      "hitTime": 15000,
+      "reuse": 0,
+      "buff": 0
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4244,
+    "template": {
+      "name": "NPC Wild Sweep",
+      "passive": false,
+      "spell": false,
+      "distance": 40
+    },
+    "time": {
+      "hitTime": 1000,
+      "reuse": 6000,
+      "buff": 0
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 46,
+        "mp": 14,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 105,
+        "mp": 22,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 219,
+        "mp": 31,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 417,
+        "mp": 43,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 722,
+        "mp": 55,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1136,
+        "mp": 68,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 1626,
+        "mp": 79,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 1876,
+        "mp": 84,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 2112,
+        "mp": 89,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 10,
+        "power": 2320,
+        "mp": 92,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 11,
+        "power": 2487,
+        "mp": 94,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 12,
+        "power": 2617,
+        "mp": 95,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
     "selfId": 4247,
     "template": {
       "name": "NPC Windstrike - Slow",
@@ -3177,7 +3721,7 @@
     },
     "time": {
       "hitTime": 2000,
-      "reuse": 8000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -3289,7 +3833,7 @@
     },
     "time": {
       "hitTime": 2000,
-      "reuse": 8000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -3396,12 +3940,12 @@
     "template": {
       "name": "Decrease Speed",
       "passive": false,
-      "spell": false,
+      "spell": true,
       "distance": 1000
     },
     "time": {
       "hitTime": 1500,
-      "reuse": 8000,
+      "reuse": 0,
       "buff": 120000
     },
     "levels": [
@@ -3513,7 +4057,7 @@
     },
     "time": {
       "hitTime": 2000,
-      "reuse": 8000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -3625,7 +4169,7 @@
     },
     "time": {
       "hitTime": 2000,
-      "reuse": 8000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -3737,7 +4281,7 @@
     },
     "time": {
       "hitTime": 2000,
-      "reuse": 8000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -3849,7 +4393,7 @@
     },
     "time": {
       "hitTime": 2000,
-      "reuse": 8000,
+      "reuse": 0,
       "buff": 0
     },
     "levels": [
@@ -4176,61 +4720,874 @@
     ]
   },
   {
-    "selfId": 4710,
-    "template": { "name": "Wild Stun", "passive": false, "spell": false, "distance": 40 },
-    "time": { "hitTime": 1100, "reuse": 12000, "buff": 9000 },
-    "levels": [{ "level": 1, "power": 16, "mp": 3, "hp": 0, "itemId": 0, "itemCount": 0 }]
+    "selfId": 4262,
+    "template": {
+      "name": "Holiday Wind Walk",
+      "passive": false,
+      "spell": true,
+      "distance": 400
+    },
+    "time": {
+      "hitTime": 500,
+      "reuse": 0,
+      "buff": 1200000
+    },
+    "levels": [
+      {
+        "level": 2,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "magicLevel": 30
+      }
+    ]
   },
   {
-    "selfId": 4711,
-    "template": { "name": "Wild Defense", "passive": false, "spell": false, "distance": -1 },
-    "time": { "hitTime": 1100, "reuse": 1200000, "buff": 30000 },
-    "levels": [{ "level": 1, "power": 0, "mp": 46, "hp": 0, "itemId": 0, "itemCount": 0 }]
+    "selfId": 4265,
+    "template": {
+      "name": "Holiday Might",
+      "passive": false,
+      "spell": true,
+      "distance": 400
+    },
+    "time": {
+      "hitTime": 500,
+      "reuse": 0,
+      "buff": 1200000
+    },
+    "levels": [
+      {
+        "level": 3,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "magicLevel": 40
+      }
+    ]
   },
   {
-    "selfId": 4712,
-    "template": { "name": "Bright Burst", "passive": false, "spell": true, "distance": 600 },
-    "time": { "hitTime": 1500, "reuse": 0, "buff": 0 },
-    "levels": [{ "level": 1, "power": 6, "mp": 6, "hp": 0, "itemId": 0, "itemCount": 0 }]
+    "selfId": 4266,
+    "template": {
+      "name": "Holiday Shield",
+      "passive": false,
+      "spell": true,
+      "distance": 400
+    },
+    "time": {
+      "hitTime": 500,
+      "reuse": 0,
+      "buff": 1200000
+    },
+    "levels": [
+      {
+        "level": 3,
+        "power": 0,
+        "mp": 0,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "magicLevel": 44
+      }
+    ]
   },
   {
-    "selfId": 4713,
-    "template": { "name": "Bright Heal", "passive": false, "spell": true, "distance": 0 },
-    "time": { "hitTime": 3000, "reuse": 12000, "buff": 0 },
-    "levels": [{ "level": 1, "power": 33, "mp": 5, "hp": 0, "itemId": 0, "itemCount": 0 }]
+    "selfId": 4572,
+    "template": {
+      "name": "NPC Triple Sonic Slash",
+      "passive": false,
+      "spell": false,
+      "distance": 40
+    },
+    "time": {
+      "hitTime": 1800,
+      "reuse": 30000,
+      "buff": 0
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 92,
+        "mp": 27,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 210,
+        "mp": 44,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 438,
+        "mp": 62,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 833,
+        "mp": 85,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 1443,
+        "mp": 109,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 2272,
+        "mp": 135,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 3252,
+        "mp": 157,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 3752,
+        "mp": 168,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 4224,
+        "mp": 177,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 10,
+        "power": 4640,
+        "mp": 183,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 11,
+        "power": 4974,
+        "mp": 187,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 12,
+        "power": 5233,
+        "mp": 189,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
   },
   {
     "selfId": 4708,
-    "template": { "name": "Cursed Strike", "passive": false, "spell": false, "distance": 40 },
-    "time": { "hitTime": 2000, "reuse": 10000, "buff": 9000 },
+    "template": {
+      "name": "Cursed Strike",
+      "passive": false,
+      "spell": false,
+      "distance": 40
+    },
+    "time": {
+      "hitTime": 2000,
+      "reuse": 10000,
+      "buff": 9000
+    },
     "levels": [
-      { "level": 1, "power": 1046, "mp": 65, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 2, "power": 1230, "mp": 69, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 3, "power": 1425, "mp": 74, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 4, "power": 1626, "mp": 79, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 5, "power": 1727, "mp": 81, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 6, "power": 1827, "mp": 83, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 7, "power": 1925, "mp": 85, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 8, "power": 2020, "mp": 87, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 9, "power": 2067, "mp": 88, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 10, "power": 2112, "mp": 89, "hp": 0, "itemId": 0, "itemCount": 0 }
+      {
+        "level": 1,
+        "power": 1046,
+        "mp": 65,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 1230,
+        "mp": 69,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 1425,
+        "mp": 74,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 1626,
+        "mp": 79,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 1727,
+        "mp": 81,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 1827,
+        "mp": 83,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 1925,
+        "mp": 85,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 2020,
+        "mp": 87,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 2067,
+        "mp": 88,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 10,
+        "power": 2112,
+        "mp": 89,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
     ]
   },
   {
     "selfId": 4709,
-    "template": { "name": "Cursed Blow", "passive": false, "spell": false, "distance": 40 },
-    "time": { "hitTime": 2000, "reuse": 10000, "buff": 0 },
+    "template": {
+      "name": "Cursed Blow",
+      "passive": false,
+      "spell": false,
+      "distance": 40
+    },
+    "time": {
+      "hitTime": 2000,
+      "reuse": 10000,
+      "buff": 0
+    },
     "levels": [
-      { "level": 1, "power": 4181, "mp": 65, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 2, "power": 4920, "mp": 69, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 3, "power": 5700, "mp": 74, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 4, "power": 6503, "mp": 79, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 5, "power": 6906, "mp": 81, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 6, "power": 7305, "mp": 83, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 7, "power": 7698, "mp": 85, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 8, "power": 8079, "mp": 87, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 9, "power": 8265, "mp": 88, "hp": 0, "itemId": 0, "itemCount": 0 },
-      { "level": 10, "power": 8447, "mp": 89, "hp": 0, "itemId": 0, "itemCount": 0 }
+      {
+        "level": 1,
+        "power": 4181,
+        "mp": 65,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 4920,
+        "mp": 69,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 5700,
+        "mp": 74,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 6503,
+        "mp": 79,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 6906,
+        "mp": 81,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 7305,
+        "mp": 83,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 7698,
+        "mp": 85,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 8079,
+        "mp": 87,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 8265,
+        "mp": 88,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 10,
+        "power": 8447,
+        "mp": 89,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4710,
+    "template": {
+      "name": "Wild Stun",
+      "passive": false,
+      "spell": false,
+      "distance": 40
+    },
+    "time": {
+      "hitTime": 1100,
+      "reuse": 12000,
+      "buff": 9000
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 16,
+        "mp": 3,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 35,
+        "mp": 5,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 73,
+        "mp": 7,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 138,
+        "mp": 9,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 238,
+        "mp": 12,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 375,
+        "mp": 14,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 537,
+        "mp": 17,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 619,
+        "mp": 18,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 697,
+        "mp": 18,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 10,
+        "power": 766,
+        "mp": 19,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 11,
+        "power": 821,
+        "mp": 20,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 12,
+        "power": 864,
+        "mp": 20,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4711,
+    "template": {
+      "name": "Wild Defense",
+      "passive": false,
+      "spell": false,
+      "distance": -1
+    },
+    "time": {
+      "hitTime": 1100,
+      "reuse": 1200000,
+      "buff": 30000
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 0,
+        "mp": 46,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 0,
+        "mp": 76,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 3,
+        "power": 0,
+        "mp": 104,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 4,
+        "power": 0,
+        "mp": 139,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 5,
+        "power": 0,
+        "mp": 179,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 6,
+        "power": 0,
+        "mp": 220,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 7,
+        "power": 0,
+        "mp": 258,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 8,
+        "power": 0,
+        "mp": 275,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 9,
+        "power": 0,
+        "mp": 288,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 10,
+        "power": 0,
+        "mp": 298,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 11,
+        "power": 0,
+        "mp": 305,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 12,
+        "power": 0,
+        "mp": 309,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      }
+    ]
+  },
+  {
+    "selfId": 4712,
+    "template": {
+      "name": "Bright Burst",
+      "passive": false,
+      "spell": true,
+      "distance": 600
+    },
+    "time": {
+      "hitTime": 1500,
+      "reuse": 0,
+      "buff": 0
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 6,
+        "mp": 6,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 9,
+        "mp": 6,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 2,
+        "mpConsume2": 4
+      },
+      {
+        "level": 3,
+        "power": 13,
+        "mp": 7,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 2,
+        "mpConsume2": 5
+      },
+      {
+        "level": 4,
+        "power": 17,
+        "mp": 7,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 2,
+        "mpConsume2": 5
+      },
+      {
+        "level": 5,
+        "power": 23,
+        "mp": 8,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 5
+      },
+      {
+        "level": 6,
+        "power": 28,
+        "mp": 8,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 5
+      },
+      {
+        "level": 7,
+        "power": 34,
+        "mp": 9,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 6
+      },
+      {
+        "level": 8,
+        "power": 36,
+        "mp": 9,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 6
+      },
+      {
+        "level": 9,
+        "power": 39,
+        "mp": 10,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 7
+      },
+      {
+        "level": 10,
+        "power": 41,
+        "mp": 10,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 7
+      },
+      {
+        "level": 11,
+        "power": 42,
+        "mp": 11,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 8
+      },
+      {
+        "level": 12,
+        "power": 43,
+        "mp": 11,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 8
+      }
+    ]
+  },
+  {
+    "selfId": 4713,
+    "template": {
+      "name": "Bright Heal",
+      "passive": false,
+      "spell": true,
+      "distance": 0
+    },
+    "time": {
+      "hitTime": 3000,
+      "reuse": 12000,
+      "buff": 0
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 33,
+        "mp": 5,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0
+      },
+      {
+        "level": 2,
+        "power": 61,
+        "mp": 9,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 2,
+        "mpConsume2": 7
+      },
+      {
+        "level": 3,
+        "power": 98,
+        "mp": 12,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 9
+      },
+      {
+        "level": 4,
+        "power": 145,
+        "mp": 15,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 3,
+        "mpConsume2": 12
+      },
+      {
+        "level": 5,
+        "power": 198,
+        "mp": 19,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 4,
+        "mpConsume2": 15
+      },
+      {
+        "level": 6,
+        "power": 251,
+        "mp": 23,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 5,
+        "mpConsume2": 18
+      },
+      {
+        "level": 7,
+        "power": 298,
+        "mp": 27,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 6,
+        "mpConsume2": 21
+      },
+      {
+        "level": 8,
+        "power": 316,
+        "mp": 28,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 6,
+        "mpConsume2": 22
+      },
+      {
+        "level": 9,
+        "power": 330,
+        "mp": 30,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 6,
+        "mpConsume2": 24
+      },
+      {
+        "level": 10,
+        "power": 338,
+        "mp": 30,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 6,
+        "mpConsume2": 24
+      },
+      {
+        "level": 11,
+        "power": 342,
+        "mp": 32,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 7,
+        "mpConsume2": 25
+      },
+      {
+        "level": 12,
+        "power": 341,
+        "mp": 32,
+        "hp": 0,
+        "itemId": 0,
+        "itemCount": 0,
+        "mpConsume1": 7,
+        "mpConsume2": 25
+      }
     ]
   }
 ]

@@ -523,5 +523,20 @@
     "npcId": 5317,
     "skillId": 4297,
     "level": 1
+  },
+  {
+    "npcId": 1524,
+    "skillId": 4103,
+    "level": 2
+  },
+  {
+    "npcId": 1531,
+    "skillId": 4103,
+    "level": 2
+  },
+  {
+    "npcId": 1539,
+    "skillId": 4103,
+    "level": 2
   }
 ]

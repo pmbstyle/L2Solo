@@ -3617,7 +3617,7 @@ mod tests {
 
     #[test]
     fn q325_unstarted_non_start_npc_cannot_talk_or_show_quest() {
-        let q325 = low_level_defs::find(325).unwrap();
+        let q325 = low_level_defs::definitions().iter().find(|d| d.id == 325).unwrap();
         let names = stub_names();
         let mut zero_rng = || 0.0;
         let mut ctx = base_ctx();
@@ -3644,7 +3644,7 @@ mod tests {
 
     #[test]
     fn q325_quit_pays_cleans_unequipped_items_and_pays_bonuses() {
-        let q325 = low_level_defs::find(325).unwrap();
+        let q325 = low_level_defs::definitions().iter().find(|d| d.id == 325).unwrap();
         let names = stub_names();
         let mut zero_rng = || 0.0;
         let mut ctx = base_ctx();

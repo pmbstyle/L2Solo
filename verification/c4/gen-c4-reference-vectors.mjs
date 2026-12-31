@@ -55,14 +55,19 @@ function c4EnchantSteps(level, overMultiplier) {
 
 function c4WeaponEnchantPatk(gradeId, weaponClass, level) {
     if (level <= 0) return 0;
-    const basePerStep = gradeId === 5 ? 5 : gradeId === 4 ? 4 : (gradeId === 3 || gradeId === 2) ? 3 : 2;
-    const perStep = weaponClass === 2 ? basePerStep * 2 : weaponClass === 1 ? basePerStep + 1 : basePerStep;
+    const table = weaponClass === 2
+        ? [0, 4, 6, 6, 8, 10]
+        : weaponClass === 1
+            ? [0, 2, 4, 4, 5, 6]
+            : [0, 2, 3, 3, 4, 5];
+    const perStep = gradeId >= 0 && gradeId < table.length ? table[gradeId] : 0;
     return c4EnchantSteps(level, 2) * perStep;
 }
 
 function c4WeaponEnchantMatk(gradeId, level) {
     if (level <= 0) return 0;
-    const perStep = gradeId === 5 ? 4 : (gradeId === 4 || gradeId === 3 || gradeId === 2) ? 3 : 2;
+    const table = [0, 2, 3, 3, 3, 4];
+    const perStep = gradeId >= 0 && gradeId < table.length ? table[gradeId] : 0;
     return c4EnchantSteps(level, 2) * perStep;
 }
 
@@ -80,7 +85,7 @@ function c4WeightPenaltyGrade(load, maxLoad) {
     if (maxLoad === 0 || load === 0) return 0;
     if (load >= maxLoad) return 4;
     if (load * 5 >= maxLoad * 4) return 3;
-    if (load * 3 >= maxLoad * 2) return 2;
+    if (load * 500 >= maxLoad * 333) return 2;
     if (load * 2 >= maxLoad) return 1;
     return 0;
 }
@@ -90,7 +95,7 @@ function c4WeightRunSpdPct(grade) {
 }
 
 function c4WeightRegenPct(grade) {
-    return grade === 0 ? 100 : grade <= 2 ? 50 : 10;
+    return grade === 0 ? 100 : grade <= 3 ? 50 : 10;
 }
 
 function c4TransferAdena(from, to, amount) {
@@ -179,7 +184,7 @@ function buildEnchantScaling() {
         }
     }
     const armor = levels.map((level) => ({ level, expected: c4ArmorEnchantDef(level) }));
-    const chance = [{ isMagic: false, expected: 66 }, { isMagic: true, expected: 40 }];
+    const chance = [{ isMagic: false, expected: 70 }, { isMagic: true, expected: 40 }];
     return { patk, matk, armor, chance };
 }
 

@@ -10,6 +10,14 @@ pub const BUFF_LIMIT: usize = 20;
 pub const DEBUFF_RESERVED_SLOTS: usize = 0;
 pub const SELF_PACKET_LIMIT: usize = 30;
 pub const PARTY_PACKET_LIMIT: usize = 20;
+/// C4 `SystemMessageId`: `$c1 has resisted your $s2.`
+pub const SYSMSG_RESISTED_SKILL: i32 = 139;
+
+/// Returns the canonical C4 system message ID sent when a target resists an offensive skill (`139`).
+#[inline]
+pub fn resisted_skill_sysmsg_id() -> i32 {
+    SYSMSG_RESISTED_SKILL
+}
 
 pub const ABNORMAL_MASK_BLEED: u32 = 0x0001;
 pub const ABNORMAL_MASK_POISON: u32 = 0x0002;
@@ -39,6 +47,122 @@ pub struct EffectStackMeta<'a> {
     pub stack_family: Option<&'a str>,
     pub stack_order: f64,
     pub sequence: u64,
+}
+
+/// Elemental attack attribute codes carried by `p_attack_attribute` buffs
+/// (e.g. Holy Weapon 1043, Dance of Light 277).
+pub const ATTACK_ATTR_NONE: u8 = 0;
+pub const ATTACK_ATTR_FIRE: u8 = 1;
+pub const ATTACK_ATTR_WATER: u8 = 2;
+pub const ATTACK_ATTR_WIND: u8 = 3;
+pub const ATTACK_ATTR_EARTH: u8 = 4;
+pub const ATTACK_ATTR_HOLY: u8 = 5;
+pub const ATTACK_ATTR_DARK: u8 = 6;
+
+/// Maximum abnormal debuff land rate (%) when `p_abnormal_rate_limit` is active
+/// (e.g. raid boss passive `4045`).
+pub const MAX_ABNORMAL_RATE_LIMITED_PCT: f64 = 10.0;
+
+/// Applies `p_abnormal_rate_limit` cap to an abnormal debuff land chance (%).
+#[inline]
+pub fn apply_abnormal_rate_limit(chance_pct: f64, limited: bool) -> f64 {
+    if !chance_pct.is_finite() || chance_pct <= 0.0 {
+        return 0.0;
+    }
+    if limited {
+        chance_pct.min(MAX_ABNORMAL_RATE_LIMITED_PCT)
+    } else {
+        chance_pct
+    }
+}
+
+/// Compact abnormal vulnerability and rate-limit snapshot extracted from
+/// passive skills (e.g. NPC boss passives `4045` and `4122`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AbnormalResistMods {
+    pub buff_vuln_mul: f64,
+    pub debuff_vuln_mul: f64,
+    pub bleed_vuln_mul: f64,
+    pub poison_vuln_mul: f64,
+    pub sleep_vuln_mul: f64,
+    pub root_vuln_mul: f64,
+    pub stun_vuln_mul: f64,
+    pub paralyze_vuln_mul: f64,
+    pub confusion_vuln_mul: f64,
+    pub derangement_vuln_mul: f64,
+    pub abnormal_rate_limit: bool,
+}
+
+impl Default for AbnormalResistMods {
+    fn default() -> Self {
+        Self {
+            buff_vuln_mul: 1.0,
+            debuff_vuln_mul: 1.0,
+            bleed_vuln_mul: 1.0,
+            poison_vuln_mul: 1.0,
+            sleep_vuln_mul: 1.0,
+            root_vuln_mul: 1.0,
+            stun_vuln_mul: 1.0,
+            paralyze_vuln_mul: 1.0,
+            confusion_vuln_mul: 1.0,
+            derangement_vuln_mul: 1.0,
+            abnormal_rate_limit: false,
+        }
+    }
+}
+
+impl AbnormalResistMods {
+    #[inline]
+    pub fn from_modifiers(mods: &EffectStatModifiers) -> Self {
+        Self {
+            buff_vuln_mul: mods.buff_vuln_mul,
+            debuff_vuln_mul: mods.debuff_vuln_mul,
+            bleed_vuln_mul: mods.bleed_vuln_mul,
+            poison_vuln_mul: mods.poison_vuln_mul,
+            sleep_vuln_mul: mods.sleep_vuln_mul,
+            root_vuln_mul: mods.root_vuln_mul,
+            stun_vuln_mul: mods.stun_vuln_mul,
+            paralyze_vuln_mul: mods.paralyze_vuln_mul,
+            confusion_vuln_mul: mods.confusion_vuln_mul,
+            derangement_vuln_mul: mods.derangement_vuln_mul,
+            abnormal_rate_limit: mods.abnormal_rate_limit,
+        }
+    }
+
+    #[inline]
+    pub fn merge(&mut self, other: &Self) {
+        self.buff_vuln_mul *= other.buff_vuln_mul;
+        self.debuff_vuln_mul *= other.debuff_vuln_mul;
+        self.bleed_vuln_mul *= other.bleed_vuln_mul;
+        self.poison_vuln_mul *= other.poison_vuln_mul;
+        self.sleep_vuln_mul *= other.sleep_vuln_mul;
+        self.root_vuln_mul *= other.root_vuln_mul;
+        self.stun_vuln_mul *= other.stun_vuln_mul;
+        self.paralyze_vuln_mul *= other.paralyze_vuln_mul;
+        self.confusion_vuln_mul *= other.confusion_vuln_mul;
+        self.derangement_vuln_mul *= other.derangement_vuln_mul;
+        self.abnormal_rate_limit |= other.abnormal_rate_limit;
+    }
+
+    #[inline]
+    pub fn trait_vuln_mul(&self, vuln_key_lower: &str) -> f64 {
+        let raw = match vuln_key_lower {
+            "bleedvuln" => self.bleed_vuln_mul,
+            "poisonvuln" => self.poison_vuln_mul,
+            "sleepvuln" => self.sleep_vuln_mul,
+            "rootvuln" => self.root_vuln_mul,
+            "stunvuln" => self.stun_vuln_mul,
+            "paralyzevuln" => self.paralyze_vuln_mul,
+            "confusionvuln" => self.confusion_vuln_mul,
+            "derangementvuln" => self.derangement_vuln_mul,
+            _ => 1.0,
+        };
+        if raw.is_finite() && raw >= 0.0 {
+            raw
+        } else {
+            1.0
+        }
+    }
 }
 
 /// Accumulated C4 stat modifiers from active effects.
@@ -81,6 +205,9 @@ pub struct EffectStatModifiers {
     pub m_crit_rate_add: f64,
     pub max_load_mul: f64,
     pub max_load_add: f64,
+    /// Flat `p_weight_penalty` threshold reduction bonus (Decrease Weight
+    /// `1257`/`4343` and armor sets `3512`/`3521`/`3531`/`3539`/`3555`/`3556`).
+    pub weight_penalty_bonus: f64,
     pub run_spd_add: f64,
     pub run_spd_mul: f64,
     pub reg_hp_mul: f64,
@@ -153,18 +280,28 @@ pub struct EffectStatModifiers {
     /// Skill reflection chance (overwrite semantics, NOT additive).
     pub reflect_skill_magic: f64,
     pub reflect_skill_physic: f64,
+    /// Third-bucket (other/song/dance) skill reflection chance (overwrite semantics).
+    pub reflect_skill_other: f64,
     /// Dance MP consumption multiplier (multiplicative `*=`).
     pub dance_mp_consume_mul: f64,
     /// Song MP consumption multiplier (multiplicative `*=`).
     pub song_mp_consume_mul: f64,
+    /// Additive flat MP cost modifiers (`p_magic_mp_cost;...;diff`) per skill bucket.
+    pub physical_mp_consume_diff: f64,
+    pub magic_mp_consume_diff: f64,
+    pub music_mp_consume_diff: f64,
     pub absorb_dam: f64,
     pub absorb_dam_mul: f64,
     pub m_reuse_mul: f64,
     pub m_reuse_div: f64,
     pub p_reuse_mul: f64,
     pub p_reuse_div: f64,
+    /// Third-bucket (song/dance/music) skill reuse delay multiplier (`p_reuse_delay`).
+    pub music_reuse_mul: f64,
     pub magic_mp_consume_mul: f64,
     pub physical_mp_consume_mul: f64,
+    /// Percentage aggro-avoidance chance (`p_avoid_agro`, overwrite semantics).
+    pub avoid_agro_pct: f64,
     /// Experience-gain multiplier from active effects and the Expertise grade
     /// penalty (`EffectStats.multiplier(actor, 'expMul')`).
     pub exp_mul: f64,
@@ -174,6 +311,9 @@ pub struct EffectStatModifiers {
     /// Fall-damage modifiers (`fallAdd` / `fallMul`).
     pub fall_add: f64,
     pub fall_mul: f64,
+    /// Environmental/area-damage modifiers (`areaDamageMul` / `areaDamageDiff`).
+    pub area_damage_mul: f64,
+    pub area_damage_diff: f64,
     /// Additive bow/attack range bonus (`pAtkRangeAdd`, e.g. Long Shot 113).
     pub p_atk_range_add: f64,
     /// Bow attack-reuse multiplier (`atkReuseMul`, Quick Recovery SA).
@@ -187,6 +327,12 @@ pub struct EffectStatModifiers {
     pub root_vuln_mul: f64,
     pub stun_vuln_mul: f64,
     pub paralyze_vuln_mul: f64,
+    pub confusion_vuln_mul: f64,
+    pub derangement_vuln_mul: f64,
+    /// Caps abnormal debuff land chance when true (`p_abnormal_rate_limit`, e.g. 4045).
+    pub abnormal_rate_limit: bool,
+    /// Elemental attack attribute code (`ATTACK_ATTR_*`, set by `p_attack_attribute`).
+    pub attack_attribute: u8,
     /// Percent of incoming HP damage redirected to an active servitor (`transDam`, Transfer Pain 1262, `0..=100`).
     pub trans_dam: f64,
     /// Effective shield defense cone angle in degrees (`shieldDefAngle`, Aegis 316 / Aegis Stance 318).
@@ -197,10 +343,14 @@ pub struct EffectStatModifiers {
     pub skill_mastery: f64,
     /// Multiplicative Skill Mastery chance factor (`skillMasteryMul`, e.g. Focus Skill Mastery 334).
     pub skill_mastery_mul: f64,
-    /// Multiplicative debuff vulnerability (`debuffVuln`, e.g. Touch of Life 341 = 0.7).
+    /// Multiplicative buff land-rate vulnerability (`buffVuln`).
+    pub buff_vuln_mul: f64,
+    /// Multiplicative debuff land-rate vulnerability (`debuffVuln`, e.g. Touch of Life 341 = 0.7).
     pub debuff_vuln_mul: f64,
-    /// Multiplicative cancel/dispel vulnerability (`cancelVuln`, e.g. Touch of Life 341 = 0.4).
+    /// Multiplicative buff dispel/cancel vulnerability (`cancelVuln`, e.g. Touch of Life 341 = 0.4).
     pub cancel_vuln_mul: f64,
+    /// Multiplicative debuff dispel/cancel vulnerability (`cancelDebuffVuln`).
+    pub cancel_debuff_vuln_mul: f64,
 }
 
 impl Default for EffectStatModifiers {
@@ -243,6 +393,7 @@ impl Default for EffectStatModifiers {
             m_crit_rate_add: 0.0,
             max_load_mul: 1.0,
             max_load_add: 0.0,
+            weight_penalty_bonus: 0.0,
             run_spd_add: 0.0,
             run_spd_mul: 1.0,
             reg_hp_mul: 1.0,
@@ -295,21 +446,29 @@ impl Default for EffectStatModifiers {
             reflect_dam: 0.0,
             reflect_skill_magic: 0.0,
             reflect_skill_physic: 0.0,
+            reflect_skill_other: 0.0,
             dance_mp_consume_mul: 1.0,
             song_mp_consume_mul: 1.0,
+            physical_mp_consume_diff: 0.0,
+            magic_mp_consume_diff: 0.0,
+            music_mp_consume_diff: 0.0,
             absorb_dam: 0.0,
             absorb_dam_mul: 1.0,
             m_reuse_mul: 1.0,
             m_reuse_div: 1.0,
             p_reuse_mul: 1.0,
             p_reuse_div: 1.0,
+            music_reuse_mul: 1.0,
             magic_mp_consume_mul: 1.0,
             physical_mp_consume_mul: 1.0,
+            avoid_agro_pct: 0.0,
             exp_mul: 1.0,
             breath_add: 0.0,
             breath_mul: 1.0,
             fall_add: 0.0,
             fall_mul: 1.0,
+            area_damage_mul: 1.0,
+            area_damage_diff: 0.0,
             p_atk_range_add: 0.0,
             atk_reuse_mul: 1.0,
             gain_hp_mul: 1.0,
@@ -319,13 +478,19 @@ impl Default for EffectStatModifiers {
             root_vuln_mul: 1.0,
             stun_vuln_mul: 1.0,
             paralyze_vuln_mul: 1.0,
+            confusion_vuln_mul: 1.0,
+            derangement_vuln_mul: 1.0,
+            abnormal_rate_limit: false,
+            attack_attribute: ATTACK_ATTR_NONE,
             trans_dam: 0.0,
             shield_def_angle: 0.0,
             hit_main_target: false,
             skill_mastery: 0.0,
             skill_mastery_mul: 1.0,
+            buff_vuln_mul: 1.0,
             debuff_vuln_mul: 1.0,
             cancel_vuln_mul: 1.0,
+            cancel_debuff_vuln_mul: 1.0,
         }
     }
 }
@@ -374,6 +539,7 @@ impl EffectStatModifiers {
             "mCritRateAdd" => self.m_crit_rate_add += value,
             "maxLoadMul" => self.max_load_mul *= value,
             "maxLoad" => self.max_load_add += value,
+            "weightPenaltyBonus" => self.weight_penalty_bonus += value,
             "runSpdAdd" => self.run_spd_add += value,
             "runSpdMul" => self.run_spd_mul *= value,
             "regHp" => self.reg_hp_mul *= value,
@@ -425,6 +591,9 @@ impl EffectStatModifiers {
             "reflectDam" => self.reflect_dam += value,
             "reflectSkillMagic" => self.reflect_skill_magic = value,
             "reflectSkillPhysic" => self.reflect_skill_physic = value,
+            "reflectSkillOther" | "reflectSkillSong" | "reflectSkillDance" | "reflectSkill" => {
+                self.reflect_skill_other = value
+            }
             "danceMpConsumeMul" | "danceMpConsume" | "danceMpConsumeRate" => {
                 self.dance_mp_consume_mul *= value
             }
@@ -435,22 +604,31 @@ impl EffectStatModifiers {
                 self.dance_mp_consume_mul *= value;
                 self.song_mp_consume_mul *= value;
             }
+            "physicalMpConsumeDiff" | "pMpConsumeDiff" => self.physical_mp_consume_diff += value,
+            "magicalMpConsumeDiff" | "mMpConsumeDiff" => self.magic_mp_consume_diff += value,
+            "musicMpConsumeDiff" | "songMpConsumeDiff" | "danceMpConsumeDiff" => {
+                self.music_mp_consume_diff += value
+            }
             "absorbDam" => self.absorb_dam += value,
             "absorbDamMul" => self.absorb_dam_mul *= value,
             "mReuseMul" => self.m_reuse_mul *= value,
             "mReuseDiv" => self.m_reuse_div *= value,
             "pReuseMul" => self.p_reuse_mul *= value,
             "pReuseDiv" => self.p_reuse_div *= value,
+            "musicReuseMul" | "songReuseMul" | "danceReuseMul" => self.music_reuse_mul *= value,
             "magicalMpConsumeMul" | "magicalMpConsumeRateMul" => {
                 self.magic_mp_consume_mul *= value
             }
             "physicalMpConsumeMul" => self.physical_mp_consume_mul *= value,
+            "avoidAgroPct" => self.avoid_agro_pct = value,
             "expMul" => self.exp_mul *= value,
             "atkCountMaxAdd" => self.atk_count_max_add += value,
             "breathAdd" => self.breath_add += value,
             "breathMul" => self.breath_mul *= value,
             "fallAdd" => self.fall_add += value,
             "fallMul" => self.fall_mul *= value,
+            "areaDamageMul" => self.area_damage_mul *= value,
+            "areaDamageDiff" => self.area_damage_diff += value,
             "pAtkRangeAdd" => self.p_atk_range_add += value,
             "atkReuseMul" => self.atk_reuse_mul *= value,
             "gainHpMul" | "gainHp" => self.gain_hp_mul *= value,
@@ -460,6 +638,15 @@ impl EffectStatModifiers {
             "rootVuln" => self.root_vuln_mul *= value,
             "stunVuln" => self.stun_vuln_mul *= value,
             "paralyzeVuln" => self.paralyze_vuln_mul *= value,
+            "confusionVuln" => self.confusion_vuln_mul *= value,
+            "derangementVuln" => self.derangement_vuln_mul *= value,
+            "abnormalRateLimit" => self.abnormal_rate_limit |= value != 0.0,
+            "attackAttrFire" if value != 0.0 => self.attack_attribute = ATTACK_ATTR_FIRE,
+            "attackAttrWater" if value != 0.0 => self.attack_attribute = ATTACK_ATTR_WATER,
+            "attackAttrWind" if value != 0.0 => self.attack_attribute = ATTACK_ATTR_WIND,
+            "attackAttrEarth" if value != 0.0 => self.attack_attribute = ATTACK_ATTR_EARTH,
+            "attackAttrHoly" if value != 0.0 => self.attack_attribute = ATTACK_ATTR_HOLY,
+            "attackAttrDark" if value != 0.0 => self.attack_attribute = ATTACK_ATTR_DARK,
             "transDam" => self.trans_dam += value,
             "shieldDefAngle" => {
                 if value > self.shield_def_angle {
@@ -469,10 +656,34 @@ impl EffectStatModifiers {
             "hitMainTarget" => self.hit_main_target = value != 0.0,
             "skillMastery" => self.skill_mastery += value,
             "skillMasteryMul" => self.skill_mastery_mul *= value,
+            "buffVuln" => self.buff_vuln_mul *= value,
             "debuffVuln" => self.debuff_vuln_mul *= value,
             "cancelVuln" => self.cancel_vuln_mul *= value,
+            "cancelDebuffVuln" => self.cancel_debuff_vuln_mul *= value,
             _ => {}
         }
+    }
+
+    /// Per-category abnormal land-rate vulnerability (`p_resist_abnormal_by_category`).
+    #[inline]
+    pub fn abnormal_vuln_for_kind(&self, kind: EffectKind) -> f64 {
+        let raw = match kind {
+            EffectKind::Buff => self.buff_vuln_mul,
+            EffectKind::Debuff => self.debuff_vuln_mul,
+            _ => 1.0,
+        };
+        if raw.is_finite() { raw.max(0.0) } else { 1.0 }
+    }
+
+    /// Per-category dispel resistance/vulnerability (`p_resist_dispel_by_category`).
+    #[inline]
+    pub fn dispel_vuln_for_kind(&self, kind: EffectKind) -> f64 {
+        let raw = match kind {
+            EffectKind::Buff => self.cancel_vuln_mul,
+            EffectKind::Debuff => self.cancel_debuff_vuln_mul,
+            _ => 1.0,
+        };
+        if raw.is_finite() { raw.max(0.0) } else { 1.0 }
     }
 
     /// Trait vulnerability multiplier for a lowercased `*vuln` key (`1.0` when absent).
@@ -485,6 +696,8 @@ impl EffectStatModifiers {
             "rootvuln" => self.root_vuln_mul,
             "stunvuln" => self.stun_vuln_mul,
             "paralyzevuln" => self.paralyze_vuln_mul,
+            "confusionvuln" => self.confusion_vuln_mul,
+            "derangementvuln" => self.derangement_vuln_mul,
             _ => 1.0,
         };
         if raw.is_finite() && raw >= 0.0 {
@@ -573,6 +786,40 @@ pub fn abnormal_mask_for_key(key_or_category: &str) -> u32 {
     }
 }
 
+/// Applies environmental/area damage modifiers (`mul` percentage factor + flat `diff`),
+/// clamping the resulting damage at zero.
+#[inline]
+pub fn apply_area_damage_mod(base_damage: f64, area_damage_mul: f64, area_damage_diff: f64) -> f64 {
+    let base = if base_damage.is_finite() { base_damage } else { 0.0 };
+    let mul = if area_damage_mul.is_finite() { area_damage_mul } else { 1.0 };
+    let diff = if area_damage_diff.is_finite() { area_damage_diff } else { 0.0 };
+    (base * mul + diff).max(0.0)
+}
+
+/// Computes Skill Mastery proc probability percentage (`stat_factor * mastery_base * mastery_mul`),
+/// clamped to `[0.0, 100.0]`.
+#[inline]
+pub fn skill_mastery_chance_pct(stat_factor: f64, mastery_base: f64, mastery_mul: f64) -> f64 {
+    if !stat_factor.is_finite() || !mastery_base.is_finite() || !mastery_mul.is_finite() {
+        return 0.0;
+    }
+    let factor = mastery_base * mastery_mul;
+    if factor <= 0.0 || stat_factor <= 0.0 {
+        return 0.0;
+    }
+    (stat_factor * factor).clamp(0.0, 100.0)
+}
+
+/// Applies Skill Mastery double duration when triggered on a timed non-toggle effect.
+#[inline]
+pub const fn skill_mastery_duration_ms(duration_ms: u64, proc_triggered: bool) -> u64 {
+    if proc_triggered && duration_ms > 0 {
+        duration_ms.saturating_mul(2)
+    } else {
+        duration_ms
+    }
+}
+
 /// C4 abnormal-effect control/impairment flags derived from active debuffs
 /// (`EffectStore.impairments`). Physical and magic mutes are deliberately
 /// separate: `physicalMute` silences physical skills only and never blocks a
@@ -580,6 +827,7 @@ pub fn abnormal_mask_for_key(key_or_category: &str) -> u32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EffectImpairments {
     pub disabled: bool,
+    pub non_fear_disabled: bool,
     pub petrified: bool,
     pub afraid: bool,
     pub confused: bool,
@@ -589,6 +837,12 @@ pub struct EffectImpairments {
     pub magic_muted: bool,
     pub immobile: bool,
     pub fake_death: bool,
+    pub block_control: bool,
+    pub block_buff: bool,
+    pub block_debuff: bool,
+    pub block_hp: bool,
+    pub block_mp: bool,
+    pub preserve_abnormal: bool,
 }
 
 impl EffectImpairments {
@@ -597,15 +851,22 @@ impl EffectImpairments {
         let k = key.trim();
         let c = category.trim();
         let is = |needle: &str| k == needle || c == needle;
-        if ["stun", "sleep", "paralyze", "fear"].iter().any(|n| is(n)) {
+        if ["stun", "sleep", "paralyze"].iter().any(|n| is(n)) {
             self.disabled = true;
+            self.non_fear_disabled = true;
+        }
+        if is("fear") {
+            self.disabled = true;
+            self.afraid = true;
         }
         if is("petrification") {
             self.disabled = true;
+            self.non_fear_disabled = true;
             self.petrified = true;
-        }
-        if is("fear") {
-            self.afraid = true;
+            self.block_hp = true;
+            self.block_mp = true;
+            self.block_buff = true;
+            self.block_debuff = true;
         }
         if is("confusion") {
             self.confused = true;
@@ -616,9 +877,13 @@ impl EffectImpairments {
         if is("silence") {
             self.silenced = true;
         }
+        if is("physical_mute") {
+            self.physical_muted = true;
+        }
     }
 
-    /// Folds one boolean effect stat (`physicalMute`, `magicMute`, `immobile`, ...).
+    /// Folds one boolean effect stat (`physicalMute`, `magicMute`, `immobile`,
+    /// `blockControl`, `blockBuff`, `blockDebuff`, `blockHp`, `blockMp`, ...).
     pub fn absorb_bool_stat(&mut self, key: &str, value: bool) {
         if !value {
             return;
@@ -627,33 +892,57 @@ impl EffectImpairments {
             "physicalMute" => self.physical_muted = true,
             "magicMute" => self.magic_muted = true,
             "immobile" => self.immobile = true,
-            "stunned" => self.disabled = true,
+            "stunned" => {
+                self.disabled = true;
+                self.non_fear_disabled = true;
+            }
+            "blockControl" => self.block_control = true,
+            "blockBuff" => self.block_buff = true,
+            "blockDebuff" => self.block_debuff = true,
+            "blockHp" => self.block_hp = true,
+            "blockMp" => self.block_mp = true,
+            "preserveAbnormal" => self.preserve_abnormal = true,
             _ => {}
         }
     }
 
 }
 
+/// Returns `true` when an active effect grants `p_preserve_abnormal`
+/// (preserving buffs across death and consuming the preserving effect).
+#[inline]
+pub fn can_preserve_abnormal(impairments: &EffectImpairments) -> bool {
+    impairments.preserve_abnormal
+}
+
 /// Normal auto-attack / monster AI attack permission (`EffectRestrictions.canAttack`).
 /// `physicalMute` must not block it (TON14/L2Solo#193).
 #[inline]
 pub fn can_attack(impairments: &EffectImpairments) -> bool {
-    !(impairments.disabled || impairments.fake_death)
+    !(impairments.disabled || impairments.fake_death || impairments.block_control)
 }
 
-/// Movement permission (`EffectRestrictions.canMove`): control and root/immobile
-/// stop travel; `physicalMute`/`magicMute` do not.
+/// Movement permission (`EffectRestrictions.canMove`): control, root, immobile,
+/// and `blockControl` stop travel; `physicalMute`/`magicMute` do not.
 #[inline]
 pub fn can_move(impairments: &EffectImpairments) -> bool {
-    !(impairments.disabled || impairments.fake_death || impairments.rooted || impairments.immobile)
+    !(impairments.disabled
+        || impairments.fake_death
+        || impairments.rooted
+        || impairments.immobile
+        || impairments.block_control)
 }
 
 /// Skill cast permission (`EffectRestrictions.canCast` + physical/magic mute split):
-/// `silence`/control block every cast, `magicMute` blocks magic skills and
-/// `physicalMute` blocks physical skills only.
+/// `silence`/control/`blockControl` block every cast, `magicMute` blocks magic skills
+/// and `physicalMute` blocks physical skills only.
 #[inline]
 pub fn can_cast(impairments: &EffectImpairments, magic_skill: bool) -> bool {
-    if impairments.disabled || impairments.fake_death || impairments.silenced {
+    if impairments.disabled
+        || impairments.fake_death
+        || impairments.silenced
+        || impairments.block_control
+    {
         return false;
     }
     if magic_skill {
@@ -699,14 +988,52 @@ pub const fn control_suspend_transition(
 /// Basic social/pickup action permission (`EffectRestrictions.canUseBasicAction`).
 #[inline]
 pub fn can_use_basic_action(impairments: &EffectImpairments) -> bool {
-    !(impairments.disabled || impairments.fake_death)
+    !(impairments.disabled || impairments.fake_death || impairments.block_control)
 }
 
-/// Incoming damage permission: C4 petrification (`Dance of Medusa` 367)
-/// renders the target immune to damage while turned to stone.
+/// Incoming HP-change permission (damage, healing, HP DoT/HoT): blocked by
+/// petrification (`Dance of Medusa` 367) or an explicit `blockHp` flag.
+#[inline]
+pub fn can_change_hp(impairments: &EffectImpairments) -> bool {
+    !(impairments.petrified || impairments.block_hp)
+}
+
+/// Incoming MP-change permission (MP burn, MP restore, MP DoT/HoT): blocked by
+/// petrification or an explicit `blockMp` flag.
+#[inline]
+pub fn can_change_mp(impairments: &EffectImpairments) -> bool {
+    !(impairments.petrified || impairments.block_mp)
+}
+
+/// Incoming abnormal-effect permission: `blockBuff` rejects new buffs and
+/// `blockDebuff` rejects new debuffs; item passives are unaffected.
+#[inline]
+pub fn can_apply_effect(impairments: &EffectImpairments, kind: EffectKind) -> bool {
+    match kind {
+        EffectKind::Buff => !impairments.block_buff,
+        EffectKind::Debuff => !impairments.block_debuff,
+        EffectKind::ItemPassive => true,
+    }
+}
+
+/// Incoming damage permission: C4 petrification (`Dance of Medusa` 367) or
+/// `blockHp` renders the target immune to HP damage while active.
 #[inline]
 pub fn can_take_damage(impairments: &EffectImpairments) -> bool {
-    !impairments.petrified
+    can_change_hp(impairments)
+}
+
+/// Fear-flee permission: only a purely feared actor flees away from the source;
+/// root, immobile, petrification, fake death, and non-fear hard control
+/// (`stun`/`sleep`/`paralyze`) pin the actor in place.
+#[inline]
+pub fn can_fear_flee(impairments: &EffectImpairments) -> bool {
+    impairments.afraid
+        && !impairments.rooted
+        && !impairments.immobile
+        && !impairments.petrified
+        && !impairments.fake_death
+        && !impairments.non_fear_disabled
 }
 
 /// Computes one flee step directly away from `source` for a feared actor.
@@ -758,7 +1085,7 @@ pub fn resolve_effect_stack_order(
     match stack_family {
         Some("SpeedUp") => find_stat("runSpdAdd"),
         Some("pAtk") => find_stat("pAtkMul"),
-        Some("pDef") => find_stat("pDefMul"),
+        Some("pDef") | Some("MagicDefUp") | Some("DmgShield") => f64::from(level.max(1)),
         Some("pAtkSpeedUp") => find_stat("pAtkSpdMul"),
         Some("mAtkSpeedUp") => find_stat("castSpdMul"),
         Some("mAtk") => find_stat("mAtkMul"),
@@ -848,8 +1175,33 @@ pub fn ordered_effect_indices(effects: &[EffectStackMeta<'_>]) -> Vec<usize> {
     out
 }
 
-/// Selects oldest buff indices to evict to satisfy `BUFF_LIMIT` and `DEBUFF_RESERVED_SLOTS`
-/// (`EffectStore.js::enforceSlotLimits`).
+/// Returns `true` when `incoming` is a buff competing for the 20-slot pool
+/// and at least `BUFF_LIMIT` debuffs survive after removing `displaced_indices`.
+///
+/// In Chronicle 4, debuffs share the 20-slot effect pool with normal buffs,
+/// songs, and dances. When all 20 slots are occupied by surviving debuffs, an
+/// incoming counted buff is rejected without evicting any debuff, while
+/// debuffs, toggles, item passives, and excluded recovery families are allowed.
+pub fn incoming_blocked_by_debuff_cap(
+    existing: &[EffectStackMeta<'_>],
+    displaced_indices: &[usize],
+    incoming: &EffectStackMeta<'_>,
+) -> bool {
+    if !included_in_buff_count(incoming) {
+        return false;
+    }
+    let surviving_debuffs = existing
+        .iter()
+        .enumerate()
+        .filter(|(idx, entry)| {
+            entry.kind == EffectKind::Debuff && !displaced_indices.contains(idx)
+        })
+        .count();
+    surviving_debuffs >= BUFF_LIMIT
+}
+
+/// Selects oldest buff (and overflowing debuff) indices to evict to satisfy
+/// `BUFF_LIMIT` and `DEBUFF_RESERVED_SLOTS` in the shared Chronicle 4 effect pool.
 pub fn select_slot_evictions(effects: &[EffectStackMeta<'_>]) -> Vec<usize> {
     let ordered = ordered_effect_indices(effects);
     let debuff_count = ordered
@@ -857,12 +1209,23 @@ pub fn select_slot_evictions(effects: &[EffectStackMeta<'_>]) -> Vec<usize> {
         .filter(|&&idx| effects[idx].kind == EffectKind::Debuff)
         .count();
     let allowed_buffs = BUFF_LIMIT.saturating_sub(debuff_count.saturating_sub(DEBUFF_RESERVED_SLOTS));
-    let counted: Vec<usize> = ordered
-        .into_iter()
+    let debuff_excess = debuff_count.saturating_sub(BUFF_LIMIT);
+    let mut evictions: Vec<usize> = ordered
+        .iter()
+        .copied()
         .filter(|&idx| included_in_buff_count(&effects[idx]))
         .collect();
-    let excess = counted.len().saturating_sub(allowed_buffs);
-    counted.into_iter().take(excess).collect()
+    let buff_excess = evictions.len().saturating_sub(allowed_buffs);
+    evictions.truncate(buff_excess);
+    if debuff_excess > 0 {
+        evictions.extend(
+            ordered
+                .into_iter()
+                .filter(|&idx| effects[idx].kind == EffectKind::Debuff)
+                .take(debuff_excess),
+        );
+    }
+    evictions
 }
 
 /// Limits packet-visible effects to `capacity` via circular overwrite (`EffectStore.js::limitPacketEffects`).
@@ -897,12 +1260,6 @@ pub const STACK_FAMILY_ORDER_STATS: [(&str, &str); 6] = [
 #[inline]
 pub fn skill_reflect_allowed(is_raid_boss: bool) -> bool {
     !is_raid_boss
-}
-
-/// Pure C4 skill-reflection probability check (`effect.damage_reflection`).
-#[inline]
-pub fn skill_reflects(chance_pct: f64, roll: f64) -> bool {
-    chance_pct.is_finite() && roll.is_finite() && chance_pct > 0.0 && roll * 100.0 < chance_pct
 }
 
 /// Pure C4 residence regeneration rate multiplier (`regen.posture_residence`).
@@ -1015,6 +1372,99 @@ mod tests {
             });
         }
         assert_eq!(select_slot_evictions(&buffs), vec![0]);
+    }
+
+    #[test]
+    fn all_debuffs_20_overflow_blocks_buffs_and_evicts_oldest_debuff() {
+        let mk_debuff = |i: u32, seq: u64| EffectStackMeta {
+            key: "d",
+            id: 2000 + i,
+            level: 1,
+            kind: EffectKind::Debuff,
+            toggle: false,
+            stack_family: None,
+            stack_order: 1.0,
+            sequence: seq,
+        };
+        let mk_buff = |id: u32, seq: u64| EffectStackMeta {
+            key: "b",
+            id,
+            level: 1,
+            kind: EffectKind::Buff,
+            toggle: false,
+            stack_family: None,
+            stack_order: 1.0,
+            sequence: seq,
+        };
+
+        let debuffs20: Vec<EffectStackMeta<'_>> =
+            (0..20u32).map(|i| mk_debuff(i, u64::from(i + 1))).collect();
+        let incoming_buff = mk_buff(1999, 21);
+        assert!(incoming_blocked_by_debuff_cap(&debuffs20, &[], &incoming_buff));
+
+        // If a buff is forced into a 20-debuff pool, only the buff is evicted.
+        let mut debuffs20_plus_buff = debuffs20.clone();
+        debuffs20_plus_buff.push(incoming_buff.clone());
+        assert_eq!(select_slot_evictions(&debuffs20_plus_buff), vec![20]);
+
+        // 21st debuff is allowed and evicts the oldest debuff (lowest sequence).
+        let mut debuffs21 = debuffs20.clone();
+        debuffs21[0].sequence = 50; // index 1 now holds the lowest sequence (2)
+        let incoming_debuff = mk_debuff(20, 100);
+        assert!(!incoming_blocked_by_debuff_cap(&debuffs20, &[], &incoming_debuff));
+        debuffs21.push(incoming_debuff);
+        assert_eq!(select_slot_evictions(&debuffs21), vec![1]);
+
+        // 22 debuffs evicts the 2 oldest debuffs in ascending sequence order.
+        let mut debuffs22: Vec<EffectStackMeta<'_>> =
+            (0..22u32).map(|i| mk_debuff(i, u64::from(i + 1))).collect();
+        debuffs22[0].sequence = 90;
+        debuffs22[3].sequence = 1; // oldest
+        debuffs22[7].sequence = 2; // second oldest
+        debuffs22[1].sequence = 5;
+        assert_eq!(select_slot_evictions(&debuffs22), vec![3, 7]);
+
+        // Toggles, item passives, and excluded recovery families are not blocked.
+        let toggle = EffectStackMeta {
+            toggle: true,
+            ..incoming_buff.clone()
+        };
+        let item_passive = EffectStackMeta {
+            kind: EffectKind::ItemPassive,
+            ..incoming_buff.clone()
+        };
+        let hp_recover = EffectStackMeta {
+            stack_family: Some("hp_recover"),
+            ..incoming_buff.clone()
+        };
+        assert!(!incoming_blocked_by_debuff_cap(&debuffs20, &[], &toggle));
+        assert!(!incoming_blocked_by_debuff_cap(&debuffs20, &[], &item_passive));
+        assert!(!incoming_blocked_by_debuff_cap(&debuffs20, &[], &hp_recover));
+
+        // Positive controls: 19 debuffs + 1 buff, or 20 debuffs with 1 displaced.
+        let mut mixed_19_1: Vec<EffectStackMeta<'_>> =
+            (0..19u32).map(|i| mk_debuff(i, u64::from(i + 1))).collect();
+        mixed_19_1.push(mk_buff(1500, 20));
+        assert!(!incoming_blocked_by_debuff_cap(&mixed_19_1, &[], &incoming_buff));
+        assert!(!incoming_blocked_by_debuff_cap(&debuffs20, &[0], &incoming_buff));
+
+        // Regression guard: 20 buffs + 10 debuffs evicts only oldest 10 buffs.
+        let mut buffs20_debuffs10: Vec<EffectStackMeta<'_>> =
+            (0..20u32).map(|i| mk_buff(1000 + i, u64::from(i + 1))).collect();
+        for i in 0..10u32 {
+            buffs20_debuffs10.push(mk_debuff(i, u64::from(100 + i)));
+        }
+        assert_eq!(
+            select_slot_evictions(&buffs20_debuffs10),
+            (0..10).collect::<Vec<_>>()
+        );
+
+        // Regression guard: songs (264) and dances (274) share the 20-slot pool.
+        let mut buffs20_plus_music: Vec<EffectStackMeta<'_>> =
+            (0..20u32).map(|i| mk_buff(1000 + i, u64::from(i + 1))).collect();
+        buffs20_plus_music.push(mk_buff(264, 21));
+        buffs20_plus_music.push(mk_buff(274, 22));
+        assert_eq!(select_slot_evictions(&buffs20_plus_music), vec![0, 1]);
     }
 
     #[test]
@@ -1387,6 +1837,37 @@ pub fn life_cubic_heal_chance_pct(hp_ratio: f64) -> u32 {
     }
 }
 
+/// Canonical Life Cubic activation chance for the two-most-injured combined HP ratio
+/// `(hp1 + hp2) / (max_hp1 + max_hp2)`. Ratios above `0.90` never trigger a heal;
+/// `<= 0.30` => `53%`, `<= 0.60` => `33%`, `<= 0.90` => `13%`.
+#[inline]
+pub fn life_cubic_pair_heal_chance_pct(combined_hp_ratio: f64) -> u32 {
+    if !combined_hp_ratio.is_finite() || combined_hp_ratio < 0.0 || combined_hp_ratio > 0.90 {
+        0
+    } else if combined_hp_ratio <= 0.30 {
+        53
+    } else if combined_hp_ratio <= 0.60 {
+        33
+    } else {
+        13
+    }
+}
+
+/// Canonical offensive/debuff cubic target HP eligibility thresholds:
+/// Poison (`4`) and Icy Air (`7`) require `hp > 0.80 * max_hp || hp > 4000.0`;
+/// other offensive cubics require `hp > 0.33 * max_hp || hp > 1000.0`.
+#[inline]
+pub fn cubic_target_hp_eligible(cubic_id: i16, hp: f64, max_hp: f64) -> bool {
+    if !hp.is_finite() || !max_hp.is_finite() || hp <= 0.0 || max_hp <= 0.0 {
+        return false;
+    }
+    if matches!(cubic_id, 4 | 7) {
+        hp > max_hp * 0.80 || hp > 4000.0
+    } else {
+        hp > max_hp * 0.33 || hp > 1000.0
+    }
+}
+
 /// Whether an effect is eligible for persist-all serialization at `now_ms`
 /// (`effect.expiry_persistence` target policy).
 #[inline]
@@ -1411,8 +1892,17 @@ impl PeriodicTick {
     #[inline]
     pub fn fire(&mut self, now_ms: u64) -> (f64, bool) {
         let amount = self.amount;
+        let step = self.interval_ms.max(1);
         self.remaining = self.remaining.saturating_sub(1);
-        self.next_at_ms = now_ms.saturating_add(self.interval_ms.max(1));
+        // Keep phase anchored to the scheduled due time so minor tick jitter
+        // never drifts the final periodic tick past expires_at_ms, while still
+        // firing at most once per stall if the clock jumped past an interval.
+        let anchored = self.next_at_ms.saturating_add(step);
+        self.next_at_ms = if anchored <= now_ms {
+            now_ms.saturating_add(step)
+        } else {
+            anchored
+        };
         (amount, self.remaining > 0)
     }
 }
@@ -1642,5 +2132,226 @@ mod periodic_tick_tests {
         mods.apply_stat("musicMpConsumeRate", 0.5);
         assert!((mods.dance_mp_consume_mul - 0.4).abs() < 1e-12);
         assert!((mods.song_mp_consume_mul - 0.35).abs() < 1e-12);
+    }
+
+    #[test]
+    fn periodic_tick_anchors_jitter_and_caps_stall_burst() {
+        let mut tick = PeriodicTick {
+            interval_ms: 1000,
+            remaining: 3,
+            amount: 10.0,
+            next_at_ms: 1000,
+        };
+        let (a, more) = tick.fire(100_000);
+        assert_eq!((a, more, tick.remaining, tick.next_at_ms), (10.0, true, 2, 101_000));
+
+        // Minor tick jitter stays phase-anchored so tick #5 remains due at 15_000ms.
+        let mut pot = PeriodicTick {
+            interval_ms: 3000,
+            remaining: 5,
+            amount: 24.0,
+            next_at_ms: 3000,
+        };
+        for (now, exp_next) in [(3029, 6000), (6029, 9000), (9029, 12_000), (12_029, 15_000)] {
+            let (amt, more) = pot.fire(now);
+            assert_eq!((amt, more, pot.next_at_ms), (24.0, true, exp_next));
+        }
+        let (last_amt, last_more) = pot.fire(15_029);
+        assert_eq!((last_amt, last_more, pot.remaining), (24.0, false, 0));
+    }
+
+    #[test]
+    fn block_flags_gate_hp_mp_effects_and_control_independently() {
+        let mut pet = EffectImpairments::default();
+        pet.absorb_control("petrification", "paralyze");
+        assert!(!can_change_hp(&pet));
+        assert!(!can_change_mp(&pet));
+        assert!(!can_take_damage(&pet));
+        assert!(!can_apply_effect(&pet, EffectKind::Buff));
+        assert!(!can_apply_effect(&pet, EffectKind::Debuff));
+        assert!(can_apply_effect(&pet, EffectKind::ItemPassive));
+
+        let mut hp_only = EffectImpairments::default();
+        hp_only.absorb_bool_stat("blockHp", true);
+        assert!(!can_change_hp(&hp_only));
+        assert!(!can_take_damage(&hp_only));
+        assert!(can_change_mp(&hp_only));
+        assert!(can_attack(&hp_only));
+
+        let mut mp_only = EffectImpairments::default();
+        mp_only.absorb_bool_stat("blockMp", true);
+        assert!(can_change_hp(&mp_only));
+        assert!(!can_change_mp(&mp_only));
+
+        let mut buff_blk = EffectImpairments::default();
+        buff_blk.absorb_bool_stat("blockBuff", true);
+        assert!(!can_apply_effect(&buff_blk, EffectKind::Buff));
+        assert!(can_apply_effect(&buff_blk, EffectKind::Debuff));
+
+        let mut debuff_blk = EffectImpairments::default();
+        debuff_blk.absorb_bool_stat("blockDebuff", true);
+        assert!(can_apply_effect(&debuff_blk, EffectKind::Buff));
+        assert!(!can_apply_effect(&debuff_blk, EffectKind::Debuff));
+
+        let mut ctrl_blk = EffectImpairments::default();
+        ctrl_blk.absorb_bool_stat("blockControl", true);
+        assert!(!can_attack(&ctrl_blk));
+        assert!(!can_move(&ctrl_blk));
+        assert!(!can_cast(&ctrl_blk, false));
+        assert!(!can_cast(&ctrl_blk, true));
+        assert!(!can_use_basic_action(&ctrl_blk));
+        assert!(can_take_damage(&ctrl_blk));
+    }
+
+    #[test]
+    fn area_damage_and_skill_mastery_helpers_match_c4_bounds() {
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("areaDamageMul", 0.6);
+        mods.apply_stat("areaDamageDiff", -30.0);
+        mods.apply_stat("areaDamageMul", f64::NAN);
+        mods.apply_stat("areaDamageDiff", f64::INFINITY);
+        assert!((apply_area_damage_mod(100.0, mods.area_damage_mul, mods.area_damage_diff) - 30.0).abs() < 1e-9);
+        assert_eq!(apply_area_damage_mod(20.0, 0.5, -30.0), 0.0);
+        assert_eq!(apply_area_damage_mod(100.0, f64::NAN, f64::INFINITY), 100.0);
+
+        assert_eq!(skill_mastery_chance_pct(1.0, 0.0, 2.0), 0.0);
+        assert!((skill_mastery_chance_pct(1.2, 2.0, 11.0) - 26.4).abs() < 1e-9);
+        assert_eq!(skill_mastery_chance_pct(2.0, 50.0, 2.0), 100.0);
+        assert_eq!(skill_mastery_chance_pct(f64::NAN, 2.0, 1.0), 0.0);
+        assert_eq!(skill_mastery_duration_ms(60_000, false), 60_000);
+        assert_eq!(skill_mastery_duration_ms(60_000, true), 120_000);
+        assert_eq!(skill_mastery_duration_ms(0, true), 0);
+    }
+
+    #[test]
+    fn can_fear_flee_blocks_root_immobile_petrified_hard_control_and_fake_death() {
+        let mut fear = EffectImpairments::default();
+        fear.absorb_control("fear", "fear");
+        assert!(fear.disabled && fear.afraid && !fear.non_fear_disabled);
+        assert!(can_fear_flee(&fear));
+
+        let mut fear_root = fear;
+        fear_root.absorb_control("root", "root");
+        assert!(!can_fear_flee(&fear_root));
+
+        let mut fear_immobile = fear;
+        fear_immobile.absorb_bool_stat("immobile", true);
+        assert!(!can_fear_flee(&fear_immobile));
+
+        let mut fear_pet = fear;
+        fear_pet.absorb_control("petrification", "paralyze");
+        assert!(!can_fear_flee(&fear_pet));
+
+        let mut fear_stun = fear;
+        fear_stun.absorb_control("stun", "shock");
+        assert!(!can_fear_flee(&fear_stun));
+
+        let mut fear_fd = fear;
+        fear_fd.fake_death = true;
+        assert!(!can_fear_flee(&fear_fd));
+    }
+
+    #[test]
+    fn category_vuln_and_preserve_abnormal_stay_separated() {
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("buffVuln", 0.5);
+        mods.apply_stat("debuffVuln", 0.7);
+        mods.apply_stat("cancelVuln", 0.4);
+        mods.apply_stat("cancelDebuffVuln", 1.3);
+        mods.apply_stat("buffVuln", f64::NAN);
+        mods.apply_stat("cancelDebuffVuln", f64::INFINITY);
+
+        assert!((mods.abnormal_vuln_for_kind(EffectKind::Buff) - 0.5).abs() < 1e-12);
+        assert!((mods.abnormal_vuln_for_kind(EffectKind::Debuff) - 0.7).abs() < 1e-12);
+        assert_eq!(mods.abnormal_vuln_for_kind(EffectKind::ItemPassive), 1.0);
+        assert!((mods.dispel_vuln_for_kind(EffectKind::Buff) - 0.4).abs() < 1e-12);
+        assert!((mods.dispel_vuln_for_kind(EffectKind::Debuff) - 1.3).abs() < 1e-12);
+        assert_eq!(mods.dispel_vuln_for_kind(EffectKind::ItemPassive), 1.0);
+
+        let mut imp = EffectImpairments::default();
+        assert!(!can_preserve_abnormal(&imp));
+        imp.absorb_bool_stat("preserveAbnormal", false);
+        assert!(!can_preserve_abnormal(&imp));
+        imp.absorb_bool_stat("preserveAbnormal", true);
+        assert!(can_preserve_abnormal(&imp));
+    }
+
+    #[test]
+    fn abnormal_rate_limit_confusion_derangement_and_attack_attribute_work() {
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("confusionVuln", 0.0);
+        mods.apply_stat("derangementVuln", 0.25);
+        mods.apply_stat("abnormalRateLimit", 1.0);
+        mods.apply_stat("attackAttrHoly", 1.0);
+        assert_eq!(mods.trait_vuln_mul("confusionvuln"), 0.0);
+        assert!((mods.trait_vuln_mul("derangementvuln") - 0.25).abs() < 1e-12);
+        assert!(mods.abnormal_rate_limit);
+        assert_eq!(mods.attack_attribute, ATTACK_ATTR_HOLY);
+
+        let abn = AbnormalResistMods::from_modifiers(&mods);
+        assert_eq!(abn.trait_vuln_mul("confusionvuln"), 0.0);
+        assert!((abn.trait_vuln_mul("derangementvuln") - 0.25).abs() < 1e-12);
+        assert!(abn.abnormal_rate_limit);
+
+        let mut merged = AbnormalResistMods::default();
+        merged.merge(&abn);
+        assert!(merged.abnormal_rate_limit);
+        assert_eq!(merged.trait_vuln_mul("confusionvuln"), 0.0);
+
+        assert_eq!(apply_abnormal_rate_limit(80.0, true), 10.0);
+        assert_eq!(apply_abnormal_rate_limit(5.0, true), 5.0);
+        assert_eq!(apply_abnormal_rate_limit(80.0, false), 80.0);
+        assert_eq!(apply_abnormal_rate_limit(-5.0, true), 0.0);
+        assert_eq!(apply_abnormal_rate_limit(f64::NAN, true), 0.0);
+    }
+
+    #[test]
+    fn avoid_agro_overwrite_and_cubic_pair_thresholds() {
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("musicMpConsumeMul", 0.5);
+        assert!((mods.dance_mp_consume_mul - 0.5).abs() < 1e-12);
+        assert!((mods.song_mp_consume_mul - 0.5).abs() < 1e-12);
+
+        mods.apply_stat("avoidAgroPct", 80.0);
+        mods.apply_stat("avoidAgroPct", 70.0);
+        assert_eq!(mods.avoid_agro_pct, 70.0, "avoidAgroPct overwrites");
+
+        assert_eq!(life_cubic_pair_heal_chance_pct(0.30), 53);
+        assert_eq!(life_cubic_pair_heal_chance_pct(0.301), 33);
+        assert_eq!(life_cubic_pair_heal_chance_pct(0.60), 33);
+        assert_eq!(life_cubic_pair_heal_chance_pct(0.601), 13);
+        assert_eq!(life_cubic_pair_heal_chance_pct(0.90), 13);
+        assert_eq!(life_cubic_pair_heal_chance_pct(0.901), 0);
+        assert_eq!(life_cubic_pair_heal_chance_pct(1.0), 0);
+
+        assert!(cubic_target_hp_eligible(4, 801.0, 1000.0));
+        assert!(!cubic_target_hp_eligible(4, 800.0, 1000.0));
+        assert!(cubic_target_hp_eligible(7, 4001.0, 10_000.0));
+        assert!(!cubic_target_hp_eligible(7, 4000.0, 10_000.0));
+        assert!(cubic_target_hp_eligible(1, 331.0, 1000.0));
+        assert!(!cubic_target_hp_eligible(1, 330.0, 1000.0));
+        assert!(cubic_target_hp_eligible(5, 1001.0, 10_000.0));
+    }
+
+    #[test]
+    fn resisted_skill_sysmsg_reflect_bucket2_mp_diff_and_music_reuse() {
+        assert_eq!(resisted_skill_sysmsg_id(), 139);
+        assert_eq!(SYSMSG_RESISTED_SKILL, 139);
+
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("reflectSkillOther", 12.0);
+        assert_eq!(mods.reflect_skill_other, 12.0);
+        mods.apply_stat("reflectSkillSong", 7.0);
+        assert_eq!(mods.reflect_skill_other, 7.0, "bucket 2 reflect overwrites");
+
+        mods.apply_stat("physicalMpConsumeDiff", 5.0);
+        mods.apply_stat("magicalMpConsumeDiff", -3.0);
+        mods.apply_stat("musicMpConsumeDiff", 4.0);
+        assert_eq!(mods.physical_mp_consume_diff, 5.0);
+        assert_eq!(mods.magic_mp_consume_diff, -3.0);
+        assert_eq!(mods.music_mp_consume_diff, 4.0);
+
+        mods.apply_stat("musicReuseMul", 0.75);
+        assert!((mods.music_reuse_mul - 0.75).abs() < 1e-12);
     }
 }

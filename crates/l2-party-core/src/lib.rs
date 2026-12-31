@@ -23,9 +23,16 @@ pub use command_channel::{
     CC_MIN_CLAN_LEVEL,
 };
 pub use roster::{
-    allocate_party_loot, evaluate_non_hostility, evaluate_party_decline, split_party_adena,
+    allocate_party_loot, evaluate_non_hostility, evaluate_party_decline, party_dismiss_packet_order,
+    party_invite_error_sysmsg, party_item_distributes, select_party_loot_target,
+    should_send_party_position_update, split_party_adena,
     DismissOutcome, LeaveOutcome, NonHostilityContext, OustOutcome, PartyDeclineOutcome,
-    PartyError, PartyRoster,
+    PartyError, PartyInviteRejectReason, PartyRoster, PARTY_DELETE_ALL_OPCODE,
+    PARTY_DISMISS_OPCODE, PARTY_POSITION_FORCED_INTERVAL_MS, PARTY_POSITION_UPDATE_DISTANCE,
+    SYSMSG_ALREADY_IN_PARTY, SYSMSG_BECAME_PARTY_LEADER, SYSMSG_EXPELLED_FROM_PARTY,
+    SYSMSG_INVITED_WRONG_TARGET, SYSMSG_JOINED_PARTY, SYSMSG_LEFT_PARTY,
+    SYSMSG_ONLY_LEADER_CAN_INVITE, SYSMSG_PARTY_FULL, SYSMSG_PLAYER_ON_ANOTHER_TASK,
+    SYSMSG_WAITING_FOR_ANOTHER_REPLY,
 };
 pub use shares::{
     bonus_index, comp_shares_experience, is_within_party_reward_radius, low_level_count, max_level_in, normalized_level,
@@ -70,5 +77,24 @@ mod tests {
         assert_eq!(js_round(65.0), 65.0);
         assert!(js_round(f64::NAN).is_nan());
         assert_eq!(js_round(f64::INFINITY), f64::INFINITY);
+    }
+
+    #[test]
+    fn party_cadence_sysmsgs_and_dismiss_order_match_c4() {
+        assert!(!should_send_party_position_update(12_499, 149.9 * 149.9));
+        assert!(should_send_party_position_update(12_500, 0.0));
+        assert!(should_send_party_position_update(1_000, 150.0 * 150.0));
+        assert!(!should_send_party_position_update(0, f64::NAN));
+        assert_eq!(party_dismiss_packet_order(), [0x3f, 0x50]);
+        assert_eq!(SYSMSG_JOINED_PARTY, 107);
+        assert_eq!(SYSMSG_LEFT_PARTY, 108);
+        assert_eq!(SYSMSG_EXPELLED_FROM_PARTY, 201);
+        assert_eq!(SYSMSG_BECAME_PARTY_LEADER, 1384);
+        assert_eq!(party_invite_error_sysmsg(PartyInviteRejectReason::WrongTarget), 152);
+        assert_eq!(party_invite_error_sysmsg(PartyInviteRejectReason::OnAnotherTask), 153);
+        assert_eq!(party_invite_error_sysmsg(PartyInviteRejectReason::OnlyLeaderCanInvite), 154);
+        assert_eq!(party_invite_error_sysmsg(PartyInviteRejectReason::PartyFull), 155);
+        assert_eq!(party_invite_error_sysmsg(PartyInviteRejectReason::AlreadyInParty), 160);
+        assert_eq!(party_invite_error_sysmsg(PartyInviteRejectReason::WaitingForReply), 164);
     }
 }

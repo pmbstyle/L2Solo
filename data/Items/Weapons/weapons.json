@@ -882,47 +882,47 @@
     "selfId": 244,
     "template": { "kind": "Weapon.Fist", "name": "Elven Fighter Fist", "class1": 0, "class2": 0, "mass": 0, "price": 22 },
     "stats": { "pAtk": 0, "pAtkRnd": 5, "mAtk": 0, "atkSpd": 325, "crit": 40, "accur": 4.75 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 245,
     "template": { "kind": "Weapon.Fist", "name": "Dark Fighter Fist", "class1": 0, "class2": 0, "mass": 0, "price": 33 },
     "stats": { "pAtk": 0, "pAtkRnd": 5, "mAtk": 0, "atkSpd": 325, "crit": 40, "accur": 4.75 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 246,
     "template": { "kind": "Weapon.Fist", "name": "Human Fighter Fist", "class1": 0, "class2": 0, "mass": 0, "price": 44 },
     "stats": { "pAtk": 0, "pAtkRnd": 5, "mAtk": 0, "atkSpd": 325, "crit": 40, "accur": 4.75 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 247,
     "template": { "kind": "Weapon.Fist", "name": "Dwarven Fighter Fist", "class1": 0, "class2": 0, "mass": 0, "price": 56 },
     "stats": { "pAtk": 0, "pAtkRnd": 5, "mAtk": 0, "atkSpd": 325, "crit": 40, "accur": 4.75 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 248,
     "template": { "kind": "Weapon.Fist", "name": "Orc Fighter Fist", "class1": 0, "class2": 0, "mass": 0, "price": 67 },
     "stats": { "pAtk": 0, "pAtkRnd": 5, "mAtk": 0, "atkSpd": 325, "crit": 40, "accur": 4.75 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 249,
     "template": { "kind": "Weapon.Fist", "name": "Elven Mystic Fist", "class1": 0, "class2": 0, "mass": 0, "price": 11 },
     "stats": { "pAtk": 0, "pAtkRnd": 5, "mAtk": 0, "atkSpd": 325, "crit": 40, "accur": 4.75 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 250,
     "template": { "kind": "Weapon.Fist", "name": "Dark Mystic Fist", "class1": 0, "class2": 0, "mass": 0, "price": 22 },
     "stats": { "pAtk": 0, "pAtkRnd": 5, "mAtk": 0, "atkSpd": 325, "crit": 40, "accur": 4.75 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 251,
     "template": { "kind": "Weapon.Fist", "name": "Human Mystic Fist", "class1": 0, "class2": 0, "mass": 0, "price": 33 },
     "stats": { "pAtk": 0, "pAtkRnd": 5, "mAtk": 0, "atkSpd": 325, "crit": 40, "accur": 4.75 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 252,
     "template": { "kind": "Weapon.Fist", "name": "Orc Shaman Fist", "class1": 0, "class2": 0, "mass": 0, "price": 44 },
     "stats": { "pAtk": 0, "pAtkRnd": 10, "mAtk": 0, "atkSpd": 379, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 253,
     "template": { "kind": "Weapon.DualFist", "name": "Spiked Gloves", "class1": 0, "class2": 0, "mass": 1590, "price": 768 },
@@ -1422,7 +1422,7 @@
     "selfId": 749,
     "template": { "kind": "Weapon.Blunt", "name": "0", "class1": 0, "class2": 0, "mass": 100, "price": 35800 },
     "stats": { "pAtk": 21, "pAtkRnd": 20, "mAtk": 32, "atkSpd": 325, "crit": 40, "accur": 4.75 },
-    "etc": { "slot": 14, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "d", "cristals": 5, "stackable": false }
+    "etc": { "slot": 14, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "d", "cristals": 5, "stackable": false }
 },{
     "selfId": 754,
     "template": { "kind": "Weapon.Blunt", "name": "Red Sunset Staff", "class1": 0, "class2": 0, "mass": 1700, "price": 25500 },
@@ -1637,7 +1637,7 @@
     "selfId": 2505,
     "template": { "kind": "Weapon.Pet", "name": "Iron Canine", "class1": 0, "class2": 0, "mass": 100, "price": 14000 },
     "stats": { "pAtk": 4, "pAtkRnd": 10, "mAtk": 5, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 2507,
     "template": { "kind": "Weapon.Knife", "name": "Lizardspear", "class1": 0, "class2": 0, "mass": 300, "price": 409000 },
@@ -2227,7 +2227,7 @@
     "selfId": 3439,
     "template": { "kind": "Weapon.Pet", "name": "Shining Canine", "class1": 0, "class2": 0, "mass": 100, "price": 34000 },
     "stats": { "pAtk": 7, "pAtkRnd": 10, "mAtk": 8, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3471,
     "template": { "kind": "Weapon.Knife", "name": "Cybellin's Dagger", "class1": 0, "class2": 0, "mass": 400, "price": 0 },
@@ -2237,142 +2237,142 @@
     "selfId": 3902,
     "template": { "kind": "Weapon.Pet", "name": "Ghost Canine", "class1": 0, "class2": 0, "mass": 100, "price": 61000 },
     "stats": { "pAtk": 11, "pAtkRnd": 10, "mAtk": 10, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3903,
     "template": { "kind": "Weapon.Pet", "name": "Mithril Canine", "class1": 0, "class2": 0, "mass": 100, "price": 100000 },
     "stats": { "pAtk": 16, "pAtkRnd": 10, "mAtk": 14, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3904,
     "template": { "kind": "Weapon.Pet", "name": "Sylvan Canine", "class1": 0, "class2": 0, "mass": 100, "price": 160000 },
     "stats": { "pAtk": 23, "pAtkRnd": 10, "mAtk": 18, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3905,
     "template": { "kind": "Weapon.Pet", "name": "Orikarukon Canine", "class1": 0, "class2": 0, "mass": 100, "price": 240000 },
     "stats": { "pAtk": 31, "pAtkRnd": 10, "mAtk": 24, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3906,
     "template": { "kind": "Weapon.Pet", "name": "Fang of Saltydog", "class1": 0, "class2": 0, "mass": 100, "price": 350000 },
     "stats": { "pAtk": 40, "pAtkRnd": 10, "mAtk": 30, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3907,
     "template": { "kind": "Weapon.Pet", "name": "Fang of Cerberus", "class1": 0, "class2": 0, "mass": 100, "price": 450000 },
     "stats": { "pAtk": 49, "pAtkRnd": 10, "mAtk": 36, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3908,
     "template": { "kind": "Weapon.Pet", "name": "Fang of Coyote", "class1": 0, "class2": 0, "mass": 100, "price": 570000 },
     "stats": { "pAtk": 58, "pAtkRnd": 10, "mAtk": 42, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3909,
     "template": { "kind": "Weapon.Pet", "name": "Crystalized Ice Canine", "class1": 0, "class2": 0, "mass": 100, "price": 720000 },
     "stats": { "pAtk": 69, "pAtkRnd": 10, "mAtk": 50, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3910,
     "template": { "kind": "Weapon.Pet", "name": "Fang of The Blue Wolf", "class1": 0, "class2": 0, "mass": 100, "price": 1100000 },
     "stats": { "pAtk": 80, "pAtkRnd": 10, "mAtk": 58, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3911,
     "template": { "kind": "Weapon.Pet", "name": "Fang of Fenril", "class1": 0, "class2": 0, "mass": 100, "price": 1500000 },
     "stats": { "pAtk": 93, "pAtkRnd": 10, "mAtk": 66, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3919,
     "template": { "kind": "Weapon.Pet", "name": "Serpent Fang", "class1": 0, "class2": 0, "mass": 100, "price": 200000 },
     "stats": { "pAtk": 8, "pAtkRnd": 10, "mAtk": 7, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3920,
     "template": { "kind": "Weapon.Pet", "name": "Viperbite", "class1": 0, "class2": 0, "mass": 100, "price": 310000 },
     "stats": { "pAtk": 9, "pAtkRnd": 10, "mAtk": 10, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3921,
     "template": { "kind": "Weapon.Pet", "name": "Shadow Fang", "class1": 0, "class2": 0, "mass": 100, "price": 420000 },
     "stats": { "pAtk": 10, "pAtkRnd": 10, "mAtk": 11, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3922,
     "template": { "kind": "Weapon.Pet", "name": "Alya Fang", "class1": 0, "class2": 0, "mass": 100, "price": 570000 },
     "stats": { "pAtk": 12, "pAtkRnd": 10, "mAtk": 13, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3923,
     "template": { "kind": "Weapon.Pet", "name": "Torturer", "class1": 0, "class2": 0, "mass": 100, "price": 760000 },
     "stats": { "pAtk": 13, "pAtkRnd": 10, "mAtk": 16, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3924,
     "template": { "kind": "Weapon.Pet", "name": "Unuk Alhay Fang", "class1": 0, "class2": 0, "mass": 100, "price": 1100000 },
     "stats": { "pAtk": 15, "pAtkRnd": 10, "mAtk": 18, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3925,
     "template": { "kind": "Weapon.Pet", "name": "Antiplague", "class1": 0, "class2": 0, "mass": 100, "price": 1600000 },
     "stats": { "pAtk": 17, "pAtkRnd": 10, "mAtk": 21, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5176,
     "template": { "kind": "Weapon.Pet", "name": "Serpentine Spike", "class1": 0, "class2": 0, "mass": 100, "price": 1600000 },
     "stats": { "pAtk": 17, "pAtkRnd": 10, "mAtk": 21, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5177,
     "template": { "kind": "Weapon.Pet", "name": "Drake Horn", "class1": 0, "class2": 0, "mass": 100, "price": 2300000 },
     "stats": { "pAtk": 19, "pAtkRnd": 10, "mAtk": 24, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5178,
     "template": { "kind": "Weapon.Pet", "name": "Assult Alicorn", "class1": 0, "class2": 0, "mass": 100, "price": 3400000 },
     "stats": { "pAtk": 21, "pAtkRnd": 10, "mAtk": 27, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5179,
     "template": { "kind": "Weapon.Pet", "name": "Draconic Slicer", "class1": 0, "class2": 0, "mass": 100, "price": 4900000 },
     "stats": { "pAtk": 23, "pAtkRnd": 10, "mAtk": 30, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5180,
     "template": { "kind": "Weapon.Pet", "name": "Ohpdian Lance", "class1": 0, "class2": 0, "mass": 100, "price": 7300000 },
     "stats": { "pAtk": 25, "pAtkRnd": 10, "mAtk": 34, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5181,
     "template": { "kind": "Weapon.Pet", "name": "Diamond Drill", "class1": 0, "class2": 0, "mass": 100, "price": 10000000 },
     "stats": { "pAtk": 27, "pAtkRnd": 10, "mAtk": 37, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5187,
     "template": { "kind": "Weapon.Pet", "name": "Serpentine Grinder", "class1": 0, "class2": 0, "mass": 100, "price": 2300000 },
     "stats": { "pAtk": 19, "pAtkRnd": 10, "mAtk": 24, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5188,
     "template": { "kind": "Weapon.Pet", "name": "Fang of Dahak", "class1": 0, "class2": 0, "mass": 100, "price": 3400000 },
     "stats": { "pAtk": 21, "pAtkRnd": 10, "mAtk": 27, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5189,
     "template": { "kind": "Weapon.Pet", "name": "Crimson Blood Fang", "class1": 0, "class2": 0, "mass": 100, "price": 4900000 },
     "stats": { "pAtk": 23, "pAtkRnd": 10, "mAtk": 30, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5190,
     "template": { "kind": "Weapon.Pet", "name": "Draconic Chopper", "class1": 0, "class2": 0, "mass": 100, "price": 7300000 },
     "stats": { "pAtk": 25, "pAtkRnd": 10, "mAtk": 34, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 5191,
     "template": { "kind": "Weapon.Pet", "name": "Diabolic Grinder", "class1": 0, "class2": 0, "mass": 100, "price": 10000000 },
     "stats": { "pAtk": 27, "pAtkRnd": 10, "mAtk": 37, "atkSpd": 277, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 3937,
     "template": { "kind": "Weapon.Pole", "name": "Giant Bar", "class1": 0, "class2": 0, "mass": 300, "price": 409000 },
@@ -2392,7 +2392,7 @@
     "selfId": 4027,
     "template": { "kind": "Weapon.Sword", "name": "Bouquet", "class1": 0, "class2": 0, "mass": 0, "price": 0 },
     "stats": { "pAtk": 8, "pAtkRnd": 10, "mAtk": 6, "atkSpd": 379, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 4028,
     "template": { "kind": "Weapon.Knife", "name": "Giant Cannon", "class1": 0, "class2": 0, "mass": 300, "price": 409000 },
@@ -2402,7 +2402,7 @@
     "selfId": 4202,
     "template": { "kind": "Weapon.Sword", "name": "Chrono Cithara", "class1": 0, "class2": 0, "mass": 0, "price": 0 },
     "stats": { "pAtk": 1, "pAtkRnd": 10, "mAtk": 1, "atkSpd": 379, "crit": 80, "accur": 0 },
-    "etc": { "slot": 7, "mp": 0, "soulshot": 1, "spiritshot": 1, "rank": "none", "cristals": 0, "stackable": false }
+    "etc": { "slot": 7, "mp": 0, "soulshot": 0, "spiritshot": 0, "rank": "none", "cristals": 0, "stackable": false }
 },{
     "selfId": 4219,
     "template": { "kind": "Weapon.Sword", "name": "Dream Sword", "class1": 0, "class2": 0, "mass": 1530, "price": 244000 },

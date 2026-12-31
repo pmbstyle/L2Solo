@@ -1702,5 +1702,167 @@
     "minionId": 10500,
     "min": 4,
     "max": 4
+  },
+  {
+    "bossId": 10290,
+    "minionId": 10291,
+    "min": 3,
+    "max": 3
+  },
+  {
+    "bossId": 10290,
+    "minionId": 10292,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 10296,
+    "minionId": 10297,
+    "min": 3,
+    "max": 3
+  },
+  {
+    "bossId": 10296,
+    "minionId": 10298,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 10306,
+    "minionId": 10307,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 10306,
+    "minionId": 10308,
+    "min": 4,
+    "max": 4
+  },
+  {
+    "bossId": 10316,
+    "minionId": 10317,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 10316,
+    "minionId": 10318,
+    "min": 4,
+    "max": 4
+  },
+  {
+    "bossId": 10339,
+    "minionId": 10340,
+    "min": 2,
+    "max": 2
+  },
+  {
+    "bossId": 10339,
+    "minionId": 10341,
+    "min": 2,
+    "max": 2
+  },
+  {
+    "bossId": 10342,
+    "minionId": 10343,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 10342,
+    "minionId": 10344,
+    "min": 2,
+    "max": 2
+  },
+  {
+    "bossId": 10342,
+    "minionId": 10345,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 10346,
+    "minionId": 10347,
+    "min": 3,
+    "max": 3
+  },
+  {
+    "bossId": 10346,
+    "minionId": 10348,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 10349,
+    "minionId": 10350,
+    "min": 3,
+    "max": 3
+  },
+  {
+    "bossId": 10349,
+    "minionId": 10351,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 13122,
+    "minionId": 13123,
+    "min": 2,
+    "max": 2
+  },
+  {
+    "bossId": 13122,
+    "minionId": 13124,
+    "min": 2,
+    "max": 2
+  },
+  {
+    "bossId": 13125,
+    "minionId": 13126,
+    "min": 3,
+    "max": 3
+  },
+  {
+    "bossId": 13125,
+    "minionId": 13127,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 13129,
+    "minionId": 13130,
+    "min": 3,
+    "max": 3
+  },
+  {
+    "bossId": 13129,
+    "minionId": 13131,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 13132,
+    "minionId": 13133,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 13132,
+    "minionId": 13134,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 13132,
+    "minionId": 13135,
+    "min": 1,
+    "max": 1
+  },
+  {
+    "bossId": 13132,
+    "minionId": 13136,
+    "min": 1,
+    "max": 1
   }
 ]

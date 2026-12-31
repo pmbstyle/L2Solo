@@ -956,6 +956,586 @@
           "y": -111048
         }
       ]
+    },
+    {
+      "id": 31,
+      "name": "aden_damage_1",
+      "minZ": -496,
+      "maxZ": -296,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 145548,
+          "y": 6670
+        },
+        {
+          "x": 145813,
+          "y": 6669
+        },
+        {
+          "x": 145813,
+          "y": 6803
+        },
+        {
+          "x": 145548,
+          "y": 6804
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "name": "aden_damage_2",
+      "minZ": -496,
+      "maxZ": -296,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 145548,
+          "y": 6798
+        },
+        {
+          "x": 145813,
+          "y": 6797
+        },
+        {
+          "x": 145813,
+          "y": 6931
+        },
+        {
+          "x": 145548,
+          "y": 6932
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "name": "aden_damage_3",
+      "minZ": -496,
+      "maxZ": -296,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 145548,
+          "y": 6926
+        },
+        {
+          "x": 145813,
+          "y": 6925
+        },
+        {
+          "x": 145813,
+          "y": 7059
+        },
+        {
+          "x": 145548,
+          "y": 7060
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "aden_damage_4",
+      "minZ": -528,
+      "maxZ": -328,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 145548,
+          "y": 7054
+        },
+        {
+          "x": 145813,
+          "y": 7053
+        },
+        {
+          "x": 145813,
+          "y": 7187
+        },
+        {
+          "x": 145548,
+          "y": 7188
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "aden_damage_5",
+      "minZ": -528,
+      "maxZ": -328,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 149084,
+          "y": 6686
+        },
+        {
+          "x": 149349,
+          "y": 6685
+        },
+        {
+          "x": 149349,
+          "y": 6819
+        },
+        {
+          "x": 149084,
+          "y": 6820
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "name": "aden_damage_6",
+      "minZ": -528,
+      "maxZ": -328,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 149084,
+          "y": 6814
+        },
+        {
+          "x": 149349,
+          "y": 6813
+        },
+        {
+          "x": 149349,
+          "y": 6947
+        },
+        {
+          "x": 149084,
+          "y": 6948
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "name": "aden_damage_7",
+      "minZ": -528,
+      "maxZ": -328,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 149084,
+          "y": 6942
+        },
+        {
+          "x": 149349,
+          "y": 6941
+        },
+        {
+          "x": 149349,
+          "y": 7075
+        },
+        {
+          "x": 149084,
+          "y": 7076
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "name": "aden_damage_8",
+      "minZ": -560,
+      "maxZ": -360,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 149084,
+          "y": 7070
+        },
+        {
+          "x": 149349,
+          "y": 7069
+        },
+        {
+          "x": 149349,
+          "y": 7203
+        },
+        {
+          "x": 149084,
+          "y": 7204
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "name": "dion_damage_1",
+      "minZ": -2821,
+      "maxZ": 30341,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 22215,
+          "y": 158960
+        },
+        {
+          "x": 21931,
+          "y": 158960
+        },
+        {
+          "x": 21932,
+          "y": 158576
+        },
+        {
+          "x": 22216,
+          "y": 158576
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "name": "dion_damage_2",
+      "minZ": -2789,
+      "maxZ": 30373,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 23173,
+          "y": 162613
+        },
+        {
+          "x": 22787,
+          "y": 162613
+        },
+        {
+          "x": 22787,
+          "y": 162346
+        },
+        {
+          "x": 23173,
+          "y": 162346
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "name": "giran_damage_1",
+      "minZ": -2694,
+      "maxZ": 13957,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 115132,
+          "y": 144954
+        },
+        {
+          "x": 115132,
+          "y": 145238
+        },
+        {
+          "x": 114748,
+          "y": 145237
+        },
+        {
+          "x": 114748,
+          "y": 144953
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "name": "giran_damage_2",
+      "minZ": -2662,
+      "maxZ": 13989,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 118785,
+          "y": 143996
+        },
+        {
+          "x": 118785,
+          "y": 144382
+        },
+        {
+          "x": 118518,
+          "y": 144382
+        },
+        {
+          "x": 118518,
+          "y": 143996
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "name": "gludio_damage_1",
+      "minZ": -2627,
+      "maxZ": -2427,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": -18255,
+          "y": 110790
+        },
+        {
+          "x": -17971,
+          "y": 110790
+        },
+        {
+          "x": -17972,
+          "y": 111174
+        },
+        {
+          "x": -18256,
+          "y": 111174
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "name": "gludio_damage_2",
+      "minZ": -2595,
+      "maxZ": -2395,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": -19213,
+          "y": 107137
+        },
+        {
+          "x": -18827,
+          "y": 107137
+        },
+        {
+          "x": -18827,
+          "y": 107404
+        },
+        {
+          "x": -19213,
+          "y": 107404
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "name": "godad_damage_1",
+      "minZ": -1789,
+      "maxZ": -1489,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 149235,
+          "y": -47768
+        },
+        {
+          "x": 149579,
+          "y": -47608
+        },
+        {
+          "x": 149515,
+          "y": -47472
+        },
+        {
+          "x": 149169,
+          "y": -47634
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "name": "godad_damage_2",
+      "minZ": -1789,
+      "maxZ": -1439,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 145352,
+          "y": -47607
+        },
+        {
+          "x": 145696,
+          "y": -47768
+        },
+        {
+          "x": 145760,
+          "y": -47633
+        },
+        {
+          "x": 145415,
+          "y": -47471
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "name": "innadrile_damage_1",
+      "minZ": -917,
+      "maxZ": 30341,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 116166,
+          "y": 247739
+        },
+        {
+          "x": 115882,
+          "y": 247739
+        },
+        {
+          "x": 115883,
+          "y": 247355
+        },
+        {
+          "x": 116167,
+          "y": 247355
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "name": "innadrile_damage_2",
+      "minZ": -885,
+      "maxZ": 30373,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 117124,
+          "y": 251392
+        },
+        {
+          "x": 116738,
+          "y": 251392
+        },
+        {
+          "x": 116738,
+          "y": 251125
+        },
+        {
+          "x": 117124,
+          "y": 251125
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "name": "oren_damage_1",
+      "minZ": -2421,
+      "maxZ": 13957,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 81208,
+          "y": 37049
+        },
+        {
+          "x": 81208,
+          "y": 37333
+        },
+        {
+          "x": 80824,
+          "y": 37332
+        },
+        {
+          "x": 80824,
+          "y": 37048
+        }
+      ]
+    },
+    {
+      "id": 50,
+      "name": "oren_damage_2",
+      "minZ": -2389,
+      "maxZ": 13989,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "outline": [
+        {
+          "x": 84861,
+          "y": 36091
+        },
+        {
+          "x": 84861,
+          "y": 36477
+        },
+        {
+          "x": 84594,
+          "y": 36477
+        },
+        {
+          "x": 84594,
+          "y": 36091
+        }
+      ]
     }
   ]
 }

@@ -28,6 +28,15 @@ use super::*;
 const CONSOLE_SKILL_ENCHANT_SUCCESS: i32 = 1440;
 const CONSOLE_SKILL_ENCHANT_FAIL: i32 = 1441;
 const ENCHANT_BOOK_REQ_TYPE: i32 = 4;
+/// Additional C4 NPCs that offer skill enchanting via their base dialog despite
+/// using the `Citizen` template kind (Lich King Icarus `7835`, Dark Knight Mordred `8582`).
+const EXTRA_SKILL_ENCHANT_NPC_IDS: &[u32] = &[7835, 8582];
+
+/// Returns `true` for C4 NPCs that expose skill enchanting outside guild master/priest titles.
+#[inline]
+pub(super) fn is_extra_skill_enchant_npc(npc_self_id: u32) -> bool {
+    EXTRA_SKILL_ENCHANT_NPC_IDS.contains(&npc_self_id)
+}
 
 fn skill_base_max_and_mp(world_data: &LoadedWorldData, skill_id: u32) -> Option<(i32, bool, String)> {
     let def = world_data.skill_def(skill_id)?;
@@ -71,6 +80,7 @@ fn nearby_skill_enchant_npc(state: &WorldState, conn_id: u64) -> Option<u32> {
     let npc = state.npc_world.npcs.get(&npc_obj_id)?;
     if super::admin::is_temple_priest(npc_self_id)
         || super::admin::is_skill_trainer_npc(&npc.template.kind, &npc.template.title)
+        || is_extra_skill_enchant_npc(npc_self_id)
     {
         Some(npc_obj_id)
     } else {
@@ -462,12 +472,13 @@ pub(super) fn on_request_ex_enchant_skill(
             if let Ok(eid) = u32::try_from(char_id)
                 && state.hot_world.get_entity(eid).is_some()
             {
-                #[allow(clippy::cast_possible_truncation)]
-                let _ = state.hot_world.set_regen(
+                super::effects::set_player_regen_gated_at(
+                    state,
                     eid,
-                    view.hp_regen_per_s as f32,
-                    view.mp_regen_per_s as f32,
-                    view.cp_regen_per_s as f32,
+                    now_ms,
+                    view.hp_regen_per_s,
+                    view.mp_regen_per_s,
+                    view.cp_regen_per_s,
                 );
             }
             if let Some(s) = state.sessions.get_mut(&conn_id) {
@@ -484,7 +495,13 @@ pub(super) fn on_request_ex_enchant_skill(
                 }],
             )
         } else {
-            encode_console_text(CONSOLE_SKILL_ENCHANT_FAIL, &[])
+            encode_console_text(
+                CONSOLE_SKILL_ENCHANT_FAIL,
+                &[ConsoleParam::Skill {
+                    id: skill_id,
+                    level: step.target_level,
+                }],
+            )
         };
         queue_send(&mut state.sessions, conn_id, &msg, outbound);
         if let Some(entries) = maybe_entries {
@@ -856,9 +873,9 @@ mod tests {
         on_request_ex_enchant_skill(&wd, &store, &mut state, 1, 1230, 101, &mut out);
         assert!(!is_action_failed(&out), "clear guards positive control must not reject");
         let after_pos = store.lock().unwrap().character_by_id(char_id).unwrap();
-        assert_eq!(after_pos.sp, before.sp - 250_000);
-        assert_eq!(after_pos.exp, before.exp - 3_060_000);
-        assert_eq!(after_pos.level, 76, "Lv 77 0% minus 3.06M EXP must delevel to 76");
+        assert_eq!(after_pos.sp, before.sp - 550_000);
+        assert_eq!(after_pos.exp, before.exp - 5_500_000);
+        assert_eq!(after_pos.level, 76, "Lv 77 0% minus 5.50M EXP must delevel to 76");
         assert_eq!(
             after_pos.items.iter().filter(|i| i.self_id == 6622).count(),
             0
@@ -873,6 +890,26 @@ mod tests {
                 _ => None,
             })
             .expect("UserInfo (0x04) must be emitted post-commit");
+        let sysmsg_body = out
+            .iter()
+            .find_map(|c| match c {
+                OutboundCmd::Send(1, frame) => {
+                    let b = l2_c4_protocol::unframe_body(frame).ok()?;
+                    (b.first() == Some(&0x64)).then_some(b)
+                }
+                _ => None,
+            })
+            .expect("SystemMessage (0x64) must be emitted post-commit");
+        let mut sr = l2_c4_protocol::wire::PacketReader::new(&sysmsg_body);
+        let msg_id = sr.read_d().unwrap();
+        assert!(
+            msg_id == CONSOLE_SKILL_ENCHANT_SUCCESS || msg_id == CONSOLE_SKILL_ENCHANT_FAIL,
+            "unexpected skill enchant message id {msg_id}"
+        );
+        assert_eq!(sr.read_d().unwrap(), 1, "skill enchant message must bind $s1");
+        assert_eq!(sr.read_d().unwrap(), 4, "skill enchant $s1 must be Skill param (kind=4)");
+        assert_eq!(sr.read_d().unwrap(), 1230);
+        assert_eq!(sr.read_d().unwrap(), 101);
         let view = state.sessions[&1].actor.as_ref().unwrap();
         assert_eq!(view.level, 76);
         assert_eq!(ui_body.first(), Some(&0x04));
@@ -980,11 +1017,210 @@ mod tests {
         assert_eq!((after_rej.sp, after_rej.exp, after_rej.level), (before.sp, before.exp, before.level));
         assert_eq!(after_rej.items.iter().filter(|i| i.self_id == 6622).count(), 1);
 
-        // 4. Positive control: back in range with Grand Master 7026 dialog -> info succeeds.
+        // 4. Positive control: back in range with Grand Master 7026 dialog -> info succeeds with canonical Tier 3 cost.
         let _ = state.hot_world.set_position(char_id as u32, 0.0, 0.0, 0.0);
         out.clear();
         on_request_ex_enchant_skill_info(&wd, &store, &mut state, 1, 1230, 101, &mut out);
-        assert!(has_opcode(&out, 0xfe) && !is_action_failed(&out), "in-range trainer info must succeed");
+        let info_body = out
+            .iter()
+            .find_map(|c| match c {
+                OutboundCmd::Send(1, frame) => {
+                    let b = l2_c4_protocol::unframe_body(frame).ok()?;
+                    (b.first() == Some(&0xfe)).then_some(b)
+                }
+                _ => None,
+            })
+            .expect("in-range trainer info must emit ExEnchantSkillInfo");
+        let mut ir = l2_c4_protocol::PacketReader::new(&info_body);
+        assert_eq!(ir.opcode(), Some(0xfe));
+        assert_eq!(ir.read_h().unwrap(), 0x18);
+        assert_eq!(ir.read_d().unwrap(), 1230);
+        assert_eq!(ir.read_d().unwrap(), 101);
+        assert_eq!(ir.read_d().unwrap(), 550_000);
+        assert_eq!(ir.read_d().unwrap(), 5_500_000);
+        assert_eq!(ir.read_d().unwrap(), 92);
+
+        // 5. Route-1-only skill (Summon Kat the Cat 1111, Tier 1) allows 101 (306k/3.06M) and rejects Cost route 141.
+        let kat_base = wd.skill_def(1111).unwrap().level_defs.iter().map(|l| l.level).max().unwrap();
+        store
+            .lock()
+            .unwrap()
+            .enchant_skill_atomic(
+                char_id,
+                0,
+                0,
+                0,
+                &[],
+                None,
+                &NewSkillSpec {
+                    self_id: 1111,
+                    name: "Summon Kat the Cat".to_string(),
+                    passive: false,
+                    level: kat_base,
+                },
+            )
+            .unwrap();
+        out.clear();
+        on_request_ex_enchant_skill_info(&wd, &store, &mut state, 1, 1111, 141, &mut out);
+        assert!(is_action_failed(&out) && !has_opcode(&out, 0xfe), "route-1-only 1111 must reject route 2");
+        out.clear();
+        on_request_ex_enchant_skill_info(&wd, &store, &mut state, 1, 1111, 101, &mut out);
+        let kat_info = out
+            .iter()
+            .find_map(|c| match c {
+                OutboundCmd::Send(1, frame) => {
+                    let b = l2_c4_protocol::unframe_body(frame).ok()?;
+                    (b.first() == Some(&0xfe)).then_some(b)
+                }
+                _ => None,
+            })
+            .expect("route-1-only 1111 must accept route 1");
+        let mut kr = l2_c4_protocol::PacketReader::new(&kat_info);
+        assert_eq!(kr.opcode(), Some(0xfe));
+        assert_eq!(kr.read_h().unwrap(), 0x18);
+        assert_eq!(kr.read_d().unwrap(), 1111);
+        assert_eq!(kr.read_d().unwrap(), 101);
+        assert_eq!(kr.read_d().unwrap(), 306_000);
+        assert_eq!(kr.read_d().unwrap(), 3_060_000);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    #[test]
+    fn extra_skill_enchant_npcs_7835_and_8582_are_accepted_in_range_and_rejected_far() {
+        let (wd, store, mut state, char_id, _book_id, db) = test_world();
+        let is_action_failed = |out: &[OutboundCmd]| -> bool {
+            out.iter().any(|c| match c {
+                OutboundCmd::Send(1, frame) => {
+                    l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first()) == Some(&0x25)
+                }
+                _ => false,
+            })
+        };
+        let has_ex_subop = |out: &[OutboundCmd], expected_sub: i16| -> bool {
+            out.iter().any(|c| match c {
+                OutboundCmd::Send(1, frame) => {
+                    let Ok(b) = l2_c4_protocol::unframe_body(frame) else {
+                        return false;
+                    };
+                    if b.first() != Some(&0xfe) {
+                        return false;
+                    }
+                    let mut r = l2_c4_protocol::PacketReader::new(&b);
+                    r.read_h().ok() == Some(expected_sub)
+                }
+                _ => false,
+            })
+        };
+        for (idx, npc_id) in [7835u32, 8582u32].into_iter().enumerate() {
+            let tmpl = Arc::clone(
+                wd.npc_templates
+                    .get(&npc_id)
+                    .unwrap_or_else(|| panic!("NPC template {npc_id} missing")),
+            );
+            let obj_id = 0x4000_0100u32 + idx as u32;
+            state.npc_world.npcs.insert(
+                obj_id,
+                super::npc_world::NpcInstance {
+                    id: obj_id,
+                    template: Arc::clone(&tmpl),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    show_summon_animation: false,
+                    state_attack: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: 0,
+                    home_y: 0,
+                    home_z: 0,
+                },
+            );
+            let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: obj_id,
+                flags: FLAG_ALIVE,
+                hp: 1000.0,
+                max_hp: 1000.0,
+                mp: 500.0,
+                max_mp: 500.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            });
+            if let Some(s) = state.sessions.get_mut(&1u64) {
+                s.known_npcs.insert(obj_id);
+                s.active_npc_talk = None;
+                s.active_skill_trainer = None;
+            }
+            let _ = state.hot_world.set_position(char_id as u32, 0.0, 0.0, 0.0);
+            let mut out = Vec::new();
+            super::npc_dialog::on_npc_talk(&wd, &store, &mut state, 1, obj_id, &mut out);
+            let html = out
+                .iter()
+                .find_map(|c| match c {
+                    OutboundCmd::Send(1, frame) => {
+                        let b = l2_c4_protocol::unframe_body(frame).ok()?;
+                        if b.first() != Some(&0x0f) {
+                            return None;
+                        }
+                        let mut r = l2_c4_protocol::PacketReader::new(&b);
+                        let _ = r.read_d().ok()?;
+                        r.read_s().ok()
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("NPC {npc_id} on_npc_talk must emit NpcHtmlMessage"));
+            assert!(
+                html.contains("bypass -h enchant-skill-list"),
+                "NPC {npc_id} dialog must expose enchant-skill-list: {html}"
+            );
+            assert!(
+                html.contains("bypass -h skill-learn"),
+                "NPC {npc_id} dialog must expose skill-learn: {html}"
+            );
+            if npc_id == 8582 {
+                assert!(
+                    html.contains("8582-quest"),
+                    "NPC 8582 dialog must preserve 8582-quest: {html}"
+                );
+            }
+            out.clear();
+            send_enchant_skill_list(&wd, &store, &mut state, 1, &mut out);
+            assert!(
+                has_ex_subop(&out, 0x17) && !is_action_failed(&out),
+                "NPC {npc_id} in range must send ExEnchantSkillList (0xfe:0x17)"
+            );
+            out.clear();
+            on_request_ex_enchant_skill_info(&wd, &store, &mut state, 1, 1230, 101, &mut out);
+            assert!(
+                has_ex_subop(&out, 0x18) && !is_action_failed(&out),
+                "NPC {npc_id} in range must send ExEnchantSkillInfo (0xfe:0x18)"
+            );
+            // Negative control: moving outside TALK_RANGE rejects both list and info.
+            let _ = state.hot_world.set_position(char_id as u32, 300.0, 0.0, 0.0);
+            out.clear();
+            send_enchant_skill_list(&wd, &store, &mut state, 1, &mut out);
+            assert!(
+                is_action_failed(&out) && !has_ex_subop(&out, 0x17),
+                "NPC {npc_id} out of range list must reject"
+            );
+            out.clear();
+            on_request_ex_enchant_skill_info(&wd, &store, &mut state, 1, 1230, 101, &mut out);
+            assert!(
+                is_action_failed(&out) && !has_ex_subop(&out, 0x18),
+                "NPC {npc_id} out of range info must reject"
+            );
+        }
         let _ = std::fs::remove_file(&db);
     }
 }

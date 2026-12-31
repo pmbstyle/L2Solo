@@ -26,12 +26,13 @@ pub const MAX_MAGIC_CRIT_PERMILLE: i32 = 300;
 pub const DEFAULT_PERFECT_SHIELD_BLOCK_RATE_PCT: u32 = 5;
 
 /// Chronicle 4 weapon enchant success rates (percent).
-pub const FIGHTER_WEAPON_ENCHANT_CHANCE_PCT: u32 = 66;
+pub const FIGHTER_WEAPON_ENCHANT_CHANCE_PCT: u32 = 70;
 pub const MAGE_WEAPON_ENCHANT_CHANCE_PCT: u32 = 40;
 
-/// Chronicle 4 armor & accessory enchant success rates (percent).
-pub const ARMOR_ENCHANT_CHANCE_PCT: u32 = 52;
-pub const ACCESSORY_ENCHANT_CHANCE_PCT: u32 = 54;
+/// Chronicle 4 armor & accessory enchant success rates (percent at the first unsafe step,
+/// rounded from `200 / 3`). Per-level C4 armor decay lives in `l2-items-core`.
+pub const ARMOR_ENCHANT_CHANCE_PCT: u32 = 67;
+pub const ACCESSORY_ENCHANT_CHANCE_PCT: u32 = 67;
 
 /// Chronicle 4 Raid Curse max attacker level above boss level before penalty triggers.
 pub const RAID_CURSE_MAX_LEVEL_DIFF: i32 = 8;
@@ -49,6 +50,8 @@ pub const GRADE_A: u8 = 4;
 pub const GRADE_S: u8 = 5;
 
 /// Weapon enchant P.Atk scaling classes.
+/// Class 0 covers 1H sword/blunt, dagger, polearm, and single fist.
+/// Class 1 (constant name retained for API compatibility) covers 2H sword/blunt, dual, and dualfist.
 pub const ENCHANT_CLASS_ONE_HAND_OR_STAFF: u8 = 0;
 pub const ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE: u8 = 1;
 pub const ENCHANT_CLASS_BOW: u8 = 2;
@@ -181,29 +184,41 @@ fn clamp_enchant_bonus_i32(value: i64) -> i32 {
 
 /// Canonical Chronicle 4 weapon P.Atk bonus per enchant level.
 /// Over-enchant steps above `+3` double the step value.
-/// - 1H Sword / Blunt / Dagger / Staff: D +2, C/B +3, A +4, S +5
-/// - 2H Sword / 2H Blunt / Dual / Fist / Polearm: D +3, C/B +4, A +5, S +6
-/// - Bow: D +4, C/B +6, A +8, S +10
+/// - 1H Sword / 1H Blunt / Dagger / Polearm / Fist: NG 0, D +2, C/B +3, A +4, S +5
+/// - 2H Sword / 2H Blunt / Dual / Dualfist: NG 0, D +2, C/B +4, A +5, S +6
+/// - Bow: NG 0, D +4, C/B +6, A +8, S +10
 #[inline]
 pub fn weapon_enchant_patk_bonus(grade_id: u8, weapon_class: u8, enchant_level: i32) -> i32 {
     if enchant_level <= 0 {
         return 0;
     }
-    let base_per_step = match grade_id {
-        GRADE_S => 5,
-        GRADE_A => 4,
-        GRADE_B | GRADE_C => 3,
-        _ => 2,
+    let per_step: i64 = match weapon_class {
+        ENCHANT_CLASS_BOW => match grade_id {
+            GRADE_S => 10,
+            GRADE_A => 8,
+            GRADE_B | GRADE_C => 6,
+            GRADE_D => 4,
+            _ => 0,
+        },
+        ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE => match grade_id {
+            GRADE_S => 6,
+            GRADE_A => 5,
+            GRADE_B | GRADE_C => 4,
+            GRADE_D => 2,
+            _ => 0,
+        },
+        _ => match grade_id {
+            GRADE_S => 5,
+            GRADE_A => 4,
+            GRADE_B | GRADE_C => 3,
+            GRADE_D => 2,
+            _ => 0,
+        },
     };
-    let per_step = match weapon_class {
-        ENCHANT_CLASS_BOW => base_per_step * 2,
-        ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE => base_per_step + 1,
-        _ => base_per_step,
-    };
-    clamp_enchant_bonus_i32(enchant_bonus_steps(enchant_level, 2) * per_step as i64)
+    clamp_enchant_bonus_i32(enchant_bonus_steps(enchant_level, 2) * per_step)
 }
 
-/// Canonical Chronicle 4 weapon M.Atk bonus per enchant level (D +2, C/B/A +3, S +4).
+/// Canonical Chronicle 4 weapon M.Atk bonus per enchant level (NG 0, D +2, C/B/A +3, S +4).
 #[inline]
 pub fn weapon_enchant_matk_bonus(grade_id: u8, enchant_level: i32) -> i32 {
     if enchant_level <= 0 {
@@ -212,7 +227,8 @@ pub fn weapon_enchant_matk_bonus(grade_id: u8, enchant_level: i32) -> i32 {
     let per_step: i64 = match grade_id {
         GRADE_S => 4,
         GRADE_A | GRADE_B | GRADE_C => 3,
-        _ => 2,
+        GRADE_D => 2,
+        _ => 0,
     };
     clamp_enchant_bonus_i32(enchant_bonus_steps(enchant_level, 2) * per_step)
 }
@@ -226,7 +242,7 @@ pub fn armor_enchant_def_bonus(enchant_level: i32) -> i32 {
     clamp_enchant_bonus_i32(enchant_bonus_steps(enchant_level, 3))
 }
 
-/// Canonical Chronicle 4 weapon enchant success chance in percent (`40%` mage, `66%` fighter).
+/// Canonical Chronicle 4 weapon enchant success chance in percent (`40%` C+ mage, `70%` fighter).
 #[inline]
 pub fn default_weapon_enchant_chance_pct(is_magic_weapon: bool) -> u32 {
     if is_magic_weapon {
@@ -280,8 +296,8 @@ pub fn death_exp_loss(interval: u64, bps: u32) -> Option<u64> {
 
 /// Chronicle 4 Weight Penalty (Skill `4270`) grade `0..=4` using exact cross-multiplied integer arithmetic.
 /// - `< 50%` -> `0`
-/// - `>= 50%` and `< 66.666...%` -> `1`
-/// - `>= 66.666...%` and `< 80%` -> `2`
+/// - `>= 50%` and `< 66.6%` (`333/500`) -> `1`
+/// - `>= 66.6%` and `< 80%` -> `2`
 /// - `>= 80%` and `< 100%` -> `3`
 /// - `>= 100%` -> `4`
 #[inline]
@@ -295,7 +311,7 @@ pub fn weight_penalty_grade(load: u64, max_load: u64) -> u8 {
         4
     } else if l * 5 >= m * 4 {
         3
-    } else if l * 3 >= m * 2 {
+    } else if l * 500 >= m * 333 {
         2
     } else if l * 2 >= m {
         1
@@ -319,7 +335,7 @@ pub fn weight_penalty_run_spd_pct(grade: u8) -> u32 {
 pub fn weight_penalty_regen_pct(grade: u8) -> u32 {
     match grade {
         0 => 100,
-        1 | 2 => 50,
+        1 | 2 | 3 => 50,
         _ => 10,
     }
 }
@@ -430,15 +446,18 @@ mod tests {
         assert_eq!(weapon_enchant_patk_bonus(GRADE_S, ENCHANT_CLASS_ONE_HAND_OR_STAFF, 10), 85);
         assert_eq!(weapon_enchant_patk_bonus(GRADE_S, ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE, 10), 102);
         assert_eq!(weapon_enchant_patk_bonus(GRADE_S, ENCHANT_CLASS_BOW, 10), 170);
-        // +3 D-grade
+        // +3 D-grade (D 2H uses 2 per step, matching 1H)
         assert_eq!(weapon_enchant_patk_bonus(GRADE_D, ENCHANT_CLASS_ONE_HAND_OR_STAFF, 3), 6);
-        assert_eq!(weapon_enchant_patk_bonus(GRADE_D, ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE, 3), 9);
+        assert_eq!(weapon_enchant_patk_bonus(GRADE_D, ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE, 3), 6);
         assert_eq!(weapon_enchant_patk_bonus(GRADE_D, ENCHANT_CLASS_BOW, 3), 12);
+        // No-grade returns 0
+        assert_eq!(weapon_enchant_patk_bonus(GRADE_NONE, ENCHANT_CLASS_ONE_HAND_OR_STAFF, 3), 0);
+        assert_eq!(weapon_enchant_matk_bonus(GRADE_NONE, 3), 0);
         // M.Atk and armor
         assert_eq!(weapon_enchant_matk_bonus(GRADE_S, 4), 20);
         assert_eq!(armor_enchant_def_bonus(4), 6);
         // Chances
-        assert_eq!(default_weapon_enchant_chance_pct(false), 66);
+        assert_eq!(default_weapon_enchant_chance_pct(false), 70);
         assert_eq!(default_weapon_enchant_chance_pct(true), 40);
     }
 
@@ -457,15 +476,19 @@ mod tests {
     fn weight_penalty_exact_boundaries() {
         assert_eq!(weight_penalty_grade(499, 1000), 0);
         assert_eq!(weight_penalty_grade(500, 1000), 1);
-        assert_eq!(weight_penalty_grade(666, 1000), 1);
-        assert_eq!(weight_penalty_grade(667, 1000), 2);
-        assert_eq!(weight_penalty_grade(2, 3), 2); // exact 2/3
+        assert_eq!(weight_penalty_grade(665, 1000), 1);
+        assert_eq!(weight_penalty_grade(666, 1000), 2);
+        assert_eq!(weight_penalty_grade(45_953, 69_000), 1);
+        assert_eq!(weight_penalty_grade(45_954, 69_000), 2); // exact 333/500
+        assert_eq!(weight_penalty_grade(2, 3), 2); // above 333/500
         assert_eq!(weight_penalty_grade(799, 1000), 2);
         assert_eq!(weight_penalty_grade(800, 1000), 3);
         assert_eq!(weight_penalty_grade(999, 1000), 3);
         assert_eq!(weight_penalty_grade(1000, 1000), 4);
         assert_eq!(weight_penalty_grade(1500, 1000), 4);
         assert_eq!(weight_penalty_grade(500, 0), 0);
+        assert_eq!(weight_penalty_regen_pct(3), 50);
+        assert_eq!(weight_penalty_regen_pct(4), 10);
         assert!(!weight_penalty_blocks_combat(2));
         assert!(weight_penalty_blocks_combat(3));
         assert!(!weight_penalty_blocks_move(3));
@@ -506,16 +529,28 @@ mod tests {
         let safe_steps = if enchant_level < 3 { enchant_level } else { 3 };
         let over_steps = if enchant_level > 3 { enchant_level - 3 } else { 0 };
         let steps = safe_steps.saturating_add(over_steps.saturating_mul(2));
-        let base_per_step = match grade_id {
-            GRADE_S => 5,
-            GRADE_A => 4,
-            GRADE_B | GRADE_C => 3,
-            _ => 2,
-        };
         let per_step = match weapon_class {
-            ENCHANT_CLASS_BOW => base_per_step * 2,
-            ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE => base_per_step + 1,
-            _ => base_per_step,
+            ENCHANT_CLASS_BOW => match grade_id {
+                GRADE_S => 10,
+                GRADE_A => 8,
+                GRADE_B | GRADE_C => 6,
+                GRADE_D => 4,
+                _ => 0,
+            },
+            ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE => match grade_id {
+                GRADE_S => 6,
+                GRADE_A => 5,
+                GRADE_B | GRADE_C => 4,
+                GRADE_D => 2,
+                _ => 0,
+            },
+            _ => match grade_id {
+                GRADE_S => 5,
+                GRADE_A => 4,
+                GRADE_B | GRADE_C => 3,
+                GRADE_D => 2,
+                _ => 0,
+            },
         };
         steps.saturating_mul(per_step)
     }
@@ -530,7 +565,8 @@ mod tests {
         let per_step = match grade_id {
             GRADE_S => 4,
             GRADE_A | GRADE_B | GRADE_C => 3,
-            _ => 2,
+            GRADE_D => 2,
+            _ => 0,
         };
         steps.saturating_mul(per_step)
     }

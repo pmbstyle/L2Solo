@@ -1032,7 +1032,9 @@ fn run_concurrent_logout_race_probe(
         initial_items.saturating_add(1)
     };
     let mut pre_walk_x = 0i32;
+    let mut pre_barrier_db_x = 0i32;
     let mut last_walk_direction = 1i32;
+    let mut unflushed_cycles = 0usize;
     let mut race_notes = Vec::new();
 
     for cycle in 1..=RACE_CYCLES {
@@ -1053,15 +1055,35 @@ fn run_concurrent_logout_race_probe(
         })
         .map_err(|e| format!("cycle {cycle} admin-give-adena produced no ack: {e}"))?;
 
-        // Mutate TRUE logout-flushed state: walk via MoveBackwardToLocation (0x01), which updates
-        // hot_world immediately and is only flushed to SQLite by despawn_session_actor.
+        // Mutate TRUE logout-flushed state: the server tick commits movement to SQLite only on
+        // arrival or once displacement reaches DURABLE_MOVE_STEP_SQ (16u). Walking RACE_WALK_STEP
+        // (120u) and pausing ~65ms after MoveToLocation (0x01) advances hot_world >0u while keeping
+        // the move in-flight and <16u, so SQLite still holds pre_walk_x until despawn_session_actor
+        // flushes it on Logout (0x09) or stale-session AuthLogin (0x08).
         let dir = if cycle % 2 == 1 { 1i32 } else { -1i32 };
         last_walk_direction = dir;
         pre_walk_x = read_char_loc_ro(db_path, CHAR_NAME)?.0;
         let to_x = ui.x.saturating_add(dir * RACE_WALK_STEP);
+        let actor_id = ui
+            .object_id
+            .ok_or_else(|| format!("cycle {cycle} UserInfo missing object_id"))?;
+        let walk_seq = c.next_seq();
         c.walk(to_x, ui.y, ui.z, ui.x, ui.y, ui.z)
             .map_err(|e| format!("cycle {cycle} walk failed: {e}"))?;
-        c.pump(Duration::from_millis(650));
+        c.wait_packet(walk_seq, timeout, |p| {
+            p.opcode == Some(0x01)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == actor_id
+        })
+        .map_err(|e| {
+            format!("cycle {cycle} walk missing MoveToLocation (0x01) for actor {actor_id}: {e}")
+        })?;
+        c.pump(Duration::from_millis(65));
+        pre_barrier_db_x = read_char_loc_ro(db_path, CHAR_NAME)?.0;
+        let pre_unflushed = pre_barrier_db_x == pre_walk_x;
+        if pre_unflushed {
+            unflushed_cycles += 1;
+        }
 
         // Connect second socket WITHOUT AuthLogin yet so `c` remains alive in state.sessions;
         // then barrier-sync `c`'s Logout (0x09)/close against `racer_sock`'s AuthLogin (0x08),
@@ -1092,9 +1114,9 @@ fn run_concurrent_logout_race_probe(
         c.close_now();
         if let Err(send_err) = logout_send {
             // Expected when racer's AuthLogin (0x08) beat 0x09 to the server lock and closed `c`.
-            race_notes.push(format!("c{cycle}:auth_won({send_err})"));
+            race_notes.push(format!("c{cycle}:auth_won(unflushed={pre_unflushed},{send_err})"));
         } else {
-            race_notes.push(format!("c{cycle}:logout_sent"));
+            race_notes.push(format!("c{cycle}:logout_sent(unflushed={pre_unflushed})"));
         }
 
         racer_handle
@@ -1103,10 +1125,15 @@ fn run_concurrent_logout_race_probe(
             .map_err(|e| format!("cycle {cycle} concurrent AuthLogin/EnterWorld failed: {e}"))?;
 
         let post_db_x = read_char_loc_ro(db_path, CHAR_NAME)?.0;
-        let moved_delta = i64::from(post_db_x) - i64::from(pre_walk_x);
+        let moved_delta = i64::from(post_db_x) - i64::from(pre_barrier_db_x);
         if (dir > 0 && moved_delta <= 0) || (dir < 0 && moved_delta >= 0) {
             return Err(format!(
-                "cycle {cycle}: walked hot_world position was lost/not flushed on logout/AuthLogin race (pre_db_x={pre_walk_x} post_db_x={post_db_x} dir={dir})"
+                "cycle {cycle}: walked hot_world position was lost/not flushed on logout/AuthLogin race (pre_walk_x={pre_walk_x} pre_barrier_db_x={pre_barrier_db_x} post_db_x={post_db_x} dir={dir})"
+            ));
+        }
+        if !pre_unflushed {
+            return Err(format!(
+                "cycle {cycle}: walk pre-committed to SQLite before race barrier (pre_walk_x={pre_walk_x} pre_barrier_db_x={pre_barrier_db_x} post_db_x={post_db_x} dir={dir})"
             ));
         }
     }
@@ -1123,7 +1150,7 @@ fn run_concurrent_logout_race_probe(
         .logout_and_close_ack(timeout)
         .map_err(|e| format!("verify_client logout failed: {e}"))?;
 
-    let final_delta = i64::from(db_loc.0) - i64::from(pre_walk_x);
+    let final_delta = i64::from(db_loc.0) - i64::from(pre_barrier_db_x);
     let walked_ok = (last_walk_direction > 0 && final_delta > 0)
         || (last_walk_direction < 0 && final_delta < 0);
     let loc_synced = (i64::from(wire_loc.0) - i64::from(db_loc.0)).abs() <= 10
@@ -1136,12 +1163,12 @@ fn run_concurrent_logout_race_probe(
         || !loc_synced
     {
         return Err(format!(
-            "state/conservation mismatch after {RACE_CYCLES} Logout-vs-AuthLogin race cycles: db_adena={db_adena} wire_adena={wire_adena} expected_adena={expected_adena} items={final_items}/{expected_items} pre_walk_x={pre_walk_x} db_loc={db_loc:?} wire_loc={wire_loc:?} dir={last_walk_direction}"
+            "state/conservation mismatch after {RACE_CYCLES} Logout-vs-AuthLogin race cycles: db_adena={db_adena} wire_adena={wire_adena} expected_adena={expected_adena} items={final_items}/{expected_items} pre_walk_x={pre_walk_x} pre_barrier_db_x={pre_barrier_db_x} db_loc={db_loc:?} wire_loc={wire_loc:?} dir={last_walk_direction}"
         ));
     }
 
     Ok(format!(
-        "{RACE_CYCLES} barrier-synced Logout(0x09)-vs-AuthLogin(0x08) cycles conserved adena={db_adena}, items={final_items}, and flushed walked loc={db_loc:?} ({})",
+        "{RACE_CYCLES} barrier-synced Logout(0x09)-vs-AuthLogin(0x08) cycles conserved adena={db_adena}, items={final_items}, unflushed={unflushed_cycles}/{RACE_CYCLES}, and flushed walked loc={db_loc:?} ({})",
         race_notes.join(",")
     ))
 }

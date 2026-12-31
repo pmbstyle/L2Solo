@@ -16181,17 +16181,17 @@
             "name": "Scroll: Enchant Armor (Grade B)",
             "min": 1,
             "max": 1,
-            "chance": 82.417602
+            "chance": 90.361458
           },
           {
             "selfId": 6572,
             "name": "Blessed Scroll: Enchant Armor (B)",
             "min": 1,
             "max": 1,
-            "chance": 17.582398
+            "chance": 9.638542
           }
         ],
-        "overall": 80.3866
+        "overall": 73.319654
       }
     ],
     "spoils": []

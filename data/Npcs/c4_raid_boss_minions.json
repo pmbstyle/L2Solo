@@ -894,7 +894,7 @@
     },
     "collision": {
       "radius": 8,
-      "size": 30
+      "size": 23
     },
     "equipment": {
       "weapon": 0,
@@ -4310,7 +4310,7 @@
     },
     "collision": {
       "radius": 8,
-      "size": 30
+      "size": 23
     },
     "equipment": {
       "weapon": 0,
@@ -6384,7 +6384,7 @@
     },
     "collision": {
       "radius": 8,
-      "size": 30
+      "size": 23
     },
     "equipment": {
       "weapon": 0,
@@ -6811,7 +6811,7 @@
     },
     "collision": {
       "radius": 8,
-      "size": 30
+      "size": 23
     },
     "equipment": {
       "weapon": 0,
@@ -14261,8 +14261,8 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "",
-      "helpRadius": 0
+      "clanName": "timiniel_clan",
+      "helpRadius": 300
     },
     "rewards": {
       "exp": 0,
@@ -14322,8 +14322,8 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "",
-      "helpRadius": 0
+      "clanName": "timiniel_clan",
+      "helpRadius": 300
     },
     "rewards": {
       "exp": 0,
@@ -16632,7 +16632,7 @@
     },
     "collision": {
       "radius": 8,
-      "size": 30
+      "size": 23
     },
     "equipment": {
       "weapon": 0,
@@ -17320,6 +17320,1707 @@
     },
     "traits": {
       "race": "beast",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10291,
+    "template": {
+      "kind": "Monster",
+      "name": "Spawn of Daemon",
+      "title": "",
+      "level": 77,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 12565.22,
+      "pAtkRnd": 30,
+      "pDef": 2179.75,
+      "mAtk": 24607.43,
+      "mDef": 885.22,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 77,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 22383,
+      "maxMp": 1859,
+      "revHp": 142.4,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 15,
+      "size": 30
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10292,
+    "template": {
+      "kind": "Monster",
+      "name": "Spawn of Daemon a",
+      "title": "",
+      "level": 77,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 9424.15,
+      "pAtkRnd": 30,
+      "pDef": 2179.75,
+      "mAtk": 13842.28,
+      "mDef": 885.22,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 33,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 33607,
+      "maxMp": 1859,
+      "revHp": 142.4,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 25,
+      "size": 63
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10297,
+    "template": {
+      "kind": "Monster",
+      "name": "Ice Gaint Mage",
+      "title": "",
+      "level": 73,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 11127.18,
+      "pAtkRnd": 30,
+      "pDef": 2008.96,
+      "mAtk": 21420.79,
+      "mDef": 815.92,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 25,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 21872,
+      "maxMp": 1859,
+      "revHp": 142.4,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 20,
+      "size": 31
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10298,
+    "template": {
+      "kind": "Monster",
+      "name": "Ice Gaint Warrior",
+      "title": "",
+      "level": 73,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 16691.18,
+      "pAtkRnd": 30,
+      "pDef": 2008.96,
+      "mAtk": 48198.87,
+      "mDef": 815.92,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 25,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 32841,
+      "maxMp": 1859,
+      "revHp": 142.4,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 20,
+      "size": 31
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10307,
+    "template": {
+      "kind": "Monster",
+      "name": "Nastrons Kin1",
+      "title": "",
+      "level": 86,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 15830.69,
+      "pAtkRnd": 30,
+      "pDef": 2471.62,
+      "mAtk": 21787.64,
+      "mDef": 1003.76,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 99,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 14965,
+      "maxMp": 1859,
+      "revHp": 60.14,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 11,
+      "size": 20
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10308,
+    "template": {
+      "kind": "Monster",
+      "name": "Nastrons Kin2",
+      "title": "",
+      "level": 86,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 7915.34,
+      "pAtkRnd": 30,
+      "pDef": 2471.62,
+      "mAtk": 5446.91,
+      "mDef": 1003.76,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 99,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 7482,
+      "maxMp": 1859,
+      "revHp": 60.14,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 11,
+      "size": 20
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10317,
+    "template": {
+      "kind": "Monster",
+      "name": "Ashutars Kin1",
+      "title": "",
+      "level": 86,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 15830.69,
+      "pAtkRnd": 30,
+      "pDef": 2471.62,
+      "mAtk": 21787.64,
+      "mDef": 1003.76,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 99,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 14965,
+      "maxMp": 1859,
+      "revHp": 60.14,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 11,
+      "size": 20
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10318,
+    "template": {
+      "kind": "Monster",
+      "name": "Ashutars Kin2",
+      "title": "",
+      "level": 86,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 7915.34,
+      "pAtkRnd": 30,
+      "pDef": 2471.62,
+      "mAtk": 5446.91,
+      "mDef": 1003.76,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 99,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 7482,
+      "maxMp": 1859,
+      "revHp": 60.14,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 11,
+      "size": 20
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10340,
+    "template": {
+      "kind": "Monster",
+      "name": "Shadow Knight a Heal",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 4283.91,
+      "pAtkRnd": 30,
+      "pDef": 2419.24,
+      "mAtk": 1902.04,
+      "mDef": 982.48,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 77,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 12829,
+      "maxMp": 1859,
+      "revHp": 52.15,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 12,
+      "size": 40
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "demonic",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10341,
+    "template": {
+      "kind": "Monster",
+      "name": "Shadow Knight B Zzol",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 4283.91,
+      "pAtkRnd": 30,
+      "pDef": 2419.24,
+      "mAtk": 1902.04,
+      "mDef": 982.48,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 38,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 6415,
+      "maxMp": 1859,
+      "revHp": 52.15,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 21,
+      "size": 35
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "beast",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10343,
+    "template": {
+      "kind": "Monster",
+      "name": "Shadow Knight C Heal",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 4283.91,
+      "pAtkRnd": 30,
+      "pDef": 2419.24,
+      "mAtk": 1902.04,
+      "mDef": 982.48,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 77,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 12829,
+      "maxMp": 1859,
+      "revHp": 52.15,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 12,
+      "size": 40
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "demonic",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10344,
+    "template": {
+      "kind": "Monster",
+      "name": "Shadow Knight D Arc",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 12691.52,
+      "pAtkRnd": 30,
+      "pDef": 2419.24,
+      "mAtk": 3381.25,
+      "mDef": 982.48,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 500
+    },
+    "speed": {
+      "walk": 77,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 8544,
+      "maxMp": 1859,
+      "revHp": 52.15,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 17,
+      "size": 55
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "demonic",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10345,
+    "template": {
+      "kind": "Monster",
+      "name": "Shadow Knight E Wiz",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 5711.73,
+      "pAtkRnd": 30,
+      "pDef": 2419.24,
+      "mAtk": 3381.25,
+      "mDef": 982.48,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 8544,
+      "maxMp": 1859,
+      "revHp": 52.15,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 9,
+      "size": 34
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "demonic",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10347,
+    "template": {
+      "kind": "Monster",
+      "name": "Shadow Knight F Wiz",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 5711.73,
+      "pAtkRnd": 30,
+      "pDef": 2419.24,
+      "mAtk": 3381.25,
+      "mDef": 982.48,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 8544,
+      "maxMp": 1859,
+      "revHp": 52.15,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 9,
+      "size": 34
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "demonic",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10348,
+    "template": {
+      "kind": "Monster",
+      "name": "Shadow Knight G Fig",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 8567.83,
+      "pAtkRnd": 30,
+      "pDef": 2419.24,
+      "mAtk": 7608.2,
+      "mDef": 982.48,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 44,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 12829,
+      "maxMp": 1859,
+      "revHp": 52.15,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 21,
+      "size": 40
+    },
+    "equipment": {
+      "weapon": 78,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "undead",
+      "undead": true
+    }
+  },
+  {
+    "selfId": 10350,
+    "template": {
+      "kind": "Monster",
+      "name": "Shadow Knight H Wiz",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 5711.73,
+      "pAtkRnd": 30,
+      "pDef": 2419.24,
+      "mAtk": 3381.25,
+      "mDef": 982.48,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 8544,
+      "maxMp": 1859,
+      "revHp": 52.15,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 9,
+      "size": 34
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "demonic",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 10351,
+    "template": {
+      "kind": "Monster",
+      "name": "Shadow Knight I Heal",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 41,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 4283.91,
+      "pAtkRnd": 30,
+      "pDef": 2419.24,
+      "mAtk": 1902.04,
+      "mDef": 982.48,
+      "accur": 20,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 77,
+      "run": 209
+    },
+    "vitals": {
+      "maxHp": 12829,
+      "maxMp": 1859,
+      "revHp": 52.15,
+      "revMp": 9,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 12,
+      "size": 40
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "demonic",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 13123,
+    "template": {
+      "kind": "Monster",
+      "name": "Kerinnes Ifrit Heal",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 10275.88,
+      "pAtkRnd": 30,
+      "pDef": 2307.69,
+      "mAtk": 6886.54,
+      "mDef": 937.2,
+      "accur": 4.75,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 42,
+      "run": 187
+    },
+    "vitals": {
+      "maxHp": 33985,
+      "maxMp": 1859,
+      "revHp": 35.2,
+      "revMp": 4,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 10,
+      "size": 42
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "fire_clan",
+      "helpRadius": 300
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "spirit",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 13124,
+    "template": {
+      "kind": "Monster",
+      "name": "Kerinnes Inferno Golem",
+      "title": "",
+      "level": 80,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 10275.88,
+      "pAtkRnd": 30,
+      "pDef": 2307.69,
+      "mAtk": 6886.54,
+      "mDef": 937.2,
+      "accur": 4.75,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 14,
+      "run": 66
+    },
+    "vitals": {
+      "maxHp": 4698,
+      "maxMp": 1859,
+      "revHp": 50,
+      "revMp": 4,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 22,
+      "size": 45
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "fire_clan",
+      "helpRadius": 300
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 13126,
+    "template": {
+      "kind": "Monster",
+      "name": "Frekis Ifrit Wiz",
+      "title": "",
+      "level": 81,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 13971.7,
+      "pAtkRnd": 30,
+      "pDef": 2336.34,
+      "mAtk": 12534.12,
+      "mDef": 948.83,
+      "accur": 4.75,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 42,
+      "run": 187
+    },
+    "vitals": {
+      "maxHp": 34071,
+      "maxMp": 1897,
+      "revHp": 36,
+      "revMp": 4,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 10,
+      "size": 42
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "fire_clan",
+      "helpRadius": 300
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "spirit",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 13127,
+    "template": {
+      "kind": "Monster",
+      "name": "Frekis Inferno Golem",
+      "title": "",
+      "level": 81,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 10505.04,
+      "pAtkRnd": 30,
+      "pDef": 2336.34,
+      "mAtk": 7049.56,
+      "mDef": 948.83,
+      "accur": 4.75,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 14,
+      "run": 66
+    },
+    "vitals": {
+      "maxHp": 34071,
+      "maxMp": 1897,
+      "revHp": 36,
+      "revMp": 4,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 22,
+      "size": 45
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "fire_clan",
+      "helpRadius": 300
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 13130,
+    "template": {
+      "kind": "Monster",
+      "name": "Kinazs Ifrit Wiz",
+      "title": "",
+      "level": 81,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 13971.7,
+      "pAtkRnd": 30,
+      "pDef": 2336.34,
+      "mAtk": 12534.12,
+      "mDef": 948.83,
+      "accur": 4.75,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 42,
+      "run": 187
+    },
+    "vitals": {
+      "maxHp": 34071,
+      "maxMp": 1897,
+      "revHp": 36,
+      "revMp": 4,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 10,
+      "size": 42
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "fire_clan",
+      "helpRadius": 300
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "spirit",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 13131,
+    "template": {
+      "kind": "Monster",
+      "name": "Kinazs Ifrit Heal",
+      "title": "",
+      "level": 81,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 10505.04,
+      "pAtkRnd": 30,
+      "pDef": 2336.34,
+      "mAtk": 7049.56,
+      "mDef": 948.83,
+      "accur": 4.75,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 42,
+      "run": 187
+    },
+    "vitals": {
+      "maxHp": 34071,
+      "maxMp": 1897,
+      "revHp": 36,
+      "revMp": 4,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 10,
+      "size": 42
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "fire_clan",
+      "helpRadius": 300
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "spirit",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 13133,
+    "template": {
+      "kind": "Monster",
+      "name": "Inferno Golem D3",
+      "title": "",
+      "level": 81,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 21010.08,
+      "pAtkRnd": 30,
+      "pDef": 2336.34,
+      "mAtk": 28198.25,
+      "mDef": 948.83,
+      "accur": 4.75,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 14,
+      "run": 66
+    },
+    "vitals": {
+      "maxHp": 34071,
+      "maxMp": 1897,
+      "revHp": 36,
+      "revMp": 4,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 22,
+      "size": 45
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "fire_clan",
+      "helpRadius": 300
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 13134,
+    "template": {
+      "kind": "Monster",
+      "name": "Inferno Golem Dh",
+      "title": "",
+      "level": 81,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 10505.04,
+      "pAtkRnd": 30,
+      "pDef": 2336.34,
+      "mAtk": 7049.56,
+      "mDef": 948.83,
+      "accur": 4.75,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 14,
+      "run": 66
+    },
+    "vitals": {
+      "maxHp": 34071,
+      "maxMp": 1897,
+      "revHp": 36,
+      "revMp": 4,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 22,
+      "size": 45
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "fire_clan",
+      "helpRadius": 300
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "construct",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 13135,
+    "template": {
+      "kind": "Monster",
+      "name": "Howling Ifrit Heal",
+      "title": "",
+      "level": 81,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 10505.04,
+      "pAtkRnd": 30,
+      "pDef": 2336.34,
+      "mAtk": 7049.56,
+      "mDef": 948.83,
+      "accur": 4.75,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 42,
+      "run": 187
+    },
+    "vitals": {
+      "maxHp": 34071,
+      "maxMp": 1897,
+      "revHp": 36,
+      "revMp": 4,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 10,
+      "size": 42
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "fire_clan",
+      "helpRadius": 300
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "spirit",
+      "undead": false
+    }
+  },
+  {
+    "selfId": 13136,
+    "template": {
+      "kind": "Monster",
+      "name": "Howling Ifrit Wiz",
+      "title": "",
+      "level": 81,
+      "hostile": false
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 13971.7,
+      "pAtkRnd": 30,
+      "pDef": 2336.34,
+      "mAtk": 12534.12,
+      "mDef": 948.83,
+      "accur": 4.75,
+      "evasion": 0,
+      "crit": 40,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 42,
+      "run": 187
+    },
+    "vitals": {
+      "maxHp": 34071,
+      "maxMp": 1897,
+      "revHp": 36,
+      "revMp": 4,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 10,
+      "size": 42
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "fire_clan",
+      "helpRadius": 300
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    },
+    "traits": {
+      "race": "spirit",
       "undead": false
     }
   }

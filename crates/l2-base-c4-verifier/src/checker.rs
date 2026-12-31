@@ -1,11 +1,13 @@
 //! Pillar 0 (build & bot-crate exclusion), Pillar 1 (conformance & Lean), and external formal checks.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,8 +15,10 @@ use serde::Serialize;
 use serde_json::Value;
 
 const DEFAULT_CMD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-/// Kani runs 38 CBMC harnesses and 21 `game_requests` mutations sequentially, exceeding 600s.
-const KANI_CMD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// Kani runs 45 CBMC harnesses and 28 `game_requests` mutations (~35m sequential, ~10m parallel).
+const KANI_CMD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+/// Default bounded concurrency budget for independent external formal checks (Kani + TLA+).
+pub const DEFAULT_FORMAL_JOBS: usize = 4;
 
 /// All 8 promoted Aeneas/Lean verified cores checked by `verification/check-proofs.sh`.
 pub const AENEAS_PROMOTED_KEYS: [&str; 8] = [
@@ -1844,8 +1848,140 @@ pub fn run_pillar1(repo_root: &Path, skip_formal: bool) -> Pillar1Result {
     }
 }
 
-/// Discovers and optionally runs external Kani and TLA+ checks via `FORMAL_VERIFY_SKILL_DIR`.
+/// Weighted RAII permit pool bounding total concurrent CPU workers across formal checks.
+///
+/// Only the dispatcher acquires permits; worker threads release them on `Drop` (including unwind),
+/// making deadlock and permit leaks impossible.
+struct FormalPermitPool {
+    cap: usize,
+    available: Mutex<usize>,
+    ready: Condvar,
+}
+
+struct FormalPermitGuard<'a> {
+    pool: &'a FormalPermitPool,
+    permits: usize,
+}
+
+impl FormalPermitPool {
+    fn new(cap: usize) -> Self {
+        let clamped = cap.max(1);
+        Self {
+            cap: clamped,
+            available: Mutex::new(clamped),
+            ready: Condvar::new(),
+        }
+    }
+
+    #[cfg(test)]
+    fn acquire(&self, requested: usize) -> FormalPermitGuard<'_> {
+        let permits = requested.clamp(1, self.cap);
+        let mut avail = self.available.lock().unwrap_or_else(|e| e.into_inner());
+        while *avail < permits {
+            avail = self.ready.wait(avail).unwrap_or_else(|e| e.into_inner());
+        }
+        *avail -= permits;
+        FormalPermitGuard {
+            pool: self,
+            permits,
+        }
+    }
+
+    /// Picks the first task in `pending` whose clamped weight fits in currently available
+    /// permits (LPT + backfilling), waiting only when no pending task fits.
+    fn acquire_next_fitting<T>(
+        &self,
+        pending: &mut Vec<T>,
+        weight_of: impl Fn(&T) -> usize,
+    ) -> Option<(T, FormalPermitGuard<'_>)> {
+        if pending.is_empty() {
+            return None;
+        }
+        let mut avail = self.available.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            if let Some(pos) = pending
+                .iter()
+                .position(|item| weight_of(item).clamp(1, self.cap) <= *avail)
+            {
+                let item = pending.remove(pos);
+                let permits = weight_of(&item).clamp(1, self.cap);
+                *avail -= permits;
+                return Some((
+                    item,
+                    FormalPermitGuard {
+                        pool: self,
+                        permits,
+                    },
+                ));
+            }
+            avail = self.ready.wait(avail).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+}
+
+impl Drop for FormalPermitGuard<'_> {
+    fn drop(&mut self) {
+        let mut avail = self.pool.available.lock().unwrap_or_else(|e| e.into_inner());
+        *avail = (*avail + self.permits).min(self.pool.cap);
+        self.pool.ready.notify_all();
+    }
+}
+
+/// Counts `mutation ` blocks declared in a `.mutations` file for LPT scheduling.
+fn count_mutations_in_file(path: &Path) -> usize {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return 0;
+    };
+    raw.lines()
+        .filter(|line| {
+            let trimmed = line.trim_start();
+            trimmed.starts_with("mutation ") || trimmed == "mutation"
+        })
+        .count()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FormalResultBucket {
+    Kani,
+    Tla,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FormalTaskKind {
+    KaniCheck,
+    KaniMutation,
+    TlaMatrix,
+    TlaMutation,
+}
+
+struct FormalExecTask {
+    bucket: FormalResultBucket,
+    slot_index: usize,
+    order_key: usize,
+    kind: FormalTaskKind,
+    weight: usize,
+    estimated_work: usize,
+    name: String,
+    program: &'static str,
+    args: Vec<String>,
+    timeout: Duration,
+}
+
+/// Discovers and optionally runs external Kani and TLA+ checks via `FORMAL_VERIFY_SKILL_DIR`
+/// using the default bounded formal concurrency budget (`DEFAULT_FORMAL_JOBS`).
 pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksResult {
+    run_formal_checks_with_jobs(repo_root, skip_formal, DEFAULT_FORMAL_JOBS)
+}
+
+/// Discovers and optionally runs external Kani and TLA+ checks via `FORMAL_VERIFY_SKILL_DIR`,
+/// executing independent Kani and TLA+ checks concurrently up to `jobs.clamp(1, 4)` CPU permits
+/// while preserving deterministic output order and 100% check fidelity.
+pub fn run_formal_checks_with_jobs(
+    repo_root: &Path,
+    skip_formal: bool,
+    jobs: usize,
+) -> FormalChecksResult {
+    let budget = jobs.clamp(1, DEFAULT_FORMAL_JOBS);
     let base_env = current_env_map();
     let cwd = std::env::current_dir().unwrap_or_else(|_| repo_root.to_path_buf());
     let skill_dir = resolve_formal_skill_dir_from(&base_env, &cwd);
@@ -1938,59 +2074,76 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
         }
     }
 
-    let kani_check = if !unreadable_rs.is_empty() {
-        FormalCheckResult {
-            name: "kani:crates/l2-c4-protocol".to_string(),
-            status: "FAIL".to_string(),
-            reason: format!(
-                "Failed to read protocol source file(s): {}",
-                unreadable_rs.join("; ")
-            ),
-            summary: None,
-            exit_code: None,
-        }
+    let mut kani_slots: Vec<(String, Option<FormalCheckResult>)> = Vec::new();
+    let mut tla_slots: Vec<(String, Option<FormalCheckResult>)> = Vec::new();
+    let mut tasks: Vec<FormalExecTask> = Vec::new();
+    let mut next_order = 0usize;
+
+    if !unreadable_rs.is_empty() {
+        kani_slots.push((
+            "kani:crates/l2-c4-protocol".to_string(),
+            Some(FormalCheckResult {
+                name: "kani:crates/l2-c4-protocol".to_string(),
+                status: "FAIL".to_string(),
+                reason: format!(
+                    "Failed to read protocol source file(s): {}",
+                    unreadable_rs.join("; ")
+                ),
+                summary: None,
+                exit_code: None,
+            }),
+        ));
     } else if let Some(script_path) = kani_script
         .as_ref()
         .filter(|_| !skip_formal && skill_dir_exists && kani_script_exists && has_kani_harness)
     {
+        let slot_index = kani_slots.len();
+        let name = "kani:crates/l2-c4-protocol".to_string();
+        kani_slots.push((name.clone(), None));
         let script = script_path.to_string_lossy().into_owned();
-        let args = vec![script, "crates/l2-c4-protocol".to_string()];
-        let res = run_command_sync("bash", &args, repo_root, &runner_env, KANI_CMD_TIMEOUT);
-        evaluate_formal_status(&FormalStatusInput {
-            name: "kani:crates/l2-c4-protocol",
-            skill_dir_exists,
-            missing_skill_reason: &missing_skill_reason,
-            scripts_present: true,
-            skip_formal: false,
-            target_found: true,
-            target_reason: None,
-            run_result: Some(&res),
-        })
+        tasks.push(FormalExecTask {
+            bucket: FormalResultBucket::Kani,
+            slot_index,
+            order_key: next_order,
+            kind: FormalTaskKind::KaniCheck,
+            weight: if budget >= 4 { 2 } else { 1 },
+            estimated_work: 40,
+            name,
+            program: "bash",
+            args: vec![script, "crates/l2-c4-protocol".to_string()],
+            timeout: KANI_CMD_TIMEOUT,
+        });
+        next_order += 1;
     } else {
-        evaluate_formal_status(&FormalStatusInput {
-            name: "kani:crates/l2-c4-protocol",
-            skill_dir_exists,
-            missing_skill_reason: &missing_skill_reason,
-            scripts_present: kani_script_exists,
-            skip_formal,
-            target_found: has_kani_harness,
-            target_reason: Some("No #[cfg(kani)] harnesses found in crates/l2-c4-protocol/src"),
-            run_result: None,
-        })
-    };
+        kani_slots.push((
+            "kani:crates/l2-c4-protocol".to_string(),
+            Some(evaluate_formal_status(&FormalStatusInput {
+                name: "kani:crates/l2-c4-protocol",
+                skill_dir_exists,
+                missing_skill_reason: &missing_skill_reason,
+                scripts_present: kani_script_exists,
+                skip_formal,
+                target_found: has_kani_harness,
+                target_reason: Some("No #[cfg(kani)] harnesses found in crates/l2-c4-protocol/src"),
+                run_result: None,
+            })),
+        ));
+    }
 
-    let mut kani_results = vec![kani_check];
     if kani_mutations.is_empty() {
-        kani_results.push(evaluate_formal_status(&FormalStatusInput {
-            name: "kani-mutations:crates/l2-c4-protocol",
-            skill_dir_exists,
-            missing_skill_reason: &missing_skill_reason,
-            scripts_present: mutate_script_exists,
-            skip_formal,
-            target_found: false,
-            target_reason: Some("No *.mutations files found in crates/l2-c4-protocol/src"),
-            run_result: None,
-        }));
+        kani_slots.push((
+            "kani-mutations:crates/l2-c4-protocol".to_string(),
+            Some(evaluate_formal_status(&FormalStatusInput {
+                name: "kani-mutations:crates/l2-c4-protocol",
+                skill_dir_exists,
+                missing_skill_reason: &missing_skill_reason,
+                scripts_present: mutate_script_exists,
+                skip_formal,
+                target_found: false,
+                target_reason: Some("No *.mutations files found in crates/l2-c4-protocol/src"),
+                run_result: None,
+            })),
+        ));
     } else {
         for mut_file in &kani_mutations {
             let name = format!("kani-mutations:{}", rel_path_string(repo_root, mut_file));
@@ -1998,47 +2151,60 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
                 .as_ref()
                 .filter(|_| !skip_formal && skill_dir_exists && mutate_script_exists && has_python3)
             {
+                let slot_index = kani_slots.len();
+                kani_slots.push((name.clone(), None));
+                let mutation_count = count_mutations_in_file(mut_file);
+                let weight = if mutation_count >= 20 {
+                    3.min(budget)
+                } else {
+                    1
+                };
                 let script = script_path.to_string_lossy().into_owned();
-                let args = vec![script, mut_file.to_string_lossy().into_owned()];
-                let res =
-                    run_command_sync("python3", &args, repo_root, &runner_env, KANI_CMD_TIMEOUT);
-                kani_results.push(evaluate_formal_status(&FormalStatusInput {
-                    name: &name,
-                    skill_dir_exists,
-                    missing_skill_reason: &missing_skill_reason,
-                    scripts_present: true,
-                    skip_formal: false,
-                    target_found: true,
-                    target_reason: None,
-                    run_result: Some(&res),
-                }));
+                tasks.push(FormalExecTask {
+                    bucket: FormalResultBucket::Kani,
+                    slot_index,
+                    order_key: next_order,
+                    kind: FormalTaskKind::KaniMutation,
+                    weight,
+                    estimated_work: mutation_count.max(1) * 10,
+                    name,
+                    program: "python3",
+                    args: vec![script, mut_file.to_string_lossy().into_owned()],
+                    timeout: KANI_CMD_TIMEOUT,
+                });
+                next_order += 1;
             } else {
-                kani_results.push(evaluate_formal_status(&FormalStatusInput {
-                    name: &name,
-                    skill_dir_exists,
-                    missing_skill_reason: &missing_skill_reason,
-                    scripts_present: mutate_script_exists,
-                    skip_formal,
-                    target_found: has_python3,
-                    target_reason: Some("python3 not available on PATH for mutate.py"),
-                    run_result: None,
-                }));
+                kani_slots.push((
+                    name.clone(),
+                    Some(evaluate_formal_status(&FormalStatusInput {
+                        name: &name,
+                        skill_dir_exists,
+                        missing_skill_reason: &missing_skill_reason,
+                        scripts_present: mutate_script_exists,
+                        skip_formal,
+                        target_found: has_python3,
+                        target_reason: Some("python3 not available on PATH for mutate.py"),
+                        run_result: None,
+                    })),
+                ));
             }
         }
     }
 
-    let mut tla_results = Vec::new();
     if tla_matrices.is_empty() {
-        tla_results.push(evaluate_formal_status(&FormalStatusInput {
-            name: "tla:formal/tla",
-            skill_dir_exists,
-            missing_skill_reason: &missing_skill_reason,
-            scripts_present: tlc_script_exists,
-            skip_formal,
-            target_found: false,
-            target_reason: Some("No *.matrix files found in formal/tla"),
-            run_result: None,
-        }));
+        tla_slots.push((
+            "tla:formal/tla".to_string(),
+            Some(evaluate_formal_status(&FormalStatusInput {
+                name: "tla:formal/tla",
+                skill_dir_exists,
+                missing_skill_reason: &missing_skill_reason,
+                scripts_present: tlc_script_exists,
+                skip_formal,
+                target_found: false,
+                target_reason: Some("No *.matrix files found in formal/tla"),
+                run_result: None,
+            })),
+        ));
     } else {
         for matrix_file in &tla_matrices {
             let name = format!("tla:{}", rel_path_string(repo_root, matrix_file));
@@ -2046,46 +2212,54 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
                 .as_ref()
                 .filter(|_| !skip_formal && skill_dir_exists && tlc_script_exists)
             {
+                let slot_index = tla_slots.len();
+                tla_slots.push((name.clone(), None));
                 let script = script_path.to_string_lossy().into_owned();
-                let args = vec![script, matrix_file.to_string_lossy().into_owned()];
-                let res =
-                    run_command_sync("bash", &args, repo_root, &runner_env, DEFAULT_CMD_TIMEOUT);
-                tla_results.push(evaluate_formal_status(&FormalStatusInput {
-                    name: &name,
-                    skill_dir_exists,
-                    missing_skill_reason: &missing_skill_reason,
-                    scripts_present: true,
-                    skip_formal: false,
-                    target_found: true,
-                    target_reason: None,
-                    run_result: Some(&res),
-                }));
+                tasks.push(FormalExecTask {
+                    bucket: FormalResultBucket::Tla,
+                    slot_index,
+                    order_key: next_order,
+                    kind: FormalTaskKind::TlaMatrix,
+                    weight: 1,
+                    estimated_work: 15,
+                    name,
+                    program: "bash",
+                    args: vec![script, matrix_file.to_string_lossy().into_owned()],
+                    timeout: DEFAULT_CMD_TIMEOUT,
+                });
+                next_order += 1;
             } else {
-                tla_results.push(evaluate_formal_status(&FormalStatusInput {
-                    name: &name,
-                    skill_dir_exists,
-                    missing_skill_reason: &missing_skill_reason,
-                    scripts_present: tlc_script_exists,
-                    skip_formal,
-                    target_found: true,
-                    target_reason: None,
-                    run_result: None,
-                }));
+                tla_slots.push((
+                    name.clone(),
+                    Some(evaluate_formal_status(&FormalStatusInput {
+                        name: &name,
+                        skill_dir_exists,
+                        missing_skill_reason: &missing_skill_reason,
+                        scripts_present: tlc_script_exists,
+                        skip_formal,
+                        target_found: true,
+                        target_reason: None,
+                        run_result: None,
+                    })),
+                ));
             }
         }
     }
 
     if tla_mutations.is_empty() {
-        tla_results.push(evaluate_formal_status(&FormalStatusInput {
-            name: "tla-mutations:formal/tla",
-            skill_dir_exists,
-            missing_skill_reason: &missing_skill_reason,
-            scripts_present: mutate_script_exists,
-            skip_formal,
-            target_found: false,
-            target_reason: Some("No *.mutations files found in formal/tla"),
-            run_result: None,
-        }));
+        tla_slots.push((
+            "tla-mutations:formal/tla".to_string(),
+            Some(evaluate_formal_status(&FormalStatusInput {
+                name: "tla-mutations:formal/tla",
+                skill_dir_exists,
+                missing_skill_reason: &missing_skill_reason,
+                scripts_present: mutate_script_exists,
+                skip_formal,
+                target_found: false,
+                target_reason: Some("No *.mutations files found in formal/tla"),
+                run_result: None,
+            })),
+        ));
     } else {
         for mut_file in &tla_mutations {
             let name = format!("tla-mutations:{}", rel_path_string(repo_root, mut_file));
@@ -2093,34 +2267,142 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
                 .as_ref()
                 .filter(|_| !skip_formal && skill_dir_exists && mutate_script_exists && has_python3)
             {
+                let slot_index = tla_slots.len();
+                tla_slots.push((name.clone(), None));
+                let mutation_count = count_mutations_in_file(mut_file);
                 let script = script_path.to_string_lossy().into_owned();
-                let args = vec![script, mut_file.to_string_lossy().into_owned()];
-                let res =
-                    run_command_sync("python3", &args, repo_root, &runner_env, DEFAULT_CMD_TIMEOUT);
-                tla_results.push(evaluate_formal_status(&FormalStatusInput {
-                    name: &name,
-                    skill_dir_exists,
-                    missing_skill_reason: &missing_skill_reason,
-                    scripts_present: true,
-                    skip_formal: false,
-                    target_found: true,
-                    target_reason: None,
-                    run_result: Some(&res),
-                }));
+                tasks.push(FormalExecTask {
+                    bucket: FormalResultBucket::Tla,
+                    slot_index,
+                    order_key: next_order,
+                    kind: FormalTaskKind::TlaMutation,
+                    weight: 1,
+                    estimated_work: mutation_count.max(1) * 2,
+                    name,
+                    program: "python3",
+                    args: vec![script, mut_file.to_string_lossy().into_owned()],
+                    timeout: DEFAULT_CMD_TIMEOUT,
+                });
+                next_order += 1;
             } else {
-                tla_results.push(evaluate_formal_status(&FormalStatusInput {
-                    name: &name,
-                    skill_dir_exists,
-                    missing_skill_reason: &missing_skill_reason,
-                    scripts_present: mutate_script_exists,
-                    skip_formal,
-                    target_found: has_python3,
-                    target_reason: Some("python3 not available on PATH for mutate.py"),
-                    run_result: None,
-                }));
+                tla_slots.push((
+                    name.clone(),
+                    Some(evaluate_formal_status(&FormalStatusInput {
+                        name: &name,
+                        skill_dir_exists,
+                        missing_skill_reason: &missing_skill_reason,
+                        scripts_present: mutate_script_exists,
+                        skip_formal,
+                        target_found: has_python3,
+                        target_reason: Some("python3 not available on PATH for mutate.py"),
+                        run_result: None,
+                    })),
+                ));
             }
         }
     }
+
+    if !tasks.is_empty() {
+        // Longest Processing Time first with backfilling so heavy mutation suites start at t=0
+        // and any leftover permits immediately run smaller tasks instead of sitting idle.
+        tasks.sort_by_key(|t| (Reverse(t.weight), Reverse(t.estimated_work), t.order_key));
+
+        let kani_out: Vec<Mutex<Option<FormalCheckResult>>> =
+            (0..kani_slots.len()).map(|_| Mutex::new(None)).collect();
+        let tla_out: Vec<Mutex<Option<FormalCheckResult>>> =
+            (0..tla_slots.len()).map(|_| Mutex::new(None)).collect();
+        let pool = FormalPermitPool::new(budget);
+        let env_ref = &runner_env;
+        let missing_reason_ref = &missing_skill_reason;
+
+        thread::scope(|s| {
+            let mut handles = Vec::with_capacity(tasks.len());
+            while let Some((task, guard)) = pool.acquire_next_fitting(&mut tasks, |t| t.weight) {
+                let permits = guard.permits;
+                let out_slot = match task.bucket {
+                    FormalResultBucket::Kani => &kani_out[task.slot_index],
+                    FormalResultBucket::Tla => &tla_out[task.slot_index],
+                };
+                handles.push(s.spawn(move || {
+                    let _guard = guard;
+                    let mut task_env = env_ref.clone();
+                    // Enforce our bounded permit count so inherited env vars cannot oversubscribe CPU.
+                    match task.kind {
+                        FormalTaskKind::KaniCheck => {
+                            task_env.insert("KANI_JOBS".to_string(), permits.to_string());
+                        }
+                        FormalTaskKind::KaniMutation => {
+                            task_env.insert("FORMAL_MUTATE_JOBS".to_string(), permits.to_string());
+                        }
+                        FormalTaskKind::TlaMatrix => {
+                            if budget > 1 {
+                                task_env.insert("TLC_WORKERS".to_string(), "1".to_string());
+                            }
+                        }
+                        FormalTaskKind::TlaMutation => {
+                            if budget > 1 {
+                                task_env.insert("TLC_WORKERS".to_string(), "1".to_string());
+                                task_env.insert("FORMAL_MUTATE_JOBS".to_string(), "1".to_string());
+                            }
+                        }
+                    }
+                    let res =
+                        run_command_sync(task.program, &task.args, repo_root, &task_env, task.timeout);
+                    let evaluated = evaluate_formal_status(&FormalStatusInput {
+                        name: &task.name,
+                        skill_dir_exists,
+                        missing_skill_reason: missing_reason_ref,
+                        scripts_present: true,
+                        skip_formal: false,
+                        target_found: true,
+                        target_reason: None,
+                        run_result: Some(&res),
+                    });
+                    *out_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(evaluated);
+                }));
+            }
+            for handle in handles {
+                // Swallow thread panic here so the unfilled slot surfaces as an explicit FAIL item.
+                let _ = handle.join();
+            }
+        });
+
+        for (idx, (_, slot)) in kani_slots.iter_mut().enumerate() {
+            if slot.is_none() {
+                *slot = kani_out[idx].lock().unwrap_or_else(|e| e.into_inner()).take();
+            }
+        }
+        for (idx, (_, slot)) in tla_slots.iter_mut().enumerate() {
+            if slot.is_none() {
+                *slot = tla_out[idx].lock().unwrap_or_else(|e| e.into_inner()).take();
+            }
+        }
+    }
+
+    let kani_results: Vec<FormalCheckResult> = kani_slots
+        .into_iter()
+        .map(|(name, res)| {
+            res.unwrap_or_else(|| FormalCheckResult {
+                name,
+                status: "FAIL".to_string(),
+                reason: "Formal check worker thread panicked unexpectedly".to_string(),
+                summary: None,
+                exit_code: None,
+            })
+        })
+        .collect();
+    let tla_results: Vec<FormalCheckResult> = tla_slots
+        .into_iter()
+        .map(|(name, res)| {
+            res.unwrap_or_else(|| FormalCheckResult {
+                name,
+                status: "FAIL".to_string(),
+                reason: "Formal check worker thread panicked unexpectedly".to_string(),
+                summary: None,
+                exit_code: None,
+            })
+        })
+        .collect();
 
     let any_fail = kani_results
         .iter()
@@ -2144,5 +2426,137 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
         discovered,
         kani: kani_results,
         tla: tla_results,
+    }
+}
+
+#[cfg(test)]
+mod formal_parallel_tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::Barrier;
+
+    #[test]
+    fn formal_permit_pool_clamps_zero_and_enforces_weighted_budget() {
+        // Negative control: cap=0 clamps to 1 and serializes all workers.
+        let serial = FormalPermitPool::new(0);
+        let active_serial = AtomicUsize::new(0);
+        let max_serial = AtomicUsize::new(0);
+        thread::scope(|s| {
+            for _ in 0..4 {
+                let g = serial.acquire(3);
+                s.spawn(|| {
+                    let _g = g;
+                    let cur = active_serial.fetch_add(1, Ordering::SeqCst) + 1;
+                    max_serial.fetch_max(cur, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(10));
+                    active_serial.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+        });
+        assert_eq!(max_serial.load(Ordering::SeqCst), 1);
+
+        // Positive control: cap=4 runs a weight-3 + weight-1 pair truly concurrently (Barrier)
+        // and never exceeds total active weight 4 across additional queued tasks.
+        let pool = FormalPermitPool::new(4);
+        let pair_barrier = Barrier::new(2);
+        let active_weight = AtomicUsize::new(0);
+        let max_weight = AtomicUsize::new(0);
+        thread::scope(|s| {
+            let g3 = pool.acquire(3);
+            let b = &pair_barrier;
+            let aw = &active_weight;
+            let mw = &max_weight;
+            s.spawn(move || {
+                let _g = g3;
+                let cur = aw.fetch_add(3, Ordering::SeqCst) + 3;
+                mw.fetch_max(cur, Ordering::SeqCst);
+                b.wait();
+                thread::sleep(Duration::from_millis(15));
+                aw.fetch_sub(3, Ordering::SeqCst);
+            });
+            let g1 = pool.acquire(1);
+            s.spawn(move || {
+                let _g = g1;
+                let cur = aw.fetch_add(1, Ordering::SeqCst) + 1;
+                mw.fetch_max(cur, Ordering::SeqCst);
+                b.wait();
+                thread::sleep(Duration::from_millis(15));
+                aw.fetch_sub(1, Ordering::SeqCst);
+            });
+            for w in [2usize, 1, 2] {
+                let g = pool.acquire(w);
+                s.spawn(move || {
+                    let _g = g;
+                    let cur = aw.fetch_add(w, Ordering::SeqCst) + w;
+                    mw.fetch_max(cur, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(10));
+                    aw.fetch_sub(w, Ordering::SeqCst);
+                });
+            }
+        });
+        assert_eq!(active_weight.load(Ordering::SeqCst), 0);
+        assert_eq!(max_weight.load(Ordering::SeqCst), 4);
+    }
+
+    #[test]
+    fn formal_permit_pool_releases_permits_on_worker_panic() {
+        let pool = FormalPermitPool::new(3);
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _g = pool.acquire(3);
+            panic!("simulated worker panic");
+        }));
+        assert!(panicked.is_err());
+        // If permits were not released on unwind, this acquire would deadlock.
+        let g = pool.acquire(3);
+        drop(g);
+    }
+
+    #[test]
+    fn formal_permit_pool_backfills_smaller_tasks_around_heavy_task() {
+        // Under cap=4, queue [weight=3, weight=2, weight=1] must backfill weight=1 alongside
+        // weight=3 instead of blocking on weight=2 and idling 1 permit.
+        let pool = FormalPermitPool::new(4);
+        let mut pending = vec![("heavy", 3usize), ("medium", 2usize), ("small", 1usize)];
+        let pair_barrier = Barrier::new(2);
+        let dispatched = Mutex::new(Vec::new());
+        thread::scope(|s| {
+            let mut handles = Vec::new();
+            while let Some(((label, _), guard)) = pool.acquire_next_fitting(&mut pending, |&(_, w)| w)
+            {
+                dispatched.lock().unwrap().push(label);
+                let b = &pair_barrier;
+                handles.push(s.spawn(move || {
+                    let _g = guard;
+                    if label == "heavy" || label == "small" {
+                        b.wait();
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }));
+            }
+            for h in handles {
+                h.join().expect("worker joined cleanly");
+            }
+        });
+        assert_eq!(*dispatched.lock().unwrap(), vec!["heavy", "small", "medium"]);
+    }
+
+    #[test]
+    fn count_mutations_in_file_counts_declared_blocks_accurately() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp = std::env::temp_dir().join(format!(
+            "l2-checker-mut-count-{}-{nanos}.mutations",
+            std::process::id()
+        ));
+        fs::write(
+            &tmp,
+            "# comment\ntarget foo.rs\n\nmutation first\ndetects a\n\n  mutation second\nnot_a_mutation\n",
+        )
+        .expect("write temp mutations file");
+        assert_eq!(count_mutations_in_file(&tmp), 2);
+        let _ = fs::remove_file(&tmp);
+        assert_eq!(count_mutations_in_file(&tmp), 0);
     }
 }

@@ -56,7 +56,8 @@ pub(super) fn sync_water_state(
         return;
     }
 
-    let submerged = l2_world_data::zones::point_in_water_zones(&world_data.water_zones, x, y, z);
+    let submerged = l2_world_data::zones::point_in_water_zones(&world_data.water_zones, x, y, z)
+        || state.geodata.is_in_static_water(x, y, z);
     if submerged && !was_in_water {
         let params = l2_world_data::zones::compute_drowning_params(
             f64::from(snap.max_hp),
@@ -153,36 +154,46 @@ pub(super) fn tick_drowning(
             breath_mul,
             breath_add,
         );
-        let new_hp = (f64::from(snap.hp) - params.tick_damage_raw).max(0.0) as f32;
-        let _ = state.hot_world.set_vitals(
-            entity_id,
-            new_hp,
-            snap.max_hp,
-            snap.mp,
-            snap.max_mp,
-            snap.cp,
-            snap.max_cp,
-        );
-        let status_pkt = build_vitals_status_update(
-            char_id as i32,
-            f64::from(new_hp),
-            f64::from(snap.max_hp),
-            f64::from(snap.mp),
-            f64::from(snap.max_mp),
-            f64::from(snap.cp),
-            f64::from(snap.max_cp),
-        );
-        queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+        let allow_hp = state
+            .sessions
+            .get(&conn_id)
+            .is_none_or(|s| l2_hot_combat_core::can_change_hp(&super::effects::player_impairments(s, now_ms)));
+        let new_hp = if allow_hp {
+            (f64::from(snap.hp) - params.tick_damage_raw).max(0.0) as f32
+        } else {
+            snap.hp
+        };
+        if allow_hp {
+            let _ = state.hot_world.set_vitals(
+                entity_id,
+                new_hp,
+                snap.max_hp,
+                snap.mp,
+                snap.max_mp,
+                snap.cp,
+                snap.max_cp,
+            );
+            let status_pkt = build_vitals_status_update(
+                char_id as i32,
+                f64::from(new_hp),
+                f64::from(snap.max_hp),
+                f64::from(snap.mp),
+                f64::from(snap.max_mp),
+                f64::from(snap.cp),
+                f64::from(snap.max_cp),
+            );
+            queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
 
-        let console_dmg = params.console_damage.clamp(1, i64::from(i32::MAX)) as i32;
-        let msg_pkt = encode_console_text(
-            CONSOLE_DROWN_DAMAGE,
-            &[ConsoleParam::Int {
-                kind: 1,
-                value: console_dmg,
-            }],
-        );
-        queue_send(&mut state.sessions, conn_id, &msg_pkt, outbound);
+            let console_dmg = params.console_damage.clamp(1, i64::from(i32::MAX)) as i32;
+            let msg_pkt = encode_console_text(
+                CONSOLE_DROWN_DAMAGE,
+                &[ConsoleParam::Int {
+                    kind: 1,
+                    value: console_dmg,
+                }],
+            );
+            queue_send(&mut state.sessions, conn_id, &msg_pkt, outbound);
+        }
 
         if new_hp <= 0.0 {
             apply_lethal_env_damage(
@@ -233,7 +244,7 @@ pub(super) fn apply_env_zone_mods(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn apply_lethal_env_damage(
+pub(super) fn apply_lethal_env_damage(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -245,26 +256,63 @@ fn apply_lethal_env_damage(
     clear_breath_gauge: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    apply_lethal_non_combat_death(
+        world_data,
+        store,
+        state,
+        conn_id,
+        char_id,
+        entity_id,
+        entity_id,
+        snap_flags,
+        now_ms,
+        clear_breath_gauge,
+        outbound,
+    );
+}
+
+/// Completes a non-melee lethal player death (environmental zone, drowning, or
+/// fatal DoT) with arena/olympiad hooks, killer attribution, and full session cleanup.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_lethal_non_combat_death(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    entity_id: u32,
+    killer_id: u32,
+    snap_flags: u32,
+    now_ms: u64,
+    clear_breath_gauge: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
     let _ = state
         .hot_world
         .set_flags(entity_id, snap_flags & !(FLAG_ALIVE | FLAG_COMBAT));
     let _ = state.hot_world.stop_movement(entity_id);
+    super::arena::on_player_death(state, entity_id, killer_id);
+    super::olympiad::on_player_death(state, entity_id, killer_id);
     let _ = super::death::on_player_died(
-        world_data, store, state, conn_id, entity_id, entity_id, now_ms, outbound,
+        world_data, store, state, conn_id, entity_id, killer_id, now_ms, outbound,
     );
     let mut had_effects = false;
     let mut had_water = false;
+    state.npc_world.saved_positions.remove(&entity_id);
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         had_water = session.in_water || clear_breath_gauge;
         session.in_water = false;
         session.drown_at_ms = None;
         session.next_drown_tick_ms = None;
+        session.pending_resurrect = None;
+        session.elemental_seeds.clear();
         let had_env_mods = (session.env_swamp_move_mul - 1.0).abs() > 1e-6
             || session.env_mother_tree.is_some();
         session.env_swamp_move_mul = 1.0;
         session.env_mother_tree = None;
         session.env_damage_next_ms.clear();
         session.env_poison_next_ms.clear();
+        session.env_instant_skill_next_ms.clear();
         session.player_approach = None;
         session.combat.reset();
         let (changed, preserved) =
@@ -321,7 +369,7 @@ pub(super) fn sync_environmental_zones(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    if world_data.env_zones.total_len() == 0 {
+    if world_data.env_zones.total_len() == 0 && world_data.special_zones.instant_skill.is_empty() {
         return;
     }
     let Some((entity_id, race, prev_swamp, prev_mt)) = state
@@ -350,6 +398,7 @@ pub(super) fn sync_environmental_zones(
             session.env_mother_tree = None;
             session.env_damage_next_ms.clear();
             session.env_poison_next_ms.clear();
+            session.env_instant_skill_next_ms.clear();
         }
         return;
     }
@@ -371,6 +420,11 @@ pub(super) fn sync_environmental_zones(
         .env_zones
         .active_poison_zones_at(fx, fy, fz)
         .map(|p| (p.id, p.initial_delay_ms))
+        .collect();
+    let active_instant: Vec<(u32, u64)> = world_data
+        .special_zones
+        .active_instant_skill_zones_at(fx, fy, fz)
+        .map(|z| (z.id, z.initial_delay_ms))
         .collect();
 
     let mut need_refresh = false;
@@ -413,6 +467,15 @@ pub(super) fn sync_environmental_zones(
                 .entry(zid)
                 .or_insert_with(|| now_ms.saturating_add(delay_ms));
         }
+        session
+            .env_instant_skill_next_ms
+            .retain(|zid, _| active_instant.iter().any(|&(id, _)| id == *zid));
+        for (zid, delay_ms) in active_instant {
+            session
+                .env_instant_skill_next_ms
+                .entry(zid)
+                .or_insert_with(|| now_ms.saturating_add(delay_ms));
+        }
     }
 
     for msg_id in sys_msgs {
@@ -434,7 +497,10 @@ pub(super) fn tick_environmental_zones(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    if world_data.env_zones.damage.is_empty() && world_data.env_zones.poison.is_empty() {
+    if world_data.env_zones.damage.is_empty()
+        && world_data.env_zones.poison.is_empty()
+        && world_data.special_zones.instant_skill.is_empty()
+    {
         return;
     }
     let due_damage: Vec<(u64, i64, u32)> = state
@@ -475,27 +541,56 @@ pub(super) fn tick_environmental_zones(
             }
             continue;
         }
-        let new_hp = (f64::from(snap.hp) - zone.dmg_hp_per_sec).max(0.0) as f32;
-        let new_mp = (f64::from(snap.mp) - zone.dmg_mp_per_sec).max(0.0) as f32;
-        let _ = state.hot_world.set_vitals(
-            entity_id,
-            new_hp,
-            snap.max_hp,
-            new_mp,
-            snap.max_mp,
-            snap.cp,
-            snap.max_cp,
+        let (allow_hp, allow_mp, area_mul, area_diff) = state
+            .sessions
+            .get(&conn_id)
+            .map(|s| {
+                let imp = super::effects::player_impairments(s, now_ms);
+                let (mul, diff) = super::effects::player_area_damage_modifiers(s, now_ms);
+                (
+                    l2_hot_combat_core::can_change_hp(&imp),
+                    l2_hot_combat_core::can_change_mp(&imp),
+                    mul,
+                    diff,
+                )
+            })
+            .unwrap_or((true, true, 1.0, 0.0));
+        let zone_hp_dmg = l2_hot_combat_core::apply_area_damage_mod(
+            zone.dmg_hp_per_sec,
+            area_mul,
+            area_diff,
         );
-        let status_pkt = build_vitals_status_update(
-            char_id as i32,
-            f64::from(new_hp),
-            f64::from(snap.max_hp),
-            f64::from(new_mp),
-            f64::from(snap.max_mp),
-            f64::from(snap.cp),
-            f64::from(snap.max_cp),
-        );
-        queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+        let new_hp = if allow_hp {
+            (f64::from(snap.hp) - zone_hp_dmg).max(0.0) as f32
+        } else {
+            snap.hp
+        };
+        let new_mp = if allow_mp {
+            (f64::from(snap.mp) - zone.dmg_mp_per_sec).max(0.0) as f32
+        } else {
+            snap.mp
+        };
+        if (new_hp - snap.hp).abs() > f32::EPSILON || (new_mp - snap.mp).abs() > f32::EPSILON {
+            let _ = state.hot_world.set_vitals(
+                entity_id,
+                new_hp,
+                snap.max_hp,
+                new_mp,
+                snap.max_mp,
+                snap.cp,
+                snap.max_cp,
+            );
+            let status_pkt = build_vitals_status_update(
+                char_id as i32,
+                f64::from(new_hp),
+                f64::from(snap.max_hp),
+                f64::from(new_mp),
+                f64::from(snap.max_mp),
+                f64::from(snap.cp),
+                f64::from(snap.max_cp),
+            );
+            queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+        }
         if new_hp <= 0.0 {
             apply_lethal_env_damage(
                 world_data, store, state, conn_id, char_id, entity_id, snap.flags, now_ms, false,
@@ -569,108 +664,141 @@ pub(super) fn tick_environmental_zones(
             s.env_poison_next_ms
                 .insert(zid, now_ms.saturating_add(zone.reuse_ms.max(100)));
             if landed {
-                let mut stats = Vec::new();
-                if let Some(mul) = zone.p_atk_spd_mul {
-                    stats.push(("pAtkSpdMul".to_string(), mul));
-                }
-                let dot = (zone.tick_ms > 0 && zone.dmg_per_tick > 0.0).then(|| {
-                    super::effects::PeriodicTick {
-                        interval_ms: zone.tick_ms,
-                        remaining: (zone.duration_ms / zone.tick_ms).max(1) as u32,
-                        amount: zone.dmg_per_tick,
-                        next_at_ms: now_ms.saturating_add(zone.tick_ms),
+                let primary_skill = l2_world_data::zones::PoisonZoneExtraSkill {
+                    skill_id: zone.skill_id,
+                    skill_level: zone.skill_level,
+                    duration_ms: zone.duration_ms,
+                    tick_ms: zone.tick_ms,
+                    dmg_per_tick: zone.dmg_per_tick,
+                    p_atk_spd_mul: zone.p_atk_spd_mul,
+                    p_def_mul: None,
+                    abnormal: zone.abnormal.clone(),
+                };
+                for skill in std::iter::once(&primary_skill).chain(zone.extra_skills.iter()) {
+                    let mut stats = Vec::new();
+                    if let Some(mul) = skill.p_atk_spd_mul {
+                        stats.push(("pAtkSpdMul".to_string(), mul));
                     }
-                });
-                let (def_name, def_power, def_buff, def_spell, def_dist) = world_data
-                    .skill_def(zone.skill_id)
-                    .map(|d| {
-                        let power = d
-                            .resolve_level_def(zone.skill_level)
-                            .map_or(0.0, |lv| lv.power);
-                        (
-                            d.name.as_str(),
-                            power,
-                            f64::from(d.buff),
-                            d.spell,
-                            f64::from(d.distance),
-                        )
-                    })
-                    .unwrap_or((
-                        if zone.skill_id == 4070 {
-                            "Decrease Atk. Spd."
-                        } else {
-                            "Poison"
-                        },
-                        0.0,
-                        zone.duration_ms as f64,
-                        true,
-                        0.0,
-                    ));
-                let semantic = l2_skills_core::skill_rules::resolve_rule(
-                    zone.skill_id as i32,
-                    zone.skill_level,
-                    def_name,
-                    def_power,
-                    def_buff,
-                    def_spell,
-                    def_dist,
-                );
-                let key = zone
-                    .abnormal
-                    .as_deref()
-                    .or(semantic.effect.as_deref())
-                    .unwrap_or("area_debuff")
-                    .to_string();
-                let category = if semantic.effect.is_some() {
-                    let raw = semantic
-                        .effect_trait
+                    if let Some(mul) = skill.p_def_mul {
+                        stats.push(("pDefMul".to_string(), mul));
+                    }
+                    let dot = (skill.tick_ms > 0 && skill.dmg_per_tick > 0.0).then(|| {
+                        super::effects::PeriodicTick {
+                            interval_ms: skill.tick_ms,
+                            remaining: (skill.duration_ms / skill.tick_ms).max(1) as u32,
+                            amount: skill.dmg_per_tick,
+                            next_at_ms: now_ms.saturating_add(skill.tick_ms),
+                        }
+                    });
+                    let (def_name, def_power, def_buff, def_spell, def_dist) = world_data
+                        .skill_def(skill.skill_id)
+                        .map(|d| {
+                            let power = d
+                                .resolve_level_def(skill.skill_level)
+                                .map_or(0.0, |lv| lv.power);
+                            (
+                                d.name.as_str(),
+                                power,
+                                f64::from(d.buff),
+                                d.spell,
+                                f64::from(d.distance),
+                            )
+                        })
+                        .unwrap_or((
+                            zone_skill_fallback_name(skill.skill_id),
+                            0.0,
+                            skill.duration_ms as f64,
+                            true,
+                            0.0,
+                        ));
+                    let semantic = l2_skills_core::skill_rules::resolve_rule(
+                        skill.skill_id as i32,
+                        skill.skill_level,
+                        def_name,
+                        def_power,
+                        def_buff,
+                        def_spell,
+                        def_dist,
+                    );
+                    // Area skills 4145/4146/4150/4698 have no explicit entry in
+                    // skill_rules_data.rs, so infer() defaults them to "buff".
+                    // Classify known hazard/stat-reduction zone skills as Debuff,
+                    // otherwise derive EffectKind from semantic.effect_type.
+                    let kind = if matches!(
+                        skill.skill_id,
+                        4070 | 4145 | 4146 | 4148 | 4150 | 4624 | 4698
+                    ) || skill.dmg_per_tick > 0.0
+                        || skill.p_atk_spd_mul.is_some_and(|m| m < 1.0)
+                        || skill.p_def_mul.is_some_and(|m| m < 1.0)
+                    {
+                        l2_hot_combat_core::EffectKind::Debuff
+                    } else {
+                        match semantic.effect_type.as_deref() {
+                            Some("buff") => l2_hot_combat_core::EffectKind::Buff,
+                            Some("item_passive") => l2_hot_combat_core::EffectKind::ItemPassive,
+                            _ => l2_hot_combat_core::EffectKind::Debuff,
+                        }
+                    };
+                    let key = skill
+                        .abnormal
                         .as_deref()
-                        .unwrap_or(semantic.trait_name.as_str());
-                    if !raw.is_empty() && raw != "none" {
-                        raw.to_string()
+                        .or(semantic.effect.as_deref())
+                        .unwrap_or(if kind == l2_hot_combat_core::EffectKind::Buff {
+                            "area_buff"
+                        } else {
+                            "area_debuff"
+                        })
+                        .to_string();
+                    let category = if semantic.effect.is_some() {
+                        let raw = semantic
+                            .effect_trait
+                            .as_deref()
+                            .unwrap_or(semantic.trait_name.as_str());
+                        if !raw.is_empty() && raw != "none" {
+                            raw.to_string()
+                        } else {
+                            key.clone()
+                        }
                     } else {
                         key.clone()
+                    };
+                    let stack_family = semantic.stack_family.clone();
+                    let stats_refs: Vec<(&str, f64)> =
+                        stats.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+                    let stack_order = l2_hot_combat_core::effects::resolve_effect_stack_order(
+                        semantic.stack_order,
+                        stack_family.as_deref(),
+                        &stats_refs,
+                        skill.skill_level,
+                    );
+                    let incoming = super::effects::ActiveEffect {
+                        key,
+                        id: skill.skill_id,
+                        level: skill.skill_level,
+                        name: def_name.to_string(),
+                        kind,
+                        category,
+                        stack_family,
+                        stack_order,
+                        dispellable: true,
+                        toggle: false,
+                        stats,
+                        conditional_stats: Vec::new(),
+                        bool_stats: Vec::new(),
+                        dot,
+                        hot: None,
+                        mana_dot: None,
+                        mana_hot: None,
+                        source_id: 0,
+                        expires_at_ms: Some(now_ms.saturating_add(skill.duration_ms)),
+                        sequence: 0,
+                    };
+                    if super::effects::apply_to_store(&mut s.effects, next_seq, incoming, now_ms)
+                        .is_some()
+                    {
+                        s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+                        applied = true;
                     }
-                } else {
-                    key.clone()
-                };
-                let stack_family = semantic.stack_family.clone();
-                let stats_refs: Vec<(&str, f64)> =
-                    stats.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-                let stack_order = l2_hot_combat_core::effects::resolve_effect_stack_order(
-                    semantic.stack_order,
-                    stack_family.as_deref(),
-                    &stats_refs,
-                    zone.skill_level,
-                );
-                let name = def_name.to_string();
-                let incoming = super::effects::ActiveEffect {
-                    key,
-                    id: zone.skill_id,
-                    level: zone.skill_level,
-                    name,
-                    kind: l2_hot_combat_core::EffectKind::Debuff,
-                    category,
-                    stack_family,
-                    stack_order,
-                    dispellable: true,
-                    toggle: false,
-                    stats,
-                    conditional_stats: Vec::new(),
-                    bool_stats: Vec::new(),
-                    dot,
-                    hot: None,
-                    mana_dot: None,
-                    mana_hot: None,
-                    source_id: 0,
-                    expires_at_ms: Some(now_ms.saturating_add(zone.duration_ms)),
-                    sequence: 0,
-                };
-                if super::effects::apply_to_store(&mut s.effects, next_seq, incoming, now_ms)
-                    .is_some()
-                {
-                    s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
-                    applied = true;
                 }
             }
         }
@@ -679,6 +807,86 @@ pub(super) fn tick_environmental_zones(
                 world_data, store, state, conn_id, now_ms, true, outbound,
             );
         }
+    }
+
+    let due_instant: Vec<(u64, i64, u32)> = state
+        .sessions
+        .iter()
+        .flat_map(|(&conn_id, s)| {
+            let char_id = s
+                .actor
+                .as_ref()
+                .filter(|_| s.phase == ConnPhase::InWorld)
+                .map(|a| a.char_id);
+            s.env_instant_skill_next_ms
+                .iter()
+                .filter_map(move |(&zid, &due)| {
+                    (due <= now_ms).then_some(char_id.map(|cid| (conn_id, cid, zid)))?
+                })
+        })
+        .collect();
+    for (conn_id, char_id, zid) in due_instant {
+        let Some(zone) = world_data
+            .special_zones
+            .instant_skill
+            .iter()
+            .find(|z| z.id == zid)
+        else {
+            if let Some(s) = state.sessions.get_mut(&conn_id) {
+                s.env_instant_skill_next_ms.remove(&zid);
+            }
+            continue;
+        };
+        let entity_id = char_id as u32;
+        let Some(snap) = state.hot_world.get_entity(entity_id) else {
+            continue;
+        };
+        if (snap.flags & FLAG_ALIVE) == 0
+            || !zone.default_enabled
+            || !zone
+                .shape
+                .contains(f64::from(snap.x), f64::from(snap.y), f64::from(snap.z))
+        {
+            if let Some(s) = state.sessions.get_mut(&conn_id) {
+                s.env_instant_skill_next_ms.remove(&zid);
+            }
+            continue;
+        }
+        let landed = zone.skill_prob >= 100
+            || (zone.skill_prob > 0
+                && state.npc_world.rng.next_f64() * 100.0 < f64::from(zone.skill_prob));
+        let mut dispelled = false;
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.env_instant_skill_next_ms
+                .insert(zid, now_ms.saturating_add(zone.unit_tick_ms.max(100)));
+            if landed && !zone.dispel_skill_ids.is_empty() {
+                let before = s.effects.len();
+                s.effects
+                    .retain(|e| !zone.dispel_skill_ids.contains(&e.id));
+                if s.effects.len() != before {
+                    s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+                    dispelled = true;
+                }
+            }
+        }
+        if dispelled {
+            super::effects::refresh_player_after_effect_change(
+                world_data, store, state, conn_id, now_ms, true, outbound,
+            );
+        }
+    }
+}
+
+fn zone_skill_fallback_name(skill_id: u32) -> &'static str {
+    match skill_id {
+        4070 => "Decrease Atk. Spd.",
+        4145 => "Decrease P. Atk.",
+        4146 => "Decrease P. Def.",
+        4148 => "Poison",
+        4150 => "Lava Burn",
+        4559 => "Big Head",
+        4624 => "Decrease HP Regen",
+        _ => "Area Effect",
     }
 }
 
@@ -762,11 +970,30 @@ pub(super) fn start_player_move_to(
     // (C4 water volumes routinely exceed 128 units depth) while still
     // rejecting closed wall cells (`nswe == 0`) and virtual obstacles; dry-land
     // destinations always enforce the 128-unit Z-delta even if `session.in_water`.
-    let start_in_water_zone = !is_flying
-        && l2_world_data::zones::point_in_water_zones(water_zones, cur_x, cur_y, cur_z);
-    let in_water_zone = !is_flying
-        && l2_world_data::zones::point_in_water_zones(water_zones, dst_x, dst_y, dst_z);
+    let water_surface_height = |x: i32, y: i32, z: i32| -> Option<f64> {
+        water_zones
+            .iter()
+            .filter(|zone| l2_world_data::zones::water_zone_contains(zone, x, y, z))
+            .map(|zone| f64::from(zone.max_z))
+            .reduce(f64::max)
+    };
+    let start_water_surface = if is_flying {
+        None
+    } else {
+        water_surface_height(cur_x, cur_y, cur_z)
+    };
+    let end_water_surface = if is_flying {
+        None
+    } else {
+        water_surface_height(dst_x, dst_y, dst_z)
+    };
+    let start_in_water_zone = start_water_surface.is_some();
+    let in_water_zone = end_water_surface.is_some();
     let both_in_water = start_in_water_zone && in_water_zone;
+    let swim_surface_height = match (start_water_surface, end_water_surface) {
+        (Some(start_sh), Some(end_sh)) => Some(start_sh.max(end_sh)),
+        _ => None,
+    };
     let max_z_diff = if in_water_zone { u32::MAX } else { 128 };
     if !is_flying
         && (state.geodata.is_in_virtual_obstacle(dst_x, dst_y)
@@ -780,9 +1007,17 @@ pub(super) fn start_player_move_to(
         return false;
     }
     let (can_walk_straight, clamped_end) = if has_geo_from && has_geo_to {
-        state
-            .geodata
-            .walk_straight_end((cur_x, cur_y, start_cell_z), (dst_x, dst_y, end_cell_z))
+        if both_in_water {
+            state.geodata.walk_straight_floating_end(
+                (cur_x, cur_y, cur_z),
+                (dst_x, dst_y, dst_z),
+                swim_surface_height,
+            )
+        } else {
+            state
+                .geodata
+                .walk_straight_end((cur_x, cur_y, start_cell_z), (dst_x, dst_y, end_cell_z))
+        }
     } else {
         (true, (dst_x, dst_y, dst_z))
     };
@@ -795,8 +1030,12 @@ pub(super) fn start_player_move_to(
             to_y: dst_y,
             dst_z: f64::from(dst_z),
             // Only apply collision-height offset when geodata is loaded to snap back to floor_z;
-            // without `.l2j` regions, adding `actor.size` unconditionally floats characters upward.
-            size: if has_geo_from && has_geo_to { actor_size } else { 0.0 },
+            // without `.l2j` regions or while swimming, adding `actor.size` floats actors upward.
+            size: if has_geo_from && has_geo_to && !both_in_water {
+                actor_size
+            } else {
+                0.0
+            },
             has_geo_from,
             has_geo_to,
             start_cell_z,
@@ -804,14 +1043,15 @@ pub(super) fn start_player_move_to(
             can_walk_straight,
             flying: is_flying,
             state_water: false,
-            in_water: false,
+            in_water: both_in_water,
             boat: false,
             boat_id: 0,
         },
     );
-    // Clamp non-underwater movement (including dry-land-to-water transitions)
-    // across solid geodata walls/cliffs to the last walkable cell.
-    if has_geo_from && has_geo_to && !both_in_water && !can_walk_straight {
+    // Clamp movement (dry-land/coastal `walk_straight_end` and underwater
+    // `walk_straight_floating_end`) across solid geodata walls, closed doors, and
+    // cliffs to the last valid cell.
+    if has_geo_from && has_geo_to && !can_walk_straight {
         let (sx, sy, sz) = clamped_end;
         let step_dist = (f64::from(sx) - f64::from(cur_x)).hypot(f64::from(sy) - f64::from(cur_y));
         if step_dist < 16.0 || state.geodata.is_in_virtual_obstacle(sx, sy) {
@@ -824,7 +1064,6 @@ pub(super) fn start_player_move_to(
         dst_z = sz;
     } else if !is_flying
         && !within_geo_cap
-        && !both_in_water
         && move_dist.is_finite()
         && move_dist > 0.0
         && state.geodata.has_region_for(cur_x, cur_y)
@@ -836,10 +1075,20 @@ pub(super) fn start_player_move_to(
             cur_x.saturating_add(f64_to_i32((f64::from(dst_x) - f64::from(cur_x)) * scale));
         let probe_y =
             cur_y.saturating_add(f64_to_i32((f64::from(dst_y) - f64::from(cur_y)) * scale));
+        let probe_z =
+            cur_z.saturating_add(f64_to_i32((f64::from(dst_z) - f64::from(cur_z)) * scale));
+        let probe_water_surface = water_surface_height(probe_x, probe_y, probe_z);
         let scz = state.geodata.floor_z(cur_x, cur_y, cur_z).unwrap_or(cur_z);
         let pcz = state.geodata.floor_z(probe_x, probe_y, cur_z).unwrap_or(cur_z);
-        let (reached, (sx, sy, sz)) =
-            state.geodata.walk_straight_end((cur_x, cur_y, scz), (probe_x, probe_y, pcz));
+        let (reached, (sx, sy, sz)) = if start_in_water_zone && probe_water_surface.is_some() {
+            state.geodata.walk_straight_floating_end(
+                (cur_x, cur_y, cur_z),
+                (probe_x, probe_y, probe_z),
+                probe_water_surface,
+            )
+        } else {
+            state.geodata.walk_straight_end((cur_x, cur_y, scz), (probe_x, probe_y, pcz))
+        };
         if !reached {
             let step_dist =
                 (f64::from(sx) - f64::from(cur_x)).hypot(f64::from(sy) - f64::from(cur_y));
@@ -855,6 +1104,10 @@ pub(super) fn start_player_move_to(
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return false;
+        } else if let Some(sh) = probe_water_surface.filter(|_| start_in_water_zone) {
+            dst_x = probe_x;
+            dst_y = probe_y;
+            dst_z = probe_z.min(f64_to_i32(sh));
         } else {
             dst_x = probe_x;
             dst_y = probe_y;
@@ -929,7 +1182,7 @@ impl GameRuntime {
             return;
         };
 
-        // Land movement is blocked while aboard a scheduled boat; use 0x5c/0x5d.
+        // Land movement is blocked while aboard a scheduled boat; use 0x42/0x43/0x5c/0x5d.
         if state.sim.vehicles.boat_id_for_char(char_id) != 0 {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1378,12 +1631,22 @@ impl GameRuntime {
         if within_tol {
             let fall_params = state.sessions.get(&conn_id).and_then(|s| {
                 let a = s.actor.as_ref()?;
-                Some((a.combat.fall_add, a.combat.fall_mul, s.falling_until_ms))
+                let (area_mul, area_diff) = super::effects::player_area_damage_modifiers(s, now_ms);
+                let allow_hp =
+                    l2_hot_combat_core::can_change_hp(&super::effects::player_impairments(s, now_ms));
+                Some((
+                    a.combat.fall_add,
+                    a.combat.fall_mul,
+                    area_mul,
+                    area_diff,
+                    allow_hp,
+                    s.falling_until_ms,
+                ))
             });
-            if let (Some((fall_add, fall_mul, falling_until_ms)), Some(cur_snap)) =
+            if let (Some((fall_add, fall_mul, area_mul, area_diff, allow_hp, falling_until_ms)), Some(cur_snap)) =
                 (fall_params, state.hot_world.get_entity(entity_id))
             {
-                match l2_world_data::movement::evaluate_fall(
+                match l2_world_data::movement::evaluate_fall_with_area_damage(
                     &l2_world_data::movement::FallInput {
                         previous_z: cur_z,
                         next_z: reply_z,
@@ -1397,6 +1660,8 @@ impl GameRuntime {
                         falling_until_ms,
                         now_ms,
                     },
+                    area_mul,
+                    area_diff,
                 ) {
                     l2_world_data::movement::FallOutcome::Fall {
                         damage,
@@ -1407,49 +1672,53 @@ impl GameRuntime {
                         if let Some(session) = state.sessions.get_mut(&conn_id) {
                             session.falling_until_ms = cooldown_until_ms;
                         }
-                        let new_hp = hp_after.max(0.0) as f32;
-                        if (new_hp - cur_snap.hp).abs() > f32::EPSILON {
-                            let _ = state.hot_world.set_vitals(
-                                entity_id,
-                                new_hp,
-                                cur_snap.max_hp,
-                                cur_snap.mp,
-                                cur_snap.max_mp,
-                                cur_snap.cp,
-                                cur_snap.max_cp,
-                            );
-                            let status_pkt = build_vitals_status_update(
-                                char_id as i32,
-                                f64::from(new_hp),
-                                f64::from(cur_snap.max_hp),
-                                f64::from(cur_snap.mp),
-                                f64::from(cur_snap.max_mp),
-                                f64::from(cur_snap.cp),
-                                f64::from(cur_snap.max_cp),
-                            );
-                            queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
-                            super::items::refresh_player_conditional_stats_after_hp_change(
-                                &self.world_data,
-                                &self.store,
-                                state,
-                                conn_id,
-                                super::items::HpRefreshChange {
-                                    old_hp: f64::from(cur_snap.hp),
-                                    new_hp: f64::from(new_hp),
-                                    send_status_update: false,
-                                },
-                                outbound,
-                            );
-                        }
-                        if system_message_296 {
-                            let msg_pkt = encode_console_text(
-                                CONSOLE_FALL_DAMAGE,
-                                &[ConsoleParam::Int {
-                                    kind: 1,
-                                    value: damage.clamp(0, i64::from(i32::MAX)) as i32,
-                                }],
-                            );
-                            queue_send(&mut state.sessions, conn_id, &msg_pkt, outbound);
+                        if !allow_hp {
+                            // `p_block_getdamage` (`block_hp`) prevents fall HP loss and hit notice.
+                        } else {
+                            let new_hp = hp_after.max(0.0) as f32;
+                            if (new_hp - cur_snap.hp).abs() > f32::EPSILON {
+                                let _ = state.hot_world.set_vitals(
+                                    entity_id,
+                                    new_hp,
+                                    cur_snap.max_hp,
+                                    cur_snap.mp,
+                                    cur_snap.max_mp,
+                                    cur_snap.cp,
+                                    cur_snap.max_cp,
+                                );
+                                let status_pkt = build_vitals_status_update(
+                                    char_id as i32,
+                                    f64::from(new_hp),
+                                    f64::from(cur_snap.max_hp),
+                                    f64::from(cur_snap.mp),
+                                    f64::from(cur_snap.max_mp),
+                                    f64::from(cur_snap.cp),
+                                    f64::from(cur_snap.max_cp),
+                                );
+                                queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+                                super::items::refresh_player_conditional_stats_after_hp_change(
+                                    &self.world_data,
+                                    &self.store,
+                                    state,
+                                    conn_id,
+                                    super::items::HpRefreshChange {
+                                        old_hp: f64::from(cur_snap.hp),
+                                        new_hp: f64::from(new_hp),
+                                        send_status_update: false,
+                                    },
+                                    outbound,
+                                );
+                            }
+                            if system_message_296 {
+                                let msg_pkt = encode_console_text(
+                                    CONSOLE_FALL_DAMAGE,
+                                    &[ConsoleParam::Int {
+                                        kind: 1,
+                                        value: damage.clamp(0, i64::from(i32::MAX)) as i32,
+                                    }],
+                                );
+                                queue_send(&mut state.sessions, conn_id, &msg_pkt, outbound);
+                            }
                         }
                     }
                     l2_world_data::movement::FallOutcome::Inactive
@@ -1933,6 +2202,306 @@ mod tests {
     }
 
     #[test]
+    fn start_player_move_to_swimming_enforces_climb_wall_surface_and_door_barriers() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = super::super::tests::TempDirGuard::new("move_swim_guard");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_sw1", "test").unwrap();
+        let ch = store
+            .create_character(NewCharacterSpec {
+                username: "headless_sw1".to_string(),
+                name: "HeadlessSwim1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 80.0,
+                max_hp: 80.0,
+                mp: 30.0,
+                max_mp: 30.0,
+                cp: 32.0,
+                max_cp: 32.0,
+                loc_x: 64,
+                loc_y: 40,
+                loc_z: -200,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap();
+        let char_id = ch.id;
+        let (_, view) = build_user_info_and_view(&ch, &world_data, 0);
+
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let conn_id = 78u64;
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.username = Some("headless_sw1".to_string());
+        sess.selected_char_id = Some(char_id);
+        sess.actor = Some(view);
+        state.sessions.insert(conn_id, sess);
+        state.char_to_conn.insert(char_id, conn_id);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: char_id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 80.0,
+            max_hp: 80.0,
+            mp: 30.0,
+            max_mp: 30.0,
+            cp: 32.0,
+            max_cp: 32.0,
+            hp_regen: 2.0,
+            mp_regen: 1.0,
+            cp_regen: 1.0,
+            x: 64.0,
+            y: 40.0,
+            z: -200.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+
+        // Region (20, 18) layout (block index = (bx << 8) + by):
+        // - default blocks: flat z = -200
+        // - block (1, 0) [x=128..255, y=0..127]: flat z = -168 (+32u climb)
+        // - block (1, 1) [x=128..255, y=128..255]: flat z = -167 (+33u climb)
+        // - block (1, 2) [x=128..255, y=256..383]: complex closed wall (nswe = 0, z = -200)
+        // - block (0, 3) [x=0..127, y=384..511]: flat z = -120
+        // - block (1, 3) [x=128..255, y=384..511]: flat z = -50 (above surface -100)
+        // - block (0, 4) [x=0..127, y=512..639]: flat z = -400 (deep seabed)
+        // - block (1, 4) [x=128..255, y=512..639]: flat z = -360 (+40u shelf below mid-water -120)
+        // - block (0, 5) [x=0..127, y=640..767]: flat z = -400 (deep seabed)
+        // - block (1, 5) [x=128..255, y=640..767]: complex closed wall (nswe = 0, z = -400)
+        let mut idx = vec![0i32; 256 * 256];
+        let mut bytes = vec![0u8];
+        bytes.extend_from_slice(&(-200i16).to_le_bytes());
+        let off_32 = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-168i16).to_le_bytes());
+        let off_33 = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-167i16).to_le_bytes());
+        let off_closed = bytes.len() as i32;
+        bytes.push(1u8);
+        let raw_closed = (((-200i16) << 1) as u16) & 0xfff0;
+        for _ in 0..64 {
+            bytes.extend_from_slice(&raw_closed.to_le_bytes());
+        }
+        let off_120 = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-120i16).to_le_bytes());
+        let off_50 = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-50i16).to_le_bytes());
+        let off_400 = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-400i16).to_le_bytes());
+        let off_360 = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-360i16).to_le_bytes());
+        let off_closed_400 = bytes.len() as i32;
+        bytes.push(1u8);
+        let raw_closed_400 = (((-400i16) << 1) as u16) & 0xfff0;
+        for _ in 0..64 {
+            bytes.extend_from_slice(&raw_closed_400.to_le_bytes());
+        }
+        idx[1 << 8] = off_32;
+        idx[(1 << 8) + 1] = off_33;
+        idx[(1 << 8) + 2] = off_closed;
+        idx[3] = off_120;
+        idx[(1 << 8) + 3] = off_50;
+        idx[4] = off_400;
+        idx[(1 << 8) + 4] = off_360;
+        idx[5] = off_400;
+        idx[(1 << 8) + 5] = off_closed_400;
+        state.geodata.register_test_region(20, 18, idx, bytes).unwrap();
+
+        let water = [l2_world_data::zones::WaterZone {
+            id: 77,
+            shape: l2_world_data::zones::WaterZoneShape::Cuboid,
+            min_x: 0,
+            max_x: 1000,
+            min_y: 0,
+            max_y: 1000,
+            min_z: -500,
+            max_z: -100,
+        }];
+        let move_dest = |cmds: &[OutboundCmd]| -> Option<(i32, i32, i32)> {
+            cmds.iter().find_map(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return None };
+                let body = unframe_body(frame).ok()?;
+                (body.first() == Some(&0x01) && body.len() >= 17).then(|| {
+                    (
+                        i32::from_le_bytes([body[5], body[6], body[7], body[8]]),
+                        i32::from_le_bytes([body[9], body[10], body[11], body[12]]),
+                        i32::from_le_bytes([body[13], body[14], body[15], body[16]]),
+                    )
+                })
+            })
+        };
+        let has_action_failed = |cmds: &[OutboundCmd]| -> bool {
+            cmds.iter().any(|cmd| {
+                matches!(cmd, OutboundCmd::Send(_, frame)
+                    if unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x25))
+            })
+        };
+
+        // 1. Positive control: +32u seabed climb succeeds underwater.
+        let mut out = Vec::new();
+        assert!(start_player_move_to(&mut state, conn_id, 160, 40, -168, &water, &mut out));
+        assert_eq!(move_dest(&out), Some((160, 40, -168)));
+
+        // 2. Negative control: +33u seabed climb clamps before x=128.
+        let _ = state.hot_world.set_position(char_id as u32, 64.0, 160.0, -200.0);
+        out.clear();
+        assert!(start_player_move_to(&mut state, conn_id, 160, 160, -167, &water, &mut out));
+        assert!(
+            move_dest(&out).is_some_and(|(x, _, z)| x > 64 && x < 128 && z <= -100),
+            "+33u underwater climb must clamp before x=128, got {:?}",
+            move_dest(&out)
+        );
+
+        // 3. Underwater closed wall block (nswe == 0) clamps before x=128.
+        let _ = state.hot_world.set_position(char_id as u32, 64.0, 300.0, -200.0);
+        out.clear();
+        assert!(start_player_move_to(&mut state, conn_id, 300, 300, -200, &water, &mut out));
+        assert!(
+            move_dest(&out).is_some_and(|(x, _, z)| x > 64 && x < 128 && z <= -100),
+            "underwater closed wall must clamp before x=128, got {:?}",
+            move_dest(&out)
+        );
+
+        // 4. Water-surface clamping: seabed rises to -50 above surface -100 from -120 (+20u clamped).
+        let _ = state.hot_world.set_position(char_id as u32, 64.0, 420.0, -120.0);
+        out.clear();
+        assert!(start_player_move_to(&mut state, conn_id, 160, 420, -100, &water, &mut out));
+        assert_eq!(move_dest(&out), Some((160, 420, -100)));
+
+        // 5. Mid-water swim depth preserved (not snapped down to seabed -200 or shifted by actor.size).
+        let _ = state.hot_world.set_position(char_id as u32, 64.0, 40.0, -150.0);
+        out.clear();
+        assert!(start_player_move_to(&mut state, conn_id, 100, 40, -120, &water, &mut out));
+        assert_eq!(move_dest(&out), Some((100, 40, -120)));
+
+        // 6. Mid-water swim (-120 over seabed -400) clears a +40u underwater shelf (-360).
+        let _ = state.hot_world.set_position(char_id as u32, 64.0, 560.0, -120.0);
+        out.clear();
+        assert!(start_player_move_to(&mut state, conn_id, 160, 560, -120, &water, &mut out));
+        assert_eq!(move_dest(&out), Some((160, 560, -120)));
+
+        // 7. Mid-water swim (-120 over seabed -400) hitting a closed wall clamps without plunging.
+        let _ = state.hot_world.set_position(char_id as u32, 64.0, 680.0, -120.0);
+        out.clear();
+        assert!(start_player_move_to(&mut state, conn_id, 300, 680, -120, &water, &mut out));
+        assert!(
+            move_dest(&out).is_some_and(|(x, _, z)| x > 64 && x < 128 && z == -120),
+            "mid-water wall clamp must preserve z=-120 instead of plunging to -400, got {:?}",
+            move_dest(&out)
+        );
+
+        // 8. Closed dynamic door underwater blocks swim; opening door permits swim.
+        state.geodata.hydrate_garden_of_eva_barriers(
+            vec![[100.0, 780.0, -500.0, 102.0, 900.0, 0.0]],
+            true,
+        );
+        let _ = state.hot_world.set_position(char_id as u32, 64.0, 840.0, -200.0);
+        out.clear();
+        assert!(!start_player_move_to(&mut state, conn_id, 200, 840, -200, &water, &mut out));
+        assert!(has_action_failed(&out), "closed underwater door must emit ActionFailed");
+        state.geodata.set_garden_closed(false);
+        out.clear();
+        assert!(start_player_move_to(&mut state, conn_id, 200, 840, -200, &water, &mut out));
+        assert_eq!(move_dest(&out), Some((200, 840, -200)));
+
+        // 9. Long-move (>9900u) swimming branch: open swim stays underwater at mid-water Z,
+        //    wall clamp preserves mid-water Z without plunging, and water-to-land exit
+        //    (probe_water_surface.is_none()) snaps cleanly onto the dry floor.
+        let wide_water = [l2_world_data::zones::WaterZone {
+            id: 78,
+            shape: l2_world_data::zones::WaterZoneShape::Cuboid,
+            min_x: 0,
+            max_x: 15_000,
+            min_y: 0,
+            max_y: 1_000,
+            min_z: -500,
+            max_z: -100,
+        }];
+        let _ = state.hot_world.set_position(char_id as u32, 64.0, 40.0, -120.0);
+        out.clear();
+        assert!(start_player_move_to(&mut state, conn_id, 12_064, 40, -120, &wide_water, &mut out));
+        assert_eq!(
+            move_dest(&out),
+            Some((9_964, 40, -120)),
+            "long open swim must cap at 9900u probe and preserve mid-water z=-120"
+        );
+
+        let _ = state.hot_world.set_position(char_id as u32, 64.0, 680.0, -120.0);
+        out.clear();
+        assert!(start_player_move_to(&mut state, conn_id, 12_064, 680, -120, &wide_water, &mut out));
+        assert!(
+            move_dest(&out).is_some_and(|(x, _, z)| x > 64 && x < 128 && z == -120),
+            "long swim hitting wall must clamp before x=128 without plunging to -400, got {:?}",
+            move_dest(&out)
+        );
+
+        let shore_water = [l2_world_data::zones::WaterZone {
+            id: 79,
+            shape: l2_world_data::zones::WaterZoneShape::Cuboid,
+            min_x: 0,
+            max_x: 5_000,
+            min_y: 0,
+            max_y: 1_000,
+            min_z: -500,
+            max_z: -100,
+        }];
+        let _ = state.hot_world.set_position(char_id as u32, 64.0, 40.0, -120.0);
+        out.clear();
+        assert!(start_player_move_to(&mut state, conn_id, 12_064, 40, -120, &shore_water, &mut out));
+        assert_eq!(
+            move_dest(&out),
+            Some((9_964, 40, -200)),
+            "long water-to-land exit must trace dry walk and land on floor z=-200"
+        );
+    }
+
+    #[test]
     fn environmental_zones_sync_and_tick_cover_all_four_types_and_guards() {
         let mut world_data = LoadedWorldData::minimal_builtin();
         let sq = |min_x, max_x, min_y, max_y| {
@@ -1970,6 +2539,7 @@ mod tests {
                     dmg_per_tick: 31.0,
                     p_atk_spd_mul: None,
                     abnormal: Some("poison".to_string()),
+                    extra_skills: Vec::new(),
                 },
                 l2_world_data::zones::PoisonZoneDef {
                     id: 2,
@@ -1986,6 +2556,7 @@ mod tests {
                     dmg_per_tick: 49.0,
                     p_atk_spd_mul: None,
                     abnormal: Some("poison".to_string()),
+                    extra_skills: Vec::new(),
                 },
             ],
             swamp: vec![l2_world_data::zones::SwampZoneDef {
@@ -1993,6 +2564,7 @@ mod tests {
                 name: "test_swamp".to_string(),
                 shape: l2_world_data::zones::PolygonZone::new(-100, 100, sq(400, 500, 0, 100)),
                 move_bonus: 0.5,
+                default_enabled: true,
             }],
             mother_tree: vec![l2_world_data::zones::MotherTreeZoneDef {
                 id: 1,
@@ -2301,6 +2873,7 @@ mod tests {
             dmg_per_tick: 0.0,
             p_atk_spd_mul: Some(0.77),
             abnormal: None,
+            extra_skills: Vec::new(),
         });
         let wd2 = Arc::new(wd2);
         let prev_flags = state.hot_world.get_entity(elf_id as u32).unwrap().flags;
@@ -2370,5 +2943,537 @@ mod tests {
             state.sessions[&1].pending_death_effect_recompute,
             "lethal env damage inside Mother Tree with no effects must set pending_death_effect_recompute"
         );
+
+        // 8. Hot Springs spa_11 (4559:1) applies as EffectKind::Buff with non-Poison name.
+        let mut wd_spa = LoadedWorldData::minimal_builtin();
+        wd_spa.env_zones.poison.push(l2_world_data::zones::PoisonZoneDef {
+            id: 101,
+            name: "spa_11".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(-100, 100, sq(1000, 1100, 0, 100)),
+            skill_id: 4559,
+            skill_level: 1,
+            chance_pct: 100,
+            initial_delay_ms: 0,
+            reuse_ms: 9000,
+            default_enabled: true,
+            duration_ms: 600_000,
+            tick_ms: 0,
+            dmg_per_tick: 0.0,
+            p_atk_spd_mul: None,
+            abnormal: Some("big_head".to_string()),
+            extra_skills: Vec::new(),
+        });
+        let wd_spa = Arc::new(wd_spa);
+        let prev_flags = state.hot_world.get_entity(elf_id as u32).unwrap().flags;
+        let _ = state.hot_world.set_flags(elf_id as u32, prev_flags | FLAG_ALIVE);
+        let _ = state.hot_world.set_vitals(elf_id as u32, 100.0, 100.0, 50.0, 50.0, 40.0, 40.0);
+        let _ = state.hot_world.set_position(elf_id as u32, 1050.0, 50.0, 0.0);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.effects.clear();
+            s.env_poison_next_ms.clear();
+            s.env_damage_next_ms.clear();
+        }
+        sync_environmental_zones(&wd_spa, &store, &mut state, 1, 1050, 50, 0, start_ms + 400, &mut out);
+        tick_environmental_zones(&wd_spa, &store, &mut state, start_ms + 410, &mut out);
+        let spa_effs = &state.sessions[&1].effects;
+        assert_eq!(spa_effs.len(), 1);
+        assert_eq!(spa_effs[0].id, 4559);
+        assert_eq!(spa_effs[0].kind, l2_hot_combat_core::EffectKind::Buff);
+        assert_ne!(spa_effs[0].name, "Poison");
+        assert_eq!(spa_effs[0].name, "Big Head");
+        assert_eq!(spa_effs[0].key, "big_head");
+
+        // 9. Serial poison zone (godad_swamp_pc1) applies both 4148:7 poison and 4146:3 pd_down.
+        let mut wd_sw = LoadedWorldData::minimal_builtin();
+        wd_sw.env_zones.poison.push(l2_world_data::zones::PoisonZoneDef {
+            id: 102,
+            name: "godad_swamp_pc1".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(-100, 100, sq(1200, 1300, 0, 100)),
+            skill_id: 4148,
+            skill_level: 7,
+            chance_pct: 100,
+            initial_delay_ms: 0,
+            reuse_ms: 9000,
+            default_enabled: true,
+            duration_ms: 5000,
+            tick_ms: 5000,
+            dmg_per_tick: 48.0,
+            p_atk_spd_mul: None,
+            abnormal: Some("poison".to_string()),
+            extra_skills: vec![l2_world_data::zones::PoisonZoneExtraSkill {
+                skill_id: 4146,
+                skill_level: 3,
+                duration_ms: 5000,
+                tick_ms: 0,
+                dmg_per_tick: 0.0,
+                p_atk_spd_mul: None,
+                p_def_mul: Some(0.77),
+                abnormal: Some("pd_down".to_string()),
+            }],
+        });
+        let wd_sw = Arc::new(wd_sw);
+        let _ = state.hot_world.set_position(elf_id as u32, 1250.0, 50.0, 0.0);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.effects.clear();
+            s.env_poison_next_ms.clear();
+            s.env_damage_next_ms.clear();
+        }
+        sync_environmental_zones(&wd_sw, &store, &mut state, 1, 1250, 50, 0, start_ms + 500, &mut out);
+        tick_environmental_zones(&wd_sw, &store, &mut state, start_ms + 510, &mut out);
+        let sw_effs = &state.sessions[&1].effects;
+        assert_eq!(sw_effs.len(), 2, "serial poison zone must apply both 4148:7 and 4146:3");
+        let e_poison = sw_effs.iter().find(|e| e.id == 4148).expect("4148:7 poison");
+        assert_eq!(e_poison.kind, l2_hot_combat_core::EffectKind::Debuff);
+        assert_eq!(e_poison.level, 7);
+        assert_eq!(e_poison.key, "poison");
+        assert_eq!(e_poison.dot.as_ref().map(|d| (d.amount, d.remaining)), Some((48.0, 1)));
+        let e_pd = sw_effs.iter().find(|e| e.id == 4146).expect("4146:3 pd_down");
+        assert_eq!(e_pd.kind, l2_hot_combat_core::EffectKind::Debuff);
+        assert_eq!(e_pd.level, 3);
+        assert_eq!(e_pd.key, "pd_down");
+        assert_eq!(e_pd.stats, vec![("pDefMul".to_string(), 0.77)]);
+        assert_eq!(e_pd.name, "Decrease P. Def.");
+
+        // 10. Instant-skill dispel zone (spa_12): dispels matching Hot Springs diseases (4552/4554),
+        // preserves unrelated buffs/diseases (4559, 4551), and respects disabled/0%-chance guards.
+        let mk_eff = |id: u32, key: &str, kind: l2_hot_combat_core::EffectKind, seq: u64| {
+            super::effects::ActiveEffect {
+                key: key.to_string(),
+                id,
+                level: 1,
+                name: key.to_string(),
+                kind,
+                category: key.to_string(),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: true,
+                toggle: false,
+                stats: Vec::new(),
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: 0,
+                expires_at_ms: Some(start_ms + 60_000),
+                sequence: seq,
+            }
+        };
+        let mut wd_inst = LoadedWorldData::minimal_builtin();
+        wd_inst.special_zones.instant_skill.push(l2_world_data::zones::InstantSkillZoneDef {
+            id: 1,
+            name: "spa_12_test".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(-100, 100, sq(1400, 1500, 0, 100)),
+            skill_id: 4557,
+            skill_prob: 100,
+            unit_tick_ms: 9_000,
+            initial_delay_ms: 1_000,
+            default_enabled: true,
+            dispel_skill_ids: vec![4552, 4554],
+        });
+        wd_inst.special_zones.instant_skill.push(l2_world_data::zones::InstantSkillZoneDef {
+            id: 2,
+            name: "spa_disabled_test".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(-100, 100, sq(1600, 1700, 0, 100)),
+            skill_id: 4556,
+            skill_prob: 100,
+            unit_tick_ms: 9_000,
+            initial_delay_ms: 1_000,
+            default_enabled: false,
+            dispel_skill_ids: vec![4551, 4554],
+        });
+        wd_inst.special_zones.instant_skill.push(l2_world_data::zones::InstantSkillZoneDef {
+            id: 3,
+            name: "spa_zero_prob_test".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(-100, 100, sq(1800, 1900, 0, 100)),
+            skill_id: 4556,
+            skill_prob: 0,
+            unit_tick_ms: 9_000,
+            initial_delay_ms: 1_000,
+            default_enabled: true,
+            dispel_skill_ids: vec![4551, 4554],
+        });
+        let wd_inst = Arc::new(wd_inst);
+        let _ = state.hot_world.set_position(elf_id as u32, 1650.0, 50.0, 0.0);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.effects = vec![
+                mk_eff(4551, "spa_a", l2_hot_combat_core::EffectKind::Debuff, 1),
+                mk_eff(4552, "spa_b", l2_hot_combat_core::EffectKind::Debuff, 2),
+                mk_eff(4554, "spa_d", l2_hot_combat_core::EffectKind::Debuff, 3),
+                mk_eff(4559, "big_head", l2_hot_combat_core::EffectKind::Buff, 4),
+            ];
+            s.env_instant_skill_next_ms.clear();
+            s.env_poison_next_ms.clear();
+            s.env_damage_next_ms.clear();
+        }
+        // Negative control: disabled zone never arms or dispels.
+        sync_environmental_zones(&wd_inst, &store, &mut state, 1, 1650, 50, 0, start_ms + 600, &mut out);
+        tick_environmental_zones(&wd_inst, &store, &mut state, start_ms + 2_000, &mut out);
+        assert_eq!(state.sessions[&1].effects.len(), 4);
+        assert!(state.sessions[&1].env_instant_skill_next_ms.is_empty());
+        // Negative control: 0%-chance zone arms timer and re-arms unit_tick_ms, never dispels.
+        let _ = state.hot_world.set_position(elf_id as u32, 1850.0, 50.0, 0.0);
+        sync_environmental_zones(&wd_inst, &store, &mut state, 1, 1850, 50, 0, start_ms + 1_000, &mut out);
+        tick_environmental_zones(&wd_inst, &store, &mut state, start_ms + 2_000, &mut out);
+        assert_eq!(state.sessions[&1].effects.len(), 4, "0%-chance zone must never dispel");
+        assert_eq!(state.sessions[&1].env_instant_skill_next_ms.get(&3), Some(&(start_ms + 11_000)));
+        // Positive control: active spa_12 dispels 4552 and 4554 after initial_delay_ms, re-arms unit_tick_ms, keeps 4551 & 4559.
+        let _ = state.hot_world.set_position(elf_id as u32, 1450.0, 50.0, 0.0);
+        sync_environmental_zones(&wd_inst, &store, &mut state, 1, 1450, 50, 0, start_ms + 2_000, &mut out);
+        tick_environmental_zones(&wd_inst, &store, &mut state, start_ms + 2_500, &mut out);
+        assert_eq!(state.sessions[&1].effects.len(), 4, "must wait for initial_delay_ms=1000");
+        tick_environmental_zones(&wd_inst, &store, &mut state, start_ms + 3_000, &mut out);
+        let remaining_ids: Vec<u32> = state.sessions[&1].effects.iter().map(|e| e.id).collect();
+        assert_eq!(remaining_ids, vec![4551, 4559]);
+        assert_eq!(state.sessions[&1].env_instant_skill_next_ms.get(&1), Some(&(start_ms + 12_000)));
+        // Zone exit clears pending instant-skill timer.
+        let _ = state.hot_world.set_position(elf_id as u32, 3000.0, 50.0, 0.0);
+        sync_environmental_zones(&wd_inst, &store, &mut state, 1, 3000, 50, 0, start_ms + 3_500, &mut out);
+        assert!(state.sessions[&1].env_instant_skill_next_ms.is_empty());
+    }
+
+    #[test]
+    fn env_damage_zone_applies_area_damage_and_block_getdamage() {
+        let sq = |min_x, max_x, min_y, max_y| {
+            vec![
+                l2_world_data::zones::ZonePoint { x: min_x, y: min_y },
+                l2_world_data::zones::ZonePoint { x: max_x, y: min_y },
+                l2_world_data::zones::ZonePoint { x: max_x, y: max_y },
+                l2_world_data::zones::ZonePoint { x: min_x, y: max_y },
+            ]
+        };
+        let mut wd = LoadedWorldData::minimal_builtin();
+        wd.env_zones.damage.push(l2_world_data::zones::DamageZoneDef {
+            id: 77,
+            name: "lava_test".to_string(),
+            default_enabled: true,
+            shape: l2_world_data::zones::PolygonZone::new(-200, 200, sq(0, 200, 0, 200)),
+            dmg_hp_per_sec: 100.0,
+            dmg_mp_per_sec: 20.0,
+            initial_delay_ms: 0,
+            reuse_ms: 1000,
+        });
+        let wd = Arc::new(wd);
+        let temp = super::super::tests::TempDirGuard::new("env_area_block");
+        let (mut raw_store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        raw_store.set_world_data(Arc::clone(&wd));
+        raw_store.ensure_account("headless_blk", "test").unwrap();
+        let ch = raw_store
+            .create_character(NewCharacterSpec {
+                username: "headless_blk".to_string(),
+                name: "HeadlessBlkA".to_string(),
+                class_id: 18,
+                race: 1,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 10,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: 50,
+                loc_y: 50,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap();
+        let pid = ch.id as u32;
+        let (_, view) = build_user_info_and_view(&ch, &wd, 0);
+        let store = Arc::new(Mutex::new(raw_store));
+        let mut hot_world =
+            l2_hot_world_core::HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let _ = hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: pid,
+            flags: FLAG_ALIVE,
+            hp: 500.0,
+            max_hp: 500.0,
+            mp: 200.0,
+            max_mp: 200.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 50.0,
+            y: 50.0,
+            z: 0.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let wall_clock = WallClock::new();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: std::collections::HashMap::new(),
+            char_to_conn: std::collections::HashMap::new(),
+            hot_world,
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: super::super::npc_world::NpcWorld::new(1),
+            ground_items: super::super::ground_items::GroundItemWorld::new(),
+            geodata: super::super::geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(1000),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: std::collections::HashMap::new(),
+            last_checkpoint_ms: 1000,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: std::collections::HashSet::new(),
+            aoi_desired_npcs: std::collections::HashSet::new(),
+            aoi_desired_ground_items: std::collections::HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.actor = Some(view);
+        state.sessions.insert(1, sess);
+        state.char_to_conn.insert(ch.id, 1);
+        let mk_eff = |id: u32, key: &str, stats: Vec<(&str, f64)>, bool_stats: Vec<(&str, bool)>| {
+            super::super::effects::ActiveEffect {
+                key: key.to_string(),
+                id,
+                level: 1,
+                name: key.to_string(),
+                kind: l2_hot_combat_core::EffectKind::Buff,
+                category: "buff".to_string(),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: true,
+                toggle: false,
+                stats: stats.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+                conditional_stats: Vec::new(),
+                bool_stats: bool_stats.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: 0,
+                expires_at_ms: Some(1_000_000),
+                sequence: u64::from(id),
+            }
+        };
+        let mut out = Vec::new();
+        // 1. Positive control: Iron Body (areaDamageMul 0.6) + Dance of Protection (areaDamageDiff -30) -> 100*0.6 - 30 = 30 HP dmg.
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.effects = vec![
+                mk_eff(295, "iron_body", vec![("areaDamageMul", 0.6)], vec![]),
+                mk_eff(311, "dance_of_protection", vec![("areaDamageDiff", -30.0)], vec![]),
+            ];
+            s.env_damage_next_ms.insert(77, 1000);
+        }
+        tick_environmental_zones(&wd, &store, &mut state, 1000, &mut out);
+        let s1 = state.hot_world.get_entity(pid).unwrap();
+        assert_eq!(s1.hp, 470.0, "area damage must apply mul before diff (100 * 0.6 - 30 = 30)");
+        assert_eq!(s1.mp, 180.0, "unblocked MP drain must apply");
+
+        // 2. blockHp blocks zone HP damage while MP drain still applies.
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.effects = vec![mk_eff(9001, "block_hp", vec![], vec![("blockHp", true)])];
+            s.env_damage_next_ms.insert(77, 2000);
+        }
+        tick_environmental_zones(&wd, &store, &mut state, 2000, &mut out);
+        let s2 = state.hot_world.get_entity(pid).unwrap();
+        assert_eq!(s2.hp, 470.0, "blockHp must block env zone HP damage");
+        assert_eq!(s2.mp, 160.0, "blockHp must not block env zone MP drain");
+
+        // 3. blockMp blocks zone MP drain while HP damage still applies.
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.effects = vec![mk_eff(9002, "block_mp", vec![], vec![("blockMp", true)])];
+            s.env_damage_next_ms.insert(77, 3000);
+        }
+        tick_environmental_zones(&wd, &store, &mut state, 3000, &mut out);
+        let s3 = state.hot_world.get_entity(pid).unwrap();
+        assert_eq!(s3.hp, 370.0, "blockMp must not block env zone HP damage");
+        assert_eq!(s3.mp, 160.0, "blockMp must block env zone MP drain");
+
+        // 4. Drowning gated by blockHp.
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.in_water = true;
+            s.next_drown_tick_ms = Some(4000);
+            s.effects = vec![mk_eff(9001, "block_hp", vec![], vec![("blockHp", true)])];
+        }
+        tick_drowning(&wd, &store, &mut state, 4000, &mut out);
+        assert_eq!(state.hot_world.get_entity(pid).unwrap().hp, 370.0, "blockHp must block drowning damage");
+    }
+
+    #[test]
+    fn water_zone_shoreline_boundary_and_overlap_no_false_drown() {
+        let wd = Arc::new(LoadedWorldData::minimal_builtin());
+        let temp = super::super::tests::TempDirGuard::new("water_shoreline_exact");
+        let (mut raw_store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        raw_store.set_world_data(Arc::clone(&wd));
+        raw_store.ensure_account("headless_wtr", "test").unwrap();
+        let ch = raw_store
+            .create_character(NewCharacterSpec {
+                username: "headless_wtr".to_string(),
+                name: "HeadlessWtrA".to_string(),
+                class_id: 18,
+                race: 1,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 10,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: -200,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap();
+        let pid = ch.id as u32;
+        let (_, view) = build_user_info_and_view(&ch, &wd, 0);
+        let mut hot_world =
+            l2_hot_world_core::HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let _ = hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: pid,
+            flags: FLAG_ALIVE,
+            hp: 500.0,
+            max_hp: 500.0,
+            mp: 200.0,
+            max_mp: 200.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 0.0,
+            y: 0.0,
+            z: -200.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: std::collections::HashMap::new(),
+            char_to_conn: std::collections::HashMap::new(),
+            hot_world,
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: super::super::npc_world::NpcWorld::new(1),
+            ground_items: super::super::ground_items::GroundItemWorld::new(),
+            geodata: super::super::geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(1000),
+            wall_clock: WallClock::new(),
+            tick_count: 0,
+            last_committed_pos: std::collections::HashMap::new(),
+            last_checkpoint_ms: 1000,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: std::collections::HashSet::new(),
+            aoi_desired_npcs: std::collections::HashSet::new(),
+            aoi_desired_ground_items: std::collections::HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.actor = Some(view);
+        state.sessions.insert(1, sess);
+        state.char_to_conn.insert(ch.id, 1);
+
+        // Flat geodata region (20, 18) with block (1, 1) (x in [128..255], y in [128..255])
+        // carrying two layers (-200 and -450) to verify overlapping water zones never bridge Z gaps.
+        let mut index = vec![0i32; 65_536];
+        let zb = (-200i16).to_le_bytes();
+        let mut bytes = vec![0u8, zb[0], zb[1]];
+        let ml_off = bytes.len() as i32;
+        bytes.push(2u8);
+        for _ in 0..64 {
+            bytes.push(2u8);
+            bytes.extend_from_slice(&(((((-200i16) / 8) as u16) << 4) | 0x0f).to_le_bytes());
+            bytes.extend_from_slice(&(((((-450i16) / 8) as u16) << 4) | 0x0f).to_le_bytes());
+        }
+        index[(1 << 8) + 1] = ml_off;
+        state.geodata.register_test_region(20, 18, index, bytes).unwrap();
+        let cuboid = l2_world_data::zones::WaterZone {
+            id: 1,
+            shape: l2_world_data::zones::WaterZoneShape::Cuboid,
+            min_x: 100,
+            max_x: 200,
+            min_y: 100,
+            max_y: 200,
+            min_z: -250,
+            max_z: -100,
+        };
+        let npoly = l2_world_data::zones::WaterZone {
+            id: 2,
+            shape: l2_world_data::zones::WaterZoneShape::NPoly,
+            min_x: 300,
+            max_x: 400,
+            min_y: 100,
+            max_y: 200,
+            min_z: -250,
+            max_z: -100,
+        };
+        let overlap_low = l2_world_data::zones::WaterZone {
+            id: 3,
+            shape: l2_world_data::zones::WaterZoneShape::Cuboid,
+            min_x: 130,
+            max_x: 160,
+            min_y: 130,
+            max_y: 160,
+            min_z: -500,
+            max_z: -400,
+        };
+        let stamped = state.geodata.stamp_water_zone_static_fields(&[cuboid, npoly, overlap_low]);
+        assert!(stamped > 0);
+        let mut out = Vec::new();
+        for (x, y, z, want) in [
+            (150, 150, -200, true),
+            (200, 150, -200, true),
+            (201, 150, -200, false),
+            (216, 150, -200, false),
+            (99, 150, -200, false),
+            (399, 150, -200, true),
+            (400, 150, -200, false),
+            (416, 150, -200, false),
+            // Overlapping zones keep both intervals without bridging [-400, -250].
+            (140, 140, -450, true),
+            (140, 140, -150, true),
+            (140, 140, -300, false),
+        ] {
+            let _ = state.hot_world.set_position(pid, x as f32, y as f32, z as f32);
+            sync_water_state(&wd, &mut state, 1, x, y, z, 1_000, &mut out);
+            assert_eq!(
+                state.sessions[&1].in_water, want,
+                "water state mismatch at ({x}, {y}, {z})"
+            );
+        }
     }
 }

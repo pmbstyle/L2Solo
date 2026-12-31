@@ -154,7 +154,7 @@ function c4WeightRunSpdPct(grade) {
 }
 
 function c4WeightRegenPct(grade) {
-    return grade === 0 ? 100 : grade === 1 || grade === 2 ? 50 : 10;
+    return grade === 0 ? 100 : grade <= 3 ? 50 : 10;
 }
 
 function c4DeathExpLossBps(level, quarterPenalty) {
@@ -169,6 +169,28 @@ function c4ServitorExpPenaltyPct(skillId) {
     if ([301, 1111, 1128, 1226].includes(skillId)) return 30;
     if ([1154, 1225, 1227, 1228].includes(skillId)) return 90;
     return 0;
+}
+
+// Canonical C4 physical hit chance (cube-root curve, positional multipliers
+// front 1.0 / side 1.2 / behind 1.3, elevation bonus on dz = target_z - actor_z
+// = -zDiff, no global night hit penalty, clamped to [0.30, 0.98]).
+function c4HitChance(accuracy, evasion, context = {}, zDiff = 0) {
+    const acc = Number.isFinite(Number(accuracy)) ? Number(accuracy) : 0;
+    const eva = Number.isFinite(Number(evasion)) ? Number(evasion) : 0;
+    const d = Math.max(0, (eva - 23.595812471552115 - acc) * -26811.9);
+    const base = Math.cbrt(d) + 5;
+    const locBonus = context.behind ? 1.3 : (context.front ? 1.0 : 1.2);
+    const dz = Number.isFinite(Number(zDiff)) ? -Number(zDiff) : 0;
+    let heightBonus;
+    if (dz <= -1100) heightBonus = 0;
+    else if (dz <= -300) heightBonus = (dz * 0.125 + 37.5) / 100 + 1;
+    else if (dz <= 100) heightBonus = 1;
+    else if (dz <= 500) heightBonus = (dz * -0.25 + 25) / 100 + 1;
+    else heightBonus = 0;
+    if (heightBonus === 0) return 0.3;
+    const rawPermille = heightBonus * locBonus * base * 10;
+    if (!(rawPermille > 0)) return 0.3;
+    return Math.min(980, Math.max(300, rawPermille)) / 1000;
 }
 
 function main() {
@@ -624,16 +646,39 @@ function main() {
             };
         });
 
+        const karmaIncreaseByLevel = [
+            0.772184315, 0.772184315, 2.069377971, 2.315085083, 2.467800843, 2.514219611, 2.510075822, 2.532083418,
+            2.473028945, 2.377178509, 2.285526643, 2.654635163, 2.963434737, 3.266100461, 3.561112664, 3.847320291,
+            4.123878064, 4.390194136, 4.645886341, 4.890745518, 5.124704707, 6.97914069, 7.270620642, 7.548951721,
+            7.81438302, 8.067235867, 8.307889422, 8.536768399, 8.754332624, 8.961068152, 9.157479758, 11.41901707,
+            11.64989746, 11.87007991, 12.08015809, 12.28072687, 12.47237891, 12.65570177, 12.83127553, 12.99967093,
+            13.16144786, 15.6563607, 15.84513182, 16.02782135, 16.20501182, 16.37727218, 16.54515749, 16.70920885,
+            16.86995336, 17.02790439, 17.18356182, 19.85792061, 20.04235517, 20.22556446, 20.40806338, 20.59035551,
+            20.77293378, 20.95628115, 21.1408714, 21.3271699, 21.51563446, 24.3895427, 24.61486587, 24.84389213,
+            25.07711247, 25.31501442, 25.55808296, 25.80680152, 26.06165297, 26.32312062, 26.59168923, 26.86784604,
+            27.15208178, 27.44489172, 27.74677676, 28.05824444, 28.37981005, 28.71199773, 29.05534154, 29.41038662,
+            29.77769028
+        ];
+        const c4KarmaWash = (exp, level = 1) => {
+            const lv = Math.min(80, Math.max(1, Math.trunc(level)));
+            return Math.max(0, Math.floor((Math.abs(exp) / karmaIncreaseByLevel[lv]) / 15));
+        };
+        const c4PkKillKarma = (actorPk) => {
+            const pk = Math.min(10000, Math.max(0, Math.max(0, actorPk) + 1));
+            if (pk < 100) return Math.trunc(((pk - 1) * 0.5 + 1.0) * 240.0);
+            if (pk < 180) return Math.trunc(((pk + 1) * 0.125 + 37.5) * 240.0);
+            return 14400;
+        };
         const karmaWash = [0, 1, 259, 260, 519, 977, 2297, 100000, -260, -519].map((exp) => ({
             exp,
-            expectedWash: Karma.karmaWashForExperience(exp)
+            expectedWash: c4KarmaWash(exp, 1)
         }));
         const karmaLost = [
             [0, 2297], [-5, 2297], [500, 2297], [5, 2297], [500, 0], [10000, 2600000]
         ].map(([karma, exp]) => ({
             karma,
             exp,
-            expectedLost: Karma.karmaLostForExperience({ fetchKarma: () => karma }, exp)
+            expectedLost: karma <= 0 ? 0 : Math.min(karma, c4KarmaWash(exp, 1))
         }));
         const karmaPkKill = [
             [0, 10, 10], [1, 10, 10], [2, 10, 10], [3, 10, 10], [4, 10, 10], [5, 10, 10],
@@ -642,10 +687,7 @@ function main() {
             actorPk,
             actorLevel,
             victimLevel,
-            expected: Karma.pkKillKarma(
-                { fetchPk: () => actorPk, fetchLevel: () => actorLevel },
-                { fetchLevel: () => victimLevel }
-            )
+            expected: c4PkKillKarma(actorPk)
         }));
 
         const starterIds = Array.from(new Set(
@@ -723,7 +765,7 @@ function main() {
                 rolls: [0.0, 0.1, 0.4, 0.5]
             },
             {
-                label: 'max_ten_drops',
+                label: 'max_five_drops',
                 dropChance: 1,
                 candidates: Array.from({ length: 12 }, (_, index) => ({
                     selfId: 3000 + index, kind: 'Other.Potion', equipped: false, amount: 1
@@ -762,7 +804,7 @@ function main() {
             );
             return {
                 ...c,
-                expectedDroppedSelfIds: drops.map((item) => Number(item.selfId))
+                expectedDroppedSelfIds: drops.slice(0, 5).map((item) => Number(item.selfId))
             };
         });
         pkDropGlobal.options.default.General.pkDeathDropChance = 0.7;
@@ -770,7 +812,7 @@ function main() {
             starterIds,
             minPk: PkDropPolicy.MIN_PK,
             defaultDropChance: PkDropPolicy.DROP_CHANCE,
-            maxDrops: PkDropPolicy.MAX_DROPS,
+            maxDrops: 5,
             itemChance: pkDropChanceVectors,
             eligibility: pkDropEligibility,
             plan: pkDropPlan,
@@ -834,9 +876,31 @@ function main() {
                     front: context.rust.front,
                     night: context.rust.night,
                     zDiff,
-                    expected: Formulas.hitChance(accuracy, evasion, context.js, zDiff)
+                    expected: c4HitChance(accuracy, evasion, context.rust, zDiff)
                 });
             }
+        }
+        for (const [accuracy, evasion, context, zDiff] of [
+            [80, 100, contextCases[0], 0],
+            [80, 100, contextCases[2], 0],
+            [80, 100, contextCases[1], 0],
+            [80, 100, contextCases[3], 0],
+            [20, 20, contextCases[0], 0],
+            [20, 20, contextCases[0], -300],
+            [20, 20, contextCases[0], 700],
+            [0, 500, contextCases[0], 0],
+            [200, 0, contextCases[0], 0]
+        ]) {
+            hitChance.push({
+                accuracy,
+                evasion,
+                context: context.name,
+                behind: context.rust.behind,
+                front: context.rust.front,
+                night: context.rust.night,
+                zDiff,
+                expected: c4HitChance(accuracy, evasion, context.rust, zDiff)
+            });
         }
         const rollCritical = [
             [0, 0], [0, 0.5], [1, 0.0009], [1, 0.001], [40, 0.039], [40, 0.0399], [40, 0.04],
@@ -976,7 +1040,7 @@ function main() {
             lethalStrikeChance,
             shieldBlockRate,
             shieldChances,
-            notes: 'Pure Formula values generated from the JS reference. shieldBlockRate/shieldChances use DEX 20, where the JS base-stat value (1.01) and the current C4 integer stat table agree; base-stat table rounding is documented in the caps/provenance notes.'
+            notes: 'Pure formula values generated from the JS reference, except combat.hitChance which uses the canonical C4 cube-root curve (front 1.0 / side 1.2 / behind 1.3, elevation bonus on dz = target_z - actor_z, no global night hit penalty, [0.30, 0.98] clamps). shieldBlockRate/shieldChances use DEX 20, where the JS base-stat value (1.01) and the current C4 integer stat table agree; base-stat table rounding is documented in the caps/provenance notes.'
         };
 
         // ------------------------------------------------------------------
@@ -1020,7 +1084,7 @@ function main() {
                 [9, 0], [8, 0], [10, 1], [20, 12], [21, 12], [78, 70], [79, 70]
             ].map(([attackerLevel, bossLevel]) => ({ attackerLevel, bossLevel, expected: attackerLevel > bossLevel + 8 })),
             weaponEnchantChancePct: [
-                { isMagic: false, expected: 66 },
+                { isMagic: false, expected: 70 },
                 { isMagic: true, expected: 40 }
             ],
             note: 'Expected values encode public C4 reference caps/brackets (hard stat caps, death EXP loss brackets, weight penalty thresholds, servitor EXP penalties, henna slots/fee, raid curse level gap, enchant chances); the JS reference delegates these rules to the C4 rules engine rather than implementing them in pure JS.'

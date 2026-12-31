@@ -53,9 +53,32 @@ pub(super) const TEMPLE_PRIEST_IDS: &[u32] = &[
     7857, 7858, 7859, 7860, 7861, // Aden
 ];
 
+/// Additional Chronicle 4 skill-trainer NPC ids whose template kind/title do not
+/// match guild-master or temple-priest predicates (mainland/Dwarven blacksmiths
+/// and specialty coaches that offer skill learning without class transfer or clan services).
+pub(super) const EXTRA_SKILL_TRAINER_IDS: &[u32] = &[
+    7298, // Blacksmith Pinter (Gludio)
+    7300, // Blacksmith Pushkin (Giran)
+    7317, // Blacksmith Kluto (Gludin)
+    7458, // Blacksmith Poitan (Dion)
+    7471, // Blacksmith Rupio (Giran)
+    7526, // Blacksmith Brunon (Dwarven Village)
+    7527, // Blacksmith Silvera (Dwarven Village)
+    7678, // Blacksmith Helton (Oren)
+    7688, // Blacksmith Duning (Hunters Village)
+    7835, // Lich King Icarus (Hardin's Academy)
+    7846, // Blacksmith Wilbert (Aden)
+    8582, // Dark Knight Mordred (Hardin's Academy)
+];
+
 #[inline]
 pub(super) fn is_temple_priest(npc_self_id: u32) -> bool {
     TEMPLE_PRIEST_IDS.contains(&npc_self_id)
+}
+
+#[inline]
+pub(super) fn is_extra_skill_trainer(npc_self_id: u32) -> bool {
+    EXTRA_SKILL_TRAINER_IDS.contains(&npc_self_id)
 }
 
 #[inline]
@@ -1858,6 +1881,66 @@ pub(super) fn handle_bypass_admin_full_buff(
     );
     let speak = encode_speak(char_id as i32, CHAT_ALL, &actor_name, &msg);
     queue_send(&mut state.sessions, conn_id, &speak, outbound);
+}
+
+/// Handles `bypass admin-restore-mp` (strictly restricted to zero-auth sandbox
+/// sessions with an active `.admin` panel or GM duty).
+pub(super) fn handle_bypass_admin_restore_mp(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !runtime.opts.allow_direct_zero_auth || parts.len() != 1 {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some(char_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !(s.active_admin_panel || s.gm_duty) {
+            return None;
+        }
+        Some(s.actor.as_ref()?.char_id)
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    let Ok(player_id) = u32::try_from(char_id) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(snap) = state.hot_world.get_entity(player_id) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if !state.hot_world.set_vitals(
+        player_id,
+        snap.hp,
+        snap.max_hp,
+        snap.max_mp,
+        snap.max_mp,
+        snap.cp,
+        snap.max_cp,
+    ) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let status = build_vitals_status_update(
+        player_id as i32,
+        f64::from(snap.hp),
+        f64::from(snap.max_hp),
+        f64::from(snap.max_mp),
+        f64::from(snap.max_mp),
+        f64::from(snap.cp),
+        f64::from(snap.max_cp),
+    );
+    queue_send(&mut state.sessions, conn_id, &status, outbound);
 }
 
 fn check_class_transfer_eligibility(current_class_id: i32, target_class_id: i32) -> Option<i32> {
@@ -4604,10 +4687,10 @@ pub(super) mod tests {
         );
         assert_eq!(state.sessions[&1].expertise_penalty, 1);
 
-        // Level 20 alone does not teach Expertise to a starter class, so the
-        // penalty remains; advancing to Cleric (15) learns Expertise and clears it.
+        // Skipping auto-learn at level 20 keeps the D-grade penalty active on a
+        // starter class; advancing to Cleric (15) learns Expertise (239) and clears it.
         let mut level_out = Vec::new();
-        runtime.on_html_link(&mut state, 1, "admin-set-level 20", &mut level_out);
+        runtime.on_html_link(&mut state, 1, "admin-set-level 20 nolearn", &mut level_out);
         assert_eq!(state.sessions[&1].expertise_penalty, 1);
         state.sessions.get_mut(&1).unwrap().active_admin_panel = true;
         let mut class_out = Vec::new();
@@ -4623,6 +4706,72 @@ pub(super) mod tests {
         assert!(
             ch.passive_skills.iter().any(|&(self_id, _)| self_id == 239),
             "Cleric at level 20 must have learned Expertise (239)"
+        );
+    }
+
+    #[test]
+    fn starter_class_learns_expertise_d_at_level_20_and_clears_penalty() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let char_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "test").unwrap();
+            st.create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "AdmGradeBase".to_string(),
+                class_id: 10,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 40.0,
+                max_cp: 40.0,
+                loc_x: 100,
+                loc_y: 100,
+                loc_z: 0,
+                starter_items: vec![NewItemSpec {
+                    self_id: 69,
+                    name: "Bastard Sword".to_string(),
+                    amount: 1,
+                    equipped: true,
+                    slot: 7,
+                    class1: 0,
+                    class2: 0,
+                }],
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id
+        };
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::Lobby;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(char_id);
+        state.sessions.insert(1, session);
+
+        let mut out = Vec::new();
+        runtime.on_enter_world(&mut state, 1, &mut out);
+        assert_eq!(state.sessions[&1].expertise_penalty, 1);
+
+        // In canonical C4, base classes acquire Expertise D (239 lv1) at level 20.
+        let mut lv19_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 19", &mut lv19_out);
+        assert_eq!(state.sessions[&1].expertise_penalty, 1, "level 19 must stay penalized");
+
+        let mut lv20_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 20", &mut lv20_out);
+        assert_eq!(state.sessions[&1].expertise_penalty, 0, "level 20 must learn Expertise D");
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(
+            ch.passive_skills.iter().any(|&(self_id, lv)| self_id == 239 && lv == 1),
+            "Human Mystic at level 20 must know Expertise D (239 lv1)"
         );
     }
 
@@ -5207,6 +5356,136 @@ pub(super) mod tests {
         out.clear();
         handle_bypass_change_class(&runtime, &mut state, 2, &["change-class", "97"], &mut out);
         assert_eq!(runtime.store.lock().unwrap().character_by_id(p2).unwrap().class_id, 16);
+    }
+
+    #[test]
+    fn admin_restore_mp_requires_zero_auth_and_gm_gate() {
+        let (_tmp, mut runtime) = setup_runtime();
+        let pid = {
+            let mut state = runtime.state.lock().unwrap();
+            let char_id = spawn_player(
+                &runtime,
+                &mut state,
+                1,
+                "headless_mp",
+                "AdminMpChar",
+                0,
+                1,
+                100,
+                100,
+                0,
+            );
+            let pid = char_id as u32;
+            let _ = state.hot_world.set_vitals(pid, 100.0, 500.0, 42.0, 320.0, 10.0, 200.0);
+            state.sessions.get_mut(&1).unwrap().active_admin_panel = true;
+            pid
+        };
+
+        // Negative control 1: allow_direct_zero_auth=false with panel open -> ActionFailed, MP unchanged.
+        runtime.opts.allow_direct_zero_auth = false;
+        {
+            let mut state = runtime.state.lock().unwrap();
+            let mut out = Vec::new();
+            runtime.on_html_link(&mut state, 1, "admin-restore-mp", &mut out);
+            assert_eq!(packets_for(&out, 1).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+            assert!((state.hot_world.get_entity(pid).unwrap().mp - 42.0).abs() < 0.01);
+        }
+
+        // Negative control 2: zero-auth enabled, neither .admin panel nor gm_duty -> ActionFailed, MP unchanged.
+        runtime.opts.allow_direct_zero_auth = true;
+        {
+            let mut state = runtime.state.lock().unwrap();
+            state.sessions.get_mut(&1).unwrap().active_admin_panel = false;
+            state.sessions.get_mut(&1).unwrap().gm_duty = false;
+            let mut out = Vec::new();
+            runtime.on_html_link(&mut state, 1, "admin-restore-mp", &mut out);
+            assert_eq!(packets_for(&out, 1).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+            assert!((state.hot_world.get_entity(pid).unwrap().mp - 42.0).abs() < 0.01);
+
+            // Negative control 3: unexpected argument -> ActionFailed, MP unchanged.
+            state.sessions.get_mut(&1).unwrap().active_admin_panel = true;
+            out.clear();
+            runtime.on_html_link(&mut state, 1, "admin-restore-mp extra", &mut out);
+            assert_eq!(packets_for(&out, 1).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+            assert!((state.hot_world.get_entity(pid).unwrap().mp - 42.0).abs() < 0.01);
+
+            // Positive control: zero-auth + .admin panel restores MP to max_mp and emits StatusUpdate (0x0e).
+            out.clear();
+            runtime.on_html_link(&mut state, 1, "admin-restore-mp", &mut out);
+            let pkts = packets_for(&out, 1);
+            let su_pkt = pkts
+                .iter()
+                .find(|p| p[0] == 0x0e)
+                .expect("admin-restore-mp must emit StatusUpdate 0x0e");
+            let mut sr = PacketReader::new(su_pkt);
+            let _obj = sr.read_d().unwrap();
+            let count = sr.read_d().unwrap();
+            let mut mp_attr = None;
+            for _ in 0..count {
+                let attr = sr.read_d().unwrap();
+                let val = sr.read_d().unwrap();
+                if attr == 0x0b {
+                    mp_attr = Some(val);
+                }
+            }
+            assert_eq!(mp_attr, Some(320), "StatusUpdate attr 0x0b must equal restored max_mp");
+            assert!((state.hot_world.get_entity(pid).unwrap().mp - 320.0).abs() < 0.01);
+            assert!((state.hot_world.get_entity(pid).unwrap().hp - 100.0).abs() < 0.01);
+
+            // Positive control 2: gm_duty alone also authorizes after .admin closes.
+            let _ = state.hot_world.set_vitals(pid, 100.0, 500.0, 55.0, 320.0, 10.0, 200.0);
+            state.sessions.get_mut(&1).unwrap().active_admin_panel = false;
+            state.sessions.get_mut(&1).unwrap().gm_duty = true;
+            out.clear();
+            runtime.on_html_link(&mut state, 1, "admin-restore-mp", &mut out);
+            assert!((state.hot_world.get_entity(pid).unwrap().mp - 320.0).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn admin_set_level_remains_open_to_regular_players() {
+        let (_tmp, runtime) = setup_runtime();
+        let ch_id = {
+            let mut state = runtime.state.lock().unwrap();
+            let ch_id = spawn_player(
+                &runtime,
+                &mut state,
+                1,
+                "regular_user",
+                "RegularLvl",
+                0,
+                1,
+                100,
+                100,
+                0,
+            );
+            {
+                let sess = state.sessions.get_mut(&1).unwrap();
+                sess.active_admin_panel = false;
+                sess.gm_duty = false;
+            }
+            let mut out = Vec::new();
+            runtime.on_html_link(&mut state, 1, "admin-set-level 20", &mut out);
+            let pkts = packets_for(&out, 1);
+            assert!(pkts.iter().any(|p| p[0] == 0x04), "expected UserInfo 0x04");
+            assert!(pkts.iter().any(|p| p[0] == 0x0e), "expected StatusUpdate 0x0e");
+            assert!(pkts.iter().any(|p| p[0] == 0x58), "expected SkillList 0x58");
+            // `.admin` also stays open to non-GM players.
+            out.clear();
+            runtime.on_speak(&mut state, 1, CHAT_ALL, ".admin".to_string(), None, &mut out);
+            let (_, main_html) = decode_npc_html(
+                packets_for(&out, 1)
+                    .iter()
+                    .find(|p| p[0] == 0x0f)
+                    .expect(".admin must return NpcHtmlMessage 0x0f"),
+            );
+            assert!(main_html.contains("L2Solo Admin - Main"));
+            ch_id
+        };
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(ch_id).unwrap().level,
+            20
+        );
     }
 
 }

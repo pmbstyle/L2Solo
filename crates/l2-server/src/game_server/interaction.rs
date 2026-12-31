@@ -88,13 +88,15 @@ pub(super) fn notify_online_friends_presence(
             .iter()
             .map(|&(fid, f_conn)| {
                 let rows = st.list_friends(fid).unwrap_or_default();
-                let entries: Vec<(i32, &str, bool)> = rows
+                let entries: Vec<(i32, &str, bool, i32)> = rows
                     .iter()
                     .map(|(other_id, other_name)| {
+                        let is_online = state.char_to_conn.contains_key(other_id);
                         (
                             *other_id as i32,
                             other_name.as_str(),
-                            state.char_to_conn.contains_key(other_id),
+                            is_online,
+                            if is_online { *other_id as i32 } else { 0 },
                         )
                     })
                     .collect();
@@ -428,13 +430,15 @@ impl GameRuntime {
             let footer = encode_console_text(SYSMSG_LIST_FOOTER, &[]);
             queue_send(&mut state.sessions, conn_id, &footer, outbound);
         }
-        let entries: Vec<(i32, &str, bool)> = rows
+        let entries: Vec<(i32, &str, bool, i32)> = rows
             .iter()
             .map(|(fid, fname)| {
+                let is_online = state.char_to_conn.contains_key(fid);
                 (
                     *fid as i32,
                     fname.as_str(),
-                    state.char_to_conn.contains_key(fid),
+                    is_online,
+                    if is_online { *fid as i32 } else { 0 },
                 )
             })
             .collect();
@@ -458,7 +462,10 @@ impl GameRuntime {
         let header = encode_console_text(SYSMSG_IGNORE_LIST_HEADER, &[]);
         queue_send(&mut state.sessions, conn_id, &header, outbound);
         for (_, name) in &rows {
-            let line = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(name)]);
+            let line = encode_console_text(
+                SYSMSG_S1_S2,
+                &[ConsoleParam::Text(name), ConsoleParam::Text("")],
+            );
             queue_send(&mut state.sessions, conn_id, &line, outbound);
         }
         let footer = encode_console_text(SYSMSG_LIST_FOOTER, &[]);
@@ -967,6 +974,16 @@ impl GameRuntime {
                         );
                         queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
                         queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+                        if let Some(psnap) = state.hot_world.get_entity(self_char_id as u32) {
+                            let ts_pkt = encode_target_selected(
+                                self_char_id as i32,
+                                target_id,
+                                f64_to_i32(f64::from(psnap.x)),
+                                f64_to_i32(f64::from(psnap.y)),
+                                f64_to_i32(f64::from(psnap.z)),
+                            );
+                            super::aoi::broadcast_to_viewers(state, conn_id, &ts_pkt, outbound);
+                        }
                     }
                 } else {
                     self.on_attack_request(state, conn_id, target_id, false, outbound);
@@ -1059,6 +1076,16 @@ impl GameRuntime {
                 );
                 queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
                 queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+                if let Some(psnap) = state.hot_world.get_entity(self_char_id as u32) {
+                    let ts_pkt = encode_target_selected(
+                        self_char_id as i32,
+                        target_id,
+                        f64_to_i32(f64::from(psnap.x)),
+                        f64_to_i32(f64::from(psnap.y)),
+                        f64_to_i32(f64::from(psnap.z)),
+                    );
+                    super::aoi::broadcast_to_viewers(state, conn_id, &ts_pkt, outbound);
+                }
             } else if state.npc_world.is_owned_summon(npc_u32, self_char_id) {
                 super::summon::show_status_window(&self.world_data, state, conn_id, npc_u32, outbound);
             } else if click_action == l2_hot_world_core::PlayerClickAction::AttackRequest {
@@ -1122,6 +1149,16 @@ impl GameRuntime {
 
         queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+        if let Some(psnap) = state.hot_world.get_entity(self_char_id as u32) {
+            let ts_pkt = encode_target_selected(
+                self_char_id as i32,
+                target_id,
+                f64_to_i32(f64::from(psnap.x)),
+                f64_to_i32(f64::from(psnap.y)),
+                f64_to_i32(f64::from(psnap.z)),
+            );
+            super::aoi::broadcast_to_viewers(state, conn_id, &ts_pkt, outbound);
+        }
         if target_i64 != self_char_id {
             let base_relation = if target_clan_id != 0 {
                 let Ok(store) = self.store.lock() else {
@@ -1661,11 +1698,13 @@ impl GameRuntime {
                     view.hp_regen_per_s,
                     view.mp_regen_per_s,
                 );
-                let _ = state.hot_world.set_regen(
+                super::effects::set_player_regen_gated_at(
+                    state,
                     entity_id,
-                    ch_hp_regen as f32,
-                    ch_mp_regen as f32,
-                    view.cp_regen_per_s as f32,
+                    now_ms,
+                    ch_hp_regen,
+                    ch_mp_regen,
+                    view.cp_regen_per_s,
                 );
                 queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -1679,7 +1718,7 @@ impl GameRuntime {
             dest_x,
             dest_y,
             dest_z,
-            head,
+            false,
         );
         broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
 
@@ -1717,6 +1756,26 @@ impl GameRuntime {
         );
     }
 
+    fn is_in_active_no_restart(&self, state: &WorldState, conn_id: u64) -> bool {
+        let Some(entity_id) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
+        else {
+            return false;
+        };
+        let Ok(eid) = u32::try_from(entity_id) else {
+            return false;
+        };
+        state.hot_world.get_entity(eid).is_some_and(|snap| {
+            self.world_data
+                .special_zones
+                .active_no_restart_at(f64::from(snap.x), f64::from(snap.y), f64::from(snap.z))
+                .is_some()
+        })
+    }
+
     pub(super) fn on_restart(
         &self,
         state: &mut WorldState,
@@ -1730,6 +1789,11 @@ impl GameRuntime {
             },
             _ => return,
         };
+        if self.is_in_active_no_restart(state, conn_id) {
+            let deny_pkt = l2_c4_protocol::game_responses::encode_restart_denied();
+            queue_send(&mut state.sessions, conn_id, &deny_pkt, outbound);
+            return;
+        }
 
         despawn_session_actor(state, &self.store, conn_id, outbound);
         if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -1757,6 +1821,11 @@ impl GameRuntime {
         outbound: &mut Vec<OutboundCmd>,
     ) {
         if !state.sessions.contains_key(&conn_id) {
+            return;
+        }
+        if self.is_in_active_no_restart(state, conn_id) {
+            let deny_pkt = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &deny_pkt, outbound);
             return;
         }
         despawn_session_actor(state, &self.store, conn_id, outbound);
@@ -1961,5 +2030,102 @@ mod tests {
                 assert_eq!(opcodes_for(&out, 4), vec![0x4a], "unblocked recipient sees kind {kind}");
             }
         }
+    }
+
+    #[test]
+    fn active_no_restart_blocks_restart_and_logout_with_controls() {
+        use l2_world_data::zones::{NoRestartZoneDef, PolygonZone, ZonePoint};
+
+        let sq = |min_x, max_x, min_y, max_y| {
+            vec![
+                ZonePoint { x: min_x, y: min_y },
+                ZonePoint { x: max_x, y: min_y },
+                ZonePoint { x: max_x, y: max_y },
+                ZonePoint { x: min_x, y: max_y },
+            ]
+        };
+        let (_dir, mut runtime) = super::super::clan::tests::setup_clan_runtime("no_restart");
+        let mut wd = LoadedWorldData::minimal_builtin();
+        wd.special_zones.no_restart = vec![
+            NoRestartZoneDef {
+                id: 1,
+                name: "active_rift".to_string(),
+                shape: PolygonZone::new(-100, 100, sq(0, 100, 0, 100)),
+                restart_time_sec: 0,
+                restart_allowed_time_sec: 0,
+                default_enabled: true,
+            },
+            NoRestartZoneDef {
+                id: 2,
+                name: "disabled_lair".to_string(),
+                shape: PolygonZone::new(-100, 100, sq(200, 300, 0, 100)),
+                restart_time_sec: 1800,
+                restart_allowed_time_sec: 1800,
+                default_enabled: false,
+            },
+        ];
+        runtime.world_data = Arc::new(wd);
+        let mut state = runtime.state.lock().unwrap();
+        insert_player(&mut state, &runtime.world_data, 1, 201, "RiftPlayer", 0, 0);
+        insert_player(&mut state, &runtime.world_data, 2, 202, "LairPlayer", 0, 0);
+        insert_player(&mut state, &runtime.world_data, 3, 203, "FieldPlayer", 0, 0);
+        for (conn_id, cid) in [(1u64, 201), (2, 202), (3, 203)] {
+            if let Some(s) = state.sessions.get_mut(&conn_id) {
+                s.username = Some(format!("headless_{cid}"));
+            }
+        }
+        let _ = state.hot_world.set_position(201, 50.0, 50.0, 0.0);
+        let _ = state.hot_world.set_position(202, 250.0, 50.0, 0.0);
+        let _ = state.hot_world.set_position(203, 500.0, 50.0, 0.0);
+        let mut out = Vec::new();
+
+        // Active no_restart: both on_restart (0x5f ok=0) and on_logout (0x25) denied, stays InWorld.
+        runtime.on_restart(&mut state, 1, &mut out);
+        let restart_pkt = out
+            .iter()
+            .find_map(|c| match c {
+                OutboundCmd::Send(1, packet) => Some(packet.as_slice()),
+                _ => None,
+            })
+            .expect("restart deny packet");
+        assert_eq!(&restart_pkt[2..7], &[0x5f, 0, 0, 0, 0]);
+        assert_eq!(state.sessions[&1].phase, ConnPhase::InWorld);
+
+        out.clear();
+        runtime.on_logout(&mut state, 1, &mut out);
+        assert_eq!(opcodes_for(&out, 1), vec![0x25]);
+        assert_eq!(state.sessions[&1].phase, ConnPhase::InWorld);
+
+        // Disabled boss lair: both restart (0x5f ok=1 -> Lobby) and logout (0x7e -> removed) allowed.
+        out.clear();
+        runtime.on_restart(&mut state, 2, &mut out);
+        let lair_pkt = out
+            .iter()
+            .find_map(|c| match c {
+                OutboundCmd::Send(2, packet) => Some(packet.as_slice()),
+                _ => None,
+            })
+            .expect("lair restart packet");
+        assert_eq!(&lair_pkt[2..7], &[0x5f, 1, 0, 0, 0]);
+        assert_eq!(state.sessions[&2].phase, ConnPhase::Lobby);
+        out.clear();
+        runtime.on_logout(&mut state, 2, &mut out);
+        assert!(!state.sessions.contains_key(&2));
+
+        // Outside all no_restart zones: restart and logout succeed.
+        out.clear();
+        runtime.on_restart(&mut state, 3, &mut out);
+        let field_pkt = out
+            .iter()
+            .find_map(|c| match c {
+                OutboundCmd::Send(3, packet) => Some(packet.as_slice()),
+                _ => None,
+            })
+            .expect("field restart packet");
+        assert_eq!(&field_pkt[2..7], &[0x5f, 1, 0, 0, 0]);
+        assert_eq!(state.sessions[&3].phase, ConnPhase::Lobby);
+        out.clear();
+        runtime.on_logout(&mut state, 3, &mut out);
+        assert!(!state.sessions.contains_key(&3));
     }
 }

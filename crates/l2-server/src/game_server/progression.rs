@@ -111,9 +111,10 @@ pub(super) fn broadcast_karma_change(
 }
 
 /// `ExperienceReward` karma wash on accepted EXP: a chaotic character washes
-/// `floor(accepted_exp / 260)` karma (capped by the karma held), persists it,
-/// and refreshes `CharInfo`/`RelationChanged`. Returns the new karma when any
-/// was washed.
+/// karma using the Chronicle 4 level-scaled karma-per-EXP factor
+/// (`floor((accepted_exp / table[level]) / 15.0)`, capped by karma held),
+/// persists it, and refreshes `CharInfo`/`RelationChanged`. Returns the new
+/// karma when any was washed.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn apply_karma_wash_after_exp_gain(
     world_data: &LoadedWorldData,
@@ -121,10 +122,11 @@ pub(super) fn apply_karma_wash_after_exp_gain(
     state: &mut WorldState,
     conn_id: u64,
     ch_before: &crate::persistence::CharacterRecord,
+    level: i32,
     accepted_exp: i64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<i32> {
-    let lost = karma_lost_for_experience(ch_before.karma, accepted_exp);
+    let lost = karma_lost_for_experience(ch_before.karma, accepted_exp, level);
     if lost <= 0 {
         return None;
     }
@@ -176,6 +178,11 @@ pub(super) fn send_exp_change_actor_refresh(
         view.hp_regen_per_s,
         view.mp_regen_per_s,
     );
+    let (ch_hp_regen, ch_mp_regen) = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| super::effects::gate_regen_by_block_flags(s, now_ms, ch_hp_regen, ch_mp_regen))
+        .unwrap_or((ch_hp_regen, ch_mp_regen));
     let _ = state.hot_world.set_regen(
         ch_after.id as u32,
         ch_hp_regen as f32,
@@ -720,6 +727,7 @@ pub(super) fn grant_kill_experience(
         state,
         conn_id,
         &ch_before,
+        persisted_level,
         accepted_exp,
         outbound,
     );
@@ -766,6 +774,11 @@ pub(super) fn grant_kill_experience(
         view.hp_regen_per_s,
         view.mp_regen_per_s,
     );
+    let (ch_hp_regen, ch_mp_regen) = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| super::effects::gate_regen_by_block_flags(s, now_ms, ch_hp_regen, ch_mp_regen))
+        .unwrap_or((ch_hp_regen, ch_mp_regen));
     let _ = state.hot_world.set_regen(
         ch_after.id as u32,
         ch_hp_regen as f32,
@@ -821,6 +834,12 @@ pub(super) fn award_skills_for_class_and_level(
         ) else {
             continue;
         };
+        // Never grant item-gated multi-level skills (e.g. Expand Dwarven Craft 1368) for free.
+        if l2_skills_core::lifecycle::skill_learn_item_override(entry.self_id, requested.level)
+            .is_some()
+        {
+            continue;
+        }
         let Some(def) = world_data.skill_def(entry.self_id) else {
             continue;
         };
@@ -981,10 +1000,16 @@ pub(super) fn build_actor_user_info_with_effects(
 ) -> Option<(Vec<u8>, PlayerActorView, f64, f64, f64)> {
     let session = state.sessions.get(&conn_id)?;
     let actor = session.actor.as_ref()?;
-    let expand_inv_level = session
-        .known_skills
-        .get(&EXPAND_INVENTORY_SKILL_ID)
-        .map_or(0, |&(lv, _)| lv);
+    let expand_inv_level = crate::warehouse_limits::effective_expand_inventory_level(
+        session
+            .known_skills
+            .get(&EXPAND_INVENTORY_SKILL_ID)
+            .map_or(0, |&(lv, _)| lv),
+        session
+            .known_skills
+            .get(&crate::warehouse_limits::EXTRA_INVENTORY_SKILL_ID)
+            .map_or(0, |&(lv, _)| lv),
+    );
     let mut mods = super::effects::compute_modifiers(&session.effects, now_ms);
     super::movement::apply_env_zone_mods(
         &mut mods,
@@ -1108,6 +1133,11 @@ pub(super) fn refresh_actor_after_progression_change(
         view.hp_regen_per_s,
         view.mp_regen_per_s,
     );
+    let (ch_hp_regen, ch_mp_regen) = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| super::effects::gate_regen_by_block_flags(s, now_ms, ch_hp_regen, ch_mp_regen))
+        .unwrap_or((ch_hp_regen, ch_mp_regen));
     let _ = state.hot_world.set_regen(
         entity_id,
         ch_hp_regen as f32,

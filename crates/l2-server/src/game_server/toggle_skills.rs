@@ -780,3 +780,29 @@ fn process_toggle_tick(
     );
     queue_send(&mut state.sessions, conn_id, &status, outbound);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chameleon_rest_296_rules_require_seated_and_silent_moving() {
+        let sem = resolve_rule(296, 1, "Rest of Chameleon", 0.0, 0.0, false, 0.0);
+        assert_eq!(sem.operate_type.as_deref(), Some("toggle"));
+        assert!(bool_stat(&sem, "relaxing"), "skill 296 must require seated posture");
+        assert!(bool_stat(&sem, "silentMoving"), "skill 296 must grant silentMoving (p_avoid_agro)");
+        assert!(sem.toggle_mp_consume.unwrap_or(0.0) > 0.0);
+        assert!(
+            l2_c4_rules_core::should_stop_toggle(true, false, 100.0, 100.0, 100.0, 2.0, 0.0, false),
+            "chameleon rest must stop when standing up"
+        );
+        assert!(
+            !l2_c4_rules_core::should_stop_toggle(true, true, 100.0, 100.0, 100.0, 2.0, 0.0, false),
+            "chameleon rest must keep running while seated with MP"
+        );
+        assert!(
+            l2_c4_rules_core::should_stop_toggle(true, true, 100.0, 100.0, 1.0, 2.0, 0.0, false),
+            "chameleon rest must stop when MP is insufficient"
+        );
+    }
+}

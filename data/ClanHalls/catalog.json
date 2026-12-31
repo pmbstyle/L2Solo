@@ -730,6 +730,97 @@
       "doormanIds": [
         8352
       ]
+    },
+    {
+      "id": 21,
+      "name": "Partisan's Hideaway",
+      "town": "Dion",
+      "grade": 33,
+      "auctionable": false,
+      "acquisition": "npc_battle",
+      "minimumBid": 0,
+      "weeklyRent": 0,
+      "spawn": {
+        "locX": 43370,
+        "locY": 108839,
+        "locZ": -1980
+      },
+      "bounds": {
+        "minX": 43048,
+        "maxX": 44052,
+        "minY": 108204,
+        "maxY": 109496,
+        "minZ": -2104,
+        "maxZ": -1104
+      },
+      "managerIds": [
+        12844
+      ],
+      "doormanIds": [
+        7596
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Devastated Castle",
+      "town": "Aden",
+      "grade": 31,
+      "auctionable": false,
+      "acquisition": "siege",
+      "minimumBid": 0,
+      "weeklyRent": 0,
+      "spawn": {
+        "locX": 177930,
+        "locY": -18629,
+        "locZ": -2240
+      },
+      "bounds": {
+        "minX": 176793,
+        "maxX": 179892,
+        "minY": -19176,
+        "maxY": -14511,
+        "minZ": -2514,
+        "maxZ": 486
+      },
+      "managerIds": [
+        12887
+      ],
+      "doormanIds": [
+        8055,
+        8056
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Bandits' Stronghold",
+      "town": "Oren",
+      "grade": 32,
+      "auctionable": false,
+      "acquisition": "team_battle",
+      "minimumBid": 0,
+      "weeklyRent": 0,
+      "spawn": {
+        "locX": 80339,
+        "locY": -15442,
+        "locZ": -1804
+      },
+      "bounds": {
+        "minX": 79028,
+        "maxX": 86952,
+        "minY": -19528,
+        "maxY": -13448,
+        "minZ": -2920,
+        "maxZ": 80
+      },
+      "managerIds": [
+        12562
+      ],
+      "doormanIds": [
+        12557,
+        12558,
+        12559,
+        12560
+      ]
     }
   ],
   "auctioneerIds": [

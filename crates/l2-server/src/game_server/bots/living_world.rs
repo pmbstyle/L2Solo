@@ -12,7 +12,10 @@ use std::sync::{Arc, Mutex};
 
 use l2_bot_ai_core::combat_policy::rest_limits;
 use l2_bot_economy_core::craft_shop_enchant::{
-    craft_station_at, CRAFT_STATION_COUNT, MAX_PUBLIC_RECIPES,
+    can_attempt_safe_enchant, category_of_kind, craft_station_at, is_safe_level, resolve_scroll,
+    scroll_enchants, valid_enchant_target, EnchantGrade, EquippedInstance,
+    InventorySummaryItem, ItemCategory, SafeEnchantConfig, SafeEnchantState, ScrollTarget,
+    ScrollType, CRAFT_STATION_COUNT, ENCHANT_SCROLLS, MAX_PUBLIC_RECIPES,
 };
 use l2_bot_economy_core::market_counters::is_valid_town;
 use l2_bot_economy_core::market_town_policy::{
@@ -30,26 +33,43 @@ use l2_bot_travel_core::cold_trip_safety::{
     trip_position_at, trip_run_ms, trip_town_plan, TownPlanOut,
 };
 use l2_bot_population_core::clan_party_rules::intake_parse_mix;
+use l2_clan_core::clan_hall::{
+    clan_hall_bid_allowed, clan_hall_multi_bid_blocked, evaluate_clan_hall_reserve,
+    ClanHallBidInput, CLAN_HALL_MIN_LEVEL,
+};
 use l2_clan_core::lifecycle::{check_clan_level_up, clan_level_requirement, CLAN_MAX_LEVEL};
 use l2_clan_core::rules::{member_limit, validate_clan_name};
 use l2_cold_resolver_core::cold_seeder_gov::base_for_index;
 use l2_population_state_core::party_status_retention::normalize_membership;
 use l2_spot_eval_core::town_ways::flat_dist;
 use l2_wish_core::admit::{admit_gear, AdmitParams};
+use l2_c4_rules_core::is_magic_weapon;
+use l2_cold_world_core::clan_war_pvp::{
+    resolve_clan_war_skirmish, ColdWarCombatant, ColdWarSkirmishInput, BASE_POWER_BPS,
+    DEFAULT_MAX_LEVEL_GAP,
+};
 use l2_cold_world_core::rewards::{calc_acquired_exp, mob_experience_rewards};
 use l2_cold_world_core::rng::{ColdRng, FastRng};
+use l2_items_core::enchant_rules::{
+    break_crystal_yield, crystal_id_for_grade, enchant_category, enchant_chance, is_safe_enchant,
+    max_enchant_for, EnchantScrollType,
+};
 use l2_progression_verified::resolve_exp_progression;
 use l2_trade_core::board_index::{compare_lines, BoardLine};
+use l2_world_data::ADENA_ITEM_ID;
 use rayon::prelude::*;
 use serde_json::{json, Value};
 
-use crate::data_loader::LoadedWorldData;
+use crate::data_loader::{ClanHallDef, LoadedWorldData};
 use crate::persistence::{
-    AddItemSpec, AfkShopPlacement, AfkTradeLineRow, BotLifeRow, ColdAfkSellSettlement,
-    EquipStateChange, NewAfkTradeLineSpec, NewAfkTradeShopSpec, WorldStore,
+    AddItemSpec, AfkShopPlacement, AfkTradeLineRow, BotEnchantOutcome, BotEnchantRequest,
+    BotLifeRow, ClanHallRow, ColdAfkSellSettlement, EquipStateChange, ItemRecord,
+    NewAfkTradeLineSpec, NewAfkTradeShopSpec, WarehouseLineSpec, WorldStore,
+    WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
 };
+use crate::warehouse_limits::CLAN_WAREHOUSE_SHARED_CAPACITY;
 
-use super::bot_visibility::BotVisibility;
+use super::bot_visibility::{BotVisibility, BOT_REVIVE_MS};
 use crate::game_server::geodata::NativeGeodata;
 use crate::game_server::siege::CastleState;
 use crate::game_server::SimulationConfig;
@@ -114,6 +134,337 @@ fn pick_weighted_class_and_region(class_mix: &str, seq: u64) -> (&'static str, u
 }
 pub(super) const RESOLVE_MS: i64 = 5_000;
 const PERSIST_INTERVAL_MS: i64 = 15_000;
+const CWH_REVIEW_INTERVAL_MS: i64 = 120_000;
+const CH_REVIEW_INTERVAL_MS: i64 = 180_000;
+const PVP_REVIEW_INTERVAL_MS: i64 = 120_000;
+const MAX_PVP_SKIRMISHES_PER_REVIEW: usize = 4;
+const MAX_PVP_PROBES_PER_PAIR: usize = 64;
+const ENCHANT_REVIEW_INTERVAL_MS: i64 = 180_000;
+const BOT_ENCHANT_MAX_PER_REVIEW: usize = 24;
+const BOT_ENCHANT_OVER_STEPS: i32 = 3;
+const BOT_ENCHANT_MIN_ADENA_TO_SCAN: i64 = 16_000;
+
+/// Returns the authentic C4 enchant scroll price from loaded `data/Items/Others/others.json`
+/// templates, falling back to the matching explicit reference table only when a minimal
+/// test fixture omits template prices (`price <= 0`).
+fn bot_enchant_scroll_price(world: &LoadedWorldData, scroll_self_id: i32) -> i64 {
+    if let Ok(id) = u32::try_from(scroll_self_id)
+        && let Some(tmpl) = world.static_world.get_item(id)
+        && tmpl.price.is_finite()
+        && tmpl.price >= 1.0
+    {
+        #[allow(clippy::cast_possible_truncation)]
+        return tmpl.price.round().clamp(1.0, i32::MAX as f64) as i64;
+    }
+    match scroll_self_id {
+        955 => 50_000,    // Scroll: Enchant Weapon (Grade D)
+        956 => 6_000,     // Scroll: Enchant Armor (Grade D)
+        951 => 110_000,   // Scroll: Enchant Weapon (Grade C)
+        952 => 15_000,    // Scroll: Enchant Armor (Grade C)
+        947 => 500_000,   // Scroll: Enchant Weapon (Grade B)
+        948 => 80_000,    // Scroll: Enchant Armor (Grade B)
+        729 => 1_800_000, // Scroll: Enchant Weapon (Grade A)
+        730 => 240_000,   // Scroll: Enchant Armor (Grade A)
+        959 => 5_000_000, // Scroll: Enchant Weapon (Grade S)
+        960 => 500_000,   // Scroll: Enchant Armor (Grade S)
+        _ => 0,
+    }
+}
+
+/// Returns the authentic C4 replacement cost for an equipped item from loaded item
+/// templates, with an explicit grade/category fallback only for minimal fixtures.
+fn bot_item_replacement_price(
+    world: &LoadedWorldData,
+    self_id: u32,
+    grade: EnchantGrade,
+    is_weapon: bool,
+) -> i64 {
+    if let Some(tmpl) = world.static_world.get_item(self_id)
+        && tmpl.price.is_finite()
+        && tmpl.price >= 1.0
+    {
+        #[allow(clippy::cast_possible_truncation)]
+        return tmpl.price.round().clamp(1.0, i32::MAX as f64) as i64;
+    }
+    match (grade, is_weapon) {
+        (EnchantGrade::D, true) => 200_000,
+        (EnchantGrade::D, false) => 50_000,
+        (EnchantGrade::C, true) => 1_000_000,
+        (EnchantGrade::C, false) => 200_000,
+        (EnchantGrade::B, true) => 4_000_000,
+        (EnchantGrade::B, false) => 800_000,
+        (EnchantGrade::A, true) => 12_000_000,
+        (EnchantGrade::A, false) => 2_500_000,
+        (EnchantGrade::S, true) => 40_000_000,
+        (EnchantGrade::S, false) => 8_000_000,
+        (EnchantGrade::None, _) => 0,
+    }
+}
+
+/// Small grade-tiered personal Adena reserve kept by bots when enchanting so
+/// enchanting never drains a bot down to 0 Adena.
+fn bot_enchant_personal_reserve(grade: EnchantGrade) -> i64 {
+    match grade {
+        EnchantGrade::D => 10_000,
+        EnchantGrade::C => 50_000,
+        EnchantGrade::B | EnchantGrade::A | EnchantGrade::S => 200_000,
+        EnchantGrade::None => i64::MAX,
+    }
+}
+
+/// Selects the highest-priority valid equipped item enchant action for `bot`:
+/// safe enchants before over-enchants, weapons before armor before accessories,
+/// and lowest current enchant level first. Reuses `craft_shop_enchant` for scroll
+/// lookup/target validation/safe-enchant guards and `l2_items_core::enchant_rules`
+/// for canonical C4 rates and crystallization yields.
+fn plan_bot_enchant_request(
+    world: &LoadedWorldData,
+    enchant_cfg: &l2_items_core::enchant_rules::EnchantConfig,
+    bot: &BotState,
+    items: &[ItemRecord],
+    extra_reserve: i64,
+    now_ms: i64,
+    rng_seq: &mut u64,
+) -> Option<BotEnchantRequest> {
+    let safe_cfg = SafeEnchantConfig {
+        safe_max: f64::from(enchant_cfg.safe_max),
+        safe_max_full: f64::from(enchant_cfg.safe_max_full),
+        max_weapon: f64::from(enchant_cfg.max_weapon),
+        max_armor: f64::from(enchant_cfg.max_armor),
+        max_accessory: f64::from(enchant_cfg.max_accessory),
+    };
+    let mut best: Option<((u8, u8, i32, i64), BotEnchantRequest)> = None;
+    for item in items {
+        if !item.equipped || item.amount != 1 {
+            continue;
+        }
+        if crate::game_server::olympiad::is_hero_weapon_unenchantable(item.self_id)
+            || crate::game_server::olympiad::is_hero_circlet(item.self_id)
+            || crate::game_server::olympiad::is_noblesse_tiara(item.self_id)
+        {
+            continue;
+        }
+        let Some(tmpl) = world.static_world.get_item(item.self_id) else {
+            continue;
+        };
+        let Some(meta) = world.static_world.get_item_meta(item.self_id) else {
+            continue;
+        };
+        let Some(cat) = category_of_kind(&meta.kind) else {
+            continue;
+        };
+        let Some(ecat) = enchant_category(&meta.kind) else {
+            continue;
+        };
+        let grade = EnchantGrade::from_rank_str(&meta.rank);
+        if grade == EnchantGrade::None {
+            continue;
+        }
+        let expected_target = match cat {
+            ItemCategory::Weapon => ScrollTarget::Weapon,
+            ItemCategory::Armor | ItemCategory::Accessory => ScrollTarget::Armor,
+        };
+        let Some(scroll) = ENCHANT_SCROLLS
+            .iter()
+            .copied()
+            .find(|s| {
+                s.scroll_type == ScrollType::Normal
+                    && s.grade == grade
+                    && s.target == expected_target
+            })
+            .and_then(|s| resolve_scroll(s.self_id))
+        else {
+            continue;
+        };
+        if !valid_enchant_target(
+            Some(cat),
+            grade,
+            item.self_id as i32,
+            item.amount as f64,
+            scroll,
+        ) {
+            continue;
+        }
+        let canonical_slot = crate::game_server::items::item_canonical_slot(world, item);
+        let hard_max = max_enchant_for(ecat, enchant_cfg);
+        let raw_safe = if cat == ItemCategory::Armor && canonical_slot == 15 {
+            enchant_cfg.safe_max_full
+        } else {
+            enchant_cfg.safe_max
+        };
+        let safe_limit = raw_safe.max(0).min(hard_max);
+        let target_cap = safe_limit
+            .saturating_add(BOT_ENCHANT_OVER_STEPS)
+            .min(hard_max);
+        let cur_enchant = i32::from(item.enchant.max(0));
+        if cur_enchant >= target_cap || cur_enchant >= hard_max {
+            continue;
+        }
+        let is_safe = is_safe_level(cat, canonical_slot, cur_enchant, &safe_cfg)
+            && is_safe_enchant(
+                Some(ecat.as_str()),
+                canonical_slot,
+                cur_enchant,
+                enchant_cfg.safe_max,
+                enchant_cfg.safe_max_full,
+            );
+        if is_safe && scroll_enchants(Some(scroll)) {
+            let safe_state = SafeEnchantState {
+                character_id: bot.id,
+                phase: bot.phase.clone(),
+                level: f64::from(bot.level),
+                adena: bot.adena as f64,
+                inventory: vec![
+                    InventorySummaryItem {
+                        self_id: item.self_id as i32,
+                        amount: item.amount as f64,
+                        enchant: f64::from(cur_enchant),
+                        equipped: true,
+                        slot: canonical_slot,
+                        equipped_slots: vec![canonical_slot],
+                        equipped_count: 1.0,
+                        instances: Some(vec![EquippedInstance {
+                            equipped: true,
+                            enchant: f64::from(cur_enchant),
+                            slot: canonical_slot,
+                        }]),
+                        kind: meta.kind.clone(),
+                        rank: meta.rank.clone(),
+                    },
+                    InventorySummaryItem {
+                        self_id: scroll.self_id,
+                        amount: 1.0,
+                        enchant: 0.0,
+                        equipped: false,
+                        slot: 0,
+                        equipped_slots: Vec::new(),
+                        equipped_count: 0.0,
+                        instances: None,
+                        kind: "Other.Scroll".to_string(),
+                        rank: String::new(),
+                    },
+                ],
+            };
+            if !can_attempt_safe_enchant(&safe_state) {
+                continue;
+            }
+        }
+        let scroll_cost = bot_enchant_scroll_price(world, scroll.self_id);
+        if scroll_cost <= 0 {
+            continue;
+        }
+        let is_weapon = cat == ItemCategory::Weapon;
+        let replacement_cost = bot_item_replacement_price(world, item.self_id, grade, is_weapon);
+        let required_cost = if is_safe {
+            scroll_cost
+        } else {
+            if replacement_cost <= 0 {
+                continue;
+            }
+            scroll_cost.saturating_add(replacement_cost)
+        };
+        let personal_reserve = bot_enchant_personal_reserve(grade).max(extra_reserve);
+        if bot.adena < personal_reserve.saturating_add(required_cost) {
+            continue;
+        }
+        let is_magic = is_weapon
+            && is_magic_weapon(
+                item.self_id,
+                crate::game_server::packets::rules_weapon_kind_id(&meta.kind),
+                tmpl.p_atk,
+                tmpl.m_atk,
+            );
+        let grade_id = match grade {
+            EnchantGrade::D => 1,
+            EnchantGrade::C => 2,
+            EnchantGrade::B => 3,
+            EnchantGrade::A => 4,
+            EnchantGrade::S => 5,
+            EnchantGrade::None => 0,
+        };
+        let is_full_body = cat == ItemCategory::Armor && canonical_slot == 15;
+        let chance_pct = if is_safe {
+            100.0
+        } else {
+            enchant_chance(
+                ecat,
+                EnchantScrollType::Normal,
+                is_magic,
+                grade_id,
+                is_full_body,
+                cur_enchant,
+                enchant_cfg,
+            )
+        };
+        if !(chance_pct.is_finite() && chance_pct > 0.0) {
+            continue;
+        }
+        let crystal_self_id = crystal_id_for_grade(grade.as_upper()).unwrap_or(0);
+        let crystal_amount = if is_safe || crystal_self_id == 0 {
+            0
+        } else {
+            i64::from(break_crystal_yield(
+                tmpl.cristals,
+                grade.as_upper(),
+                is_weapon,
+                is_full_body,
+                cur_enchant,
+            ))
+        };
+        let crystal_name = if crystal_amount > 0 {
+            world
+                .item_wire
+                .get(&crystal_self_id)
+                .map(|w| w.name.clone())
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let rank_key = (u8::from(!is_safe), cat.plan_priority(), cur_enchant, item.id);
+        let max_enchant = target_cap.min(i32::from(i16::MAX)) as i16;
+        if best.as_ref().is_none_or(|(best_key, _)| rank_key < *best_key) {
+            let seq = *rng_seq;
+            *rng_seq = rng_seq.wrapping_add(1);
+            let h = hash64(
+                (bot.id as u64)
+                    .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    ^ (item.id as u64).rotate_left(17)
+                    ^ (now_ms as u64).rotate_left(31)
+                    ^ seq,
+            );
+            let roll_pct = ((h >> 11) as f64) / ((1u64 << 53) as f64) * 100.0;
+            best = Some((
+                rank_key,
+                BotEnchantRequest {
+                    character_id: bot.id,
+                    target_item_id: item.id,
+                    target_self_id: item.self_id,
+                    expected_enchant: item.enchant.max(0),
+                    scroll_cost,
+                    replacement_cost,
+                    is_safe,
+                    roll_pct,
+                    chance_pct,
+                    max_enchant,
+                    crystal_self_id,
+                    crystal_name,
+                    crystal_amount,
+                    live_adena_snapshot: None,
+                    now_ms,
+                },
+            ));
+        }
+    }
+    best.map(|(_, req)| req)
+}
+const CH_RENT_PREFUND_SEC: i64 = 86_400;
+const BOT_LEADER_PERSONAL_RESERVE: i64 = 1_000_000;
+const BOT_CWH_MIN_DEPOSIT: i64 = 100_000;
+const BOT_CWH_MAX_DEPOSIT_PER_REVIEW: i64 = 25_000_000;
+const BOT_CWH_ADENA_CAP: i64 = 100_000_000;
+const BOT_CWH_DEPOSIT_SHARE_PCT: i64 = 50;
+const BOT_CH_OVERBID_MIN_STEP: i64 = 500_000;
+const BOT_CLAN_OP_BACKOFF_MS: i64 = 900_000;
 const MAX_DT_MS: i64 = 300_000;
 const MARKET_ITEMS: [(u32, &str); 4] = [
     (1835, "Soulshot: No Grade"),
@@ -191,11 +542,13 @@ pub(in crate::game_server) struct BotState {
     pub activity_started_ms: i64,
     pub clan_id: i64,
     pub karma: i32,
+    pub pvp: i32,
     pub party_id: Option<String>,
     /// Slain by a player; stays visible as a corpse until `respawn_at_ms`.
     pub dead: bool,
     /// Epoch-ms timestamp when a dead bot revives in place.
     pub respawn_at_ms: i64,
+    /// PvE mob kill tally only (mutual clan-war PvP kills increment `pvp`).
     pub kills: u64,
     pub deaths: u64,
     pub town: String,
@@ -875,6 +1228,14 @@ pub(in crate::game_server) struct LivingWorld {
     pub next_wave_ms: i64,
     pub next_persist_ms: i64,
     pub next_clan_review_ms: i64,
+    pub next_pvp_review_ms: i64,
+    pvp_review_cursor: usize,
+    pvp_rng_seq: u64,
+    pub next_cwh_review_ms: i64,
+    pub next_ch_review_ms: i64,
+    pub next_enchant_review_ms: i64,
+    enchant_review_cursor: usize,
+    enchant_rng_seq: u64,
     pub next_siege_tick_ms: i64,
     #[cfg(test)]
     pub cleared_siege_registrations: Vec<u32>,
@@ -886,6 +1247,8 @@ pub(in crate::game_server) struct LivingWorld {
     pub revision: u64,
     pub last_tick_ms: i64,
     pending_spawns: Vec<PendingSpawn>,
+    pending_rb_deletes: HashSet<u32>,
+    pending_rb_saves: HashMap<u32, (i64, i64)>,
     geodata_tx: Option<std::sync::mpsc::SyncSender<GeodataRequest>>,
     geodata_rx: Option<std::sync::mpsc::Receiver<GeodataResult>>,
     available_geo_regions: HashSet<(i32, i32)>,
@@ -893,12 +1256,15 @@ pub(in crate::game_server) struct LivingWorld {
     geo_failed_until: HashMap<i64, ((i32, i32, i32), i64)>,
     castle_route_retry_after: HashMap<u32, i64>,
     castle_route_attempts: HashMap<u32, usize>,
+    cwh_backoff_until_ms: HashMap<i64, i64>,
+    ch_backoff_until_ms: HashMap<i64, i64>,
     tick_geo_world: Option<l2_geodata_core::GeodataWorld>,
     tick_geo_loaded: HashSet<(i32, i32)>,
     tick_geo_failed: HashSet<(i32, i32)>,
     tick_geo_ch_barriers_synced: bool,
     tick_geo_goe_barriers_synced: bool,
     persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
+    shutdown_flushed: bool,
     pub(super) geodata_cache: Option<crate::game_server::geodata::SharedRegionCache>,
     pub(super) geodata_barriers: Option<crate::game_server::geodata::SharedDynamicBarriersHandle>,
     pub(super) shop_places: ShopPlacesRegistry,
@@ -908,6 +1274,56 @@ fn hash64(mut x: u64) -> u64 {
     x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     x ^ (x >> 31)
+}
+
+/// Finds a single valid opponent pair across level-sorted bot rosters within
+/// `DEFAULT_MAX_LEVEL_GAP`, strictly bounded by `probes_left`.
+fn find_bounded_level_match(
+    bots: &[BotState],
+    roster_a: &[usize],
+    roster_b: &[usize],
+    used: &HashSet<usize>,
+    seq: u64,
+    probes_left: &mut usize,
+) -> Option<(usize, usize)> {
+    if roster_a.is_empty() || roster_b.is_empty() || *probes_left == 0 {
+        return None;
+    }
+    let len_a_u64 = u64::try_from(roster_a.len()).unwrap_or(1);
+    let off_a = usize::try_from(seq % len_a_u64).unwrap_or(0);
+    for ia in 0..roster_a.len() {
+        if *probes_left == 0 {
+            break;
+        }
+        let idx_a = roster_a[(off_a + ia) % roster_a.len()];
+        if used.contains(&idx_a) {
+            *probes_left = probes_left.saturating_sub(1);
+            continue;
+        }
+        let level_a = bots[idx_a].level;
+        let lo = level_a.saturating_sub(DEFAULT_MAX_LEVEL_GAP);
+        let hi = level_a.saturating_add(DEFAULT_MAX_LEVEL_GAP);
+        let start_b = roster_b.partition_point(|&i| bots[i].level < lo);
+        let end_b = roster_b.partition_point(|&i| bots[i].level <= hi);
+        if start_b >= end_b {
+            *probes_left = probes_left.saturating_sub(1);
+            continue;
+        }
+        let span = end_b - start_b;
+        let span_u64 = u64::try_from(span).unwrap_or(1);
+        let off_b = usize::try_from(seq.wrapping_mul(31).wrapping_add(7) % span_u64).unwrap_or(0);
+        for ib in 0..span {
+            if *probes_left == 0 {
+                break;
+            }
+            *probes_left = probes_left.saturating_sub(1);
+            let idx_b = roster_b[start_b + (off_b + ib) % span];
+            if !used.contains(&idx_b) && idx_a != idx_b {
+                return Some((idx_a, idx_b));
+            }
+        }
+    }
+    None
 }
 
 pub(super) fn preset_multiplier(preset: &str) -> f64 {
@@ -930,6 +1346,7 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
                 continue;
             };
             if !tmpl.is_attackable()
+                || crate::game_server::npc_world::is_castle_default_teleporter(spawn.self_id)
                 || tmpl.raid_boss
                 || tmpl.level <= 0
                 || !tmpl.exp.is_finite()
@@ -1435,6 +1852,7 @@ fn make_bot_with_class(
         activity_started_ms: now_ms,
         clan_id: 0,
         karma: 0,
+        pvp: 0,
         party_id: None,
         dead: false,
         respawn_at_ms: 0,
@@ -1761,6 +2179,9 @@ fn build_raid_bosses(world: &LoadedWorldData, now_ms: i64) -> Vec<RaidBossSim> {
     let mut ids: Vec<&u32> = world.npc_templates.keys().collect();
     ids.sort_unstable();
     for id in ids {
+        if l2_world_data::spawn::grand_boss_respawn_hours(*id).is_some() {
+            continue;
+        }
         let tmpl = &world.npc_templates[id];
         if !tmpl.raid_boss {
             continue;
@@ -1838,6 +2259,7 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
         character_name: bot.name.clone(),
         level: bot.level,
         class_id: bot.class_id as i32,
+        pvp: bot.pvp.max(0),
         exp: bot.exp,
         sp: bot.sp,
         adena: bot.adena,
@@ -1929,7 +2351,12 @@ impl LivingWorld {
         )
         .is_ok();
         self.raid_bosses = build_raid_bosses(world, now_ms);
+        self.hydrate_raid_boss_respawns(store, now_ms);
         self.next_clan_review_ms = now_ms + config.clan_simulation.resolve_interval_ms.max(1_000) as i64;
+        self.next_pvp_review_ms = now_ms + PVP_REVIEW_INTERVAL_MS;
+        self.next_cwh_review_ms = now_ms + CWH_REVIEW_INTERVAL_MS;
+        self.next_ch_review_ms = now_ms + CH_REVIEW_INTERVAL_MS;
+        self.next_enchant_review_ms = now_ms + ENCHANT_REVIEW_INTERVAL_MS;
         self.next_party_ms = now_ms + 10_000;
         self.next_siege_tick_ms = now_ms + 1_000;
         self.next_raid_review_ms = now_ms + 30_000;
@@ -2029,6 +2456,14 @@ impl LivingWorld {
                 .and_then(|k| k.as_i64())
                 .map(|k| k.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32)
                 .unwrap_or(0);
+            let restored_kills = restored_extra_stats
+                .get("kills")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let restored_deaths = restored_extra_stats
+                .get("deaths")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
             for key in MANAGED_STATS_KEYS {
                 restored_extra_stats.remove(*key);
             }
@@ -2086,11 +2521,12 @@ impl LivingWorld {
                 activity_started_ms: restored_activity_started_ms,
                 clan_id: bot_clan_ids.get(&row.character_id).copied().unwrap_or(0),
                 karma: restored_karma,
+                pvp: row.pvp.max(0),
                 party_id: row.party_id,
                 dead: false,
                 respawn_at_ms: 0,
-                kills: 0,
-                deaths: 0,
+                kills: restored_kills,
+                deaths: restored_deaths,
                 town: restored_town,
                 merchant_title: if restored_merchant {
                     Some(market_item_for_bot(row.character_id).1.to_string())
@@ -2546,6 +2982,101 @@ impl LivingWorld {
                 at_war_with: Vec::new(),
             });
         }
+        self.hydrate_clan_wars(store);
+    }
+
+    fn hydrate_raid_boss_respawns(&mut self, store: &Arc<Mutex<WorldStore>>, now_ms: i64) {
+        let rows = match store.lock() {
+            Ok(st) => match st.load_raid_boss_respawns() {
+                Ok(rows) => rows,
+                Err(err) => {
+                    eprintln!("l2-server: failed to hydrate raid_boss_state: {err}");
+                    return;
+                }
+            },
+            Err(_) => {
+                eprintln!("l2-server: store lock poisoned while hydrating raid_boss_state");
+                return;
+            }
+        };
+        let mut expired_ids = Vec::new();
+        for (boss_id, respawn_at_ms) in rows {
+            if l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some() {
+                continue;
+            }
+            let Some(boss) = self.raid_bosses.iter_mut().find(|b| b.npc_id == boss_id) else {
+                continue;
+            };
+            if respawn_at_ms > now_ms {
+                boss.alive = false;
+                boss.hp = 0.0;
+                boss.respawn_at_ms = respawn_at_ms;
+            } else {
+                expired_ids.push(boss_id);
+            }
+        }
+        if !expired_ids.is_empty() {
+            match store.lock() {
+                Ok(st) => {
+                    for boss_id in expired_ids {
+                        if let Err(err) = st.delete_raid_boss_respawn(boss_id) {
+                            eprintln!(
+                                "l2-server: failed to clear expired raid_boss_state for {boss_id}: {err}"
+                            );
+                        }
+                    }
+                }
+                Err(_) => {
+                    eprintln!(
+                        "l2-server: store lock poisoned while clearing expired raid_boss_state"
+                    );
+                }
+            }
+        }
+    }
+
+    fn hydrate_clan_wars(&mut self, store: &Arc<Mutex<WorldStore>>) {
+        let mut wars = match store.lock() {
+            Ok(st) => match st.fetch_all_clan_wars() {
+                Ok(wars) => wars,
+                Err(err) => {
+                    eprintln!("l2-server: failed to hydrate clan_wars into living world: {err}");
+                    return;
+                }
+            },
+            Err(_) => {
+                eprintln!("l2-server: store lock poisoned while hydrating clan_wars");
+                return;
+            }
+        };
+        wars.sort_unstable();
+        for (attacker_id, defender_id) in wars {
+            if attacker_id == defender_id {
+                continue;
+            }
+            if let Some(clan) = self.clans.iter_mut().find(|c| c.id == attacker_id) {
+                if !clan.at_war_with.contains(&defender_id) {
+                    clan.at_war_with.push(defender_id);
+                }
+            }
+        }
+    }
+
+    pub(in crate::game_server) fn remove_clan_war_edge(
+        &mut self,
+        attacker_id: i64,
+        defender_id: i64,
+    ) {
+        if let Some(clan) = self.clans.iter_mut().find(|c| c.id == attacker_id) {
+            clan.at_war_with.retain(|&id| id != defender_id);
+        }
+    }
+
+    pub(in crate::game_server) fn remove_clan_wars_for_clan(&mut self, clan_id: i64) {
+        self.clans.retain(|c| c.id != clan_id);
+        for clan in &mut self.clans {
+            clan.at_war_with.retain(|&id| id != clan_id);
+        }
     }
 
     fn start_worker_threads(
@@ -2716,6 +3247,50 @@ impl LivingWorld {
         }
     }
 
+    /// Drains pending async bot-life batches, drops the persistence worker
+    /// channel, and synchronously flushes the final live snapshot on shutdown.
+    /// Idempotent across repeated `close()` / `drop()` calls.
+    pub(super) fn flush_on_shutdown(&mut self, store: &Arc<Mutex<WorldStore>>) {
+        if self.shutdown_flushed {
+            return;
+        }
+        self.shutdown_flushed = true;
+        self.flush_persist_barrier();
+        drop(self.persist_tx.take());
+        if !self.initialized || self.bots.is_empty() {
+            return;
+        }
+        let now_ms = if self.last_tick_ms > 0 {
+            self.last_tick_ms
+        } else {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+                .unwrap_or(0)
+        };
+        let rows: Vec<BotLifeRow> = self
+            .bots
+            .iter()
+            .map(|bot| bot_life_row(bot, now_ms))
+            .collect();
+        match store.lock() {
+            Ok(mut st) => {
+                if let Err(err) = st.upsert_bot_life_states(&rows) {
+                    eprintln!(
+                        "[living-world] failed to persist final bot_life_state batch ({} bot(s)): {err}",
+                        rows.len()
+                    );
+                }
+            }
+            Err(_) => {
+                eprintln!(
+                    "[living-world] store lock poisoned while flushing final bot_life_state batch ({} bot(s))",
+                    rows.len()
+                );
+            }
+        }
+    }
+
     fn drain_pending_spawns(
         &mut self,
         world: &LoadedWorldData,
@@ -2861,6 +3436,7 @@ impl LivingWorld {
         } else {
             Vec::new()
         };
+        let mut player_clan_wars = HashSet::new();
         self.tick_with_sieges(
             world,
             config,
@@ -2870,6 +3446,7 @@ impl LivingWorld {
             &mut sieges,
             &mut cleared,
             &newly_activated,
+            &mut player_clan_wars,
         );
         self.sieges = sieges;
         self.cleared_siege_registrations = cleared;
@@ -2886,6 +3463,7 @@ impl LivingWorld {
         sieges: &mut [CastleState],
         cleared_siege_registrations: &mut Vec<u32>,
         newly_activated_sieges: &[u32],
+        player_clan_wars: &mut HashSet<(i64, i64)>,
     ) {
         if !self.initialized {
             self.initialize(world, config, store, now_ms);
@@ -3193,7 +3771,14 @@ impl LivingWorld {
             || !newly_activated_sieges.is_empty()
             || sieges.iter().any(|c| c.active && now_ms >= c.ends_at);
         if siege_due {
-            self.tick_sieges_with_castles(config, now_ms, sieges, cleared_siege_registrations, newly_activated_sieges);
+            self.tick_sieges_with_castles(
+                config,
+                Some(store),
+                now_ms,
+                sieges,
+                cleared_siege_registrations,
+                newly_activated_sieges,
+            );
             self.next_siege_tick_ms = now_ms + 1_000;
         }
 
@@ -3443,12 +4028,28 @@ impl LivingWorld {
             self.next_party_ms = now_ms + 15_000;
         }
         if now_ms >= self.next_clan_review_ms {
-            self.review_clans(world, config, store, now_ms);
+            self.review_clans(world, config, store, player_clan_wars, now_ms);
             self.next_clan_review_ms =
                 now_ms + config.clan_simulation.resolve_interval_ms.max(1_000) as i64;
         }
+        if now_ms >= self.next_pvp_review_ms {
+            self.review_clan_war_pvp(config, now_ms);
+            self.next_pvp_review_ms = now_ms + PVP_REVIEW_INTERVAL_MS;
+        }
+        if now_ms >= self.next_cwh_review_ms {
+            self.review_clan_warehouses(world, config, store, now_ms);
+            self.next_cwh_review_ms = now_ms + CWH_REVIEW_INTERVAL_MS;
+        }
+        if now_ms >= self.next_ch_review_ms {
+            self.review_clan_halls(world, config, store, now_ms);
+            self.next_ch_review_ms = now_ms + CH_REVIEW_INTERVAL_MS;
+        }
+        if now_ms >= self.next_enchant_review_ms {
+            self.review_bot_enchanting(world, config, store, now_ms);
+            self.next_enchant_review_ms = now_ms + ENCHANT_REVIEW_INTERVAL_MS;
+        }
         if now_ms >= self.next_raid_review_ms {
-            self.review_raids(world, config, now_ms);
+            self.review_raids(world, config, store, now_ms);
             self.next_raid_review_ms = now_ms + 30_000;
         }
         if now_ms >= self.next_market_ms {
@@ -3564,6 +4165,7 @@ impl LivingWorld {
         _world: &LoadedWorldData,
         config: &SimulationConfig,
         store: &Arc<Mutex<WorldStore>>,
+        player_clan_wars: &mut HashSet<(i64, i64)>,
         now_ms: i64,
     ) {
         let clan_cfg = &config.clan_simulation;
@@ -3813,42 +4415,1078 @@ impl LivingWorld {
             }
         }
 
-        // Clan wars: pair distinct clans when enabled.
+        // Clan wars: pair distinct clans when enabled and persist both directed edges atomically.
+        const BOT_MAX_OUTGOING_WARS: usize = 2;
+        const C4_MAX_OUTGOING_WARS: usize = 30;
+        let outgoing_cap = BOT_MAX_OUTGOING_WARS.min(C4_MAX_OUTGOING_WARS);
+        let outgoing_count = |clan: &SimClan, wars: &HashSet<(i64, i64)>| -> usize {
+            let mut count = clan.at_war_with.len();
+            for &(att, def) in wars {
+                if att == clan.id && def != clan.id && !clan.at_war_with.contains(&def) {
+                    count += 1;
+                }
+            }
+            count
+        };
         if config.clan_wars.enabled && self.clans.len() >= 2 {
             for a in 0..self.clans.len() {
-                if self.clans[a].at_war_with.len() >= 2 {
+                if outgoing_count(&self.clans[a], player_clan_wars) >= outgoing_cap {
                     continue;
                 }
                 if let Some(b) = (a + 1..self.clans.len()).find(|&b| {
                     let ca = &self.clans[a];
                     let cb = &self.clans[b];
                     ca.id != cb.id
+                        && outgoing_count(cb, player_clan_wars) < outgoing_cap
                         && !ca.at_war_with.contains(&cb.id)
                         && !cb.at_war_with.contains(&ca.id)
+                        && !player_clan_wars.contains(&(ca.id, cb.id))
+                        && !player_clan_wars.contains(&(cb.id, ca.id))
                 }) {
                     let id_a = self.clans[a].id;
                     let id_b = self.clans[b].id;
                     let name_a = self.clans[a].name.clone();
                     let name_b = self.clans[b].name.clone();
-                    self.clans[a].at_war_with.push(id_b);
-                    self.clans[b].at_war_with.push(id_a);
-                    self.push_event(
-                        "clan_war",
-                        format!("{name_a} declared war on {name_b}"),
-                        now_ms,
-                        3,
-                    );
+                    let persisted = match store.lock() {
+                        Ok(mut st) => st.declare_clan_war_pair(id_a, id_b, now_ms),
+                        Err(_) => {
+                            eprintln!(
+                                "l2-server: store lock poisoned while persisting clan war pair ({id_a}, {id_b})"
+                            );
+                            continue;
+                        }
+                    };
+                    match persisted {
+                        Ok((ab_inserted, ba_inserted)) => {
+                            if !self.clans[a].at_war_with.contains(&id_b) {
+                                self.clans[a].at_war_with.push(id_b);
+                            }
+                            if !self.clans[b].at_war_with.contains(&id_a) {
+                                self.clans[b].at_war_with.push(id_a);
+                            }
+                            player_clan_wars.insert((id_a, id_b));
+                            player_clan_wars.insert((id_b, id_a));
+                            if ab_inserted || ba_inserted {
+                                self.push_event(
+                                    "clan_war",
+                                    format!("{name_a} declared war on {name_b}"),
+                                    now_ms,
+                                    3,
+                                );
+                            }
+                        }
+                        Err(err) => {
+                            eprintln!(
+                                "l2-server: failed to persist clan war pair ({id_a}, {id_b}): {err}"
+                            );
+                        }
+                    }
                 }
             }
         }
     }
 
-    fn review_raids(&mut self, world: &LoadedWorldData, config: &SimulationConfig, now_ms: i64) {
+    /// Periodic calm cold clan-war PvP skirmish resolver between mutually
+    /// warring bot clans whose eligible cold hunting members overlap in level
+    /// band (`|level_a - level_b| <= DEFAULT_MAX_LEVEL_GAP`).
+    ///
+    /// Authentic C4 rule: mutual clan-war kills grant `+1` PvP with `0` PK and
+    /// `0` karma. The loser enters the standard short death/respawn recovery
+    /// state (`BOT_REVIVE_MS`) so cold hunting never catches up on dead time.
+    fn review_clan_war_pvp(&mut self, config: &SimulationConfig, now_ms: i64) {
+        if !config.clan_wars.enabled || !config.bot_population.enabled || self.clans.len() < 2 {
+            return;
+        }
+        let clan_war_sets: HashMap<i64, HashSet<i64>> = self
+            .clans
+            .iter()
+            .filter(|c| c.id > 0 && !c.at_war_with.is_empty())
+            .map(|c| (c.id, c.at_war_with.iter().copied().collect()))
+            .collect();
+        let clan_names: HashMap<i64, String> = self
+            .clans
+            .iter()
+            .filter(|c| c.id > 0)
+            .map(|c| (c.id, c.name.clone()))
+            .collect();
+        let mut mutual_pairs: Vec<(i64, i64)> = Vec::new();
+        for (&a_id, a_wars) in &clan_war_sets {
+            for &b_id in a_wars {
+                if a_id < b_id
+                    && clan_war_sets
+                        .get(&b_id)
+                        .is_some_and(|b_wars| b_wars.contains(&a_id))
+                {
+                    mutual_pairs.push((a_id, b_id));
+                }
+            }
+        }
+        if mutual_pairs.is_empty() {
+            return;
+        }
+        mutual_pairs.sort_unstable();
+
+        let warring_clan_ids: HashSet<i64> = mutual_pairs
+            .iter()
+            .flat_map(|&(a, b)| [a, b])
+            .collect();
+        let mut eligible_by_clan: HashMap<i64, Vec<usize>> = HashMap::new();
+        let mut eligible_by_clan_region: HashMap<i64, HashMap<&str, Vec<usize>>> = HashMap::new();
+        for (idx, bot) in self.bots.iter().enumerate() {
+            if warring_clan_ids.contains(&bot.clan_id)
+                && bot.phase != "hot"
+                && !bot.dead
+                && bot.activity != "dead"
+                && bot.activity != "siege"
+                && bot.activity != "raid"
+                && bot.activity != "party_companion"
+                && bot.observing_raid.is_none()
+                && !is_seated_bot(bot)
+                && !is_non_hunting_town_activity(&bot.activity)
+            {
+                eligible_by_clan.entry(bot.clan_id).or_default().push(idx);
+                if !bot.current_region.is_empty() {
+                    eligible_by_clan_region
+                        .entry(bot.clan_id)
+                        .or_default()
+                        .entry(bot.current_region.as_str())
+                        .or_default()
+                        .push(idx);
+                }
+            }
+        }
+        if eligible_by_clan.is_empty() {
+            return;
+        }
+        for roster in eligible_by_clan.values_mut() {
+            roster.sort_unstable_by_key(|&idx| self.bots[idx].level);
+        }
+        for by_region in eligible_by_clan_region.values_mut() {
+            for roster in by_region.values_mut() {
+                roster.sort_unstable_by_key(|&idx| self.bots[idx].level);
+            }
+        }
+
+        let pair_count = mutual_pairs.len();
+        let start = self.pvp_review_cursor % pair_count;
+        let mut used: HashSet<usize> = HashSet::new();
+        let mut selected_pairs: Vec<(usize, usize)> = Vec::new();
+        let mut last_offset = 0usize;
+        for offset in 0..pair_count {
+            if selected_pairs.len() >= MAX_PVP_SKIRMISHES_PER_REVIEW {
+                break;
+            }
+            last_offset = offset;
+            let (clan_a_id, clan_b_id) = mutual_pairs[(start + offset) % pair_count];
+            let (Some(roster_a), Some(roster_b)) = (
+                eligible_by_clan.get(&clan_a_id),
+                eligible_by_clan.get(&clan_b_id),
+            ) else {
+                continue;
+            };
+            if roster_a.is_empty() || roster_b.is_empty() {
+                continue;
+            }
+            let mut probes_left = MAX_PVP_PROBES_PER_PAIR;
+            let mut matched: Option<(usize, usize)> = None;
+            if let (Some(reg_a), Some(reg_b)) = (
+                eligible_by_clan_region.get(&clan_a_id),
+                eligible_by_clan_region.get(&clan_b_id),
+            ) {
+                let smaller = if reg_a.len() <= reg_b.len() { reg_a } else { reg_b };
+                let mut shared_regions: Vec<&str> = smaller
+                    .keys()
+                    .copied()
+                    .filter(|r| reg_a.contains_key(r) && reg_b.contains_key(r))
+                    .collect();
+                if !shared_regions.is_empty() {
+                    shared_regions.sort_unstable();
+                    let reg_len_u64 = u64::try_from(shared_regions.len()).unwrap_or(1);
+                    let reg_off = usize::try_from(self.pvp_rng_seq % reg_len_u64).unwrap_or(0);
+                    for ri in 0..shared_regions.len() {
+                        if probes_left == 0 {
+                            break;
+                        }
+                        let region = shared_regions[(reg_off + ri) % shared_regions.len()];
+                        if let (Some(ra), Some(rb)) = (reg_a.get(region), reg_b.get(region)) {
+                            matched = find_bounded_level_match(
+                                &self.bots,
+                                ra,
+                                rb,
+                                &used,
+                                self.pvp_rng_seq,
+                                &mut probes_left,
+                            );
+                            if matched.is_some() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if matched.is_none() && probes_left > 0 {
+                matched = find_bounded_level_match(
+                    &self.bots,
+                    roster_a,
+                    roster_b,
+                    &used,
+                    self.pvp_rng_seq,
+                    &mut probes_left,
+                );
+            }
+            if let Some((idx_a, idx_b)) = matched {
+                used.insert(idx_a);
+                used.insert(idx_b);
+                selected_pairs.push((idx_a, idx_b));
+            }
+        }
+        drop(eligible_by_clan_region);
+        drop(eligible_by_clan);
+
+        for (idx_a, idx_b) in selected_pairs {
+            let bot_a = &self.bots[idx_a];
+            let bot_b = &self.bots[idx_b];
+            let seq = self.pvp_rng_seq;
+            self.pvp_rng_seq = self.pvp_rng_seq.wrapping_add(1);
+            let seed = hash64(
+                now_ms.cast_unsigned()
+                    ^ seq.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    ^ bot_a.id.cast_unsigned().rotate_left(19)
+                    ^ bot_b.id.cast_unsigned().rotate_left(37),
+            );
+            let Ok(outcome) = resolve_clan_war_skirmish(ColdWarSkirmishInput {
+                a: ColdWarCombatant {
+                    id: bot_a.id,
+                    clan_id: bot_a.clan_id,
+                    level: bot_a.level,
+                    karma: bot_a.karma,
+                    pvp: bot_a.pvp,
+                    pk: 0,
+                    power_bps: BASE_POWER_BPS,
+                },
+                b: ColdWarCombatant {
+                    id: bot_b.id,
+                    clan_id: bot_b.clan_id,
+                    level: bot_b.level,
+                    karma: bot_b.karma,
+                    pvp: bot_b.pvp,
+                    pk: 0,
+                    power_bps: BASE_POWER_BPS,
+                },
+                a_at_war_with_b: true,
+                b_at_war_with_a: true,
+                max_level_gap: DEFAULT_MAX_LEVEL_GAP,
+                seed,
+            }) else {
+                continue;
+            };
+            debug_assert_eq!(outcome.pk_delta, 0);
+            debug_assert_eq!(outcome.karma_delta, 0);
+            let (win_idx, lose_idx) = if outcome.winner_id == bot_a.id {
+                (idx_a, idx_b)
+            } else {
+                (idx_b, idx_a)
+            };
+            let winner_name = {
+                // `kills` tracks PvE mob kills only; mutual clan-war PvP kills update `pvp`.
+                let winner = &mut self.bots[win_idx];
+                winner.pvp = winner.pvp.saturating_add(outcome.pvp_delta);
+                winner.name.clone()
+            };
+            let loser_name = {
+                let loser = &mut self.bots[lose_idx];
+                loser.dead = true;
+                loser.hp = 0.0;
+                loser.respawn_at_ms =
+                    now_ms.saturating_add(i64::try_from(BOT_REVIVE_MS).unwrap_or(8_000));
+                loser.deaths = loser.deaths.saturating_add(1);
+                reset_bot_resolve_window(loser, now_ms);
+                loser.name.clone()
+            };
+            let win_clan = clan_names
+                .get(&outcome.winner_clan_id)
+                .map(String::as_str)
+                .unwrap_or("Unknown");
+            let lose_clan = clan_names
+                .get(&outcome.loser_clan_id)
+                .map(String::as_str)
+                .unwrap_or("Unknown");
+            self.push_event(
+                "pvp",
+                format!("{winner_name} ({win_clan}) defeated {loser_name} ({lose_clan}) in clan war"),
+                now_ms,
+                2,
+            );
+        }
+        self.pvp_review_cursor = (start + last_offset + 1) % pair_count;
+    }
+
+    /// Periodic bot clan warehouse (CWH) contribution review.
+    /// Moves surplus Adena honestly from non-hot clan leaders' `bot_life_state.adena`
+    /// through `items(selfId = 57)` into `clan_warehouse_items` via the real
+    /// `WorldStore::clan_warehouse_deposit_batch` (charging the C4 fee per slot).
+    fn review_clan_warehouses(
+        &mut self,
+        world: &LoadedWorldData,
+        config: &SimulationConfig,
+        store: &Arc<Mutex<WorldStore>>,
+        now_ms: i64,
+    ) {
+        if !config.clan_simulation.enabled || self.clans.is_empty() {
+            return;
+        }
+        let mut eligible = Vec::new();
+        for clan in &self.clans {
+            if i64::from(clan.level) < CLAN_HALL_MIN_LEVEL {
+                continue;
+            }
+            let Some(&leader_idx) = self.by_id.get(&clan.leader_id) else {
+                continue;
+            };
+            let leader = &self.bots[leader_idx];
+            if leader.phase == "hot" || is_seated_bot(leader) {
+                continue;
+            }
+            if self
+                .cwh_backoff_until_ms
+                .get(&clan.id)
+                .is_some_and(|&until| now_ms < until)
+            {
+                continue;
+            }
+            let level_up_reserve = clan_level_requirement(clan.level)
+                .map(|req| req.adena)
+                .unwrap_or(0);
+            let reserve = BOT_LEADER_PERSONAL_RESERVE.max(level_up_reserve);
+            let surplus = leader
+                .adena
+                .saturating_sub(reserve.saturating_add(WAREHOUSE_DEPOSIT_FEE_PER_SLOT));
+            if surplus < BOT_CWH_MIN_DEPOSIT {
+                continue;
+            }
+            eligible.push((clan.id, clan.name.clone(), leader_idx, leader.id, surplus));
+        }
+        if eligible.is_empty() {
+            return;
+        }
+        let now_sec = now_ms / 1000;
+        let auctionable_ids: HashSet<i64> = world
+            .clan_halls
+            .iter()
+            .filter(|d| d.auctionable)
+            .map(|d| d.id)
+            .collect();
+        let plans: Vec<(i64, String, usize, i64, i64)> = {
+            let Ok(st) = store.lock() else {
+                return;
+            };
+            let halls = st.fetch_clan_halls();
+            let rent_imminent: HashSet<i64> = halls
+                .iter()
+                .filter(|h| {
+                    h.owner_clan_id > 0
+                        && auctionable_ids.contains(&h.hall_id)
+                        && h.rent_due_at > 0
+                        && h.rent_due_at <= now_sec.saturating_add(CH_RENT_PREFUND_SEC)
+                })
+                .map(|h| h.owner_clan_id)
+                .collect();
+            let mut out = Vec::new();
+            for (clan_id, clan_name, leader_idx, leader_id, surplus) in eligible {
+                if rent_imminent.contains(&clan_id) {
+                    continue;
+                }
+                let existing_cwh = st.bot_cwh_adena_row(clan_id).map_or(0, |(_, _, total)| total);
+                let headroom = BOT_CWH_ADENA_CAP
+                    .saturating_sub(existing_cwh)
+                    .min((i32::MAX as i64).saturating_sub(existing_cwh));
+                if headroom < BOT_CWH_MIN_DEPOSIT {
+                    continue;
+                }
+                let deposit = (surplus / 100)
+                    .saturating_mul(BOT_CWH_DEPOSIT_SHARE_PCT)
+                    .min(BOT_CWH_MAX_DEPOSIT_PER_REVIEW)
+                    .min(headroom);
+                if deposit < BOT_CWH_MIN_DEPOSIT {
+                    continue;
+                }
+                out.push((clan_id, clan_name, leader_idx, leader_id, deposit));
+            }
+            out
+        };
+        if plans.is_empty() {
+            return;
+        }
+        self.flush_persist_barrier();
+        let mut events = Vec::new();
+        {
+            let Ok(mut st) = store.lock() else {
+                return;
+            };
+            for (clan_id, clan_name, leader_idx, leader_id, deposit) in plans {
+                match st.reconcile_bot_items_adena_to_life_atomic(leader_id, now_ms) {
+                    Ok(Some((_, drained))) if drained > 0 => {
+                        self.bots[leader_idx].adena =
+                            self.bots[leader_idx].adena.saturating_add(drained);
+                    }
+                    Ok(_) => {}
+                    Err(err) => {
+                        eprintln!(
+                            "[living-world] bot CWH pre-deposit reconcile failed for clan {clan_id} leader {leader_id}: {err}"
+                        );
+                    }
+                }
+                let total_needed = deposit.saturating_add(WAREHOUSE_DEPOSIT_FEE_PER_SLOT);
+                if self.bots[leader_idx].adena < total_needed {
+                    continue;
+                }
+                let snapshot = self.bots[leader_idx].adena;
+                match st.transfer_bot_adena_to_items_atomic(
+                    leader_id,
+                    total_needed,
+                    Some(snapshot),
+                    now_ms,
+                ) {
+                    Ok(Some(post_db_adena)) => {
+                        self.bots[leader_idx].adena = post_db_adena;
+                    }
+                    Ok(None) => continue,
+                    Err(err) => {
+                        eprintln!(
+                            "[living-world] CWH transfer_bot_adena_to_items_atomic failed for clan {clan_id} leader {leader_id}: {err}"
+                        );
+                        self.cwh_backoff_until_ms
+                            .insert(clan_id, now_ms.saturating_add(BOT_CLAN_OP_BACKOFF_MS));
+                        continue;
+                    }
+                }
+                let Some((adena_row_id, _)) =
+                    st.bot_items_adena_row_for_deposit(leader_id, total_needed)
+                else {
+                    eprintln!(
+                        "[living-world] bot CWH deposit row missing after transfer for clan {clan_id} leader {leader_id}"
+                    );
+                    match st.reconcile_bot_items_adena_to_life_atomic(leader_id, now_ms) {
+                        Ok(Some((_, drained))) if drained > 0 => {
+                            self.bots[leader_idx].adena =
+                                self.bots[leader_idx].adena.saturating_add(drained);
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            eprintln!(
+                                "[living-world] bot CWH rollback reconcile failed for clan {clan_id} leader {leader_id}: {err}"
+                            );
+                        }
+                    }
+                    self.cwh_backoff_until_ms
+                        .insert(clan_id, now_ms.saturating_add(BOT_CLAN_OP_BACKOFF_MS));
+                    continue;
+                };
+                let lines = [WarehouseLineSpec {
+                    item_id: adena_row_id,
+                    self_id: ADENA_ITEM_ID,
+                    amount: deposit,
+                    stackable: true,
+                }];
+                match st.clan_warehouse_deposit_batch(
+                    leader_id,
+                    clan_id,
+                    &lines,
+                    CLAN_WAREHOUSE_SHARED_CAPACITY,
+                    WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+                    now_ms,
+                ) {
+                    Ok(_) => {
+                        self.cwh_backoff_until_ms.remove(&clan_id);
+                        events.push(format!(
+                            "Clan {clan_name} deposited {deposit} Adena to clan warehouse"
+                        ));
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "[living-world] bot CWH deposit failed for clan {clan_id} leader {leader_id}: {err}"
+                        );
+                        self.cwh_backoff_until_ms
+                            .insert(clan_id, now_ms.saturating_add(BOT_CLAN_OP_BACKOFF_MS));
+                        match st.reconcile_bot_items_adena_to_life_atomic(leader_id, now_ms) {
+                            Ok(Some((_, drained))) if drained > 0 => {
+                                self.bots[leader_idx].adena =
+                                    self.bots[leader_idx].adena.saturating_add(drained);
+                            }
+                            Ok(_) => {}
+                            Err(rec_err) => {
+                                eprintln!(
+                                    "[living-world] bot CWH rollback reconcile failed for clan {clan_id} leader {leader_id}: {rec_err}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for msg in events {
+            self.push_event("clan", msg, now_ms, 1);
+        }
+    }
+
+    /// Periodic bot equipment enchanting review.
+    ///
+    /// Selects a bounded round-robin batch of non-hot, non-seated Lv 20+ bots with
+    /// surplus Adena and attempts up to one authentic C4 enchant per bot using
+    /// `craft_shop_enchant` scroll/target validation, `l2_items_core::enchant_rules`
+    /// success curves and break crystal yields, real `data/Items/Others/others.json`
+    /// scroll prices, and `WorldStore::bot_enchant_equipped_item_atomic` (zero-mint,
+    /// single `IMMEDIATE` transaction with atomic replacement on break).
+    fn review_bot_enchanting(
+        &mut self,
+        world: &LoadedWorldData,
+        config: &SimulationConfig,
+        store: &Arc<Mutex<WorldStore>>,
+        now_ms: i64,
+    ) {
+        if !config.bot_population.enabled || self.bots.is_empty() {
+            return;
+        }
+        let n = self.bots.len();
+        let start = self.enchant_review_cursor % n;
+        let mut scanned = 0usize;
+        let mut candidates = Vec::new();
+        while scanned < n && candidates.len() < BOT_ENCHANT_MAX_PER_REVIEW {
+            let idx = (start + scanned) % n;
+            scanned += 1;
+            let bot = &self.bots[idx];
+            if bot.phase == "hot"
+                || is_seated_bot(bot)
+                || bot.dead
+                || bot.level < 20
+                || bot.adena < BOT_ENCHANT_MIN_ADENA_TO_SCAN
+            {
+                continue;
+            }
+            candidates.push(idx);
+        }
+        self.enchant_review_cursor = (start + scanned) % n;
+        if candidates.is_empty() {
+            return;
+        }
+
+        let leader_reserves: HashMap<i64, i64> = self
+            .clans
+            .iter()
+            .map(|clan| {
+                let level_up_reserve = clan_level_requirement(clan.level)
+                    .map(|req| req.adena)
+                    .unwrap_or(0);
+                (
+                    clan.leader_id,
+                    BOT_LEADER_PERSONAL_RESERVE.max(level_up_reserve),
+                )
+            })
+            .collect();
+        let enchant_cfg = &config.enchant;
+        let planned: Vec<(usize, String, BotEnchantRequest)> = {
+            let Ok(st) = store.lock() else {
+                return;
+            };
+            let mut out = Vec::new();
+            for idx in candidates {
+                let bot = &self.bots[idx];
+                let items = st.bot_equipped_enchant_items(bot.id);
+                if items.is_empty() {
+                    continue;
+                }
+                let extra_reserve = leader_reserves.get(&bot.id).copied().unwrap_or(0);
+                if let Some(req) = plan_bot_enchant_request(
+                    world,
+                    enchant_cfg,
+                    bot,
+                    &items,
+                    extra_reserve,
+                    now_ms,
+                    &mut self.enchant_rng_seq,
+                ) {
+                    out.push((idx, bot.name.clone(), req));
+                }
+            }
+            out
+        };
+        if planned.is_empty() {
+            return;
+        }
+
+        self.flush_persist_barrier();
+        let mut events = Vec::new();
+        {
+            let Ok(mut st) = store.lock() else {
+                return;
+            };
+            for (idx, bot_name, mut req) in planned {
+                let bot = &self.bots[idx];
+                if bot.phase == "hot" || is_seated_bot(bot) || bot.dead {
+                    continue;
+                }
+                req.live_adena_snapshot = Some(bot.adena);
+                match st.bot_enchant_equipped_item_atomic(&req) {
+                    Ok(Some(BotEnchantOutcome::Success {
+                        self_id,
+                        new_enchant,
+                        post_db_adena,
+                        ..
+                    })) => {
+                        self.bots[idx].adena = post_db_adena;
+                        if new_enchant >= 4 {
+                            events.push(format!(
+                                "{bot_name} enchanted item {self_id} to +{new_enchant}"
+                            ));
+                        }
+                    }
+                    Ok(Some(BotEnchantOutcome::BrokenReplaced {
+                        self_id,
+                        old_enchant,
+                        crystal_amount,
+                        post_db_adena,
+                        ..
+                    })) => {
+                        self.bots[idx].adena = post_db_adena;
+                        events.push(format!(
+                            "{bot_name} broke +{old_enchant} item {self_id} ({crystal_amount} crystals) and replaced it"
+                        ));
+                    }
+                    Ok(None) => {}
+                    Err(err) if err.kind() == std::io::ErrorKind::InvalidInput
+                        || err.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(err) => {
+                        eprintln!(
+                            "[living-world] bot enchant failed for char {} item {}: {err}",
+                            req.character_id, req.target_item_id
+                        );
+                    }
+                }
+            }
+        }
+        for msg in events {
+            self.push_event("enchant", msg, now_ms, 1);
+        }
+    }
+
+    /// Periodic bot clan hall bidding and imminent weekly-rent prefund review.
+    /// Bids are placed atomically straight from `clan_warehouse_items` Adena via
+    /// `place_clan_hall_bid_from_cwh_atomic` against untouched 7-day C4 auctions
+    /// (zero personal-wallet staging on failure), enforcing `CLAN_HALL_MIN_LEVEL`,
+    /// `clan_hall_bid_allowed`, `clan_hall_multi_bid_blocked`, and
+    /// `evaluate_clan_hall_reserve`.
+    fn review_clan_halls(
+        &mut self,
+        world: &LoadedWorldData,
+        config: &SimulationConfig,
+        store: &Arc<Mutex<WorldStore>>,
+        now_ms: i64,
+    ) {
+        if !config.clan_simulation.enabled || self.clans.is_empty() || world.clan_halls.is_empty() {
+            return;
+        }
+        let mut eligible = Vec::new();
+        for clan in &self.clans {
+            if i64::from(clan.level) < CLAN_HALL_MIN_LEVEL {
+                continue;
+            }
+            if self
+                .ch_backoff_until_ms
+                .get(&clan.id)
+                .is_some_and(|&until| now_ms < until)
+            {
+                continue;
+            }
+            let Some(&leader_idx) = self.by_id.get(&clan.leader_id) else {
+                continue;
+            };
+            let leader = &self.bots[leader_idx];
+            if leader.phase == "hot" {
+                continue;
+            }
+            eligible.push((
+                clan.id,
+                clan.name.clone(),
+                clan.level,
+                leader_idx,
+                leader.id,
+                leader.class_id,
+            ));
+        }
+        if eligible.is_empty() {
+            return;
+        }
+        let now_sec = now_ms / 1000;
+        let defs_by_id: HashMap<i64, &ClanHallDef> = world
+            .clan_halls
+            .iter()
+            .filter(|d| d.auctionable)
+            .map(|d| (d.id, d))
+            .collect();
+        if defs_by_id.is_empty() {
+            return;
+        }
+
+        let (rent_plans, bid_plans) = {
+            let Ok(st) = store.lock() else {
+                return;
+            };
+            let halls = st.fetch_clan_halls();
+            // Track ALL owned clan halls (including contestable halls) so an owning
+            // clan is never planned to bid on a second hall.
+            let owned_by_clan: HashMap<i64, &ClanHallRow> = halls
+                .iter()
+                .filter(|h| h.owner_clan_id > 0)
+                .map(|h| (h.owner_clan_id, h))
+                .collect();
+            let mut open_halls: Vec<(ClanHallRow, i64, i64, i64, usize)> = halls
+                .iter()
+                .filter(|h| h.state == 1 && h.auction_end_at > now_sec)
+                .filter_map(|h| {
+                    let def = defs_by_id.get(&h.hall_id)?;
+                    let bids = st.clan_hall_bids(h.hall_id);
+                    let top_bid = bids.first().map_or(0, |b| b.amount);
+                    let min_bid = h.minimum_bid.max(def.minimum_bid);
+                    Some((h.clone(), min_bid, def.weekly_rent, top_bid, bids.len()))
+                })
+                .collect();
+
+            let mut rent_plans: Vec<(i64, i64, usize, i64, u32)> = Vec::new();
+            let mut bid_plans: Vec<(i64, String, usize, i64, i64, i64, i64, i64, i64)> = Vec::new();
+            for (clan_id, clan_name, _clan_level, leader_idx, leader_id, leader_class_id) in
+                eligible
+            {
+                let Some(db_clan) = st.clan_by_id(clan_id) else {
+                    continue;
+                };
+                if db_clan.leader_id != leader_id {
+                    continue;
+                }
+                if let Some(owned) = owned_by_clan.get(&clan_id) {
+                    if let Some(def) = defs_by_id.get(&owned.hall_id)
+                        && owned.rent_due_at > 0
+                        && owned.rent_due_at <= now_sec.saturating_add(CH_RENT_PREFUND_SEC)
+                    {
+                        let items_adena = st.bot_items_adena_total(leader_id);
+                        if def.weekly_rent > items_adena {
+                            rent_plans.push((
+                                clan_id,
+                                owned.hall_id,
+                                leader_idx,
+                                leader_id,
+                                leader_class_id,
+                            ));
+                        }
+                    }
+                    continue;
+                }
+                if i64::from(db_clan.level) < CLAN_HALL_MIN_LEVEL
+                    || db_clan.dissolving_expiry_time > 0
+                    || clan_hall_multi_bid_blocked(0, st.clan_hall_has_bid_for_clan(clan_id))
+                {
+                    continue;
+                }
+                let Some((wh_id, cwh_available, _)) = st.bot_cwh_adena_row(clan_id) else {
+                    continue;
+                };
+                if cwh_available <= 0 {
+                    continue;
+                }
+                open_halls.sort_by_key(|(h, min_bid, _, top_bid, bid_count)| {
+                    (usize::from(*bid_count > 0), (*top_bid).max(*min_bid), h.hall_id)
+                });
+                let chosen = open_halls.iter_mut().find_map(
+                    |(h, min_bid, weekly_rent, top_bid, bid_count)| {
+                        let next_bid = if *bid_count == 0 {
+                            *min_bid
+                        } else {
+                            let step = BOT_CH_OVERBID_MIN_STEP.max(*top_bid / 20);
+                            top_bid.saturating_add(step)
+                        };
+                        if next_bid <= 0 || next_bid > i64::from(i32::MAX) {
+                            return None;
+                        }
+                        let (reserve_short, _) =
+                            evaluate_clan_hall_reserve(cwh_available, next_bid, *weekly_rent);
+                        if reserve_short {
+                            return None;
+                        }
+                        let allowed = clan_hall_bid_allowed(&ClanHallBidInput {
+                            level: i64::from(db_clan.level),
+                            has_clan: true,
+                            is_leader: true,
+                            dissolving: db_clan.dissolving_expiry_time > 0,
+                            already_owns: false,
+                            auction_open: true,
+                            amount: next_bid,
+                            minimum: *min_bid,
+                            previous: 0,
+                        });
+                        if !allowed {
+                            return None;
+                        }
+                        *top_bid = next_bid;
+                        *bid_count = bid_count.saturating_add(1);
+                        Some((h.hall_id, *min_bid, *weekly_rent, next_bid))
+                    },
+                );
+                if let Some((hall_id, def_min_bid, weekly_rent, bid_amount)) = chosen {
+                    bid_plans.push((
+                        clan_id,
+                        clan_name,
+                        leader_idx,
+                        leader_id,
+                        wh_id,
+                        hall_id,
+                        def_min_bid,
+                        weekly_rent,
+                        bid_amount,
+                    ));
+                }
+            }
+            (rent_plans, bid_plans)
+        };
+        if rent_plans.is_empty() && bid_plans.is_empty() {
+            return;
+        }
+        self.flush_persist_barrier();
+        let mut events = Vec::new();
+        {
+            let Ok(mut st) = store.lock() else {
+                return;
+            };
+            for (clan_id, hall_id, leader_idx, leader_id, leader_class_id) in rent_plans {
+                let Some(def) = defs_by_id.get(&hall_id) else {
+                    continue;
+                };
+                let Some(db_clan) = st.clan_by_id(clan_id) else {
+                    continue;
+                };
+                if db_clan.leader_id != leader_id {
+                    continue;
+                }
+                let Some(row) = st.clan_hall_by_id(hall_id) else {
+                    continue;
+                };
+                if row.owner_clan_id != clan_id
+                    || row.rent_due_at <= 0
+                    || row.rent_due_at > now_sec.saturating_add(CH_RENT_PREFUND_SEC)
+                {
+                    continue;
+                }
+                let mut shortfall = def
+                    .weekly_rent
+                    .saturating_sub(st.bot_items_adena_total(leader_id));
+                if shortfall <= 0 {
+                    continue;
+                }
+                let mut cwh_failed = false;
+                if let Some((wh_id, avail, _)) = st.bot_cwh_adena_row(clan_id) {
+                    let take = shortfall.min(avail).min(i64::from(i32::MAX));
+                    if take > 0 {
+                        let lines = [WarehouseLineSpec {
+                            item_id: wh_id,
+                            self_id: ADENA_ITEM_ID,
+                            amount: take,
+                            stackable: true,
+                        }];
+                        let max_load = world.max_load_for(leader_class_id);
+                        match st.clan_warehouse_withdraw_batch(
+                            leader_id, clan_id, &lines, max_load, now_ms,
+                        ) {
+                            Ok(_) => {
+                                shortfall = shortfall.saturating_sub(take);
+                            }
+                            Err(err) => {
+                                cwh_failed = true;
+                                eprintln!(
+                                    "[living-world] bot CH rent CWH withdraw failed for clan {clan_id} hall {hall_id}: {err}"
+                                );
+                                self.ch_backoff_until_ms.insert(
+                                    clan_id,
+                                    now_ms.saturating_add(BOT_CLAN_OP_BACKOFF_MS),
+                                );
+                            }
+                        }
+                    }
+                }
+                if !cwh_failed
+                    && shortfall > 0
+                    && self.bots[leader_idx].phase != "hot"
+                    && !is_seated_bot(&self.bots[leader_idx])
+                    && self.bots[leader_idx].adena >= shortfall
+                {
+                    let snapshot = self.bots[leader_idx].adena;
+                    match st.transfer_bot_adena_to_items_atomic(
+                        leader_id,
+                        shortfall,
+                        Some(snapshot),
+                        now_ms,
+                    ) {
+                        Ok(Some(post_db_adena)) => {
+                            self.bots[leader_idx].adena = post_db_adena;
+                            self.ch_backoff_until_ms.remove(&clan_id);
+                        }
+                        Ok(None) => {}
+                        Err(err) => {
+                            eprintln!(
+                                "[living-world] bot CH rent transfer failed for clan {clan_id} leader {leader_id}: {err}"
+                            );
+                            self.ch_backoff_until_ms
+                                .insert(clan_id, now_ms.saturating_add(BOT_CLAN_OP_BACKOFF_MS));
+                        }
+                    }
+                }
+            }
+
+            for (
+                clan_id,
+                clan_name,
+                _leader_idx,
+                leader_id,
+                wh_id,
+                hall_id,
+                def_min_bid,
+                weekly_rent,
+                bid_amount,
+            ) in bid_plans
+            {
+                let Some(def) = defs_by_id.get(&hall_id) else {
+                    continue;
+                };
+                match st.place_clan_hall_bid_from_cwh_atomic(
+                    hall_id,
+                    def_min_bid,
+                    weekly_rent,
+                    clan_id,
+                    leader_id,
+                    wh_id,
+                    bid_amount,
+                    now_sec,
+                    now_ms,
+                ) {
+                    Ok(()) => {
+                        self.ch_backoff_until_ms.remove(&clan_id);
+                        events.push(format!(
+                            "Clan {clan_name} bid {bid_amount} Adena on {}",
+                            def.name
+                        ));
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "[living-world] bot CH atomic bid failed for clan {clan_id} hall {hall_id}: {err}"
+                        );
+                        self.ch_backoff_until_ms
+                            .insert(clan_id, now_ms.saturating_add(BOT_CLAN_OP_BACKOFF_MS));
+                    }
+                }
+            }
+        }
+        for msg in events {
+            self.push_event("clan", msg, now_ms, 2);
+        }
+    }
+
+    /// Reconciles any outbid refunds or leftover `items(selfId = 57)` back into
+    /// `bot_life_state.adena` (and `bot.adena`) for non-hot bot clan leaders after
+    /// `tick_clan_halls` runs, while preserving imminent weekly-rent prefunds.
+    pub(super) fn on_clan_hall_tick(
+        &mut self,
+        world: &LoadedWorldData,
+        store: &Arc<Mutex<WorldStore>>,
+        now_ms: i64,
+    ) {
+        if self.clans.is_empty() {
+            return;
+        }
+        let candidates: Vec<(usize, i64, i64)> = self
+            .clans
+            .iter()
+            .filter_map(|clan| {
+                let &leader_idx = self.by_id.get(&clan.leader_id)?;
+                if self.bots[leader_idx].phase == "hot" {
+                    return None;
+                }
+                Some((leader_idx, clan.leader_id, clan.id))
+            })
+            .collect();
+        if candidates.is_empty() {
+            return;
+        }
+        let now_sec = now_ms / 1000;
+        let auctionable_ids: HashSet<i64> = world
+            .clan_halls
+            .iter()
+            .filter(|d| d.auctionable)
+            .map(|d| d.id)
+            .collect();
+        let leaders_to_reconcile: Vec<(usize, i64)> = {
+            let Ok(st) = store.lock() else {
+                return;
+            };
+            let halls = st.fetch_clan_halls();
+            let rent_imminent: HashSet<i64> = halls
+                .iter()
+                .filter(|h| {
+                    h.owner_clan_id > 0
+                        && auctionable_ids.contains(&h.hall_id)
+                        && h.rent_due_at > 0
+                        && h.rent_due_at <= now_sec.saturating_add(CH_RENT_PREFUND_SEC)
+                })
+                .map(|h| h.owner_clan_id)
+                .collect();
+            let leader_ids: Vec<i64> = candidates
+                .iter()
+                .filter(|&&(_, _, cid)| !rent_imminent.contains(&cid))
+                .map(|&(_, lid, _)| lid)
+                .collect();
+            if leader_ids.is_empty() {
+                return;
+            }
+            let with_adena: HashSet<i64> = st
+                .bot_leaders_with_items_adena(&leader_ids)
+                .into_iter()
+                .collect();
+            if with_adena.is_empty() {
+                return;
+            }
+            candidates
+                .into_iter()
+                .filter(|&(_, lid, _)| with_adena.contains(&lid))
+                .map(|(idx, lid, _)| (idx, lid))
+                .collect()
+        };
+        if leaders_to_reconcile.is_empty() {
+            return;
+        }
+        self.flush_persist_barrier();
+        let Ok(mut st) = store.lock() else {
+            return;
+        };
+        for (leader_idx, leader_id) in leaders_to_reconcile {
+            if let Ok(Some((_, drained))) =
+                st.reconcile_bot_items_adena_to_life_atomic(leader_id, now_ms)
+                && drained > 0
+            {
+                self.bots[leader_idx].adena = self.bots[leader_idx].adena.saturating_add(drained);
+            }
+        }
+    }
+
+    fn review_raids(
+        &mut self,
+        world: &LoadedWorldData,
+        config: &SimulationConfig,
+        store: &Arc<Mutex<WorldStore>>,
+        now_ms: i64,
+    ) {
         // Respawn fallen bosses.
         for boss in &mut self.raid_bosses {
             if !boss.alive && now_ms >= boss.respawn_at_ms {
                 boss.alive = true;
                 boss.hp = boss.max_hp;
+                self.pending_rb_saves.remove(&boss.npc_id);
+                self.pending_rb_deletes.insert(boss.npc_id);
             }
         }
         // Finish scheduled fights.
@@ -3871,6 +5509,9 @@ impl LivingWorld {
             boss.alive = false;
             boss.hp = 0.0;
             boss.respawn_at_ms = now_ms + boss.respawn_ms;
+            self.pending_rb_deletes.remove(&boss.npc_id);
+            self.pending_rb_saves
+                .insert(boss.npc_id, (boss.respawn_at_ms, now_ms));
             let boss_name = boss.name.clone();
             let boss_level = boss.level;
             let boss_x = boss.x;
@@ -3926,6 +5567,44 @@ impl LivingWorld {
                 now_ms,
                 4,
             );
+        }
+        if !self.pending_rb_deletes.is_empty() || !self.pending_rb_saves.is_empty() {
+            match store.lock() {
+                Ok(st) => {
+                    let mut deletes: Vec<u32> = self.pending_rb_deletes.iter().copied().collect();
+                    deletes.sort_unstable();
+                    for boss_id in deletes {
+                        match st.delete_raid_boss_respawn(boss_id) {
+                            Ok(()) => {
+                                self.pending_rb_deletes.remove(&boss_id);
+                            }
+                            Err(err) => {
+                                eprintln!(
+                                    "l2-server: failed to clear raid_boss_state for {boss_id}: {err}"
+                                );
+                            }
+                        }
+                    }
+                    let mut saves: Vec<(u32, (i64, i64))> =
+                        self.pending_rb_saves.iter().map(|(&k, &v)| (k, v)).collect();
+                    saves.sort_unstable_by_key(|&(id, _)| id);
+                    for (boss_id, (respawn_at_ms, updated_at_ms)) in saves {
+                        match st.save_raid_boss_respawn(boss_id, respawn_at_ms, updated_at_ms) {
+                            Ok(()) => {
+                                self.pending_rb_saves.remove(&boss_id);
+                            }
+                            Err(err) => {
+                                eprintln!(
+                                    "l2-server: failed to persist raid_boss_state for {boss_id}: {err}"
+                                );
+                            }
+                        }
+                    }
+                }
+                Err(_) => {
+                    eprintln!("l2-server: store lock poisoned while persisting raid_boss_state");
+                }
+            }
         }
         if !config.bot_population.opportunistic_raids_enabled {
             return;
@@ -4360,7 +6039,7 @@ impl LivingWorld {
                 }
             }
         }
-        self.tick_sieges_with_castles(config, now_ms, &mut sieges, &mut cleared, &newly_activated);
+        self.tick_sieges_with_castles(config, None, now_ms, &mut sieges, &mut cleared, &newly_activated);
         if config.sieges.enabled {
             for castle in &mut sieges {
                 if castle.active && now_ms >= castle.ends_at {
@@ -4394,6 +6073,7 @@ impl LivingWorld {
     fn tick_sieges_with_castles(
         &mut self,
         config: &SimulationConfig,
+        store: Option<&Arc<Mutex<WorldStore>>>,
         now_ms: i64,
         sieges: &mut [CastleState],
         _cleared_siege_registrations: &mut Vec<u32>,
@@ -4423,34 +6103,66 @@ impl LivingWorld {
             if active && newly_activated_sieges.contains(&id) {
                 if config.sieges.bot_sieges {
                     let owner = sieges[index].owner_clan_id;
+                    let is_defender = |cid: i64| -> bool {
+                        sieges[index].registrations.iter().any(|(reg_id, side)| {
+                            *reg_id == cid
+                                && matches!(side.as_str(), "defender" | "defender_pending")
+                        })
+                    };
                     let pick = |skip: &[i64]| -> Option<i64> {
                         self.clans
                             .iter()
-                            .filter(|c| Some(c.id) != owner && c.level >= 4 && !skip.contains(&c.id))
+                            .filter(|c| {
+                                Some(c.id) != owner
+                                    && c.level >= 4
+                                    && !skip.contains(&c.id)
+                                    && !is_defender(c.id)
+                            })
                             .filter(|c| !owners.contains(&c.id))
                             .map(|c| (c.id, c.level, c.members.len()))
                             .max_by_key(|&(id, level, members)| (level, members, id))
                             .map(|(id, _, _)| id)
                     };
                     let attacker = pick(&engaged).or_else(|| pick(&[]));
+                    let prev_attacker = sieges[index].attacker_clan_id;
                     if let Some(clan_id) = attacker {
+                        let mut reg_added = false;
+                        if !sieges[index]
+                            .registrations
+                            .iter()
+                            .any(|(reg_id, _)| *reg_id == clan_id)
+                        {
+                            sieges[index]
+                                .registrations
+                                .push((clan_id, "attacker".to_string()));
+                            reg_added = true;
+                            if let Some(store) = store {
+                                let persist_res = store
+                                    .lock()
+                                    .map_err(|_| std::io::Error::other("store lock poisoned"))
+                                    .and_then(|mut st| {
+                                        st.save_castle_siege_registrations(
+                                            i64::from(id),
+                                            &sieges[index].registrations,
+                                        )
+                                    });
+                                if let Err(err) = persist_res {
+                                    sieges[index].registrations.pop();
+                                    sieges[index].attacker_clan_id = prev_attacker;
+                                    eprintln!(
+                                        "l2-server: failed to persist siege registrations for castle {id}: {err}"
+                                    );
+                                    continue;
+                                }
+                            }
+                        }
+                        let _ = reg_added;
+                        sieges[index].attacker_clan_id = Some(clan_id);
                         if !engaged.contains(&clan_id) {
                             engaged.push(clan_id);
                         }
                         if !owners.contains(&clan_id) {
                             owners.push(clan_id);
-                        }
-                    }
-                    sieges[index].attacker_clan_id = attacker;
-                    if let Some(clan_id) = attacker {
-                        if !sieges[index]
-                            .registrations
-                            .iter()
-                            .any(|(id, _)| *id == clan_id)
-                        {
-                            sieges[index]
-                                .registrations
-                                .push((clan_id, "attacker".to_string()));
                         }
                         let (hx, hy, hz, castle_id) = {
                             let c = &sieges[index];
@@ -4557,18 +6269,44 @@ impl LivingWorld {
                 let attacker = sieges[index].attacker_clan_id;
                 let score = sieges[index].score;
                 if let Some(clan_id) = attacker {
-                    if score > 0.0 {
-                        sieges[index].owner_clan_id = Some(clan_id);
-                        self.push_event(
-                            "siege",
-                            format!(
-                                "Clan {} captured castle {}",
-                                self.clan_name(clan_id),
-                                sieges[index].name
-                            ),
-                            now_ms,
-                            6,
-                        );
+                    if score > 0.0 && sieges[index].owner_clan_id != Some(clan_id) {
+                        let persisted = match store {
+                            Some(store) => {
+                                let res = store
+                                    .lock()
+                                    .map_err(|_| std::io::Error::other("store lock poisoned"))
+                                    .and_then(|mut st| {
+                                        st.save_castle_ownership_atomic(
+                                            i64::from(id),
+                                            clan_id,
+                                            &[],
+                                            None,
+                                            None,
+                                            true,
+                                        )
+                                    });
+                                if let Err(ref err) = res {
+                                    eprintln!(
+                                        "l2-server: failed to persist castle {id} ownership transfer: {err}"
+                                    );
+                                }
+                                res.is_ok()
+                            }
+                            None => true,
+                        };
+                        if persisted {
+                            sieges[index].owner_clan_id = Some(clan_id);
+                            self.push_event(
+                                "siege",
+                                format!(
+                                    "Clan {} captured castle {}",
+                                    self.clan_name(clan_id),
+                                    sieges[index].name
+                                ),
+                                now_ms,
+                                6,
+                            );
+                        }
                     }
                     for bot in &mut self.bots {
                         if bot.clan_id == clan_id && bot.activity == "siege" {
@@ -6287,6 +8025,7 @@ mod tests {
             character_name: name,
             level,
             class_id,
+            pvp: 0,
             exp,
             sp: 0,
             adena: 0,
@@ -6528,6 +8267,7 @@ mod tests {
             activity_started_ms: 0,
             clan_id: 0,
             karma: 0,
+            pvp: 0,
             party_id: None,
             dead: false,
             respawn_at_ms: 0,
@@ -7050,7 +8790,7 @@ mod tests {
             party_id: "raid-party".to_string(),
             finish_at_ms: 1_000,
         });
-        living.review_raids(&world, &config, 2_000);
+        living.review_raids(&world, &config, &store, 2_000);
         let after = &living.bots[0];
         assert_eq!(after.level, 40, "raid reward must not exceed contentCap");
         assert_eq!(
@@ -7358,7 +9098,7 @@ mod tests {
         ];
         let mut cfg = profession_config();
         cfg.bot_population.opportunistic_raids_enabled = true;
-        living.review_raids(&world, &cfg, 10_000);
+        living.review_raids(&world, &cfg, &store, 10_000);
         assert_eq!(living.raid_fights.len(), 1, "must skip Lv55 boss and fight Lv25 boss");
         assert_eq!(living.raid_fights[0].boss_idx, 1);
         let _ = std::fs::remove_dir_all(&dir);
@@ -7476,7 +9216,8 @@ mod tests {
         let mut cfg = profession_config();
         cfg.clan_simulation.enabled = true;
         cfg.clan_simulation.max_bot_clans = 1;
-        living.review_clans(&world, &cfg, &store, 2_000);
+        let mut player_clan_wars = HashSet::new();
+        living.review_clans(&world, &cfg, &store, &mut player_clan_wars, 2_000);
         assert_eq!(living.clans[0].level, 1, "clan levels 0->1 with sufficient SP+Adena");
         assert_eq!(living.bots[living.by_id[&lid]].sp, 20_000);
         assert_eq!(living.bots[living.by_id[&lid]].adena, 350_000);
@@ -7502,13 +9243,13 @@ mod tests {
         // Must NEVER regress even with low-level member and 0 SP/Adena.
         living.bots[living.by_id[&lid]].sp = 0;
         living.bots[living.by_id[&lid]].adena = 0;
-        living.review_clans(&world, &cfg, &store, 3_000);
+        living.review_clans(&world, &cfg, &store, &mut player_clan_wars, 3_000);
         assert_eq!(living.clans[0].level, 1, "clan level must never decrease (TON14/L2Solo#309)");
         // Must NEVER exceed CLAN_MAX_LEVEL (5).
         living.clans[0].level = CLAN_MAX_LEVEL;
         living.bots[living.by_id[&lid]].sp = 10_000_000;
         living.bots[living.by_id[&lid]].adena = 100_000_000;
-        living.review_clans(&world, &cfg, &store, 4_000);
+        living.review_clans(&world, &cfg, &store, &mut player_clan_wars, 4_000);
         assert_eq!(living.clans[0].level, CLAN_MAX_LEVEL);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -9106,6 +10847,7 @@ mod tests {
                 race: String::new(),
                 undead: false,
                 passive_damage_modifiers: Default::default(),
+                passive_abnormal_mods: Default::default(),
             },
             crate::data_loader::NpcSpawnArea {
                 self_id: "dion_restore_test".to_string(),
@@ -9905,6 +11647,7 @@ mod tests {
                 character_name: "SiegeLead".to_string(),
                 level: 50,
                 class_id: 0,
+                pvp: 0,
                 exp: 0,
                 sp: 0,
                 adena: 0,
@@ -10173,6 +11916,2142 @@ mod tests {
                 wpn.name, meta.rank
             );
         }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn build_spots_excludes_castle_default_teleporters() {
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+        let spots = build_spots(&world);
+        assert!(
+            !spots
+                .iter()
+                .any(|s| crate::game_server::npc_world::is_castle_default_teleporter(s.npc_id)),
+            "castle default teleporters 12325..=12341 must never be listed as huntable bot spots"
+        );
+        // Positive control: regular level-56 monsters remain present.
+        assert!(
+            spots.iter().any(|s| (s.npc_level - 56.0).abs() < 1e-6),
+            "expected regular level-56 monster spots to remain in build_spots"
+        );
+    }
+
+    #[test]
+    fn l2_1_castle_bot_registration_and_capture_persist_preserving_residence() {
+        let (dir, store, _world) = temp_dir("l2_1_castle_persist");
+        let mut cfg = SimulationConfig::default();
+        cfg.sieges = SiegesConfig {
+            enabled: true,
+            bot_sieges: true,
+            ..SiegesConfig::default()
+        };
+        let castle_id = 1u32;
+        let clan_a = 101i64;
+        let clan_b = 102i64;
+        // Seed existing residence finance so capture + finalize must preserve it.
+        store
+            .lock()
+            .unwrap()
+            .save_castle_finance(&[crate::persistence::CastleFinanceUpdate {
+                castle_id: i64::from(castle_id),
+                tax_percent: 12,
+                treasury: 543_210,
+            }])
+            .expect("seed castle finance");
+        store
+            .lock()
+            .unwrap()
+            .save_castle_ownership_atomic(i64::from(castle_id), clan_a, &[], None, None, false)
+            .expect("seed initial owner");
+        store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&crate::persistence::CastleFunctionRow {
+                castle_id: i64::from(castle_id),
+                func_type: 1,
+                level: 1,
+                lease: 1000,
+                rate: 10,
+                end_time: 999_999,
+            })
+            .expect("seed castle function");
+
+        let mut living = LivingWorld::default();
+        let clan_defender = 103i64;
+        living.clans.push(SimClan {
+            id: clan_a,
+            name: "Holder".to_string(),
+            level: 4,
+            leader_id: 1,
+            members: vec![1, 2],
+            founded_at: 1_000,
+            at_war_with: Vec::new(),
+        });
+        living.clans.push(SimClan {
+            id: clan_b,
+            name: "Challenger".to_string(),
+            level: 5,
+            leader_id: 3,
+            members: vec![3, 4, 5],
+            founded_at: 1_000,
+            at_war_with: Vec::new(),
+        });
+        living.clans.push(SimClan {
+            id: clan_defender,
+            name: "RegisteredDefender".to_string(),
+            level: 5,
+            leader_id: 6,
+            members: vec![6, 7, 8, 9],
+            founded_at: 1_000,
+            at_war_with: Vec::new(),
+        });
+        let mut sieges = vec![CastleState {
+            id: castle_id,
+            name: "Gludio".to_string(),
+            starts_at: 10_000,
+            ends_at: 20_000,
+            active: true,
+            owner_clan_id: Some(clan_a),
+            attacker_clan_id: None,
+            tax_percent: 12,
+            treasury: 543_210,
+            registrations: vec![(clan_defender, "defender".to_string())],
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 100_000,
+            lead_ms: 10_000,
+            duration_ms: 10_000,
+            route: None,
+            route_requested: false,
+        }];
+        let mut cleared = Vec::new();
+        living.tick_sieges_with_castles(&cfg, Some(&store), 10_000, &mut sieges, &mut cleared, &[castle_id]);
+        assert_eq!(
+            sieges[0].attacker_clan_id,
+            Some(clan_b),
+            "registered defender clan must be skipped even with higher member count"
+        );
+        {
+            let st = store.lock().unwrap();
+            let regs = st.load_castle_siege_registrations().unwrap();
+            assert_eq!(
+                regs.get(&castle_id).map(Vec::as_slice),
+                Some(
+                    &[
+                        (clan_defender, "defender".to_string()),
+                        (clan_b, "attacker".to_string())
+                    ][..]
+                ),
+                "bot attacker registration must persist on activation"
+            );
+        }
+
+        // End of siege transfers ownership to Challenger, clears castle_functions,
+        // and preserves residence tax/treasury.
+        sieges[0].score = 3.0;
+        living.tick_sieges_with_castles(&cfg, Some(&store), 20_000, &mut sieges, &mut cleared, &[]);
+        assert_eq!(sieges[0].owner_clan_id, Some(clan_b));
+        assert!(
+            store
+                .lock()
+                .unwrap()
+                .fetch_castle_functions(i64::from(castle_id))
+                .unwrap()
+                .is_empty(),
+            "capture must clear old owner's castle_functions"
+        );
+
+        // Running finalize_ended_sieges + registration/battle-owner clear must NOT clobber owner or residence.
+        let mut sim = crate::game_server::WorldSim::new(cfg.clone(), 0);
+        sim.sieges = sieges;
+        let ended = crate::game_server::siege::finalize_ended_sieges(&mut sim, 20_000);
+        assert_eq!(ended, vec![castle_id]);
+        assert_eq!(sim.sieges[0].owner_clan_id, Some(clan_b));
+        assert_eq!(sim.sieges[0].tax_percent, 12);
+        assert_eq!(sim.sieges[0].treasury, 543_210);
+        {
+            let mut st = store.lock().unwrap();
+            st.save_castle_siege_registrations(i64::from(castle_id), &[]).unwrap();
+            st.clear_castle_battle_owners(i64::from(castle_id)).unwrap();
+            assert!(
+                st.load_castle_siege_registrations().unwrap().is_empty(),
+                "registrations must be cleared after finalize_ended_sieges"
+            );
+        }
+
+        // Boot hydration into fresh WorldSim restores exact owner and residence.
+        let mut reboot_sim = crate::game_server::WorldSim::new(cfg, 0);
+        crate::game_server::siege::ensure_castles_initialized(&mut reboot_sim, &store, 25_000);
+        let gludio = reboot_sim.sieges.iter().find(|c| c.id == castle_id).unwrap();
+        assert_eq!(gludio.owner_clan_id, Some(clan_b));
+        assert_eq!(gludio.tax_percent, 12);
+        assert_eq!(gludio.treasury, 543_210);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn l2_1_clan_wars_persist_sync_and_hydrate_directionally() {
+        let (dir, store, world) = temp_dir("l2_1_clan_wars");
+        let mut cfg = profession_config();
+        cfg.clan_simulation.enabled = true;
+        cfg.clan_wars.enabled = true;
+        let mut living = LivingWorld::default();
+        living.clans = vec![
+            SimClan {
+                id: 501,
+                name: "Alpha".to_string(),
+                level: 1,
+                leader_id: 1,
+                members: vec![1],
+                founded_at: 1_000,
+                at_war_with: Vec::new(),
+            },
+            SimClan {
+                id: 502,
+                name: "Beta".to_string(),
+                level: 1,
+                leader_id: 2,
+                members: vec![2],
+                founded_at: 1_000,
+                at_war_with: Vec::new(),
+            },
+            SimClan {
+                id: 503,
+                name: "Gamma".to_string(),
+                level: 1,
+                leader_id: 3,
+                members: vec![3],
+                founded_at: 1_000,
+                at_war_with: Vec::new(),
+            },
+        ];
+        // Pre-seed a one-sided war (900 -> 503) to verify strict directionality on hydration
+        // and that review_clans does not invent a reverse edge.
+        let mut player_clan_wars = HashSet::new();
+        store.lock().unwrap().declare_clan_war(900, 503, 1_500).unwrap();
+        player_clan_wars.insert((900, 503));
+        living.review_clans(&world, &cfg, &store, &mut player_clan_wars, 2_000);
+
+        let db_wars: std::collections::BTreeSet<(i64, i64)> = store
+            .lock()
+            .unwrap()
+            .fetch_all_clan_wars()
+            .unwrap()
+            .into_iter()
+            .collect();
+        assert!(db_wars.contains(&(501, 502)));
+        assert!(db_wars.contains(&(502, 501)));
+        assert!(db_wars.contains(&(900, 503)));
+        assert!(!db_wars.contains(&(503, 900)), "one-sided war must stay directional");
+        assert!(player_clan_wars.contains(&(501, 502)));
+        assert!(player_clan_wars.contains(&(502, 501)));
+
+        // Rehydrate into a fresh LivingWorld and confirm exact directional war lists.
+        let mut reboot = LivingWorld::default();
+        reboot.clans = vec![
+            SimClan { id: 501, name: "Alpha".to_string(), level: 1, leader_id: 1, members: vec![1], founded_at: 1_000, at_war_with: Vec::new() },
+            SimClan { id: 502, name: "Beta".to_string(), level: 1, leader_id: 2, members: vec![2], founded_at: 1_000, at_war_with: Vec::new() },
+            SimClan { id: 503, name: "Gamma".to_string(), level: 1, leader_id: 3, members: vec![3], founded_at: 1_000, at_war_with: Vec::new() },
+        ];
+        reboot.hydrate_clan_wars(&store);
+        assert!(reboot.clans[0].at_war_with.contains(&502));
+        assert!(reboot.clans[1].at_war_with.contains(&501));
+        assert!(
+            !reboot.clans[2].at_war_with.contains(&900),
+            "hydration must not mirror (900, 503) onto defender 503"
+        );
+        reboot.remove_clan_war_edge(501, 502);
+        assert!(!reboot.clans[0].at_war_with.contains(&502));
+        assert!(reboot.clans[1].at_war_with.contains(&501));
+        reboot.remove_clan_wars_for_clan(501);
+        assert!(reboot.clans.iter().all(|c| c.id != 501));
+        assert!(
+            reboot.clans.iter().all(|c| !c.at_war_with.contains(&501)),
+            "dissolved clan must be removed from surviving clans' at_war_with"
+        );
+        // Target clan cap: a clan already at 2 outgoing wars must not be selected as cb.
+        let mut capped = LivingWorld::default();
+        capped.clans = vec![
+            SimClan { id: 601, name: "A".to_string(), level: 1, leader_id: 1, members: vec![1], founded_at: 1_000, at_war_with: vec![700] },
+            SimClan { id: 602, name: "B".to_string(), level: 1, leader_id: 2, members: vec![2], founded_at: 1_000, at_war_with: vec![701, 702] },
+        ];
+        let mut capped_wars = HashSet::new();
+        capped.review_clans(&world, &cfg, &store, &mut capped_wars, 3_000);
+        assert!(capped.clans[0].at_war_with.len() == 1 && capped.clans[1].at_war_with.len() == 2);
+        assert!(capped_wars.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn l2_1_raid_bosses_exclude_grand_bosses_and_persist_respawns() {
+        let (dir, store, _world) = temp_dir("l2_1_raid_bosses");
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+        let bosses = build_raid_bosses(&world, 10_000);
+        assert!(!bosses.is_empty(), "expected cold raid bosses in C4 data");
+        let grand_collisions: Vec<u32> = bosses
+            .iter()
+            .map(|b| b.npc_id)
+            .filter(|&id| l2_world_data::spawn::grand_boss_respawn_hours(id).is_some())
+            .collect();
+        assert!(
+            grand_collisions.is_empty(),
+            "build_raid_bosses must exclude all 7 hot Grand Bosses: {grand_collisions:?}"
+        );
+
+        let cold_boss_a = bosses[0].npc_id;
+        let cold_boss_b = bosses[1].npc_id;
+        let grand_boss_id = l2_world_data::spawn::QUEEN_ANT_SELF_ID;
+
+        // Kill cold_boss_a via review_raids -> persists exact respawn_at_ms.
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.opportunistic_raids_enabled = false;
+        let mut living = LivingWorld::default();
+        living.raid_bosses = vec![
+            RaidBossSim {
+                npc_id: cold_boss_a,
+                name: "ColdA".to_string(),
+                level: 30,
+                max_hp: 100.0,
+                hp: 100.0,
+                x: 0,
+                y: 0,
+                z: 0,
+                alive: true,
+                respawn_at_ms: 0,
+                respawn_ms: 60_000,
+            },
+            RaidBossSim {
+                npc_id: cold_boss_b,
+                name: "ColdB".to_string(),
+                level: 30,
+                max_hp: 100.0,
+                hp: 100.0,
+                x: 0,
+                y: 0,
+                z: 0,
+                alive: true,
+                respawn_at_ms: 0,
+                respawn_ms: 60_000,
+            },
+        ];
+        living.raid_fights.push(RaidFight {
+            boss_idx: 0,
+            party_id: "none".to_string(),
+            finish_at_ms: 5_000,
+        });
+        living.review_raids(&world, &cfg, &store, 10_000);
+        assert!(!living.raid_bosses[0].alive);
+        assert_eq!(living.raid_bosses[0].respawn_at_ms, 70_000);
+        {
+            let st = store.lock().unwrap();
+            assert_eq!(st.load_raid_boss_respawns().unwrap(), vec![(cold_boss_a, 70_000)]);
+            // Seed an expired cold boss row and a Grand Boss row.
+            st.save_raid_boss_respawn(cold_boss_b, 9_000, 1_000).unwrap();
+            st.save_raid_boss_respawn(grand_boss_id, 999_999, 1_000).unwrap();
+        }
+
+        // Hydrate into a fresh LivingWorld at now=10_000:
+        // - cold_boss_a stays dead with exact respawn_at_ms=70_000
+        // - cold_boss_b stays alive and its expired row is deleted
+        // - Queen Ant row is left untouched for hot npc_world
+        let mut reboot = LivingWorld::default();
+        reboot.raid_bosses = build_raid_bosses(&world, 10_000);
+        reboot.hydrate_raid_boss_respawns(&store, 10_000);
+        let a = reboot.raid_bosses.iter().find(|b| b.npc_id == cold_boss_a).unwrap();
+        assert!(!a.alive);
+        assert_eq!(a.hp, 0.0);
+        assert_eq!(a.respawn_at_ms, 70_000);
+        let b = reboot.raid_bosses.iter().find(|b| b.npc_id == cold_boss_b).unwrap();
+        assert!(b.alive);
+        let rows: std::collections::BTreeMap<u32, i64> = store
+            .lock()
+            .unwrap()
+            .load_raid_boss_respawns()
+            .unwrap()
+            .into_iter()
+            .collect();
+        assert_eq!(rows.get(&cold_boss_a), Some(&70_000));
+        assert!(!rows.contains_key(&cold_boss_b), "expired cold boss row must be pruned");
+        assert_eq!(rows.get(&grand_boss_id), Some(&999_999), "Grand Boss row must remain owned by hot world");
+
+        // Respawning cold_boss_a via review_raids deletes its persisted row.
+        reboot.review_raids(&world, &cfg, &store, 70_000);
+        let a_after = reboot.raid_bosses.iter().find(|b| b.npc_id == cold_boss_a).unwrap();
+        assert!(a_after.alive);
+        assert!(reboot.pending_rb_deletes.is_empty());
+        assert!(reboot.pending_rb_saves.is_empty());
+        let rows_after: std::collections::BTreeMap<u32, i64> = store
+            .lock()
+            .unwrap()
+            .load_raid_boss_respawns()
+            .unwrap()
+            .into_iter()
+            .collect();
+        assert!(!rows_after.contains_key(&cold_boss_a));
+        assert_eq!(rows_after.get(&grand_boss_id), Some(&999_999));
+
+        // Retry queue: queued save/delete survives a transient failure and drains on the next tick.
+        reboot.pending_rb_saves.insert(cold_boss_a, (140_000, 80_000));
+        reboot.review_raids(&world, &cfg, &store, 80_000);
+        assert!(reboot.pending_rb_saves.is_empty());
+        let rows_retry: std::collections::BTreeMap<u32, i64> = store
+            .lock()
+            .unwrap()
+            .load_raid_boss_respawns()
+            .unwrap()
+            .into_iter()
+            .collect();
+        assert_eq!(rows_retry.get(&cold_boss_a), Some(&140_000));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn make_test_bot_clan_in_db(
+        world: &LoadedWorldData,
+        store: &Arc<Mutex<WorldStore>>,
+        living: &mut LivingWorld,
+        seq: u64,
+        clan_name: &str,
+        clan_level: i32,
+        adena: i64,
+        phase: &str,
+        now_ms: i64,
+    ) -> (i64, i64) {
+        let mut leader = make_bot(world, &[], store, seq, "human", 0, Some(50), now_ms, 78)
+            .expect("create bot leader");
+        leader.adena = adena;
+        leader.phase = phase.to_string();
+        let lid = leader.id;
+        let clan_id = {
+            let mut st = store.lock().unwrap();
+            st.upsert_bot_life_states(&[bot_life_row(&leader, now_ms)])
+                .expect("seed bot_life_state");
+            let cid = st.create_clan(clan_name, lid).expect("create clan").id;
+            if clan_level > 0 {
+                assert!(
+                    st.level_up_bot_clan_atomic(cid, 0, clan_level, lid, leader.sp, adena)
+                        .unwrap()
+                );
+            }
+            cid
+        };
+        leader.clan_id = clan_id;
+        living.add_bot(leader);
+        living.clans.push(SimClan {
+            id: clan_id,
+            name: clan_name.to_string(),
+            level: clan_level,
+            leader_id: lid,
+            members: vec![lid],
+            founded_at: now_ms,
+            at_war_with: Vec::new(),
+        });
+        (clan_id, lid)
+    }
+
+    fn make_test_clan_hall_def(id: i64, name: &str, minimum_bid: i64, weekly_rent: i64) -> ClanHallDef {
+        ClanHallDef {
+            id,
+            name: name.to_string(),
+            town: "Dion".to_string(),
+            grade: 1,
+            auctionable: true,
+            minimum_bid,
+            weekly_rent,
+            spawn: (0, 0, 0),
+            bounds: None,
+            manager_ids: Vec::new(),
+            doorman_ids: Vec::new(),
+        }
+    }
+
+    fn open_test_hall_row(hall_id: i64, minimum_bid: i64, auction_end_at: i64) -> ClanHallRow {
+        ClanHallRow {
+            hall_id,
+            owner_clan_id: 0,
+            state: 1,
+            auction_end_at,
+            minimum_bid,
+            deposit: 0,
+            rent_due_at: 0,
+            cost_fail: 0,
+            auto_sell_flag: false,
+            auto_sell_at: 0,
+            last_cancel_at: 0,
+            round: 0,
+            door_open: false,
+            hp_level: 0,
+            mp_level: 0,
+            exp_level: 0,
+            support_level: 0,
+            teleport_level: 0,
+            item_level: 0,
+            service_due_at: 0,
+            next_rent_retry_at: 0,
+        }
+    }
+
+    fn bot_life_adena_in_db(store: &Arc<Mutex<WorldStore>>, char_id: i64) -> i64 {
+        store
+            .lock()
+            .unwrap()
+            .load_bot_life_states()
+            .into_iter()
+            .find(|r| r.character_id == char_id)
+            .expect("bot_life_state row")
+            .adena
+    }
+
+    fn count_cwh_adena_rows_in_db(db_path: &std::path::Path, clan_id: i64) -> (i64, i64) {
+        let conn = rusqlite::Connection::open_with_flags(
+            db_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        conn.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM clan_warehouse_items \
+             WHERE clanId = ?1 AND selfId = 57 AND amount > 0",
+            [clan_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn l2_2_bot_adena_transfer_reconcile_and_cwh_conservation() {
+        let (dir, store, world) = temp_dir("l2_2_cwh_conserve");
+        let db_path = dir.join("world.sqlite");
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        let now_ms = 1_700_000_000_000_i64;
+        let start_adena = 30_000_000_i64;
+        let (clan_id, lid) = make_test_bot_clan_in_db(
+            &world,
+            &store,
+            &mut living,
+            1,
+            "CwhAlpha",
+            2,
+            start_adena,
+            "cold",
+            now_ms,
+        );
+        let (lv1_clan_id, lv1_lid) = make_test_bot_clan_in_db(
+            &world,
+            &store,
+            &mut living,
+            2,
+            "CwhLvOne",
+            1,
+            30_000_000,
+            "cold",
+            now_ms,
+        );
+        let (_hot_clan_id, hot_lid) = make_test_bot_clan_in_db(
+            &world,
+            &store,
+            &mut living,
+            3,
+            "CwhHotOne",
+            2,
+            30_000_000,
+            "hot",
+            now_ms,
+        );
+
+        // Zero-mint check: over-transfer fails cleanly and leaves balances unchanged.
+        {
+            let mut st = store.lock().unwrap();
+            assert!(
+                st.transfer_bot_adena_to_items_atomic(lid, start_adena + 1, None, now_ms)
+                    .is_err()
+            );
+            assert_eq!(st.bot_items_adena_total(lid), 0);
+            // Persist-window snapshot check: live cold-hunt earnings not yet flushed to SQLite
+            // sync safely inside the same IMMEDIATE transaction before debiting.
+            let snap_post = st
+                .transfer_bot_adena_to_items_atomic(lid, 10_000, Some(start_adena + 50_000), now_ms)
+                .unwrap()
+                .unwrap();
+            assert_eq!(snap_post, start_adena + 40_000);
+            assert_eq!(st.bot_items_adena_total(lid), 10_000);
+            let (snap_reconciled, snap_drained) = st
+                .reconcile_bot_items_adena_to_life_atomic(lid, now_ms)
+                .unwrap()
+                .unwrap();
+            assert_eq!(snap_drained, 10_000);
+            assert_eq!(snap_reconciled, start_adena + 50_000);
+            // Reset DB back to start_adena for the deterministic fee-conservation check below.
+            st.upsert_bot_life_states(&[bot_life_row(&living.bots[living.by_id[&lid]], now_ms)])
+                .unwrap();
+            // Stale-phase guard: DB phase="hot" with snapshot must defer (Ok(None))
+            // without debiting stale DB adena or overwriting memory (both higher and lower).
+            let hot_db_before = bot_life_adena_in_db_conn(&st, hot_lid);
+            for live_snap in [hot_db_before + 500_000, hot_db_before.saturating_sub(500_000)] {
+                assert_eq!(
+                    st.transfer_bot_adena_to_items_atomic(hot_lid, 50_000, Some(live_snap), now_ms)
+                        .unwrap(),
+                    None,
+                    "snapshot transfer while DB phase=='hot' must defer cleanly"
+                );
+                assert_eq!(bot_life_adena_in_db_conn(&st, hot_lid), hot_db_before);
+                assert_eq!(st.bot_items_adena_total(hot_lid), 0);
+            }
+            // Hot bot items(57) are never drained by reconcile.
+            let _ = st
+                .transfer_bot_adena_to_items_atomic(hot_lid, 50_000, None, now_ms)
+                .unwrap();
+            let (hot_db, hot_drained) = st
+                .reconcile_bot_items_adena_to_life_atomic(hot_lid, now_ms)
+                .unwrap()
+                .unwrap();
+            assert_eq!(hot_drained, 0);
+            assert_eq!(hot_db, 30_000_000 - 50_000);
+            assert_eq!(st.bot_items_adena_total(hot_lid), 50_000);
+            // Non-bot / missing character returns Ok(None).
+            assert!(
+                st.transfer_bot_adena_to_items_atomic(999_999_999, 100, None, now_ms)
+                    .unwrap()
+                    .is_none()
+            );
+            assert!(
+                st.reconcile_bot_items_adena_to_life_atomic(999_999_999, now_ms)
+                    .unwrap()
+                    .is_none()
+            );
+            // Rollback check: transferring to items and reconciling restores 100% with 0 stranded.
+            let _ = st
+                .transfer_bot_adena_to_items_atomic(lid, 123_456, None, now_ms)
+                .unwrap();
+            assert_eq!(st.bot_items_adena_total(lid), 123_456);
+            let (reconciled, drained) = st
+                .reconcile_bot_items_adena_to_life_atomic(lid, now_ms)
+                .unwrap()
+                .unwrap();
+            assert_eq!(drained, 123_456);
+            assert_eq!(reconciled, start_adena);
+            assert_eq!(st.bot_items_adena_total(lid), 0);
+        }
+
+        // Run TWO CWH reviews to verify stack merging (1 row, 0 duplicates) and exact fee accounting.
+        let mut cfg = profession_config();
+        cfg.clan_simulation.enabled = true;
+        living.review_clan_warehouses(&world, &cfg, &store, now_ms);
+        living.review_clan_warehouses(&world, &cfg, &store, now_ms + 120_000);
+
+        let db_life = bot_life_adena_in_db(&store, lid);
+        let items_rem = store.lock().unwrap().bot_items_adena_total(lid);
+        let (cwh_rows, cwh_sum) = count_cwh_adena_rows_in_db(&db_path, clan_id);
+        assert_eq!(cwh_rows, 1, "repeated CWH deposits must merge into 1 adena stack");
+        assert!(cwh_sum > 0);
+        assert_eq!(items_rem, 0, "no adena may remain stranded in items(57)");
+        assert_eq!(
+            db_life + items_rem + cwh_sum + 2 * WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+            start_adena,
+            "exact adena conservation across bot_life_state + items(57) + CWH + C4 slot fee"
+        );
+        assert_eq!(living.bots[living.by_id[&lid]].adena, db_life);
+
+        // Level 1 clan and hot bot leader must NOT deposit.
+        let (lv1_rows, _) = count_cwh_adena_rows_in_db(&db_path, lv1_clan_id);
+        assert_eq!(lv1_rows, 0, "level 1 clan must not deposit to CWH");
+        assert_eq!(bot_life_adena_in_db(&store, lv1_lid), 30_000_000);
+        let (hot_rows, hot_cwh_sum) = count_cwh_adena_rows_in_db(&db_path, _hot_clan_id);
+        assert_eq!((hot_rows, hot_cwh_sum), (0, 0), "hot bot clan must not deposit to CWH");
+
+        // Player -> bot-leader Adena gift trade routes cleanly into bot_life_state.adena
+        // (zero duplicate balance left in items(57), zero 2x mint on on_clan_hall_tick/CWH review).
+        {
+            let mut st = store.lock().unwrap();
+            st.ensure_account("headless_gift_1", "test_pw")
+                .expect("create player account");
+            let player_id = st
+                .create_character(crate::persistence::NewCharacterSpec {
+                    username: "headless_gift_1".to_string(),
+                    name: "GiftPlayer1".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .expect("create player")
+                .id;
+            let gift_amount = 500_000_i64;
+            st.insert_adena_stack_for_test(player_id, gift_amount);
+            let (player_adena_id, _) = st
+                .bot_items_adena_row_for_deposit(player_id, gift_amount)
+                .expect("player adena row");
+            let bot_before = bot_life_adena_in_db_conn(&st, lid);
+            let credited = st
+                .settle_player_to_bot_trade(
+                    player_id,
+                    lid,
+                    &[crate::persistence::PlayerTradeLineSpec {
+                        object_id: player_adena_id,
+                        self_id: 57,
+                        amount: gift_amount,
+                        expected_enchant: 0,
+                        stackable: true,
+                    }],
+                    100_000.0,
+                    now_ms + 130_000,
+                )
+                .expect("player->bot adena trade");
+            assert_eq!(credited, Some((bot_before + gift_amount, gift_amount)));
+            living.bots[living.by_id[&lid]].adena = living.bots[living.by_id[&lid]]
+                .adena
+                .saturating_add(gift_amount);
+            assert_eq!(st.bot_items_adena_total(player_id), 0);
+            assert_eq!(st.bot_items_adena_total(lid), 0, "gift adena must not remain duplicated in items(57)");
+            drop(st);
+            living.on_clan_hall_tick(&world, &store, now_ms + 131_000);
+            assert_eq!(
+                bot_life_adena_in_db(&store, lid) + cwh_sum + 2 * WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+                start_adena + gift_amount,
+                "player->bot adena trade + on_clan_hall_tick must never duplicate adena"
+            );
+            assert_eq!(
+                living.bots[living.by_id[&lid]].adena,
+                bot_life_adena_in_db(&store, lid)
+            );
+        }
+
+        // Failed deposit rollback test: temporarily drop clan level in SQLite to 0 -> CWH
+        // rejects with OwnerChanged and rollback restores leader's adena with zero stranded.
+        let before_fail_mem = living.bots[living.by_id[&lid]].adena;
+        let before_fail_db = bot_life_adena_in_db(&store, lid);
+        store
+            .lock()
+            .unwrap()
+            .level_up_bot_clan_atomic(clan_id, 2, 0, lid, living.bots[living.by_id[&lid]].sp, before_fail_db)
+            .unwrap();
+        living.review_clan_warehouses(&world, &cfg, &store, now_ms + 240_000);
+        assert_eq!(bot_life_adena_in_db(&store, lid), before_fail_db);
+        assert_eq!(living.bots[living.by_id[&lid]].adena, before_fail_mem);
+        assert_eq!(store.lock().unwrap().bot_items_adena_total(lid), 0);
+        assert_eq!(count_cwh_adena_rows_in_db(&db_path, clan_id).1, cwh_sum);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn bot_life_adena_in_db_conn(st: &WorldStore, char_id: i64) -> i64 {
+        st.load_bot_life_states()
+            .into_iter()
+            .find(|r| r.character_id == char_id)
+            .expect("bot_life_state row")
+            .adena
+    }
+
+    #[test]
+    fn l2_2_bot_ch_bidding_guards_settle_refund_and_rent_prefund() {
+        let (dir, store, _world) = temp_dir("l2_2_ch_settle");
+        let db_path = dir.join("world.sqlite");
+        let hall_id = 31_i64;
+        let min_bid = 8_000_000_i64;
+        let weekly_rent = 200_000_i64;
+        let mut world_val = LoadedWorldData::minimal_builtin();
+        world_val.clan_halls = vec![make_test_clan_hall_def(
+            hall_id,
+            "The Atramental Barracks",
+            min_bid,
+            weekly_rent,
+        )];
+        let world = Arc::new(world_val);
+        store.lock().unwrap().set_world_data(Arc::clone(&world));
+        let now_ms = 1_700_000_000_000_i64;
+        let now_sec = now_ms / 1000;
+        let end_sec = now_sec + 7 * 86_400;
+        store
+            .lock()
+            .unwrap()
+            .upsert_clan_hall(&open_test_hall_row(hall_id, min_bid, end_sec))
+            .unwrap();
+
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        let start_a = 40_000_000_i64;
+        let start_b = 40_000_000_i64;
+        let start_poor = 17_000_000_i64; // 50% -> ~8M (< 8.4M reserve threshold)
+        let (clan_a, lid_a) = make_test_bot_clan_in_db(
+            &world, &store, &mut living, 1, "BidClanA", 2, start_a, "cold", now_ms,
+        );
+        let (clan_b, lid_b) = make_test_bot_clan_in_db(
+            &world, &store, &mut living, 2, "BidClanB", 2, start_b, "cold", now_ms,
+        );
+        let (clan_poor, lid_poor) = make_test_bot_clan_in_db(
+            &world, &store, &mut living, 3, "BidPoor", 2, start_poor, "cold", now_ms,
+        );
+        let (clan_lv1, _lid_lv1) = make_test_bot_clan_in_db(
+            &world, &store, &mut living, 4, "BidLvOne", 1, 40_000_000, "cold", now_ms,
+        );
+        let (clan_dissolving, _lid_dissolving) = make_test_bot_clan_in_db(
+            &world, &store, &mut living, 5, "BidDissolve", 2, 40_000_000, "cold", now_ms,
+        );
+        // Fund clans via real CWH deposits.
+        let mut cfg = profession_config();
+        cfg.clan_simulation.enabled = true;
+        living.review_clan_warehouses(&world, &cfg, &store, now_ms);
+        // Mark clan_dissolving as dissolving AFTER deposit so it must be rejected from bidding.
+        store
+            .lock()
+            .unwrap()
+            .schedule_clan_dissolve(
+                clan_dissolving,
+                _lid_dissolving,
+                now_ms,
+                now_sec + 7 * 86_400,
+                now_sec + 86_400,
+            )
+            .unwrap()
+            .unwrap();
+
+        // Verify clan_poor's CWH balance is below min_bid + 2*weekly_rent (8_400_000).
+        let poor_life_before = bot_life_adena_in_db(&store, lid_poor);
+        let poor_cwh_before = count_cwh_adena_rows_in_db(&db_path, clan_poor).1;
+        assert!(poor_cwh_before < min_bid + 2 * weekly_rent);
+
+        // Trigger CH review: clan_a bids 8M, clan_b outbids to 8.5M; clan_poor, clan_lv1, and dissolving clan do not bid.
+        living.review_clan_halls(&world, &cfg, &store, now_ms + 1_000);
+        let bids = store.lock().unwrap().clan_hall_bids(hall_id);
+        assert_eq!(bids.len(), 2, "both eligible wealthy clans should compete on hall 31");
+        assert_eq!(bids[0].clan_id, clan_b);
+        assert_eq!(bids[0].amount, 8_500_000);
+        assert_eq!(bids[1].clan_id, clan_a);
+        assert_eq!(bids[1].amount, 8_000_000);
+        assert!(!store.lock().unwrap().clan_hall_has_bid_for_clan(clan_poor));
+        assert!(!store.lock().unwrap().clan_hall_has_bid_for_clan(clan_lv1));
+        assert!(!store.lock().unwrap().clan_hall_has_bid_for_clan(clan_dissolving));
+        assert_eq!(bot_life_adena_in_db(&store, lid_poor), poor_life_before);
+        assert_eq!(count_cwh_adena_rows_in_db(&db_path, clan_poor).1, poor_cwh_before);
+
+        // Failed atomic CH bid custody check: attempting an invalid low/over-reserve bid
+        // via place_clan_hall_bid_from_cwh_atomic must leave CWH intact and items(57) at 0.
+        {
+            let mut st = store.lock().unwrap();
+            let (poor_wh_id, _, _) = st.bot_cwh_adena_row(clan_poor).unwrap();
+            assert!(
+                st.place_clan_hall_bid_from_cwh_atomic(
+                    hall_id, min_bid, weekly_rent, clan_poor, lid_poor, poor_wh_id, min_bid, now_sec, now_ms
+                )
+                .is_err()
+            );
+            assert_eq!(st.bot_items_adena_total(lid_poor), 0, "failed bid must never leak CWH funds into leader items(57)");
+            assert_eq!(bot_life_adena_in_db_conn(&st, lid_poor), poor_life_before);
+        }
+        assert_eq!(count_cwh_adena_rows_in_db(&db_path, clan_poor).1, poor_cwh_before);
+
+        // Second review must NOT place a duplicate/multi bid for clan_a or clan_b even with a second open hall.
+        let hall2_id = 32_i64;
+        let mut world2_val = LoadedWorldData::minimal_builtin();
+        world2_val.clan_halls = vec![
+            make_test_clan_hall_def(hall_id, "The Atramental Barracks", min_bid, weekly_rent),
+            make_test_clan_hall_def(hall2_id, "The Scarlet Barracks", min_bid, weekly_rent),
+        ];
+        let world = Arc::new(world2_val);
+        store.lock().unwrap().set_world_data(Arc::clone(&world));
+        store
+            .lock()
+            .unwrap()
+            .upsert_clan_hall(&open_test_hall_row(hall2_id, min_bid, end_sec))
+            .unwrap();
+        living.review_clan_halls(&world, &cfg, &store, now_ms + 2_000);
+        assert!(
+            store.lock().unwrap().clan_hall_bids(hall2_id).is_empty(),
+            "clan_hall_multi_bid_blocked must stop clans holding an active bid from bidding elsewhere"
+        );
+
+        // Pre-settlement conservation check for both clans.
+        let cwh_a_pre = count_cwh_adena_rows_in_db(&db_path, clan_a).1;
+        let cwh_b_pre = count_cwh_adena_rows_in_db(&db_path, clan_b).1;
+        assert_eq!(
+            bot_life_adena_in_db(&store, lid_a)
+                + cwh_a_pre
+                + 8_000_000
+                + WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+            start_a
+        );
+        assert_eq!(
+            bot_life_adena_in_db(&store, lid_b)
+                + cwh_b_pre
+                + 8_500_000
+                + WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+            start_b
+        );
+
+        // Mixed player + bot auction check: a player's outbid refund in items(57) must NOT be touched by on_clan_hall_tick.
+        let (player_clan_id, player_leader_id) = {
+            let mut st = store.lock().unwrap();
+            st.ensure_account("headless_ch_p1", "test_pw")
+                .expect("create player leader account");
+            let pl = st
+                .create_character(crate::persistence::NewCharacterSpec {
+                    username: "headless_ch_p1".to_string(),
+                    name: "PlayerChLead".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .expect("create player leader")
+                .id;
+            let pc = st.create_clan("PlayerChClan", pl).expect("create player clan").id;
+            st.set_clan_level(pc, 2).unwrap();
+            st.insert_adena_stack_for_test(pl, 8_100_000);
+            let hrow = st.clan_hall_by_id(hall_id).unwrap();
+            st.place_clan_hall_bid_atomic(&hrow, pc, pl, 8_100_000, 0, now_sec + 10)
+                .expect("player competing bid");
+            (pc, pl)
+        };
+        let _ = player_clan_id;
+
+        // Settle through the REAL `clan_hall::tick_clan_halls` at (auctionEndAt + 60) * 1000.
+        let settle_ms = (end_sec + 60) * 1000;
+        let (_ws_tmp, ws_rt) = crate::game_server::clan::tests::setup_clan_runtime("l2_2_ch_ws");
+        let mut ws = ws_rt.state.lock().unwrap();
+        ws.sim.next_clan_hall_tick_ms = 0;
+        assert!(crate::game_server::clan_hall::tick_clan_halls(
+            &world, &store, &mut ws, settle_ms
+        ));
+
+        let hall_after = store.lock().unwrap().clan_hall_by_id(hall_id).unwrap();
+        assert_eq!(hall_after.owner_clan_id, clan_b);
+        assert_eq!(hall_after.state, 0);
+        assert_eq!(hall_after.auction_end_at, 0);
+        assert!(store.lock().unwrap().clan_hall_bids(hall_id).is_empty());
+        // Outbid losers clan_a (bot) and player_clan (human) received refunds in items(57).
+        assert_eq!(store.lock().unwrap().bot_items_adena_total(lid_a), 8_000_000);
+        assert_eq!(store.lock().unwrap().bot_items_adena_total(player_leader_id), 8_100_000);
+
+        // on_clan_hall_tick reconciles loser clan_a's 8M refund back to bot_life_state.adena + bot.adena,
+        // while leaving the human player's 8.1M items(57) refund completely untouched.
+        living.on_clan_hall_tick(&world, &store, settle_ms);
+        assert_eq!(store.lock().unwrap().bot_items_adena_total(lid_a), 0);
+        assert_eq!(
+            store.lock().unwrap().bot_items_adena_total(player_leader_id),
+            8_100_000,
+            "on_clan_hall_tick must never touch a human player's items(57) refund"
+        );
+        assert_eq!(
+            bot_life_adena_in_db(&store, lid_a) + cwh_a_pre + WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+            start_a,
+            "losing bidder must recover full bid with exact conservation"
+        );
+        assert_eq!(living.bots[living.by_id[&lid_a]].adena, bot_life_adena_in_db(&store, lid_a));
+
+        // Winner clan_b owns hall_id and must NOT place a second bid on hall2_id,
+        // while outbid loser clan_a (owning nothing, with >= 8.4M left in CWH) bids on rolled-over hall2_id.
+        living.review_clan_halls(&world, &cfg, &store, settle_ms + 1_000);
+        let h2_bids = store.lock().unwrap().clan_hall_bids(hall2_id);
+        assert!(
+            h2_bids.iter().all(|b| b.clan_id != clan_b),
+            "already-owning clan_b must not bid on another hall: {h2_bids:?}"
+        );
+        assert!(
+            h2_bids.iter().any(|b| b.clan_id == clan_a && b.amount == min_bid),
+            "outbid loser clan_a should be eligible to bid on rolled-over hall2_id: {h2_bids:?}"
+        );
+
+        // Imminent weekly rent prefund stays in items(57) across on_clan_hall_tick and pays rent cleanly.
+        let rent_prefund_ms = (hall_after.rent_due_at - 3_600) * 1000;
+        living.review_clan_halls(&world, &cfg, &store, rent_prefund_ms);
+        assert_eq!(store.lock().unwrap().bot_items_adena_total(lid_b), weekly_rent);
+        living.on_clan_hall_tick(&world, &store, rent_prefund_ms);
+        assert_eq!(
+            store.lock().unwrap().bot_items_adena_total(lid_b),
+            weekly_rent,
+            "on_clan_hall_tick must preserve imminent weekly-rent prefund"
+        );
+        ws.sim.next_clan_hall_tick_ms = 0;
+        let rent_due_ms = (hall_after.rent_due_at + 10) * 1000;
+        assert!(crate::game_server::clan_hall::tick_clan_halls(
+            &world, &store, &mut ws, rent_due_ms
+        ));
+        let hall_after_rent = store.lock().unwrap().clan_hall_by_id(hall_id).unwrap();
+        assert_eq!(hall_after_rent.owner_clan_id, clan_b);
+        assert_eq!(hall_after_rent.rent_due_at, hall_after.rent_due_at + 7 * 86_400);
+        assert_eq!(store.lock().unwrap().bot_items_adena_total(lid_b), 0);
+        let cwh_b_post = count_cwh_adena_rows_in_db(&db_path, clan_b).1;
+        assert_eq!(
+            bot_life_adena_in_db(&store, lid_b)
+                + cwh_b_post
+                + 8_500_000
+                + weekly_rent
+                + WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+            start_b,
+            "exact conservation across CWH deposit, winning bid, settlement, and weekly rent"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bot_enchant_rules_atomic_break_guards_and_reload_persistence() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2_bot_enchant_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("bot_enchant.sqlite");
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = Arc::new(
+            LoadedWorldData::load_from_dir(&data_dir)
+                .expect("load real C4 world data for enchant test"),
+        );
+        let (mut raw_store, _) = WorldStore::open(&db_path).expect("open store");
+        raw_store.set_world_data(Arc::clone(&world));
+        let store = Arc::new(Mutex::new(raw_store));
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        let now_ms = 1_750_000_000_000i64;
+        let mut cfg = profession_config();
+        cfg.bot_population.enabled = true;
+
+        // Resolve real D/C weapons & full-body armor dynamically from loaded C4 world data.
+        let pick_item = |grade: &str, kind_prefix: &str, full_body: bool| -> (u32, String, i64, u32) {
+            let mut found: Vec<(u32, String, i64, u32)> = world
+                .item_wire
+                .iter()
+                .filter_map(|(&id, wire)| {
+                    if id == 0 || wire.stackable {
+                        return None;
+                    }
+                    if crate::game_server::olympiad::is_hero_weapon_unenchantable(id)
+                        || crate::game_server::olympiad::is_hero_circlet(id)
+                        || crate::game_server::olympiad::is_noblesse_tiara(id)
+                        || l2_bot_economy_core::craft_shop_enchant::is_enchant_immune_item(id as i32)
+                    {
+                        return None;
+                    }
+                    let meta = world.static_world.get_item_meta(id)?;
+                    if !meta.rank.eq_ignore_ascii_case(grade) || !meta.kind.starts_with(kind_prefix) {
+                        return None;
+                    }
+                    if full_body && wire.slot != 15 {
+                        return None;
+                    }
+                    if !full_body && kind_prefix.starts_with("Armor.") && wire.slot != 10 {
+                        return None;
+                    }
+                    let tmpl = world.static_world.get_item(id)?;
+                    if !(tmpl.price.is_finite() && tmpl.price >= 1.0) || tmpl.cristals == 0 {
+                        return None;
+                    }
+                    Some((id, wire.name.clone(), tmpl.price.round() as i64, tmpl.cristals))
+                })
+                .collect();
+            found.sort_by_key(|row| row.0);
+            found.into_iter().next().expect("find matching C4 item")
+        };
+
+        let (d_wpn_id, d_wpn_name, d_wpn_price, d_wpn_crystals) = pick_item("D", "Weapon.", false);
+        let (d_full_id, d_full_name, _d_full_price, _d_full_crystals) = pick_item("D", "Armor.", true);
+        let (c_mage_id, c_mage_name, _c_mage_price, _c_mage_crystals) = world
+            .item_wire
+            .iter()
+            .filter_map(|(&id, wire)| {
+                let meta = world.static_world.get_item_meta(id)?;
+                let tmpl = world.static_world.get_item(id)?;
+                if !meta.rank.eq_ignore_ascii_case("C") || !meta.kind.starts_with("Weapon.") {
+                    return None;
+                }
+                if !is_magic_weapon(
+                    id,
+                    crate::game_server::packets::rules_weapon_kind_id(&meta.kind),
+                    tmpl.p_atk,
+                    tmpl.m_atk,
+                ) {
+                    return None;
+                }
+                Some((id, wire.name.clone(), tmpl.price.round() as i64, tmpl.cristals))
+            })
+            .min_by_key(|row| row.0)
+            .expect("find C-grade magic weapon");
+        let (ng_wpn_id, ng_wpn_name) = (10u32, "Dagger".to_string());
+
+        // 1. Validate scroll matching rejects NG items, mismatched grades, and mismatched categories.
+        let d_wpn_scroll = resolve_scroll(955).expect("D weapon scroll");
+        let d_arm_scroll = resolve_scroll(956).expect("D armor scroll");
+        assert!(!valid_enchant_target(
+            Some(ItemCategory::Weapon),
+            EnchantGrade::None,
+            ng_wpn_id as i32,
+            1.0,
+            d_wpn_scroll
+        ));
+        assert!(!valid_enchant_target(
+            Some(ItemCategory::Weapon),
+            EnchantGrade::C,
+            c_mage_id as i32,
+            1.0,
+            d_wpn_scroll
+        ));
+        assert!(!valid_enchant_target(
+            Some(ItemCategory::Armor),
+            EnchantGrade::D,
+            d_full_id as i32,
+            1.0,
+            d_wpn_scroll
+        ));
+        assert!(valid_enchant_target(
+            Some(ItemCategory::Weapon),
+            EnchantGrade::D,
+            d_wpn_id as i32,
+            1.0,
+            d_wpn_scroll
+        ));
+        assert!(valid_enchant_target(
+            Some(ItemCategory::Armor),
+            EnchantGrade::D,
+            d_full_id as i32,
+            1.0,
+            d_arm_scroll
+        ));
+
+        // Real scroll prices come directly from data/Items/Others/others.json.
+        assert_eq!(bot_enchant_scroll_price(&world, 955), 50_000);
+        assert_eq!(bot_enchant_scroll_price(&world, 956), 6_000);
+        assert_eq!(bot_enchant_scroll_price(&world, 951), 110_000);
+        assert_eq!(bot_enchant_scroll_price(&world, 952), 15_000);
+
+        // Create test bots (cold, hot, seated shop, low-adena, C-grade mage).
+        let spawn_bot = |living: &mut LivingWorld, seq: u64, level: i32, phase: &str, adena: i64| -> i64 {
+            let mut b = make_bot(&world, &[], &store, seq, "human", seq, Some(level), now_ms, 78)
+                .expect("create bot");
+            b.phase = phase.to_string();
+            b.adena = adena;
+            b.activity = "hunting".to_string();
+            let id = b.id;
+            {
+                let mut st = store.lock().unwrap();
+                st.upsert_bot_life_states(&[bot_life_row(&b, now_ms)]).unwrap();
+            }
+            // Remove provisioned items so each test bot's inventory is explicit and exact.
+            rusqlite::Connection::open(&db_path)
+                .unwrap()
+                .execute("DELETE FROM items WHERE characterId = ?1", rusqlite::params![id])
+                .unwrap();
+            living.add_bot(b);
+            id
+        };
+        let cold_id = spawn_bot(&mut living, 10, 35, "cold", 5_000_000);
+        let hot_id = spawn_bot(&mut living, 11, 35, "hot", 5_000_000);
+        let shop_id = spawn_bot(&mut living, 12, 35, "cold", 5_000_000);
+        let poor_id = spawn_bot(&mut living, 13, 35, "cold", 1_000);
+        let c_mage_bot_id = spawn_bot(&mut living, 14, 45, "cold", 5_000_000);
+
+        // Create an active AFK shop row for shop_id.
+        {
+            let mut st = store.lock().unwrap();
+            let _ = st
+                .open_bot_afk_trade_shop(
+                    &NewAfkTradeShopSpec {
+                        owner_id: shop_id,
+                        store_type: 1,
+                        title: "WTS Test".to_string(),
+                        town: "Giran".to_string(),
+                        loc_x: 82_000,
+                        loc_y: 148_000,
+                        loc_z: -3466,
+                        head: 0,
+                        package_sale: false,
+                        escrow_adena: 0,
+                        owner_adena_snapshot: Some(5_000_000),
+                        lines: vec![NewAfkTradeLineSpec {
+                            self_id: 1463,
+                            name: "Soulshot: D-Grade".to_string(),
+                            count: 10,
+                            price: 15,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: true,
+                        }],
+                    },
+                    now_ms,
+                )
+                .expect("create active shop");
+        }
+
+        let equip_one = |cid: i64, self_id: u32, name: &str, slot: i32| -> i64 {
+            let mut st = store.lock().unwrap();
+            let item = st
+                .add_item(
+                    cid,
+                    AddItemSpec {
+                        self_id,
+                        name: name.to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap()
+                .into_iter()
+                .next()
+                .unwrap();
+            st.apply_equip_changes(
+                cid,
+                &[EquipStateChange {
+                    item_id: item.id,
+                    equipped: true,
+                    slot,
+                }],
+            )
+            .unwrap();
+            item.id
+        };
+
+        let d_wpn_slot = world.item_wire[&d_wpn_id].slot as i32;
+        let cold_wpn_item = equip_one(cold_id, d_wpn_id, &d_wpn_name, d_wpn_slot);
+        let cold_full_item = equip_one(cold_id, d_full_id, &d_full_name, 15);
+        let cold_ng_item = equip_one(cold_id, ng_wpn_id, &ng_wpn_name, 7);
+        let hot_wpn_item = equip_one(hot_id, d_wpn_id, &d_wpn_name, d_wpn_slot);
+        let shop_wpn_item = equip_one(shop_id, d_wpn_id, &d_wpn_name, d_wpn_slot);
+        let poor_wpn_item = equip_one(poor_id, d_wpn_id, &d_wpn_name, d_wpn_slot);
+        let mage_slot = world.item_wire[&c_mage_id].slot as i32;
+        let mage_wpn_item = equip_one(c_mage_bot_id, c_mage_id, &c_mage_name, mage_slot);
+
+        // 2. Safe enchant 0 -> +3 on D weapon and 0 -> +4 on D full-body armor (100% success, exact scroll debit).
+        let mut expected_cold_adena = 5_000_000i64;
+        for lv in 0..3i16 {
+            let outcome = store
+                .lock()
+                .unwrap()
+                .bot_enchant_equipped_item_atomic(&BotEnchantRequest {
+                    character_id: cold_id,
+                    target_item_id: cold_wpn_item,
+                    target_self_id: d_wpn_id,
+                    expected_enchant: lv,
+                    scroll_cost: 50_000,
+                    replacement_cost: d_wpn_price,
+                    is_safe: true,
+                    roll_pct: 99.9,
+                    chance_pct: 100.0,
+                    max_enchant: 6,
+                    crystal_self_id: 1458,
+                    crystal_name: "Crystal: D-Grade".to_string(),
+                    crystal_amount: 0,
+                    live_adena_snapshot: Some(expected_cold_adena),
+                    now_ms,
+                })
+                .unwrap()
+                .expect("safe weapon enchant committed");
+            expected_cold_adena -= 50_000;
+            assert_eq!(
+                outcome,
+                BotEnchantOutcome::Success {
+                    item_id: cold_wpn_item,
+                    self_id: d_wpn_id,
+                    old_enchant: lv,
+                    new_enchant: lv + 1,
+                    adena_spent: 50_000,
+                    post_db_adena: expected_cold_adena,
+                }
+            );
+        }
+        for lv in 0..4i16 {
+            let outcome = store
+                .lock()
+                .unwrap()
+                .bot_enchant_equipped_item_atomic(&BotEnchantRequest {
+                    character_id: cold_id,
+                    target_item_id: cold_full_item,
+                    target_self_id: d_full_id,
+                    expected_enchant: lv,
+                    scroll_cost: 6_000,
+                    replacement_cost: 50_000,
+                    is_safe: true,
+                    roll_pct: 99.9,
+                    chance_pct: 100.0,
+                    max_enchant: 7,
+                    crystal_self_id: 1458,
+                    crystal_name: "Crystal: D-Grade".to_string(),
+                    crystal_amount: 0,
+                    live_adena_snapshot: Some(expected_cold_adena),
+                    now_ms,
+                })
+                .unwrap()
+                .expect("safe full-body armor enchant committed");
+            expected_cold_adena -= 6_000;
+            assert_eq!(
+                outcome,
+                BotEnchantOutcome::Success {
+                    item_id: cold_full_item,
+                    self_id: d_full_id,
+                    old_enchant: lv,
+                    new_enchant: lv + 1,
+                    adena_spent: 6_000,
+                    post_db_adena: expected_cold_adena,
+                }
+            );
+        }
+        assert_eq!(bot_life_adena_in_db(&store, cold_id), expected_cold_adena);
+
+        // 3. Over-enchant +3 -> +4 uses exact C4 curve: fighter 70% succeeds below 70.0, breaks at >= 70.0.
+        let ecfg = &cfg.enchant;
+        let fighter_chance = enchant_chance(
+            l2_items_core::enchant_rules::EnchantCategory::Weapon,
+            EnchantScrollType::Normal,
+            false,
+            1,
+            false,
+            3,
+            ecfg,
+        );
+        assert_eq!(fighter_chance, 70.0);
+        let mage_chance = enchant_chance(
+            l2_items_core::enchant_rules::EnchantCategory::Weapon,
+            EnchantScrollType::Normal,
+            true,
+            2,
+            false,
+            3,
+            ecfg,
+        );
+        assert_eq!(mage_chance, 40.0);
+        assert_eq!(mage_wpn_item > 0, true);
+
+        let outcome_over_ok = store
+            .lock()
+            .unwrap()
+            .bot_enchant_equipped_item_atomic(&BotEnchantRequest {
+                character_id: cold_id,
+                target_item_id: cold_wpn_item,
+                target_self_id: d_wpn_id,
+                expected_enchant: 3,
+                scroll_cost: 50_000,
+                replacement_cost: d_wpn_price,
+                is_safe: false,
+                roll_pct: 69.99,
+                chance_pct: fighter_chance,
+                max_enchant: 6,
+                crystal_self_id: 1458,
+                crystal_name: "Crystal: D-Grade".to_string(),
+                crystal_amount: 0,
+                live_adena_snapshot: Some(expected_cold_adena),
+                now_ms,
+            })
+            .unwrap()
+            .expect("over-enchant success committed");
+        expected_cold_adena -= 50_000;
+        assert_eq!(
+            outcome_over_ok,
+            BotEnchantOutcome::Success {
+                item_id: cold_wpn_item,
+                self_id: d_wpn_id,
+                old_enchant: 3,
+                new_enchant: 4,
+                adena_spent: 50_000,
+                post_db_adena: expected_cold_adena,
+            }
+        );
+
+        // Over-enchant +4 -> +5 break (roll_pct == 70.0): deletes broken item, credits exact break_crystal_yield,
+        // debits scroll_cost + replacement_cost, and equips fresh +0 replacement in same slot atomically.
+        let expected_crystals = break_crystal_yield(d_wpn_crystals, "D", true, false, 4) as i64;
+        assert!(expected_crystals > 0);
+        let outcome_break = store
+            .lock()
+            .unwrap()
+            .bot_enchant_equipped_item_atomic(&BotEnchantRequest {
+                character_id: cold_id,
+                target_item_id: cold_wpn_item,
+                target_self_id: d_wpn_id,
+                expected_enchant: 4,
+                scroll_cost: 50_000,
+                replacement_cost: d_wpn_price,
+                is_safe: false,
+                roll_pct: 70.0,
+                chance_pct: fighter_chance,
+                max_enchant: 6,
+                crystal_self_id: 1458,
+                crystal_name: "Crystal: D-Grade".to_string(),
+                crystal_amount: expected_crystals,
+                live_adena_snapshot: Some(expected_cold_adena),
+                now_ms,
+            })
+            .unwrap()
+            .expect("over-enchant break committed");
+        expected_cold_adena -= 50_000 + d_wpn_price;
+        match outcome_break {
+            BotEnchantOutcome::BrokenReplaced {
+                broken_item_id,
+                replacement_item_id,
+                self_id,
+                old_enchant,
+                crystal_self_id,
+                crystal_amount,
+                adena_spent,
+                post_db_adena,
+            } => {
+                assert_eq!(broken_item_id, cold_wpn_item);
+                assert_ne!(replacement_item_id, cold_wpn_item);
+                assert_eq!(self_id, d_wpn_id);
+                assert_eq!(old_enchant, 4);
+                assert_eq!(crystal_self_id, 1458);
+                assert_eq!(crystal_amount, expected_crystals);
+                assert_eq!(adena_spent, 50_000 + d_wpn_price);
+                assert_eq!(post_db_adena, expected_cold_adena);
+                let conn = rusqlite::Connection::open(&db_path).unwrap();
+                let broken_exists: i64 = conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM items WHERE id = ?1",
+                        rusqlite::params![broken_item_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(broken_exists, 0);
+                let (rep_enc, rep_eq, rep_slot): (i64, i64, i64) = conn
+                    .query_row(
+                        "SELECT enchant, equipped, slot FROM items WHERE id = ?1 AND characterId = ?2",
+                        rusqlite::params![replacement_item_id, cold_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .unwrap();
+                assert_eq!((rep_enc, rep_eq, rep_slot), (0, 1, i64::from(d_wpn_slot)));
+                let crys_total: i64 = conn
+                    .query_row(
+                        "SELECT COALESCE(SUM(amount), 0) FROM items WHERE characterId = ?1 AND selfId = 1458",
+                        rusqlite::params![cold_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(crys_total, expected_crystals);
+            }
+            other => panic!("expected BrokenReplaced, got {other:?}"),
+        }
+
+        // 4. Hot DB phase and active AFK shop defer cleanly (Ok(None)) for both higher and lower snapshots.
+        for (blocked_id, item_id) in [(hot_id, hot_wpn_item), (shop_id, shop_wpn_item)] {
+            let db_before = bot_life_adena_in_db(&store, blocked_id);
+            for snap in [db_before + 500_000, db_before.saturating_sub(500_000)] {
+                assert_eq!(
+                    store
+                        .lock()
+                        .unwrap()
+                        .bot_enchant_equipped_item_atomic(&BotEnchantRequest {
+                            character_id: blocked_id,
+                            target_item_id: item_id,
+                            target_self_id: d_wpn_id,
+                            expected_enchant: 0,
+                            scroll_cost: 50_000,
+                            replacement_cost: d_wpn_price,
+                            is_safe: true,
+                            roll_pct: 0.0,
+                            chance_pct: 100.0,
+                            max_enchant: 6,
+                            crystal_self_id: 1458,
+                            crystal_name: "Crystal: D-Grade".to_string(),
+                            crystal_amount: 0,
+                            live_adena_snapshot: Some(snap),
+                            now_ms,
+                        })
+                        .unwrap(),
+                    None
+                );
+                assert_eq!(bot_life_adena_in_db(&store, blocked_id), db_before);
+                let enc: i64 = rusqlite::Connection::open(&db_path)
+                    .unwrap()
+                    .query_row(
+                        "SELECT enchant FROM items WHERE id = ?1",
+                        rusqlite::params![item_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(enc, 0);
+            }
+        }
+
+        // 5. Insufficient adena rejects cleanly without mutating DB (safe scroll & over-enchant replacement).
+        assert!(store
+            .lock()
+            .unwrap()
+            .bot_enchant_equipped_item_atomic(&BotEnchantRequest {
+                character_id: poor_id,
+                target_item_id: poor_wpn_item,
+                target_self_id: d_wpn_id,
+                expected_enchant: 0,
+                scroll_cost: 50_000,
+                replacement_cost: d_wpn_price,
+                is_safe: true,
+                roll_pct: 0.0,
+                chance_pct: 100.0,
+                max_enchant: 6,
+                crystal_self_id: 1458,
+                crystal_name: "Crystal: D-Grade".to_string(),
+                crystal_amount: 0,
+                live_adena_snapshot: Some(1_000),
+                now_ms,
+            })
+            .is_err());
+        assert_eq!(bot_life_adena_in_db(&store, poor_id), 1_000);
+        let poor_enc: i64 = rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .query_row(
+                "SELECT enchant FROM items WHERE id = ?1",
+                rusqlite::params![poor_wpn_item],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(poor_enc, 0);
+
+        // Over-enchant without replacement cost coverage rejects cleanly.
+        assert!(store
+            .lock()
+            .unwrap()
+            .bot_enchant_equipped_item_atomic(&BotEnchantRequest {
+                character_id: cold_id,
+                target_item_id: cold_full_item,
+                target_self_id: d_full_id,
+                expected_enchant: 4,
+                scroll_cost: 6_000,
+                replacement_cost: 500_000,
+                is_safe: false,
+                roll_pct: 1.0,
+                chance_pct: 50.0,
+                max_enchant: 7,
+                crystal_self_id: 1458,
+                crystal_name: "Crystal: D-Grade".to_string(),
+                crystal_amount: 0,
+                live_adena_snapshot: Some(100_000),
+                now_ms,
+            })
+            .is_err());
+
+        // 6. Reloading WorldStore + LivingWorld::initialize never downgrades +4 full-body armor back to +0.
+        drop(living);
+        drop(store);
+        let (mut reopened_raw, _) = WorldStore::open(&db_path).expect("reopen store");
+        reopened_raw.set_world_data(Arc::clone(&world));
+        let reopened = Arc::new(Mutex::new(reopened_raw));
+        let mut reloaded = LivingWorld::default();
+        reloaded.initialize(&world, &cfg, &reopened, now_ms + 1_000);
+        let full_enc_after_reload: i64 = rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .query_row(
+                "SELECT enchant FROM items WHERE id = ?1",
+                rusqlite::params![cold_full_item],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(full_enc_after_reload, 4);
+
+        // Running LivingWorld::review_bot_enchanting enchants eligible cold bots (never hot/shop/poor/NG).
+        reloaded.review_bot_enchanting(&world, &cfg, &reopened, now_ms + 200_000);
+        let mage_enc: i64 = rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .query_row(
+                "SELECT enchant FROM items WHERE id = ?1",
+                rusqlite::params![mage_wpn_item],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(mage_enc, 1, "eligible C-grade mage bot should safe-enchant weapon to +1");
+        let hot_enc: i64 = rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .query_row(
+                "SELECT enchant FROM items WHERE id = ?1",
+                rusqlite::params![hot_wpn_item],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(hot_enc, 0);
+        let shop_enc: i64 = rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .query_row(
+                "SELECT enchant FROM items WHERE id = ?1",
+                rusqlite::params![shop_wpn_item],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(shop_enc, 0);
+        let full_enc_post_review: i64 = rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .query_row(
+                "SELECT enchant FROM items WHERE id = ?1",
+                rusqlite::params![cold_full_item],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(full_enc_post_review >= 4, "reload/review must never downgrade +4 item");
+
+        // In-memory bot.adena matches persisted bot_life_state.adena after review, and NG stays +0.
+        let mage_idx = reloaded.by_id[&c_mage_bot_id];
+        assert_eq!(
+            reloaded.bots[mage_idx].adena,
+            bot_life_adena_in_db(&reopened, c_mage_bot_id)
+        );
+        let ng_enc_post_review: i64 = rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .query_row(
+                "SELECT enchant FROM items WHERE id = ?1",
+                rusqlite::params![cold_ng_item],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ng_enc_post_review, 0, "NG item must remain unenchanted");
+
+        // 7. safe_max == 0 and safe_max_full == 0 must NOT silently fall back to 3 / 4.
+        let mut rng_seq = 0u64;
+        let zero_safe_cfg = l2_items_core::enchant_rules::EnchantConfig {
+            safe_max: 0,
+            safe_max_full: 0,
+            ..cfg.enchant
+        };
+        let d_wpn_rec = ItemRecord {
+            id: 9001,
+            self_id: d_wpn_id,
+            name: d_wpn_name.clone(),
+            amount: 1,
+            enchant: 0,
+            equipped: true,
+            slot: d_wpn_slot,
+            class1: 0,
+            class2: 0,
+        };
+        let mut test_bot = reloaded.bots[mage_idx].clone();
+        test_bot.adena = 10_000_000;
+        let req_zero_wpn = plan_bot_enchant_request(
+            &world,
+            &zero_safe_cfg,
+            &test_bot,
+            &[d_wpn_rec.clone()],
+            0,
+            now_ms,
+            &mut rng_seq,
+        )
+        .expect("plan with safe_max=0");
+        assert!(!req_zero_wpn.is_safe);
+        assert_eq!(req_zero_wpn.max_enchant, 3, "safe_max=0 caps over-enchant at 3, not 6");
+        let d_full_rec = ItemRecord {
+            id: 9002,
+            self_id: d_full_id,
+            name: d_full_name,
+            amount: 1,
+            enchant: 0,
+            equipped: true,
+            slot: 15,
+            class1: 0,
+            class2: 0,
+        };
+        let req_zero_full = plan_bot_enchant_request(
+            &world,
+            &zero_safe_cfg,
+            &test_bot,
+            &[d_full_rec],
+            0,
+            now_ms,
+            &mut rng_seq,
+        )
+        .expect("plan with safe_max_full=0");
+        assert!(!req_zero_full.is_safe);
+        assert_eq!(
+            req_zero_full.max_enchant, 3,
+            "safe_max_full=0 caps over-enchant at 3, not 7"
+        );
+
+        // 8. C+ magic weapon at +3 uses 40% chance; D-grade magic weapon at +3 uses 70% chance.
+        let c_mage_rec = ItemRecord {
+            id: 9003,
+            self_id: c_mage_id,
+            name: c_mage_name,
+            amount: 1,
+            enchant: 3,
+            equipped: true,
+            slot: mage_slot,
+            class1: 0,
+            class2: 0,
+        };
+        let req_c_mage = plan_bot_enchant_request(
+            &world,
+            &cfg.enchant,
+            &test_bot,
+            &[c_mage_rec],
+            0,
+            now_ms,
+            &mut rng_seq,
+        )
+        .expect("plan C+ magic weapon at +3");
+        assert!(!req_c_mage.is_safe);
+        assert_eq!(req_c_mage.chance_pct, 40.0);
+
+        if let Some((d_mage_id, d_mage_name, d_mage_slot)) = world
+            .item_wire
+            .iter()
+            .filter_map(|(&id, wire)| {
+                let meta = world.static_world.get_item_meta(id)?;
+                let tmpl = world.static_world.get_item(id)?;
+                if !meta.rank.eq_ignore_ascii_case("D") || !meta.kind.starts_with("Weapon.") {
+                    return None;
+                }
+                if !is_magic_weapon(
+                    id,
+                    crate::game_server::packets::rules_weapon_kind_id(&meta.kind),
+                    tmpl.p_atk,
+                    tmpl.m_atk,
+                ) {
+                    return None;
+                }
+                Some((id, wire.name.clone(), wire.slot as i32))
+            })
+            .min_by_key(|row| row.0)
+        {
+            let d_mage_rec = ItemRecord {
+                id: 9004,
+                self_id: d_mage_id,
+                name: d_mage_name,
+                amount: 1,
+                enchant: 3,
+                equipped: true,
+                slot: d_mage_slot,
+                class1: 0,
+                class2: 0,
+            };
+            let req_d_mage = plan_bot_enchant_request(
+                &world,
+                &cfg.enchant,
+                &test_bot,
+                &[d_mage_rec],
+                0,
+                now_ms,
+                &mut rng_seq,
+            )
+            .expect("plan D-grade magic weapon at +3");
+            assert!(!req_d_mage.is_safe);
+            assert_eq!(req_d_mage.chance_pct, 70.0);
+        }
+
+        // 9. Clan leader reserve refuses spending below BOT_LEADER_PERSONAL_RESERVE (1,000,000).
+        let mut leader_bot = test_bot.clone();
+        leader_bot.adena = 1_200_000;
+        let d_wpn_plus3 = ItemRecord {
+            enchant: 3,
+            ..d_wpn_rec.clone()
+        };
+        let leader_over_cost = 50_000 + d_wpn_price;
+        if leader_bot.adena < BOT_LEADER_PERSONAL_RESERVE + leader_over_cost {
+            assert!(
+                plan_bot_enchant_request(
+                    &world,
+                    &cfg.enchant,
+                    &leader_bot,
+                    &[d_wpn_plus3],
+                    BOT_LEADER_PERSONAL_RESERVE,
+                    now_ms,
+                    &mut rng_seq,
+                )
+                .is_none(),
+                "clan leader with 1.2M must refuse over-enchant that dips under 1M reserve"
+            );
+        }
+        let mut tight_leader = test_bot.clone();
+        tight_leader.adena = 1_040_000;
+        assert!(
+            plan_bot_enchant_request(
+                &world,
+                &cfg.enchant,
+                &tight_leader,
+                &[d_wpn_rec],
+                BOT_LEADER_PERSONAL_RESERVE,
+                now_ms,
+                &mut rng_seq,
+            )
+            .is_none(),
+            "clan leader with 1.04M must refuse 50k safe scroll that dips under 1M reserve"
+        );
+        // Verify review_bot_enchanting enforces leader reserve via self.clans too.
+        let leader_id = {
+            let mut b = make_bot(&world, &[], &reopened, 15, "human", 15, Some(35), now_ms, 78)
+                .expect("create leader bot");
+            b.phase = "cold".to_string();
+            b.adena = 1_040_000;
+            b.activity = "hunting".to_string();
+            let id = b.id;
+            {
+                let mut st = reopened.lock().unwrap();
+                st.upsert_bot_life_states(&[bot_life_row(&b, now_ms)]).unwrap();
+            }
+            rusqlite::Connection::open(&db_path)
+                .unwrap()
+                .execute("DELETE FROM items WHERE characterId = ?1", rusqlite::params![id])
+                .unwrap();
+            reloaded.add_bot(b);
+            id
+        };
+        let leader_wpn = {
+            let mut st = reopened.lock().unwrap();
+            let item = st
+                .add_item(
+                    leader_id,
+                    AddItemSpec {
+                        self_id: d_wpn_id,
+                        name: d_wpn_name.clone(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap()
+                .into_iter()
+                .next()
+                .unwrap();
+            st.apply_equip_changes(
+                leader_id,
+                &[EquipStateChange {
+                    item_id: item.id,
+                    equipped: true,
+                    slot: d_wpn_slot,
+                }],
+            )
+            .unwrap();
+            item.id
+        };
+        reloaded.clans.push(SimClan {
+            id: 99_999,
+            name: "ReserveGuard".to_string(),
+            level: 2,
+            leader_id,
+            members: vec![leader_id],
+            founded_at: now_ms,
+            at_war_with: Vec::new(),
+        });
+        reloaded.review_bot_enchanting(&world, &cfg, &reopened, now_ms + 300_000);
+        let leader_enc: i64 = rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .query_row(
+                "SELECT enchant FROM items WHERE id = ?1",
+                rusqlite::params![leader_wpn],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(leader_enc, 0, "review_bot_enchanting must honor clan leader 1M reserve");
+        assert_eq!(bot_life_adena_in_db(&reopened, leader_id), 1_040_000);
+
+        // 10. Immune items (hero weapon 6611 / hero circlet 6842) are rejected.
+        for immune_id in [6611u32, 6842u32] {
+            let immune_rec = ItemRecord {
+                id: 9010,
+                self_id: immune_id,
+                name: "Immune".to_string(),
+                amount: 1,
+                enchant: 0,
+                equipped: true,
+                slot: 7,
+                class1: 0,
+                class2: 0,
+            };
+            assert!(
+                plan_bot_enchant_request(
+                    &world,
+                    &cfg.enchant,
+                    &test_bot,
+                    &[immune_rec],
+                    0,
+                    now_ms,
+                    &mut rng_seq,
+                )
+                .is_none(),
+                "immune item {immune_id} must never be selected for bot enchanting"
+            );
+        }
+
+        // 11. Unequipped item and expected_enchant mismatch reject cleanly in atomic helper.
+        {
+            let mut st = reopened.lock().unwrap();
+            let unequipped_item = st
+                .add_item(
+                    cold_id,
+                    AddItemSpec {
+                        self_id: d_wpn_id,
+                        name: d_wpn_name,
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap()
+                .into_iter()
+                .next()
+                .unwrap();
+            let cold_before = bot_life_adena_in_db_conn(&st, cold_id);
+            assert!(st
+                .bot_enchant_equipped_item_atomic(&BotEnchantRequest {
+                    character_id: cold_id,
+                    target_item_id: unequipped_item.id,
+                    target_self_id: d_wpn_id,
+                    expected_enchant: 0,
+                    scroll_cost: 50_000,
+                    replacement_cost: d_wpn_price,
+                    is_safe: true,
+                    roll_pct: 0.0,
+                    chance_pct: 100.0,
+                    max_enchant: 6,
+                    crystal_self_id: 1458,
+                    crystal_name: "Crystal: D-Grade".to_string(),
+                    crystal_amount: 0,
+                    live_adena_snapshot: Some(cold_before),
+                    now_ms,
+                })
+                .is_err());
+            assert!(st
+                .bot_enchant_equipped_item_atomic(&BotEnchantRequest {
+                    character_id: cold_id,
+                    target_item_id: cold_full_item,
+                    target_self_id: d_full_id,
+                    expected_enchant: 0, // stale vs actual >= 4
+                    scroll_cost: 6_000,
+                    replacement_cost: 50_000,
+                    is_safe: true,
+                    roll_pct: 0.0,
+                    chance_pct: 100.0,
+                    max_enchant: 7,
+                    crystal_self_id: 1458,
+                    crystal_name: "Crystal: D-Grade".to_string(),
+                    crystal_amount: 0,
+                    live_adena_snapshot: Some(cold_before),
+                    now_ms,
+                })
+                .is_err());
+            assert_eq!(bot_life_adena_in_db_conn(&st, cold_id), cold_before);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn l2_4_cold_clan_war_pvp_skirmish_updates_state_persists_and_hydrates() {
+        let (dir, store, world) = temp_dir("l2_4_cold_pvp");
+        let now_ms = 1_700_000_000_000i64;
+        let create_persisted_bot = |account: &str, name: &str, level: i32, class_id: u32, loc_x: i32| -> i64 {
+            store
+                .lock()
+                .unwrap()
+                .create_bot_character(
+                    account,
+                    name,
+                    0,
+                    0,
+                    class_id as i32,
+                    level,
+                    (loc_x, 148_000, -3_466),
+                    500.0,
+                    500.0,
+                    200.0,
+                    200.0,
+                )
+                .unwrap()
+        };
+        let id_a = create_persisted_bot("bot_pvp_a", "WarBotA", 40, 2, 82_000);
+        let id_b = create_persisted_bot("bot_pvp_b", "WarBotB", 42, 2, 82_050);
+        let id_hot = create_persisted_bot("bot_pvp_hot", "HotBot", 41, 2, 82_100);
+        let id_shop = create_persisted_bot("bot_pvp_shop", "ShopBot", 41, 56, 82_150);
+        let id_dead = create_persisted_bot("bot_pvp_dead", "DeadBot", 41, 2, 82_200);
+        let id_siege = create_persisted_bot("bot_pvp_siege", "SiegeBot", 41, 2, 82_210);
+        let id_raid = create_persisted_bot("bot_pvp_raid", "RaidBot", 41, 2, 82_220);
+        let id_obs_raid = create_persisted_bot("bot_pvp_obs", "ObsRaidBot", 41, 2, 82_230);
+        let id_far = create_persisted_bot("bot_pvp_far", "FarLvlBot", 65, 2, 82_250);
+        let id_oneway = create_persisted_bot("bot_pvp_one", "OneWayBot", 41, 2, 82_300);
+        let id_bad_stats = create_persisted_bot("bot_pvp_bad", "BadStatsBot", 41, 2, 82_350);
+
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.last_tick_ms = now_ms;
+        living.next_pvp_review_ms = now_ms + PVP_REVIEW_INTERVAL_MS;
+        let mk = |id: i64, acc: &str, name: &str, level: i32, clan_id: i64, phase: &str, activity: &str, dead: bool| {
+            let mut b = cold_progress_bot(level, 40.0, 100.0, 10.0);
+            b.id = id;
+            b.account = acc.to_string();
+            b.name = name.to_string();
+            b.clan_id = clan_id;
+            b.phase = phase.to_string();
+            b.activity = activity.to_string();
+            b.dead = dead;
+            b.hp = if dead { 0.0 } else { 500.0 };
+            b.max_hp = 500.0;
+            b.current_region = "Giran".to_string();
+            b.town = "Giran".to_string();
+            b.next_resolve_ms = now_ms + 5_000;
+            b.last_resolved_ms = now_ms;
+            b
+        };
+        let mut bot_a = mk(id_a, "bot_pvp_a", "WarBotA", 40, 101, "cold", "hunting", false);
+        bot_a.kills = 42;
+        let mut bot_b = mk(id_b, "bot_pvp_b", "WarBotB", 42, 102, "cold", "hunting", false);
+        bot_b.kills = 42;
+        let mut obs_raid_bot = mk(id_obs_raid, "bot_pvp_obs", "ObsRaidBot", 41, 102, "cold", "hunting", false);
+        obs_raid_bot.observing_raid = Some(25_001);
+        living.add_bot(bot_a);
+        living.add_bot(bot_b);
+        living.add_bot(mk(id_hot, "bot_pvp_hot", "HotBot", 41, 102, "hot", "hunting", false));
+        living.add_bot(mk(id_shop, "bot_pvp_shop", "ShopBot", 41, 102, "cold", "merchant", false));
+        living.add_bot(mk(id_dead, "bot_pvp_dead", "DeadBot", 41, 102, "cold", "hunting", true));
+        living.add_bot(mk(id_siege, "bot_pvp_siege", "SiegeBot", 41, 102, "cold", "siege", false));
+        living.add_bot(mk(id_raid, "bot_pvp_raid", "RaidBot", 41, 102, "cold", "raid", false));
+        living.add_bot(obs_raid_bot);
+        living.add_bot(mk(id_far, "bot_pvp_far", "FarLvlBot", 65, 102, "cold", "hunting", false));
+        living.add_bot(mk(id_oneway, "bot_pvp_one", "OneWayBot", 41, 103, "cold", "hunting", false));
+
+        living.clans = vec![
+            SimClan {
+                id: 101,
+                name: "AlphaWar".to_string(),
+                level: 2,
+                leader_id: id_a,
+                members: vec![id_a],
+                founded_at: now_ms,
+                at_war_with: vec![102, 103], // mutual with 102, one-way with 103
+            },
+            SimClan {
+                id: 102,
+                name: "BetaWar".to_string(),
+                level: 2,
+                leader_id: id_b,
+                members: vec![id_b, id_hot, id_shop, id_dead, id_siege, id_raid, id_obs_raid, id_far],
+                founded_at: now_ms,
+                at_war_with: vec![101],
+            },
+            SimClan {
+                id: 103,
+                name: "OneWayClan".to_string(),
+                level: 2,
+                leader_id: id_oneway,
+                members: vec![id_oneway],
+                founded_at: now_ms,
+                at_war_with: Vec::new(),
+            },
+        ];
+
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = true;
+        cfg.bot_population.starter_bots_per_race = 0;
+        cfg.clan_simulation.enabled = false;
+        cfg.clan_wars.enabled = true;
+        cfg.sieges.enabled = false;
+
+        living.review_clan_war_pvp(&cfg, now_ms);
+
+        let a = &living.bots[living.by_id[&id_a]];
+        let b = &living.bots[living.by_id[&id_b]];
+        assert_eq!(a.pvp + b.pvp, 1, "exactly one eligible winner gains +1 pvp");
+        assert_eq!(a.kills, 42, "PvE kills must not change on clan-war PvP");
+        assert_eq!(b.kills, 42, "PvE kills must not change on clan-war PvP");
+        assert_eq!(a.karma, 0, "mutual clan war grants zero karma");
+        assert_eq!(b.karma, 0, "mutual clan war grants zero karma");
+        let (winner_id, loser_id) = if a.pvp == 1 { (id_a, id_b) } else { (id_b, id_a) };
+        let loser = &living.bots[living.by_id[&loser_id]];
+        assert!(loser.dead);
+        assert_eq!(loser.hp, 0.0);
+        assert_eq!(loser.deaths, 1);
+        assert_eq!(loser.respawn_at_ms, now_ms + i64::try_from(BOT_REVIVE_MS).unwrap_or(8_000));
+        assert_eq!(loser.last_resolved_ms, now_ms);
+        assert!(
+            living
+                .events
+                .iter()
+                .any(|e| e.get("type").and_then(Value::as_str) == Some("pvp")),
+            "expected pvp observer event"
+        );
+        // Negative controls: hot, merchant, dead, siege, raid, observing_raid, level-gap, and one-way war bots untouched.
+        for skipped_id in [id_hot, id_shop, id_dead, id_siege, id_raid, id_obs_raid, id_far, id_oneway] {
+            let skipped = &living.bots[living.by_id[&skipped_id]];
+            assert_eq!(skipped.pvp, 0, "ineligible bot {skipped_id} must not gain pvp");
+            assert_eq!(skipped.deaths, 0, "ineligible bot {skipped_id} must not die");
+        }
+
+        // Shutdown flush persists characters.pvp + statsJson kills/deaths once (idempotent).
+        living.flush_on_shutdown(&store);
+        let rev_after_first: i64 = {
+            let st = store.lock().unwrap();
+            let win_ch = st.character_by_id(winner_id).unwrap();
+            let lose_ch = st.character_by_id(loser_id).unwrap();
+            assert_eq!((win_ch.pvp, win_ch.pk, win_ch.karma), (1, 0, 0));
+            assert_eq!((lose_ch.pvp, lose_ch.pk, lose_ch.karma), (0, 0, 0));
+            let conn = rusqlite::Connection::open(dir.join("world.sqlite")).unwrap();
+            conn.query_row(
+                "SELECT simulationRevision FROM bot_life_state WHERE characterId = ?1",
+                [winner_id],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        living.flush_on_shutdown(&store);
+        let rev_after_second: i64 = {
+            let conn = rusqlite::Connection::open(dir.join("world.sqlite")).unwrap();
+            conn.query_row(
+                "SELECT simulationRevision FROM bot_life_state WHERE characterId = ?1",
+                [winner_id],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(
+            rev_after_second, rev_after_first,
+            "duplicate flush_on_shutdown must not re-upsert bot_life_state"
+        );
+
+        // Seed malformed/negative statsJson kills/deaths row to ensure hydration coerces to 0.
+        {
+            let mut bad_row = bot_life_row(&mk(id_bad_stats, "bot_pvp_bad", "BadStatsBot", 41, 0, "cold", "hunting", false), now_ms);
+            bad_row.stats_json = r#"{"kills":-5,"deaths":"bad"}"#.to_string();
+            store.lock().unwrap().upsert_bot_life_states(&[bad_row]).unwrap();
+        }
+
+        // Reboot hydration restores pvp, kills, and deaths (coercing malformed kills/deaths to 0).
+        let mut reboot = LivingWorld::default();
+        reboot.initialize(&world, &cfg, &store, now_ms + 10_000);
+        let win_re = &reboot.bots[reboot.by_id[&winner_id]];
+        let lose_re = &reboot.bots[reboot.by_id[&loser_id]];
+        let bad_re = &reboot.bots[reboot.by_id[&id_bad_stats]];
+        assert_eq!(win_re.pvp, 1);
+        assert_eq!(win_re.kills, 42);
+        assert_eq!(lose_re.kills, 42);
+        assert_eq!(lose_re.deaths, 1);
+        assert_eq!((bad_re.kills, bad_re.deaths), (0, 0));
+
+        // Revive loop clears death once BOT_REVIVE_MS elapses.
+        living.tick(&world, &cfg, &store, now_ms + i64::try_from(BOT_REVIVE_MS).unwrap_or(8_000), &[]);
+        let revived = &living.bots[living.by_id[&loser_id]];
+        assert!(!revived.dead);
+        assert_eq!(revived.hp, revived.max_hp);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

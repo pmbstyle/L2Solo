@@ -540,7 +540,10 @@ pub fn authenticate_login_server(
     match login_resp.first().copied() {
         Some(0x03) => {}
         Some(0x01) => {
-            let code = PacketReader::new(&login_resp).read_d().unwrap_or(-1);
+            let code = PacketReader::new(&login_resp)
+                .read_c()
+                .map(i32::from)
+                .unwrap_or(-1);
             return Err(format!(
                 "LoginServer rejected AuthLogin with LoginFail code {code}"
             ));
@@ -591,7 +594,10 @@ pub fn authenticate_login_server(
             game_port,
         }),
         Some(0x06) => {
-            let code = PacketReader::new(&gl_resp).read_d().unwrap_or(-1);
+            let code = PacketReader::new(&gl_resp)
+                .read_c()
+                .map(i32::from)
+                .unwrap_or(-1);
             Err(format!(
                 "LoginServer rejected GameLogin with PlayFail code {code}"
             ))
@@ -730,10 +736,15 @@ impl C4WireClient {
         self.actor_loc
     }
 
-    /// Sends GameServer `AuthLogin (0x08)` (note C4 wire order: username, key2, key1).
+    /// Sends GameServer `AuthLogin (0x08)` (`Sddddd`: username, play_key2, play_key1, login_key1, login_key2, language).
     pub fn game_auth_login(&mut self, username: &str, key1: i32, key2: i32) -> Result<(), String> {
         let mut w = PacketWriter::new(0x08);
-        w.write_s(username).write_d(key2).write_d(key1);
+        w.write_s(username)
+            .write_d(key2)
+            .write_d(key1)
+            .write_d(key1)
+            .write_d(key2)
+            .write_d(0);
         self.send_packet(w)
     }
 
@@ -1105,7 +1116,7 @@ impl C4WireClient {
     /// Sends `UseItem (0x14)`.
     pub fn use_item(&mut self, object_id: i32) -> Result<(), String> {
         let mut w = PacketWriter::new(0x14);
-        w.write_d(object_id);
+        w.write_d(object_id).write_d(0);
         self.send_packet(w)
     }
 
@@ -1141,7 +1152,8 @@ impl C4WireClient {
             .write_d(to_z)
             .write_d(from_x)
             .write_d(from_y)
-            .write_d(from_z);
+            .write_d(from_z)
+            .write_d(1);
         self.send_packet(w)
     }
 
@@ -1478,7 +1490,7 @@ impl C4WireClient {
     /// Sends `PetWithdrawItem (0x8c)`.
     pub fn pet_withdraw_item(&mut self, object_id: i32, amount: i32) -> Result<(), String> {
         let mut w = PacketWriter::new(0x8c);
-        w.write_d(object_id).write_d(amount);
+        w.write_d(object_id).write_d(amount).write_d(0);
         self.send_packet(w)
     }
 
@@ -1660,7 +1672,8 @@ impl C4WireClient {
             .write_d(dst_z)
             .write_d(src_x)
             .write_d(src_y)
-            .write_d(src_z);
+            .write_d(src_z)
+            .write_d(1);
         self.send_packet(w)
     }
 
@@ -1775,10 +1788,10 @@ impl C4WireClient {
         self.send_packet(w)
     }
 
-    /// Sends `ChangePartyLeader (0xee)`.
+    /// Sends `ChangePartyLeader` (`0xd0:0x0004`, `ReplyHandOverPartyMaster`).
     pub fn change_party_leader(&mut self, name: &str) -> Result<(), String> {
-        let mut w = PacketWriter::new(0xee);
-        w.write_s(name);
+        let mut w = PacketWriter::new(0xd0);
+        w.write_h(0x0004).write_s(name);
         self.send_packet(w)
     }
 
@@ -1787,10 +1800,10 @@ impl C4WireClient {
         &mut self,
         message_id: i32,
         answer: i32,
-        requester_id: i32,
+        _requester_id: i32,
     ) -> Result<(), String> {
         let mut w = PacketWriter::new(0xc5);
-        w.write_d(message_id).write_d(answer).write_d(requester_id);
+        w.write_d(message_id).write_d(answer);
         self.send_packet(w)
     }
 
@@ -1968,9 +1981,11 @@ impl C4WireClient {
         self.send_packet(w)
     }
 
-    /// Sends `RequestRecipeShopManagePrev (0xb7)`.
-    pub fn recipe_shop_manage_prev(&mut self) -> Result<(), String> {
-        self.send_raw(&[0xb7])
+    /// Sends `RequestRecipeShopSellList (0xb7)` (`d(crafter_id)`).
+    pub fn recipe_shop_manage_prev(&mut self, crafter_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xb7);
+        w.write_d(crafter_id);
+        self.send_packet(w)
     }
 
     /// Sends `CrystallizeItem (0x72)`.
@@ -2553,10 +2568,15 @@ pub fn decode_ex_enchant_skill_list(
             actual: Some(u8::try_from(sub & 0xff).unwrap_or(0)),
         });
     }
-    let count = checked_count(r.read_d()?, "ex_enchant_skill_list.entries", r.remaining(), 20)?;
+    let count = checked_count(r.read_d()?, "ex_enchant_skill_list.entries", r.remaining(), 16)?;
     let mut out = Vec::with_capacity(count);
     for _ in 0..count {
-        out.push((r.read_d()?, r.read_d()?, r.read_d()?, r.read_q()?));
+        out.push((
+            r.read_d()?,
+            r.read_d()?,
+            r.read_d()?,
+            i64::from(r.read_d()?),
+        ));
     }
     Ok(out)
 }
@@ -2574,7 +2594,7 @@ pub fn decode_ex_enchant_skill_info(buf: &[u8]) -> Result<ExEnchantSkillInfoPack
     let skill_id = r.read_d()?;
     let skill_level = r.read_d()?;
     let sp_cost = r.read_d()?;
-    let exp_cost = r.read_q()?;
+    let exp_cost = i64::from(r.read_d()?);
     let rate_pct = r.read_d()?;
     let count = checked_count(r.read_d()?, "ex_enchant_skill_info.reqs", r.remaining(), 16)?;
     let mut reqs = Vec::with_capacity(count);
@@ -2867,8 +2887,8 @@ pub struct MacroListPacket {
 
 pub fn decode_macro_list(buf: &[u8]) -> Result<MacroListPacket, DecodeError> {
     let mut r = begin_decode(buf, 0xe7)?;
-    let revision = r.read_d()?;
     let _ = r.read_c()?;
+    let revision = r.read_d()?;
     let count = r.read_c()?;
     let present = r.read_c()? != 0;
     let entry = if present {
@@ -3047,6 +3067,7 @@ pub struct TeleportToLocationPacket {
     pub x: i32,
     pub y: i32,
     pub z: i32,
+    pub fast_tp: i32,
 }
 
 pub fn decode_teleport_to_location(buf: &[u8]) -> Result<TeleportToLocationPacket, DecodeError> {
@@ -3056,6 +3077,7 @@ pub fn decode_teleport_to_location(buf: &[u8]) -> Result<TeleportToLocationPacke
         x: r.read_d()?,
         y: r.read_d()?,
         z: r.read_d()?,
+        fast_tp: r.read_d()?,
     })
 }
 
@@ -3131,43 +3153,25 @@ pub fn decode_walk_and_run(buf: &[u8]) -> Result<(i32, i32), DecodeError> {
     Ok((r.read_d()?, r.read_d()?))
 }
 
-pub fn decode_friend_recv_request(buf: &[u8]) -> Result<(String, i32), DecodeError> {
+pub fn decode_friend_recv_request(buf: &[u8]) -> Result<String, DecodeError> {
     let mut r = begin_decode(buf, 0x7d)?;
-    let name = r.read_s()?;
-    let trailing = r.read_d()?;
-    Ok((name, trailing))
+    Ok(r.read_s()?)
 }
 
-pub fn decode_friend_list(buf: &[u8]) -> Result<Vec<(i32, String, bool)>, DecodeError> {
+pub fn decode_friend_list(buf: &[u8]) -> Result<Vec<(i32, String, bool, i32)>, DecodeError> {
     let mut r = begin_decode(buf, 0xfa)?;
-    if r.remaining() < 2 {
-        return Ok(Vec::new());
-    }
-    let raw_count = r.read_h()?;
+    let raw_count = r.read_d()?;
     if raw_count == 0 {
         return Ok(Vec::new());
     }
-    let count = checked_count(i32::from(raw_count), "friend_list.count", r.remaining(), 14)?;
+    let count = checked_count(raw_count, "friend_list.count", r.remaining(), 14)?;
     let mut out = Vec::with_capacity(count);
     for _ in 0..count {
-        let pad0 = r.read_h()?;
-        if pad0 != 0 {
-            return Err(DecodeError::InvalidCount {
-                field: "friend_list.pad0",
-                count: i64::from(pad0),
-            });
-        }
         let id = r.read_d()?;
         let name = r.read_s()?;
         let online = r.read_d()? != 0;
-        let pad1 = r.read_h()?;
-        if pad1 != 0 {
-            return Err(DecodeError::InvalidCount {
-                field: "friend_list.pad1",
-                count: i64::from(pad1),
-            });
-        }
-        out.push((id, name, online));
+        let object_id = r.read_d()?;
+        out.push((id, name, online, object_id));
     }
     Ok(out)
 }
@@ -3589,6 +3593,14 @@ pub fn decode_quest_list(buf: &[u8]) -> Result<Vec<QuestListEntry>, DecodeError>
             state: r.read_d()?,
         });
     }
+    // C4 protocol 656 `chbhb`: consume trailing quest-item array (`h` count + `dddd` rows).
+    let item_count = checked_count(i32::from(r.read_h()?), "quest_list.items", r.remaining(), 16)?;
+    for _ in 0..item_count {
+        let _item_id = r.read_d()?;
+        let _unk1 = r.read_d()?;
+        let _count = r.read_d()?;
+        let _unk2 = r.read_d()?;
+    }
     Ok(entries)
 }
 
@@ -3823,40 +3835,14 @@ pub fn decode_multi_sell_list(buf: &[u8]) -> Result<MultiSellListPacket, DecodeE
 pub struct DoorInfoPacket {
     pub object_id: i32,
     pub door_id: i32,
-    pub is_open: Option<bool>,
-    pub max_hp: Option<i32>,
-    pub hp: Option<i32>,
 }
 
-/// Decodes `DoorInfo` (`0x4c`).
+/// Decodes `DoorInfo` (`0x4c`): canonical C4 `"cdd"` (`object_id`, `door_id`).
 pub fn decode_door_info(buf: &[u8]) -> Result<DoorInfoPacket, DecodeError> {
     let mut r = begin_decode(buf, 0x4c)?;
     let object_id = r.read_d()?;
     let door_id = r.read_d()?;
-    if r.remaining() >= 28 {
-        let _static_flag = r.read_d()?;
-        let _damage = r.read_d()?;
-        let closed_flag = r.read_d()?;
-        let max_hp = r.read_d()?;
-        let hp = r.read_d()?;
-        let _a = r.read_d()?;
-        let _b = r.read_d()?;
-        Ok(DoorInfoPacket {
-            object_id,
-            door_id,
-            is_open: Some(closed_flag == 0),
-            max_hp: Some(max_hp),
-            hp: Some(hp),
-        })
-    } else {
-        Ok(DoorInfoPacket {
-            object_id,
-            door_id,
-            is_open: None,
-            max_hp: None,
-            hp: None,
-        })
-    }
+    Ok(DoorInfoPacket { object_id, door_id })
 }
 
 /// Decoded `DoorStatusUpdate` (`0x4d`).
@@ -3871,12 +3857,14 @@ pub struct DoorStatusUpdatePacket {
     pub hp: i32,
 }
 
-/// Decoded `AskJoinAlly` (`0xa8`) -> `(requestor_id, requestor_name)`.
-pub fn decode_ask_join_ally(buf: &[u8]) -> Result<(i32, String), DecodeError> {
+/// Decoded `AskJoinAlly` (`0xa8`, `cdSSS`) -> `(requestor_id, requestor_clan_name, ally_name, requestor_name)`.
+pub fn decode_ask_join_ally(buf: &[u8]) -> Result<(i32, String, String, String), DecodeError> {
     let mut r = begin_decode(buf, 0xa8)?;
     let requestor_id = r.read_d()?;
+    let requestor_clan_name = r.read_s()?;
+    let ally_name = r.read_s()?;
     let requestor_name = r.read_s()?;
-    Ok((requestor_id, requestor_name))
+    Ok((requestor_id, requestor_clan_name, ally_name, requestor_name))
 }
 
 /// Decoded `AllyCrest` (`0xae`) -> `(crest_id, bytes)`.
@@ -4084,19 +4072,9 @@ pub fn decode_confirm_dlg(buf: &[u8]) -> Result<ConfirmDlgPacket, DecodeError> {
         };
         params.push(p);
     }
-    let requester_id = if r.remaining() >= 4 {
-        let _time = r.read_d()?;
-        if r.remaining() >= 4 {
-            Some(r.read_d()?)
-        } else {
-            None
-        }
-    } else {
-        None
-    };
     Ok(ConfirmDlgPacket {
         message_id,
-        requester_id,
+        requester_id: None,
         params,
     })
 }
@@ -4239,10 +4217,9 @@ pub struct ExFishingStartPacket {
     pub x: i32,
     pub y: i32,
     pub z: i32,
-    pub is_night_lure: bool,
 }
 
-/// Decodes `ExFishingStart` (`0xfe 0x13`, 24 bytes `(ch)dddddc`).
+/// Decodes `ExFishingStart` (`0xfe 0x13`, 23 bytes `(ch)ddddd`).
 pub fn decode_ex_fishing_start(buf: &[u8]) -> Result<ExFishingStartPacket, DecodeError> {
     let mut r = begin_decode(buf, 0xfe)?;
     let sub = r.read_h()?;
@@ -4258,7 +4235,6 @@ pub fn decode_ex_fishing_start(buf: &[u8]) -> Result<ExFishingStartPacket, Decod
         x: r.read_d()?,
         y: r.read_d()?,
         z: r.read_d()?,
-        is_night_lure: r.read_c()? != 0,
     })
 }
 
@@ -4293,10 +4269,9 @@ pub struct ExFishingStartCombatPacket {
     pub hp: i32,
     pub mode: u8,
     pub lure_type: u8,
-    pub is_deceptive: bool,
 }
 
-/// Decodes `ExFishingStartCombat` (`0xfe 0x15`).
+/// Decodes `ExFishingStartCombat` (`0xfe 0x15`, `chdddcc`).
 pub fn decode_ex_fishing_start_combat(
     buf: &[u8],
 ) -> Result<ExFishingStartCombatPacket, DecodeError> {
@@ -4314,11 +4289,10 @@ pub fn decode_ex_fishing_start_combat(
         hp: r.read_d()?,
         mode: r.read_c()?,
         lure_type: r.read_c()?,
-        is_deceptive: r.read_c()? != 0,
     })
 }
 
-/// Decoded `ExFishingHpRegen` (`0xfe 0x16`).
+/// Decoded `ExFishingHpRegen` (`0xfe 0x16`, `chdddcccd`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExFishingHpRegenPacket {
     pub object_id: i32,
@@ -4328,10 +4302,9 @@ pub struct ExFishingHpRegenPacket {
     pub good_use: u8,
     pub anim: u8,
     pub penalty: i32,
-    pub hp_bar_color: u8,
 }
 
-/// Decodes `ExFishingHpRegen` (`0xfe 0x16`).
+/// Decodes `ExFishingHpRegen` (`0xfe 0x16`, `chdddcccd`).
 pub fn decode_ex_fishing_hp_regen(buf: &[u8]) -> Result<ExFishingHpRegenPacket, DecodeError> {
     let mut r = begin_decode(buf, 0xfe)?;
     let sub = r.read_h()?;
@@ -4349,7 +4322,6 @@ pub fn decode_ex_fishing_hp_regen(buf: &[u8]) -> Result<ExFishingHpRegenPacket, 
         good_use: r.read_c()?,
         anim: r.read_c()?,
         penalty: r.read_d()?,
-        hp_bar_color: r.read_c()?,
     })
 }
 
@@ -4519,9 +4491,10 @@ pub struct RecipeShopItemInfoPacket {
     pub mp: i32,
     pub max_mp: i32,
     pub status: i32,
+    pub cost: i32,
 }
 
-/// Decodes `RecipeShopItemInfo` (`0xda`).
+/// Decodes `RecipeShopItemInfo` (`0xda`, `cdddddd`).
 pub fn decode_recipe_shop_item_info(
     buf: &[u8],
 ) -> Result<RecipeShopItemInfoPacket, DecodeError> {
@@ -4532,6 +4505,7 @@ pub fn decode_recipe_shop_item_info(
         mp: r.read_d()?,
         max_mp: r.read_d()?,
         status: r.read_d()?,
+        cost: r.read_d()?,
     })
 }
 
@@ -4955,7 +4929,7 @@ pub fn decode_ex_show_seed_setting(buf: &[u8]) -> Result<ExShowSeedSettingDecode
         }
         let reward1_id = r.read_d()?;
         let r2_tag = r.read_c()?;
-        if r2_tag != 2 {
+        if r2_tag != 1 {
             return Err(DecodeError::InvalidCount {
                 field: "ex_show_seed_setting.r2_tag",
                 count: i64::from(r2_tag),
@@ -4978,7 +4952,8 @@ pub fn decode_ex_show_seed_setting(buf: &[u8]) -> Result<ExShowSeedSettingDecode
         });
     }
     let rem = r.remaining();
-    if rem > 3 || buf[buf.len() - rem..].iter().any(|&b| b != 0) {
+    // Matches `PacketWriter::finish(true)` checksum padding (8-byte aligned, 4..=11 zero bytes).
+    if buf.len() % 8 != 0 || !(4..=11).contains(&rem) || buf[buf.len() - rem..].iter().any(|&b| b != 0) {
         return Err(DecodeError::InvalidCount {
             field: "ex_show_seed_setting.trailing",
             count: rem as i64,
@@ -5039,7 +5014,7 @@ pub fn decode_ex_show_crop_setting(buf: &[u8]) -> Result<ExShowCropSettingDecode
         }
         let reward1_id = r.read_d()?;
         let r2_tag = r.read_c()?;
-        if r2_tag != 2 {
+        if r2_tag != 1 {
             return Err(DecodeError::InvalidCount {
                 field: "ex_show_crop_setting.r2_tag",
                 count: i64::from(r2_tag),
@@ -5064,7 +5039,8 @@ pub fn decode_ex_show_crop_setting(buf: &[u8]) -> Result<ExShowCropSettingDecode
         });
     }
     let rem = r.remaining();
-    if rem > 3 || buf[buf.len() - rem..].iter().any(|&b| b != 0) {
+    // Matches `PacketWriter::finish(true)` checksum padding (8-byte aligned, 4..=11 zero bytes).
+    if buf.len() % 8 != 0 || !(4..=11).contains(&rem) || buf[buf.len() - rem..].iter().any(|&b| b != 0) {
         return Err(DecodeError::InvalidCount {
             field: "ex_show_crop_setting.trailing",
             count: rem as i64,
@@ -5697,5 +5673,90 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("Failed connecting to TestServer"));
+    }
+
+    #[test]
+    fn manor_and_skill_enchant_decoders_match_c4_656_wire_layouts() {
+        let seed_pkt = l2_c4_protocol::manor_packets::encode_ex_show_seed_setting(
+            3,
+            &[l2_c4_protocol::manor_packets::SeedSettingEntry {
+                seed_id: 5016,
+                level: 10,
+                reward1_id: 1864,
+                reward2_id: 1878,
+                sales_limit: 8100,
+                base_price: 5,
+                min_price: 3,
+                max_price: 50,
+                today_sales: 100,
+                today_price: 10,
+                next_sales: 200,
+                next_price: 12,
+            }],
+        );
+        let decoded_seed = decode_ex_show_seed_setting(&seed_pkt).expect("valid seed setting");
+        assert_eq!(decoded_seed.manor_id, 3);
+        assert_eq!(decoded_seed.entries.len(), 1);
+        assert_eq!(decoded_seed.entries[0].reward2_id, 1878);
+        let mut bad_seed = seed_pkt;
+        bad_seed[24] = 2; // slot 2 reward count != 1 must be rejected
+        assert!(decode_ex_show_seed_setting(&bad_seed).is_err());
+
+        let crop_pkt = l2_c4_protocol::manor_packets::encode_ex_show_crop_setting(
+            3,
+            &[l2_c4_protocol::manor_packets::CropSettingEntry {
+                crop_id: 5073,
+                level: 10,
+                reward1_id: 1864,
+                reward2_id: 1878,
+                buy_limit: 9000,
+                base_price: 50,
+                min_price: 30,
+                max_price: 500,
+                today_buy: 50,
+                today_price: 60,
+                today_reward_type: 1,
+                next_buy: 80,
+                next_price: 70,
+                next_reward_type: 2,
+            }],
+        );
+        let decoded_crop = decode_ex_show_crop_setting(&crop_pkt).expect("valid crop setting");
+        assert_eq!(decoded_crop.entries[0].reward2_id, 1878);
+        let mut bad_crop = crop_pkt;
+        bad_crop[24] = 2;
+        assert!(decode_ex_show_crop_setting(&bad_crop).is_err());
+
+        let list_pkt = l2_c4_protocol::game_responses::encode_ex_enchant_skill_list(&[
+            l2_c4_protocol::game_responses::EnchantSkillListEntry {
+                skill_id: 1230,
+                skill_level: 101,
+                sp_cost: 550_000,
+                exp_cost: 5_500_000,
+            },
+        ]);
+        assert_eq!(
+            decode_ex_enchant_skill_list(&list_pkt).expect("valid enchant list"),
+            vec![(1230, 101, 550_000, 5_500_000)]
+        );
+        assert!(decode_ex_enchant_skill_list(&list_pkt[..10]).is_err());
+
+        let info_pkt = l2_c4_protocol::game_responses::encode_ex_enchant_skill_info(
+            1230,
+            101,
+            550_000,
+            5_500_000,
+            92,
+            &[l2_c4_protocol::game_responses::EnchantSkillRequirement {
+                req_type: 4,
+                item_id: 6622,
+                count: 1,
+                unk: 0,
+            }],
+        );
+        let info = decode_ex_enchant_skill_info(&info_pkt).expect("valid enchant info");
+        assert_eq!(info.exp_cost, 5_500_000);
+        assert_eq!(info.rate_pct, 92);
+        assert_eq!(info.reqs, vec![(4, 6622, 1, 0)]);
     }
 }

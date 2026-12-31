@@ -320,7 +320,7 @@ const Q214_START_NPC: i32 = 7461;
 const Q214_NPCS: &[i32] = &[
     7070, 7071, 7103, 7111, 7115, 7230, 7316, 7458, 7461, 7608, 7609, 7610, 7611, 7612,
 ];
-const Q214_KILL_NPCS: &[i32] = &[580, 68, 269, 235, 554, 201, 158, 552, 567];
+const Q214_KILL_NPCS: &[i32] = &[580, 68, 269, 235, 279, 554, 201, 158, 552, 567];
 const Q214_QUEST_ITEMS: &[i32] = &[
     2675, 2676, 2677, 2678, 2679, 2680, 2681, 2682, 2683, 2684, 2685, 2686, 2687, 2688, 2689, 2690,
     2691, 2692, 2693, 2694, 2695, 2696, 2697, 2698, 2699, 2700, 2701, 2702, 2703, 2704, 2705, 2706,
@@ -582,6 +582,15 @@ const Q214_DROPS: &[JourneyDrop] = &[
         item: 2697,
         limit: 2,
         chance: 100,
+        req_items: &[],
+        forbid_item: None,
+    },
+    JourneyDrop {
+        cond: 14,
+        npc: 279,
+        item: 2697,
+        limit: 2,
+        chance: 50,
         req_items: &[],
         forbid_item: None,
     },
@@ -1654,7 +1663,7 @@ fn q222_on_kill(ctx: &SecondProfContext) -> SecondProfOutcome {
 const Q223_NAME: &str = "Test of the Champion";
 const Q223_START_NPCS: &[i32] = &[7624];
 const Q223_NPCS: &[i32] = &[7624, 7625, 7093, 7196];
-const Q223_KILL_NPCS: &[i32] = &[780, 145, 158, 553, 551, 577, 578, 579, 580, 581, 582];
+const Q223_KILL_NPCS: &[i32] = &[780, 145, 5088, 158, 553, 551, 5089, 577, 578, 579, 580, 581, 582];
 const Q223_QUEST_ITEMS: &[i32] = &[
     3277, 3278, 3279, 3280, 3281, 3282, 3283, 3284, 3285, 3286, 3287, 3288, 3289, 3290, 3291, 3292,
 ];
@@ -1767,6 +1776,14 @@ const Q223_DROPS: &[Q223Drop] = &[
         percent: 50,
     },
     Q223Drop {
+        npc: 5088,
+        step: 3,
+        auth_item: 3281,
+        item: 3287,
+        limit: 30,
+        percent: 100,
+    },
+    Q223Drop {
         npc: 158,
         step: 3,
         auth_item: 3281,
@@ -1784,6 +1801,14 @@ const Q223_DROPS: &[Q223Drop] = &[
     },
     Q223Drop {
         npc: 551,
+        step: 4,
+        auth_item: 3284,
+        item: 3291,
+        limit: 100,
+        percent: 100,
+    },
+    Q223Drop {
+        npc: 5089,
         step: 4,
         auth_item: 3284,
         item: 3291,
@@ -2136,20 +2161,24 @@ fn q228_eligible(ctx: &SecondProfContext) -> bool {
 
 fn q228_client_condition(ctx: &SecondProfContext) -> i32 {
     let cond = ctx.cond();
-    if cond == 3 {
-        if ctx.has_all(&[(2844, 1), (2845, 1), (2846, 1)]) {
-            5
-        } else {
-            3
+    match cond {
+        1 => 1,
+        2 => 2,
+        3 => {
+            if ctx.has_all(&[(2844, 1), (2845, 1), (2846, 1)]) {
+                4
+            } else {
+                3
+            }
         }
-    } else if cond == 4 {
-        if ctx.get_int("elements") != 0 {
-            7
-        } else {
-            6
+        4 => {
+            if ctx.has_all(&[(2856, 1), (2857, 1), (2858, 1), (2859, 1)]) {
+                6
+            } else {
+                5
+            }
         }
-    } else {
-        cond
+        _ => 1,
     }
 }
 
@@ -2309,6 +2338,13 @@ fn q228_on_kill(ctx: &SecondProfContext, rng: &mut impl FnMut() -> f64) -> Secon
 // =========================================================================
 // Public Batch API
 // =========================================================================
+
+pub fn reward_items(id: i32) -> Vec<i32> {
+    match id {
+        221 => vec![3023, DIMENSIONAL_DIAMOND],
+        _ => Vec::new(),
+    }
+}
 
 pub fn meta(id: i32) -> Option<SecondProfMeta> {
     match id {
@@ -2470,5 +2506,50 @@ pub fn on_kill(
         223 => q223_on_kill(ctx, rng),
         228 => q228_on_kill(ctx, rng),
         _ => SecondProfOutcome::none(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::declarative::QuestStatus;
+    use std::collections::BTreeSet;
+
+    fn q228_ctx(cond: i32, elements: i32, items: &[(i32, i64)]) -> SecondProfContext {
+        let mut ctx = SecondProfContext {
+            status: QuestStatus::Started,
+            ..Default::default()
+        };
+        ctx.variables.insert("cond".to_owned(), cond.to_string());
+        ctx.variables
+            .insert("elements".to_owned(), elements.to_string());
+        for &(id, qty) in items {
+            ctx.item_counts.insert(id, qty);
+        }
+        ctx
+    }
+
+    #[test]
+    fn q228_client_condition_maps_strictly_to_valid_na_progress_ids() {
+        let seeds = [(2844, 1), (2845, 1), (2846, 1)];
+        let tones = [(2856, 1), (2857, 1), (2858, 1), (2859, 1)];
+        let cases = [
+            (q228_ctx(1, 0, &[]), 1),
+            (q228_ctx(2, 0, &[]), 2),
+            (q228_ctx(3, 0, &[]), 3),
+            (q228_ctx(3, 0, &seeds), 4),
+            (q228_ctx(4, 0, &[]), 5),
+            (q228_ctx(4, 1, &[]), 5),
+            (q228_ctx(4, 1, &tones), 6),
+            (q228_ctx(9, 1, &[]), 1),
+        ];
+        let mut seen = BTreeSet::new();
+        for (ctx, expected) in cases {
+            let got = client_condition(228, &ctx);
+            assert_eq!(got, expected);
+            assert!((1..=6).contains(&got));
+            seen.insert(got);
+        }
+        assert_eq!(seen, (1..=6).collect::<BTreeSet<_>>());
     }
 }

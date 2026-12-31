@@ -1917,23 +1917,23 @@
 },{
     "selfId": 1341,
     "template": { "kind": "Other.Arrow", "name": "Bone Arrow", "class1": 4, "class2": 5, "mass": 5, "price": 3 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "d" }
 },{
     "selfId": 1342,
     "template": { "kind": "Other.Arrow", "name": "Fine Steel Arrow", "class1": 4, "class2": 5, "mass": 4, "price": 5 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "c" }
 },{
     "selfId": 1343,
     "template": { "kind": "Other.Arrow", "name": "Silver Arrow", "class1": 4, "class2": 5, "mass": 4, "price": 7 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "b" }
 },{
     "selfId": 1344,
     "template": { "kind": "Other.Arrow", "name": "Mithril Arrow", "class1": 4, "class2": 5, "mass": 3, "price": 8 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "a" }
 },{
     "selfId": 1345,
     "template": { "kind": "Other.Arrow", "name": "Shining Arrow", "class1": 4, "class2": 5, "mass": 3, "price": 10 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "s" }
 },{
     "selfId": 1346,
     "template": { "kind": "Other.Quest", "name": "Golem's Stoneheart", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
@@ -2381,55 +2381,55 @@
 },{
     "selfId": 1458,
     "template": { "kind": "Other.None", "name": "Crystal: D-Grade", "class1": 4, "class2": 5, "mass": 0, "price": 650 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "d" }
 },{
     "selfId": 1459,
     "template": { "kind": "Other.None", "name": "Crystal: C-Grade", "class1": 4, "class2": 5, "mass": 0, "price": 3000 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "c" }
 },{
     "selfId": 1460,
     "template": { "kind": "Other.None", "name": "Crystal: B-Grade", "class1": 4, "class2": 5, "mass": 0, "price": 9000 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "b" }
 },{
     "selfId": 1461,
     "template": { "kind": "Other.None", "name": "Crystal: A-Grade", "class1": 4, "class2": 5, "mass": 0, "price": 15000 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "a" }
 },{
     "selfId": 1462,
     "template": { "kind": "Other.None", "name": "Crystal: S Grade", "class1": 4, "class2": 5, "mass": 0, "price": 25000 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "s" }
 },{
     "selfId": 1463,
     "template": { "kind": "Other.Shot", "name": "Soulshot: D-grade", "class1": 4, "class2": 5, "mass": 3, "price": 10 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "d" }
 },{
     "selfId": 1464,
     "template": { "kind": "Other.Shot", "name": "Soulshot: C-grade", "class1": 4, "class2": 5, "mass": 3, "price": 15 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "c" }
 },{
     "selfId": 1465,
     "template": { "kind": "Other.Shot", "name": "Soulshot: B-grade", "class1": 4, "class2": 5, "mass": 2, "price": 50 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "b" }
 },{
     "selfId": 1466,
     "template": { "kind": "Other.Shot", "name": "Soulshot: A-grade", "class1": 4, "class2": 5, "mass": 2, "price": 80 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "a" }
 },{
     "selfId": 1467,
     "template": { "kind": "Other.Shot", "name": "Soulshot: S-grade", "class1": 4, "class2": 5, "mass": 2, "price": 100 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "s" }
 },{
     "selfId": 1468,
     "template": { "kind": "Other.Quest", "name": "Gludin Panacen", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "s" }
 },{
     "selfId": 1469,
     "template": { "kind": "Other.Quest", "name": "Gludin Vermouth", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "s" }
 },{
     "selfId": 1470,
     "template": { "kind": "Other.Quest", "name": "Artemeter", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "s" }
 },{
     "selfId": 1473,
     "template": { "kind": "Other.Quest", "name": "Kasha Wolf Fang", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
@@ -5997,23 +5997,23 @@
 },{
     "selfId": 2510,
     "template": { "kind": "Other.Shot", "name": "Spiritshot: D-grade", "class1": 4, "class2": 5, "mass": 5, "price": 18 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "d" }
 },{
     "selfId": 2511,
     "template": { "kind": "Other.Shot", "name": "Spiritshot: C-grade", "class1": 4, "class2": 5, "mass": 3, "price": 35 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "c" }
 },{
     "selfId": 2512,
     "template": { "kind": "Other.Shot", "name": "Spiritshot: B-grade", "class1": 4, "class2": 5, "mass": 3, "price": 100 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "b" }
 },{
     "selfId": 2513,
     "template": { "kind": "Other.Shot", "name": "Spiritshot: A-grade", "class1": 4, "class2": 5, "mass": 2, "price": 120 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "a" }
 },{
     "selfId": 2514,
     "template": { "kind": "Other.Shot", "name": "Spiritshot: S-grade", "class1": 4, "class2": 5, "mass": 2, "price": 150 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "s" }
 },{
     "selfId": 2515,
     "template": { "kind": "Other.None", "name": "Food For Wolves", "class1": 4, "class2": 5, "mass": 40, "price": 100 },
@@ -9265,95 +9265,95 @@
 },{
     "selfId": 3444,
     "template": { "kind": "Other.None", "name": "Gludio Apples", "class1": 4, "class2": 5, "mass": 20, "price": 1000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3445,
     "template": { "kind": "Other.None", "name": "Dion Corn Meal", "class1": 4, "class2": 5, "mass": 20, "price": 1000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3446,
     "template": { "kind": "Other.None", "name": "Dire Wolf Pelts", "class1": 4, "class2": 5, "mass": 20, "price": 1000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3447,
     "template": { "kind": "Other.None", "name": "Moonstone", "class1": 4, "class2": 5, "mass": 20, "price": 1500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3448,
     "template": { "kind": "Other.None", "name": "Gludio Wheat Flour", "class1": 4, "class2": 5, "mass": 20, "price": 1500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3449,
     "template": { "kind": "Other.None", "name": "Spidersilk Rope", "class1": 4, "class2": 5, "mass": 20, "price": 1500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3450,
     "template": { "kind": "Other.None", "name": "Alexandrite", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3451,
     "template": { "kind": "Other.None", "name": "Silver Tea Service", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3452,
     "template": { "kind": "Other.None", "name": "Mechanic Golem Spare Parts", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3453,
     "template": { "kind": "Other.None", "name": "Fire Emerald", "class1": 4, "class2": 5, "mass": 20, "price": 5000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3454,
     "template": { "kind": "Other.None", "name": "Avellan Silk Frock", "class1": 4, "class2": 5, "mass": 20, "price": 5000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3455,
     "template": { "kind": "Other.None", "name": "Feriotic Porcelain Urn", "class1": 4, "class2": 5, "mass": 20, "price": 5000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3456,
     "template": { "kind": "Other.None", "name": "Imperial Diamond", "class1": 4, "class2": 5, "mass": 20, "price": 20000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3457,
     "template": { "kind": "Other.None", "name": "Statue of Shilen - Head", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3458,
     "template": { "kind": "Other.None", "name": "Statue of Shilen - Torso", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3459,
     "template": { "kind": "Other.None", "name": "Statue of Shilen - Arm", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3460,
     "template": { "kind": "Other.None", "name": "Statue of Shilen - Leg", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3461,
     "template": { "kind": "Other.None", "name": "Complete Statue of Shilen", "class1": 4, "class2": 5, "mass": 20, "price": 20000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3462,
     "template": { "kind": "Other.None", "name": "Fragment of Ancient Tablet - 1st Piece", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3463,
     "template": { "kind": "Other.None", "name": "Fragment of Ancient Tablet - 2nd Piece", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3464,
     "template": { "kind": "Other.None", "name": "Fragment of Ancient Tablet - 3rd Piece", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3465,
     "template": { "kind": "Other.None", "name": "Fragment of Ancient Tablet - 4th Piece", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3466,
     "template": { "kind": "Other.None", "name": "Complete Ancient Tablet", "class1": 4, "class2": 5, "mass": 20, "price": 20000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3467,
     "template": { "kind": "Other.None", "name": "Wish Potion", "class1": 4, "class2": 5, "mass": 60, "price": 10 },
@@ -11125,23 +11125,23 @@
 },{
     "selfId": 3948,
     "template": { "kind": "Other.Shot", "name": "Blessed Spiritshot: D-Grade", "class1": 4, "class2": 5, "mass": 5, "price": 45 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "d" }
 },{
     "selfId": 3949,
     "template": { "kind": "Other.Shot", "name": "Blessed Spiritshot: C-Grade", "class1": 4, "class2": 5, "mass": 3, "price": 90 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "c" }
 },{
     "selfId": 3950,
     "template": { "kind": "Other.Shot", "name": "Blessed Spiritshot: B-Grade", "class1": 4, "class2": 5, "mass": 3, "price": 245 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "b" }
 },{
     "selfId": 3951,
     "template": { "kind": "Other.Shot", "name": "Blessed Spiritshot: A-Grade", "class1": 4, "class2": 5, "mass": 2, "price": 290 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "a" }
 },{
     "selfId": 3952,
     "template": { "kind": "Other.Shot", "name": "Blessed Spiritshot: S Grade", "class1": 4, "class2": 5, "mass": 2, "price": 350 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": true, "consumable": false, "rank": "s" }
 },{
     "selfId": 3953,
     "template": { "kind": "Other.Recipe", "name": "Recipe: Blessed Spiritshot D", "class1": 4, "class2": 5, "mass": 30, "price": 5000 },
@@ -12201,67 +12201,67 @@
 },{
     "selfId": 4239,
     "template": { "kind": "Other.Quest", "name": "Blade Mold", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4240,
     "template": { "kind": "Other.Quest", "name": "Tyra's Bill", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4241,
     "template": { "kind": "Other.Quest", "name": "Ranger's Report - Part 1", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4242,
     "template": { "kind": "Other.Quest", "name": "Ranger's Report - Part 2", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4243,
     "template": { "kind": "Other.Quest", "name": "Ranger's Report - Part 3", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4244,
     "template": { "kind": "Other.Quest", "name": "Ranger's Report - Part 4", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4245,
     "template": { "kind": "Other.Quest", "name": "Weapons Trade Contract", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4246,
     "template": { "kind": "Other.Quest", "name": "Attack Directives", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4247,
     "template": { "kind": "Other.Quest", "name": "Certificate of the Silver Scale Guild", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4248,
     "template": { "kind": "Other.Quest", "name": "Rolento's Cargobox", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4249,
     "template": { "kind": "Other.Quest", "name": "Ol Mahum Captain's Head", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4250,
     "template": { "kind": "Other.Quest", "name": "Jade Crystal", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4251,
     "template": { "kind": "Other.Quest", "name": "Ancient Statue of Goddess", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4252,
     "template": { "kind": "Other.Quest", "name": "GalfRedo Romer's Bust", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4253,
     "template": { "kind": "Other.Quest", "name": "Eye of the Shadow", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4254,
     "template": { "kind": "Other.Quest", "name": "Certificate of Participation: Battle Royal", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4255,
     "template": { "kind": "Other.Quest", "name": "Trade Cargo", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
@@ -12269,279 +12269,279 @@
 },{
     "selfId": 4256,
     "template": { "kind": "Other.Quest", "name": "Agnes's Holy Symbol", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4257,
     "template": { "kind": "Other.Quest", "name": "Agnes's Rosary", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4258,
     "template": { "kind": "Other.Quest", "name": "Sinister Totem", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4259,
     "template": { "kind": "Other.Quest", "name": "Bear Skin", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4260,
     "template": { "kind": "Other.Quest", "name": "Enku Orc's Head", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4261,
     "template": { "kind": "Other.Quest", "name": "Orc Heads Bouquet -1", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4262,
     "template": { "kind": "Other.Quest", "name": "Orc Heads Bouquet -2", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4263,
     "template": { "kind": "Other.Quest", "name": "Orc Heads Bouquet -3", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4264,
     "template": { "kind": "Other.Quest", "name": "Orc Heads Bouquet -4", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4265,
     "template": { "kind": "Other.Quest", "name": "Orc Heads Bouquet -5", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4266,
     "template": { "kind": "Other.Quest", "name": "Orc Heads Bouquet -6", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4267,
     "template": { "kind": "Other.Quest", "name": "Orc Heads Bouquet -7", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4268,
     "template": { "kind": "Other.Quest", "name": "Jennifer's Box", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4269,
     "template": { "kind": "Other.Quest", "name": "Articles of Dead Heroes", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4270,
     "template": { "kind": "Other.Quest", "name": "Old Key", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4271,
     "template": { "kind": "Other.Quest", "name": "Old Hilt", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4272,
     "template": { "kind": "Other.Quest", "name": "Totem Necklace", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4273,
     "template": { "kind": "Other.Quest", "name": "Einhasad Crucifix", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4274,
     "template": { "kind": "Other.Quest", "name": "Victim's Arm Bone", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4275,
     "template": { "kind": "Other.Quest", "name": "Victim's Thigh Bone", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4276,
     "template": { "kind": "Other.Quest", "name": "Victim's Skull", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4277,
     "template": { "kind": "Other.Quest", "name": "Victim's Rib Bone", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4278,
     "template": { "kind": "Other.Quest", "name": "Victim's Spine", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4279,
     "template": { "kind": "Other.Quest", "name": "Jar of Bones", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4280,
     "template": { "kind": "Other.Quest", "name": "Useless Bone Pieces", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4281,
     "template": { "kind": "Other.Quest", "name": "Powder to Summon Dead Souls", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4282,
     "template": { "kind": "Other.Quest", "name": "Sack of the Dead", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4283,
     "template": { "kind": "Other.Quest", "name": "Frog Prince", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4284,
     "template": { "kind": "Other.Quest", "name": "Fly Powder", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4285,
     "template": { "kind": "Other.Quest", "name": "Calculator", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4286,
     "template": { "kind": "Other.Quest", "name": "Gemstone Beast's Crystal", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4287,
     "template": { "kind": "Other.Quest", "name": "Titan's Powerstone", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4288,
     "template": { "kind": "Other.Quest", "name": "Hanellin's 1st Letter", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4289,
     "template": { "kind": "Other.Quest", "name": "Hanellin's 2nd Letter", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4290,
     "template": { "kind": "Other.Quest", "name": "Hanellin's 3rd Letter", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4291,
     "template": { "kind": "Other.Quest", "name": "1st Key of Ark", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4292,
     "template": { "kind": "Other.Quest", "name": "2nd Key of Ark", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4293,
     "template": { "kind": "Other.Quest", "name": "3rd Key of Ark", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4294,
     "template": { "kind": "Other.Quest", "name": "White Fabric", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4295,
     "template": { "kind": "Other.Quest", "name": "Blooded Fabric", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4296,
     "template": { "kind": "Other.Quest", "name": "Order of Gosta", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4297,
     "template": { "kind": "Other.Quest", "name": "Lizard Fang", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4298,
     "template": { "kind": "Other.Quest", "name": "Barrel of League", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4299,
     "template": { "kind": "Other.Quest", "name": "Operation Document - 1/10", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4300,
     "template": { "kind": "Other.Quest", "name": "Operation Document - 2/10", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4301,
     "template": { "kind": "Other.Quest", "name": "Operation Document - 3/10", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4302,
     "template": { "kind": "Other.Quest", "name": "Operation Document - 4/10", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4303,
     "template": { "kind": "Other.Quest", "name": "Operation Document - 5/10", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4304,
     "template": { "kind": "Other.Quest", "name": "Operation Document - 6/10", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4305,
     "template": { "kind": "Other.Quest", "name": "Operation Document - 7/10", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4306,
     "template": { "kind": "Other.Quest", "name": "Operation Document - 8/10", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4307,
     "template": { "kind": "Other.Quest", "name": "Operation Document - 9/10", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4308,
     "template": { "kind": "Other.Quest", "name": "Operation Document - 10/10", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4309,
     "template": { "kind": "Other.Quest", "name": "Completed Operation Order", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4310,
     "template": { "kind": "Other.Quest", "name": "Bill of Iason Heine", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4311,
     "template": { "kind": "Other.Quest", "name": "Gillian's Diary", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4312,
     "template": { "kind": "Other.Quest", "name": "Gillian's Notes", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4313,
     "template": { "kind": "Other.Quest", "name": "Unfinished Music", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4314,
     "template": { "kind": "Other.Quest", "name": "Gillian's Heart", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4315,
     "template": { "kind": "Other.Quest", "name": "Gandi Tribe's Relic", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4316,
     "template": { "kind": "Other.Quest", "name": "Swan's Flute", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4317,
     "template": { "kind": "Other.Quest", "name": "Swan's Letter", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4318,
     "template": { "kind": "Other.Quest", "name": "Event Clothes", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4319,
     "template": { "kind": "Other.Quest", "name": "Nanarin's Flute", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4320,
     "template": { "kind": "Other.Quest", "name": "Sabrin's Black Beer", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4321,
     "template": { "kind": "Other.Quest", "name": "Stolen Black Beer", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4322,
     "template": { "kind": "Other.Quest", "name": "Stolen Event Clothes", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4323,
     "template": { "kind": "Other.Quest", "name": "Clothes Chest Key", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4324,
     "template": { "kind": "Other.Quest", "name": "Beer Chest Key", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4325,
     "template": { "kind": "Other.Quest", "name": "Fairy Leaf", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
@@ -12573,111 +12573,111 @@
 },{
     "selfId": 4332,
     "template": { "kind": "Other.Quest", "name": "Tarlk Amulet", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4333,
     "template": { "kind": "Other.Quest", "name": "Contest Certificate", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4334,
     "template": { "kind": "Other.Quest", "name": "Ant's Ichor", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4335,
     "template": { "kind": "Other.Quest", "name": "Noble Ant's Nerve Tissue", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4336,
     "template": { "kind": "Other.Quest", "name": "Casian's Enzyme", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4337,
     "template": { "kind": "Other.Quest", "name": "Alligator Leather", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4338,
     "template": { "kind": "Other.Quest", "name": "Blue Back Alligator Leather", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4339,
     "template": { "kind": "Other.Quest", "name": "Jewel Studded Alligator Leather", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4340,
     "template": { "kind": "Other.Quest", "name": "Certificate of Approval to Create a Belt", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4341,
     "template": { "kind": "Other.Quest", "name": "Certificate of Approval to Create a Purse", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4342,
     "template": { "kind": "Other.Quest", "name": "Crystal of Water", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4343,
     "template": { "kind": "Other.Quest", "name": "Crystal of Fire", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4344,
     "template": { "kind": "Other.Quest", "name": "Crystal of Wind", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4345,
     "template": { "kind": "Other.Quest", "name": "Crystal of Earth", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4346,
     "template": { "kind": "Other.Quest", "name": "Crystal of Darkness", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4347,
     "template": { "kind": "Other.Quest", "name": "Crystal of Light", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4348,
     "template": { "kind": "Other.None", "name": "Jade Crystal", "class1": 4, "class2": 5, "mass": 1, "price": 50 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4349,
     "template": { "kind": "Other.None", "name": "Bust of Ancient Goddess", "class1": 4, "class2": 5, "mass": 5, "price": 50 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4350,
     "template": { "kind": "Other.None", "name": "The Work of the ancient sculptor Berona", "class1": 4, "class2": 5, "mass": 5, "price": 1700 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4351,
     "template": { "kind": "Other.None", "name": "Ancient Statue of Goddess - Prototype", "class1": 4, "class2": 5, "mass": 5, "price": 17000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4352,
     "template": { "kind": "Other.None", "name": "Ancient Statue of Goddess - Original", "class1": 4, "class2": 5, "mass": 5, "price": 3400 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4353,
     "template": { "kind": "Other.None", "name": "Ancient Statue of Goddess - Replica", "class1": 4, "class2": 5, "mass": 5, "price": 850 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4354,
     "template": { "kind": "Other.None", "name": "Ancient Statue of Goddess - Forgery", "class1": 4, "class2": 5, "mass": 5, "price": 560 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4355,
     "template": { "kind": "Other.None", "name": "Blue Eva", "class1": 4, "class2": 5, "mass": 0, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4356,
     "template": { "kind": "Other.None", "name": "Gold Einhasad", "class1": 4, "class2": 5, "mass": 0, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4357,
     "template": { "kind": "Other.None", "name": "Silver Shilen", "class1": 4, "class2": 5, "mass": 0, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4358,
     "template": { "kind": "Other.None", "name": "Bloody Pa'agrio", "class1": 4, "class2": 5, "mass": 0, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4359,
     "template": { "kind": "Other.None", "name": "Barrel of Liquor", "class1": 4, "class2": 5, "mass": 2000, "price": 4000 },
@@ -12701,7 +12701,7 @@
 },{
     "selfId": 4364,
     "template": { "kind": "Other.None", "name": "Nebulite Orb", "class1": 4, "class2": 5, "mass": 2, "price": 10 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4365,
     "template": { "kind": "Other.None", "name": "Ectoplasm Liqueur", "class1": 4, "class2": 5, "mass": 10, "price": 200 },
@@ -12709,111 +12709,111 @@
 },{
     "selfId": 4366,
     "template": { "kind": "Other.None", "name": "Prince's Trophy", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4367,
     "template": { "kind": "Other.None", "name": "Prince's Autobiography", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4368,
     "template": { "kind": "Other.None", "name": "Prince's Bust", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4369,
     "template": { "kind": "Other.None", "name": "Silk Handkerchief", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4370,
     "template": { "kind": "Other.None", "name": "Luxurious Goblet", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4371,
     "template": { "kind": "Other.None", "name": "Scepter of Darkness", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4372,
     "template": { "kind": "Other.None", "name": "Succubus Perfume", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4373,
     "template": { "kind": "Other.None", "name": "Succubus Mirror", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4374,
     "template": { "kind": "Other.None", "name": "Heart of Darkness", "class1": 4, "class2": 5, "mass": 30, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4375,
     "template": { "kind": "Other.None", "name": "Royal Orc Totem", "class1": 4, "class2": 5, "mass": 30, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4376,
     "template": { "kind": "Other.None", "name": "Pearl Trodden/Trampled By A Wild Hog", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4377,
     "template": { "kind": "Other.None", "name": "Boar's Tusk", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4378,
     "template": { "kind": "Other.None", "name": "Sweet Potato", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4379,
     "template": { "kind": "Other.None", "name": "Beast's Claws", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4380,
     "template": { "kind": "Other.None", "name": "Beast's Mane", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4381,
     "template": { "kind": "Other.None", "name": "Ginseng Root", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4382,
     "template": { "kind": "Other.None", "name": "Honey Jar", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4383,
     "template": { "kind": "Other.None", "name": "Bear's Gall", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4384,
     "template": { "kind": "Other.None", "name": "Fresh Samon", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4385,
     "template": { "kind": "Other.None", "name": "Sushi Riceball", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4386,
     "template": { "kind": "Other.None", "name": "Avellan Spice", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4387,
     "template": { "kind": "Other.None", "name": "Lucky Rabbit Weed", "class1": 4, "class2": 5, "mass": 5, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4388,
     "template": { "kind": "Other.None", "name": "Malcom's Check", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4389,
     "template": { "kind": "Other.None", "name": "Deposit Box Key", "class1": 4, "class2": 5, "mass": 10, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4390,
     "template": { "kind": "Other.None", "name": "Dwarven Royal Seal", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4391,
     "template": { "kind": "Other.None", "name": "Dwarven Royal Crown", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4392,
     "template": { "kind": "Other.None", "name": "Dwarven Dance Manual", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4393,
     "template": { "kind": "Other.None", "name": "Calculator", "class1": 4, "class2": 5, "mass": 20, "price": 100 },
@@ -12845,91 +12845,91 @@
 },{
     "selfId": 4400,
     "template": { "kind": "Other.None", "name": "White Fabric", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4401,
     "template": { "kind": "Other.None", "name": "Green Dimensional Stone", "class1": 4, "class2": 5, "mass": 10, "price": 100000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4402,
     "template": { "kind": "Other.None", "name": "Blue Dimensional Stone", "class1": 4, "class2": 5, "mass": 10, "price": 100000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4403,
     "template": { "kind": "Other.None", "name": "Red Dimensional Stone", "class1": 4, "class2": 5, "mass": 10, "price": 100000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4404,
     "template": { "kind": "Other.None", "name": "Green Dimensional Stone - Shard", "class1": 4, "class2": 5, "mass": 10, "price": 10 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4405,
     "template": { "kind": "Other.None", "name": "Blue Dimensional Stone - Shard", "class1": 4, "class2": 5, "mass": 10, "price": 10 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4406,
     "template": { "kind": "Other.None", "name": "Red Dimensional Stone - Shard", "class1": 4, "class2": 5, "mass": 10, "price": 10 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4407,
     "template": { "kind": "Other.None", "name": "Bill of Iason Heine", "class1": 4, "class2": 5, "mass": 0, "price": 10 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4408,
     "template": { "kind": "Other.None", "name": "Musical Score - Theme of Love", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4409,
     "template": { "kind": "Other.None", "name": "Musical Score - Theme of Battle", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4410,
     "template": { "kind": "Other.None", "name": "Musical Score - Theme of Journey", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4411,
     "template": { "kind": "Other.None", "name": "Echo Crystal - Theme of Journey", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4412,
     "template": { "kind": "Other.None", "name": "Echo Crystal - Theme of Battle", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4413,
     "template": { "kind": "Other.None", "name": "Echo Crystal - Theme of Love", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4414,
     "template": { "kind": "Other.None", "name": "Echo Crystal - Theme of Solitude", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4415,
     "template": { "kind": "Other.None", "name": "Echo Crystal - Theme of the Feast", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4416,
     "template": { "kind": "Other.None", "name": "Echo Crystal - Theme of Celebration", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4417,
     "template": { "kind": "Other.None", "name": "Echo Crystal - Theme of Comedy", "class1": 4, "class2": 5, "mass": 10, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4418,
     "template": { "kind": "Other.None", "name": "Musical Score - Theme of Celebration", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4419,
     "template": { "kind": "Other.None", "name": "Musical Score - Theme of Comedy", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4420,
     "template": { "kind": "Other.None", "name": "Musical Score - Theme of Solitude", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4421,
     "template": { "kind": "Other.None", "name": "Musical Score - Theme of the Feast", "class1": 4, "class2": 5, "mass": 20, "price": 500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4422,
     "template": { "kind": "Other.PetCollar", "name": "Dragon Bugle of Wind", "class1": 4, "class2": 5, "mass": 20, "price": 2000 },
@@ -12977,31 +12977,31 @@
 },{
     "selfId": 4433,
     "template": { "kind": "Other.None", "name": "Elemental Stone Powder", "class1": 4, "class2": 5, "mass": 10, "price": 50 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4434,
     "template": { "kind": "Other.None", "name": "Elemental Stone Shards", "class1": 4, "class2": 5, "mass": 100, "price": 500 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4435,
     "template": { "kind": "Other.None", "name": "Elemental Stone Lump", "class1": 4, "class2": 5, "mass": 1000, "price": 5000 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4436,
     "template": { "kind": "Other.Quest", "name": "Bentley's Request", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4437,
     "template": { "kind": "Other.Quest", "name": "Carson's Request", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4438,
     "template": { "kind": "Other.Material", "name": "Knuckle Duster Edge", "class1": 4, "class2": 5, "mass": 60, "price": 28044 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4439,
     "template": { "kind": "Other.Material", "name": "Avadon Shield Fragment", "class1": 4, "class2": 5, "mass": 60, "price": 2900 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4440,
     "template": { "kind": "Other.Recipe", "name": "Recipe: Knuckle Duster", "class1": 4, "class2": 5, "mass": 30, "price": 57400 },
@@ -13909,35 +13909,35 @@
 },{
     "selfId": 4666,
     "template": { "kind": "Other.Quest", "name": "Reiria's Soul Orb", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4667,
     "template": { "kind": "Other.Quest", "name": "Kernon's Infernium Scepter", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4668,
     "template": { "kind": "Other.Quest", "name": "Golkonda's Infernium Scepter", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4669,
     "template": { "kind": "Other.Quest", "name": "Hallate's Infernium Scepter", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4670,
     "template": { "kind": "Other.Quest", "name": "Maestro Reorin's Hammer", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4671,
     "template": { "kind": "Other.Quest", "name": "Maestro Reorin's Mold", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4672,
     "template": { "kind": "Other.Quest", "name": "Infernium Varnish", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4673,
     "template": { "kind": "Other.Quest", "name": "Red Pipette Knife", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
-    "etc": { "stackable": false, "consumable": false }
+    "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 4674,
     "template": { "kind": "Other.Quest", "name": "Medal of Honor", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
@@ -13969,15 +13969,15 @@
 },{
     "selfId": 5134,
     "template": { "kind": "Other.Shot", "name": "Compressed Package of Soulshots: No Grade", "class1": 4, "class2": 0, "mass": 600, "price": 2300 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 5140,
     "template": { "kind": "Other.Shot", "name": "Compressed Package of Spiritshots: No Grade", "class1": 4, "class2": 0, "mass": 750, "price": 4950 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 5146,
     "template": { "kind": "Other.Shot", "name": "Compressed Package of Blessed Spiritshots: No Grade", "class1": 4, "class2": 0, "mass": 750, "price": 11550 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 5168,
     "template": { "kind": "Other.None", "name": "Food for strider", "class1": 4, "class2": 5, "mass": 40, "price": 200 },
@@ -14001,11 +14001,11 @@
 },{
     "selfId": 5250,
     "template": { "kind": "Other.Shot", "name": "Greater Compressed Package of Soulshots: No-grade", "class1": 4, "class2": 0, "mass": 600, "price": 7700 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 5256,
     "template": { "kind": "Other.Shot", "name": "Greater Compressed Package of Spiritshots: No-grade", "class1": 4, "class2": 0, "mass": 750, "price": 16500 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 5231,
     "template": { "kind": "Other.Recipe", "name": "Recipe: Metal Hardener (100%)", "class1": 4, "class2": 5, "mass": 30, "price": 2800 },
@@ -14069,7 +14069,7 @@
 },{
     "selfId": 5262,
     "template": { "kind": "Other.Shot", "name": "Greater Compressed Package of Blessed Spiritshots: No-grade", "class1": 4, "class2": 0, "mass": 750, "price": 38500 },
-    "etc": { "stackable": true, "consumable": false }
+    "etc": { "stackable": false, "consumable": false }
 },{
     "selfId": 7548,
     "template": { "kind": "Other.Quest", "name": "Map Piece", "class1": 4, "class2": 3, "mass": 0, "price": 0 },
@@ -14192,24 +14192,24 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 7554,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Talking Island", "class1": 4, "class2": 5, "mass": 0, "price": 0},
-    "etc": {"stackable": true, "consumable": true}
+    "template": { "kind": "Other.Scroll", "name": "Scroll of Escape to Talking Island", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 7555,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Elven Village", "class1": 4, "class2": 5, "mass": 0, "price": 0},
-    "etc": {"stackable": true, "consumable": true}
+    "template": { "kind": "Other.Scroll", "name": "Scroll of Escape to Elven Village", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 7556,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Dark Elven Village", "class1": 4, "class2": 5, "mass": 0, "price": 0},
-    "etc": {"stackable": true, "consumable": true}
+    "template": { "kind": "Other.Scroll", "name": "Scroll of Escape to Dark Elven Village", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 7557,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Orc Village", "class1": 4, "class2": 5, "mass": 0, "price": 0},
-    "etc": {"stackable": true, "consumable": true}
+    "template": { "kind": "Other.Scroll", "name": "Scroll of Escape to Orc Village", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 7558,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Dwarven Village", "class1": 4, "class2": 5, "mass": 0, "price": 0},
-    "etc": {"stackable": true, "consumable": true}
+    "template": { "kind": "Other.Scroll", "name": "Scroll of Escape to Dwarven Village", "class1": 4, "class2": 5, "mass": 0, "price": 0 },
+    "etc": { "stackable": false, "consumable": true }
 },{
     "selfId": 7563,
     "template": {"kind": "Other.Quest", "name": "Galladucci's Order Document", "class1": 4, "class2": 3, "mass": 0, "price": 0},
@@ -14371,48 +14371,59 @@
     }
 },{
     "selfId": 990,
-    "template": {"kind": "Other.Quest", "name": "Mandragora Essence", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Mandragora Essence", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 991,
-    "template": {"kind": "Other.Quest", "name": "Royen's Key", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Royen's Key", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 992,
-    "template": {"kind": "Other.Quest", "name": "Shilen's 1st Mark", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Shilen's 1st Mark", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 993,
-    "template": {"kind": "Other.Quest", "name": "Shilen's 2nd Mark", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Shilen's 2nd Mark", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 994,
-    "template": {"kind": "Other.Quest", "name": "Eye of Abyss", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Eye of Abyss", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 995,
-    "template": {"kind": "Other.Quest", "name": "Wanted Poster", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Wanted Poster", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 996,
-    "template": {"kind": "Other.Quest", "name": "Alex's Dagger", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Alex's Dagger", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 997,
-    "template": {"kind": "Other.Quest", "name": "Pinter's Bill", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Pinter's Bill", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 998,
-    "template": {"kind": "Other.Quest", "name": "Book of Aklantoth - Part 1", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Book of Aklantoth - Part 1", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 999,
-    "template": {"kind": "Other.Quest", "name": "Book of Aklantoth - Part 2", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Book of Aklantoth - Part 2", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 1000,
-    "template": {"kind": "Other.Quest", "name": "Book of Aklantoth - Part 3", "class1": 4, "class2": 3, "mass": 0, "price": 0},
-    "etc": { "stackable": true, "consumable": false }
+    "template": { "kind": "Other.Quest", "name": "Book of Aklantoth - Part 3", "class1": 4, "class2": 3, "mass": 60, "price": 37 },
+    "etc": { "stackable": false, "consumable": false },
+    "stats": { "pDef": 9 }
 },{
     "selfId": 5014,
     "template": { "kind": "Other.Spellbook", "name": "Spellbook: Elemental Symphony", "class1": 4, "class2": 5, "mass": 120, "price": 7200 },

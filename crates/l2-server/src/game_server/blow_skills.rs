@@ -122,7 +122,7 @@ fn apply_cast_hit(
     npc_attackable: bool,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
-) {
+) -> bool {
     if damage > 0 {
         let hit_msg = encode_console_text(
             CONSOLE_ACTOR_HIT,
@@ -132,7 +132,11 @@ fn apply_cast_hit(
             }],
         );
         queue_send(&mut state.sessions, conn_id, &hit_msg, outbound);
-        super::combat::apply_damage_with_stats_overhit_flags(
+        let before = state
+            .hot_world
+            .get_entity(cast.target_id)
+            .map(|e| (e.hp, e.cp));
+        let applied = super::combat::apply_damage_with_stats_overhit_flags(
             world_data,
             store,
             state,
@@ -145,14 +149,19 @@ fn apply_cast_hit(
             false,
             outbound,
         );
+        super::skills::damage_hit_landed(state, cast.target_id, before, applied)
     } else if cast.is_enemy_target && npc_attackable {
         super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+        false
     } else if cast.is_enemy_target {
         if super::bots::is_bot_id(state, cast.target_id) {
             super::bots::notify_bot_attacked(state, cast.target_id, player_id);
         } else if npc_attackable {
             super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
         }
+        false
+    } else {
+        false
     }
 }
 
@@ -313,7 +322,7 @@ fn apply_blow_damage(
         // On flat ground (`z_diff == 0`) `height_bonus` is `1.1`, so dividing the
         // skill's base blow chance by `1.1` keeps flat-ground rates anchored to the
         // skill data while preserving full C4 elevation, positional, DEX, buff and
-        // cap (`80%` general / `3%` Backstab front+side) scaling.
+        // cap (`80%` general / `100%` Backstab rear / `3%` Backstab front+side) scaling.
         let land_chance = c4_blow_land_chance_with_mode(
             attacker_dex_factor,
             base_blow_chance / 1.1,
@@ -327,6 +336,7 @@ fn apply_blow_damage(
         land_chance > 0.0 && land_roll.is_finite() && land_roll * 100.0 < land_chance
     };
     if !landed {
+        super::shots::clear_loaded_shot_for_cast(state, conn_id, false);
         let miss_msg = encode_console_text(CONSOLE_MISSED_HIT, &[]);
         queue_send(&mut state.sessions, conn_id, &miss_msg, outbound);
         // Attack.recordPlayerAggression: a missed hostile blow still draws aggro.
@@ -359,6 +369,7 @@ fn apply_blow_damage(
         roll_perfect,
     );
     if shield == SHIELD_DEFENSE_PERFECT_BLOCK {
+        super::shots::clear_loaded_shot_for_cast(state, conn_id, false);
         apply_cast_hit(
             world_data, store, state, conn_id, player_id, cast, 1, target.npc_attackable, now_ms,
             outbound,
@@ -371,9 +382,11 @@ fn apply_blow_damage(
         } else {
             0.0
         };
-    // `Attack.prepareSkillDamage`: a loaded soulshot doubles the P.Atk term of
-    // the blow; the loaded flag is cleared at landing by the cast dispatcher.
-    let soulshot = super::shots::loaded_shots(state, conn_id).soulshot;
+    // C4 Fatal Blow vs Backstab soulshot state transition:
+    // Fatal Blow triggers on `charged || state == 2` (1 -> 2, 2 -> 0, else 0);
+    // Backstab boosts only when `charged` and always discharges to 0.
+    let is_backstab = (condition & BLOW_COND_BEHIND) != 0;
+    let soulshot = super::shots::apply_blow_soulshot_transition(state, conn_id, is_backstab);
     let spread_roll = state.npc_world.rng.next_f64();
     // HitRules.physicalSkill multiplies the blow formula by
     // hitModifier(attacker, target) * C4WeaponSA.pvpMultiplier(attacker,
@@ -423,11 +436,11 @@ fn apply_blow_damage(
         state.npc_world.rng.next_f64(),
     );
     let damage = f64_to_i32((raw * eff_modifier * if critical { 2.0 } else { 1.0 }).trunc()).max(0);
-    apply_cast_hit(
+    let landed = apply_cast_hit(
         world_data, store, state, conn_id, player_id, cast, damage, target.npc_attackable,
         now_ms, outbound,
     );
-    if damage > 0 {
+    if landed {
         super::skills::try_apply_lethal_strike(world_data, store, state, player_id, cast, outbound);
     }
 }

@@ -1308,7 +1308,7 @@
       "mAtk": 12,
       "mDef": 59,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -2101,7 +2101,7 @@
       "mAtk": 17,
       "mDef": 67,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -2528,7 +2528,7 @@
       "mAtk": 19,
       "mDef": 70,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -3327,7 +3327,7 @@
     },
     "speed": {
       "walk": 99,
-      "run": 174
+      "run": 175
     },
     "vitals": {
       "maxHp": 575,
@@ -3571,7 +3571,7 @@
     },
     "speed": {
       "walk": 99,
-      "run": 174
+      "run": 175
     },
     "vitals": {
       "maxHp": 611,
@@ -3626,7 +3626,7 @@
       "mAtk": 28,
       "mDef": 83,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -4059,7 +4059,7 @@
     },
     "speed": {
       "walk": 99,
-      "run": 174
+      "run": 175
     },
     "vitals": {
       "maxHp": 728,
@@ -4120,7 +4120,7 @@
     },
     "speed": {
       "walk": 99,
-      "run": 174
+      "run": 175
     },
     "vitals": {
       "maxHp": 770,
@@ -6005,7 +6005,7 @@
       "mAtk": 10,
       "mDef": 54,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -6310,7 +6310,7 @@
       "mAtk": 14,
       "mDef": 62,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -8994,7 +8994,7 @@
       "mAtk": 53,
       "mDef": 110,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -9726,7 +9726,7 @@
       "mAtk": 41,
       "mDef": 98,
       "accur": 9,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -9787,7 +9787,7 @@
       "mAtk": 14,
       "mDef": 62,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -10397,7 +10397,7 @@
       "mAtk": 58,
       "mDef": 114,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -11312,7 +11312,7 @@
       "mAtk": 45,
       "mDef": 102,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -12776,7 +12776,7 @@
       "mAtk": 75,
       "mDef": 128,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -12898,7 +12898,7 @@
       "mAtk": 89,
       "mDef": 137,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -13264,7 +13264,7 @@
       "mAtk": 281,
       "mDef": 232,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -13630,7 +13630,7 @@
       "mAtk": 428,
       "mDef": 284,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -14551,7 +14551,7 @@
     },
     "speed": {
       "walk": 99,
-      "run": 174
+      "run": 175
     },
     "vitals": {
       "maxHp": 611,
@@ -14612,7 +14612,7 @@
     },
     "speed": {
       "walk": 99,
-      "run": 174
+      "run": 175
     },
     "vitals": {
       "maxHp": 728,
@@ -14667,7 +14667,7 @@
       "mAtk": 64,
       "mDef": 118,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -15216,7 +15216,7 @@
       "mAtk": 281,
       "mDef": 232,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -15277,7 +15277,7 @@
       "mAtk": 428,
       "mDef": 284,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -16436,7 +16436,7 @@
       "mAtk": 176,
       "mDef": 187,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -17534,7 +17534,7 @@
       "mAtk": 10,
       "mDef": 54,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -17595,7 +17595,7 @@
       "mAtk": 8,
       "mDef": 49,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -17717,7 +17717,7 @@
       "mAtk": 12,
       "mDef": 59,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -17778,7 +17778,7 @@
       "mAtk": 8,
       "mDef": 49,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -18022,7 +18022,7 @@
       "mAtk": 6,
       "mDef": 45,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -18632,7 +18632,7 @@
       "mAtk": 10,
       "mDef": 54,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -19608,7 +19608,7 @@
       "mAtk": 19,
       "mDef": 70,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -19730,7 +19730,7 @@
       "mAtk": 15,
       "mDef": 64,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -19974,7 +19974,7 @@
       "mAtk": 12,
       "mDef": 59,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -20584,7 +20584,7 @@
       "mAtk": 25,
       "mDef": 80,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -21377,7 +21377,7 @@
       "mAtk": 15,
       "mDef": 64,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -21438,7 +21438,7 @@
       "mAtk": 19,
       "mDef": 70,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -23085,7 +23085,7 @@
       "mAtk": 10,
       "mDef": 54,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -24732,7 +24732,7 @@
       "mAtk": 12,
       "mDef": 59,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -25220,7 +25220,7 @@
       "mAtk": 10,
       "mDef": 54,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -26318,7 +26318,7 @@
       "mAtk": 15,
       "mDef": 64,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -26928,7 +26928,7 @@
       "mAtk": 45,
       "mDef": 102,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -27233,7 +27233,7 @@
       "mAtk": 12,
       "mDef": 59,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -27965,7 +27965,7 @@
       "mAtk": 12,
       "mDef": 59,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -28026,7 +28026,7 @@
       "mAtk": 10,
       "mDef": 54,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -28636,7 +28636,7 @@
       "mAtk": 11,
       "mDef": 56,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -30039,7 +30039,7 @@
       "mAtk": 104,
       "mDef": 147,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -31930,7 +31930,7 @@
       "mAtk": 131,
       "mDef": 164,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -34370,7 +34370,7 @@
       "mAtk": 560,
       "mDef": 323,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -36749,7 +36749,7 @@
       "mAtk": 216,
       "mDef": 206,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -36810,7 +36810,7 @@
       "mAtk": 231,
       "mDef": 212,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -39738,7 +39738,7 @@
       "mAtk": 131,
       "mDef": 164,
       "accur": 4.75,
-      "atkSpd": 317,
+      "atkSpd": 318,
       "castSpd": 289,
       "atkRadius": 40
     },
@@ -50697,7 +50697,7 @@
       "name": "Partisan Court Guard",
       "title": "",
       "level": 40,
-      "hostile": false
+      "hostile": true
     },
     "traits": {
       "race": "humanoid",
@@ -50758,7 +50758,7 @@
       "name": "Partisan Court Guard",
       "title": "",
       "level": 40,
-      "hostile": false
+      "hostile": true
     },
     "traits": {
       "race": "humanoid",
@@ -50819,7 +50819,7 @@
       "name": "Partisan Soldier",
       "title": "",
       "level": 35,
-      "hostile": false
+      "hostile": true
     },
     "traits": {
       "race": "humanoid",
@@ -50941,7 +50941,7 @@
       "name": "Partisan Archer",
       "title": "",
       "level": 35,
-      "hostile": false
+      "hostile": true
     },
     "traits": {
       "race": "humanoid",
@@ -51124,7 +51124,7 @@
       "name": "Partisan Court Guard",
       "title": "",
       "level": 40,
-      "hostile": false
+      "hostile": true
     },
     "traits": {
       "race": "humanoid",
@@ -51185,7 +51185,7 @@
       "name": "Partisan Court Guard",
       "title": "",
       "level": 40,
-      "hostile": false
+      "hostile": true
     },
     "traits": {
       "race": "humanoid",
@@ -51246,7 +51246,7 @@
       "name": "Partisan Soldier",
       "title": "",
       "level": 35,
-      "hostile": false
+      "hostile": true
     },
     "traits": {
       "race": "humanoid",
@@ -51307,7 +51307,7 @@
       "name": "Partisan Sorcerer",
       "title": "",
       "level": 35,
-      "hostile": false
+      "hostile": true
     },
     "traits": {
       "race": "humanoid",
@@ -51368,7 +51368,7 @@
       "name": "Partisan Archer",
       "title": "",
       "level": 35,
-      "hostile": false
+      "hostile": true
     },
     "traits": {
       "race": "humanoid",
@@ -51608,7 +51608,7 @@
   {
     "selfId": 12083,
     "template": {
-      "kind": "Monster",
+      "kind": "Citizen",
       "name": "Aracna",
       "title": "",
       "level": 50,
@@ -51669,7 +51669,7 @@
   {
     "selfId": 12085,
     "template": {
-      "kind": "Monster",
+      "kind": "Citizen",
       "name": "Satyros",
       "title": "",
       "level": 50,
@@ -51730,7 +51730,7 @@
   {
     "selfId": 12086,
     "template": {
-      "kind": "Monster",
+      "kind": "Citizen",
       "name": "Pan",
       "title": "",
       "level": 50,
@@ -51791,7 +51791,7 @@
   {
     "selfId": 12088,
     "template": {
-      "kind": "Monster",
+      "kind": "Citizen",
       "name": "Red Arachne",
       "title": "",
       "level": 50,

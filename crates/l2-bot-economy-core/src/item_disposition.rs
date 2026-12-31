@@ -87,12 +87,11 @@ pub const GRADED_SHOT_RANKS: [(u32, &str); 15] = [
     (3952, "s"),
 ];
 
-// Healing potion table (`HealingPotionStock.POTIONS`, strongest hot potions first).
-const HOT_POTIONS_STRONGEST_FIRST: [(u32, f64); 4] = [
-    (1539, 700.0),
-    (727, 336.0),
-    (1061, 336.0),
-    (1060, 112.0),
+// Healing potion table (canonical C4 5x3s HoT totals, strongest first).
+const HOT_POTIONS_STRONGEST_FIRST: [(u32, f64); 3] = [
+    (1539, 250.0),
+    (1061, 120.0),
+    (1060, 40.0),
 ];
 const EMERGENCY_POTION_IDS: [u32; 1] = [1540];
 
@@ -2339,7 +2338,7 @@ pub fn kept_stock(
     shot_kept: &HashMap<u32, f64>,
 ) -> HashMap<u32, f64> {
     let mut kept = HashMap::new();
-    let min_heal = if level <= 19 { 112.0 } else { 336.0 };
+    let min_heal = if level <= 19 { 40.0 } else { 120.0 };
     let mut left = js_nonneg(potion_target);
     for (id, heal) in HOT_POTIONS_STRONGEST_FIRST {
         if heal < min_heal || left <= 0.0 {

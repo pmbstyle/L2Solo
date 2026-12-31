@@ -102,6 +102,7 @@ fn gremlin_template(mob_hp: f64, evasion: f64) -> NpcTemplate {
         race: String::new(),
         undead: false,
         passive_damage_modifiers: Default::default(),
+        passive_abnormal_mods: Default::default(),
     }
 }
 
@@ -319,6 +320,8 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
         spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid),
         expected_spawns
     );
+    // Reset RNG after spawn aggro-delay draws so `seed_with_first_roll` controls combat rolls.
+    npc_world.rng = CombatRng::new(spec.seed);
     let mob_id = npc_world
         .npcs
         .values()
@@ -862,7 +865,8 @@ fn blow_skills_require_a_dagger_and_land_by_position() {
 fn blow_dex_crit_80_cap_and_90_deg_front_side_behind_sectors() {
     use l2_c4_rules_core::{base_stat_mod, STAT_DEX};
 
-    // 1. Backstab behind 80% hard cap with high DEX (40): uncapped rate is 1.3 * 1.20 * 70 = 109.2%.
+    // 1. Backstab (30) behind caps at 100% (DEX 40: 1.3 * 1.20 * 70 = 109.2%),
+    //    while non-Backstab Mortal Blow (16) behind caps at 80% (DEX 50 pushes uncapped rate > 80%).
     let find_seed_land = |target_lo: f64, target_hi: f64| -> u64 {
         for seed in 1..200_000u64 {
             let mut r = CombatRng::new(seed);
@@ -875,28 +879,8 @@ fn blow_dex_crit_80_cap_and_90_deg_front_side_behind_sectors() {
     };
     let cap_hit_seed = find_seed_land(0.75, 0.795);
     let cap_miss_seed = find_seed_land(0.805, 0.85);
-    let mut w_cap_hit = build_world(
-        "blow_80_hit",
-        WorldSpec {
-            equipped: &[(DAGGER_ID, 7)],
-            skills: &[(30, 6)],
-            seed: cap_hit_seed,
-            ..base_spec()
-        },
-    );
-    if let Some(s) = w_cap_hit.state.sessions.get_mut(&1)
-        && let Some(actor) = s.actor.as_mut()
-    {
-        actor.combat.dex = 40;
-    }
-    let hp_before = w_cap_hit.entity_hp(w_cap_hit.mob_id);
-    let pkts = request_skill(&mut w_cap_hit, 30);
-    w_cap_hit.state.npc_world.rng = CombatRng::new(cap_hit_seed);
-    let _ = land_skill(&mut w_cap_hit, skill_started_hit_time(&pkts));
-    assert!(w_cap_hit.entity_hp(w_cap_hit.mob_id) < hp_before, "roll < 0.80 must land behind");
-
-    let mut w_cap_miss = build_world(
-        "blow_80_miss",
+    let mut w_bs_high = build_world(
+        "blow_bs_100_hit",
         WorldSpec {
             equipped: &[(DAGGER_ID, 7)],
             skills: &[(30, 6)],
@@ -904,16 +888,59 @@ fn blow_dex_crit_80_cap_and_90_deg_front_side_behind_sectors() {
             ..base_spec()
         },
     );
-    if let Some(s) = w_cap_miss.state.sessions.get_mut(&1)
+    if let Some(s) = w_bs_high.state.sessions.get_mut(&1)
         && let Some(actor) = s.actor.as_mut()
     {
         actor.combat.dex = 40;
     }
+    let hp_before = w_bs_high.entity_hp(w_bs_high.mob_id);
+    let pkts = request_skill(&mut w_bs_high, 30);
+    w_bs_high.state.npc_world.rng = CombatRng::new(cap_miss_seed);
+    let _ = land_skill(&mut w_bs_high, skill_started_hit_time(&pkts));
+    assert!(
+        w_bs_high.entity_hp(w_bs_high.mob_id) < hp_before,
+        "Backstab roll in [0.805, 0.85) must land behind (100% rear cap)"
+    );
+
+    let mut w_cap_hit = build_world(
+        "blow_80_hit",
+        WorldSpec {
+            equipped: &[(DAGGER_ID, 7)],
+            skills: &[(16, 6)],
+            seed: cap_hit_seed,
+            ..base_spec()
+        },
+    );
+    if let Some(s) = w_cap_hit.state.sessions.get_mut(&1)
+        && let Some(actor) = s.actor.as_mut()
+    {
+        actor.combat.dex = 50;
+    }
+    let hp_before = w_cap_hit.entity_hp(w_cap_hit.mob_id);
+    let pkts = request_skill(&mut w_cap_hit, 16);
+    w_cap_hit.state.npc_world.rng = CombatRng::new(cap_hit_seed);
+    let _ = land_skill(&mut w_cap_hit, skill_started_hit_time(&pkts));
+    assert!(w_cap_hit.entity_hp(w_cap_hit.mob_id) < hp_before, "Mortal Blow roll < 0.80 must land behind");
+
+    let mut w_cap_miss = build_world(
+        "blow_80_miss",
+        WorldSpec {
+            equipped: &[(DAGGER_ID, 7)],
+            skills: &[(16, 6)],
+            seed: cap_miss_seed,
+            ..base_spec()
+        },
+    );
+    if let Some(s) = w_cap_miss.state.sessions.get_mut(&1)
+        && let Some(actor) = s.actor.as_mut()
+    {
+        actor.combat.dex = 50;
+    }
     let hp_before = w_cap_miss.entity_hp(w_cap_miss.mob_id);
-    let pkts = request_skill(&mut w_cap_miss, 30);
+    let pkts = request_skill(&mut w_cap_miss, 16);
     w_cap_miss.state.npc_world.rng = CombatRng::new(cap_miss_seed);
     let _ = land_skill(&mut w_cap_miss, skill_started_hit_time(&pkts));
-    assert_eq!(w_cap_miss.entity_hp(w_cap_miss.mob_id), hp_before, "roll >= 0.80 must miss behind (80% cap)");
+    assert_eq!(w_cap_miss.entity_hp(w_cap_miss.mob_id), hp_before, "Mortal Blow roll >= 0.80 must miss behind (80% cap)");
 
     // 2. Live `apply_blow_damage` DEX-scaled 2x blow crit (without setting SkillSemantic::base_crit_rate).
     // DEX 20 (dex_factor=1.01) -> crit pct = 0.4545% (roll 0.004545).
@@ -1041,23 +1068,23 @@ fn blow_dex_crit_80_cap_and_90_deg_front_side_behind_sectors() {
 
     // 4. 90-degree front vs side vs behind boundary in `combat.rs` normal melee hit resolution
     // (`start_player_melee_swing` -> `position_context` -> `hit_chance`).
-    // With equal accuracy/evasion (50 vs 50): front = 0.80 (night 0.72), side = 0.84 (night 0.76),
-    // behind = 0.88 (night 0.80). Reverting front 90° -> 120° makes (+23, +30) miss!
+    // With accuracy 20 below evasion (30 vs 50): front = 50.85%, side = 61.02%,
+    // behind = 66.11% (all unclamped, no global night penalty). Reverting front 90° -> 120° makes (+23, +30) miss!
     let night_now = super::stat_sources::is_game_night_now();
     let melee_front_ch = hit_chance(
-        50.0,
+        30.0,
         50.0,
         PositionContext { behind: false, front: true, night: night_now },
         0.0,
     );
     let melee_side_ch = hit_chance(
-        50.0,
+        30.0,
         50.0,
         PositionContext { behind: false, front: false, night: night_now },
         0.0,
     );
     let melee_behind_ch = hit_chance(
-        50.0,
+        30.0,
         50.0,
         PositionContext { behind: true, front: false, night: night_now },
         0.0,
@@ -1079,7 +1106,7 @@ fn blow_dex_crit_80_cap_and_90_deg_front_side_behind_sectors() {
         if let Some(s) = w.state.sessions.get_mut(&1)
             && let Some(actor) = s.actor.as_mut()
         {
-            actor.combat.accur = mob_eff_evasion;
+            actor.combat.accur = mob_eff_evasion - 20.0;
         }
         let _ = w.state.hot_world.set_position(
             w.player_id,
@@ -1794,8 +1821,9 @@ fn create_item_quiver_recipes_consume_crystal_and_create_arrows() {
     assert!(first_items < user_info && user_info < award_items, "ItemsList -> UserInfo -> ItemsList: {ops:?}");
     assert!(first_items < award_items && ops[first_items..user_info].contains(&0x0e), "load StatusUpdate between consume and award: {ops:?}");
 
-    // Mid-cast material loss: the landing re-checks the material before payment,
-    // so the cast fails with ActionFailed, spends no MP and creates no product.
+    // Mid-cast material loss: C4 split MP charges mpConsume1 (20% = 26) at cast start
+    // (0x48), and the landing re-checks the material before charging mpConsume2 (80% = 104),
+    // so the cast fails with ActionFailed without charging mpConsume2 or creating a product.
     let mut w = build_world(
         "create_item_mid_cast_loss",
         WorldSpec {
@@ -1808,6 +1836,11 @@ fn create_item_quiver_recipes_consume_crystal_and_create_arrows() {
     let mp_before = w.entity_mp(player_id);
     let pkts = request_skill(&mut w, 323);
     assert!(opcodes(&pkts).contains(&0x48), "cast starts with material present");
+    let mp_after_start = w.entity_mp(player_id);
+    assert!(
+        ((mp_before - mp_after_start) - 26.0).abs() < 0.01,
+        "Quiver A (323) must spend mpConsume1=26 at cast start: before={mp_before}, after_start={mp_after_start}"
+    );
     let land_at = w
         .session()
         .combat
@@ -1830,7 +1863,7 @@ fn create_item_quiver_recipes_consume_crystal_and_create_arrows() {
     let ops = opcodes(&pkts);
     assert_eq!(ops.iter().filter(|&&op| op == 0x25).count(), 1, "missing material at landing fails: {ops:?}");
     assert!(!ops.contains(&0x04) && !ops.contains(&0x1b), "no award packets: {ops:?}");
-    assert_eq!(w.entity_mp(player_id), mp_before, "no MP spent when material vanished");
+    assert_eq!(w.entity_mp(player_id), mp_after_start, "mpConsume2 must not be spent when material vanished");
     let items = w.store.lock().unwrap().character_by_id(player_id as i64).unwrap().items;
     assert!(items.iter().all(|item| item.self_id != MITHRIL_ARROW_ID), "no Mithril Arrow created");
 }
@@ -3360,10 +3393,9 @@ fn magic_crit_rate_uses_wild_magic_multiplier() {
     assert!(damage > plain_damage * 3, "x4 crit {damage} vs non-crit {plain_damage}");
 }
 
-/// `Attack.positionContext` passes `GameTime.isNight()`; the hot player melee
-/// path now calls `stat_sources::is_game_night_now()`. With a front-facing target
-/// and evasion 80 the day chance is ~0.95 and the night chance ~0.855, so a
-/// first roll in (0.87, 0.93) lands by day and misses at night.
+/// C4 normal melee hit resolution has no global night hit penalty (night hit
+/// modifiers come only from specific skills). Verify that day and night both
+/// compute the same hit chance and both land the same roll.
 #[test]
 fn night_hit_chance_penalty_applies_to_hot_melee() {
     let seed = seed_with_first_roll(|roll| roll > 0.87 && roll < 0.93);
@@ -3395,8 +3427,8 @@ fn night_hit_chance_penalty_applies_to_hot_melee() {
     let day_chance = hit_chance(stats.accur, target_evasion, front, 0.0);
     let night_chance = hit_chance(stats.accur, target_evasion, night, 0.0);
     assert!(
-        day_chance > 0.94 && night_chance > 0.85 && night_chance < 0.86,
-        "expected day ~0.95 and night ~0.855, got {day_chance}/{night_chance}"
+        (day_chance - night_chance).abs() < 1e-12 && day_chance > 0.95,
+        "C4 has no global night hit penalty; got day={day_chance} night={night_chance}"
     );
 
     let guard = super::stat_sources::force_game_night_for_test(false);
@@ -3418,8 +3450,8 @@ fn night_hit_chance_penalty_applies_to_hot_melee() {
     rt.on_action(&mut at_night.state, 1, at_night.mob_id as i32, &mut out);
     let pkts = packets_of(&out);
     let (_, _, damage, flags) = attack_packet(&pkts).expect("night Attack packet");
-    assert_ne!(flags & l2_hot_combat_core::HITFLAG_MISS, 0, "night -10% turns the roll into a miss");
-    assert_eq!(damage, 0, "missed night swing deals no damage");
+    assert_eq!(flags & l2_hot_combat_core::HITFLAG_MISS, 0, "no global night penalty in C4");
+    assert!(damage > 0, "night hit still deals damage without night-penalty skills");
 }
 
 // ---------------------------------------------------------------------------
@@ -3629,8 +3661,208 @@ fn hot_physical_skills_use_loaded_soulshot() {
     let _ = land_skill(&mut shot_blow, hit_ms);
     let shot_blow_damage = hp_before - shot_blow.entity_hp(shot_blow.mob_id);
     assert!(shot_blow_damage > control_blow_damage);
-    assert_eq!(session_shots(&shot_blow).0, false, "blow clears soulshot at landing");
+    assert_eq!(shot_blow.session().soulshot_state, 2, "first fatal blow retains soulshot state == 2");
+    assert_eq!(session_shots(&shot_blow).0, true, "retained state == 2 keeps soulshot active for next blow");
+    assert_eq!(
+        session_shots(&shot_blow).0,
+        shot_blow.session().soulshot_state != 0,
+        "soulshot_loaded must mirror soulshot_state != 0"
+    );
     assert_eq!(owned_amount(&shot_blow, 1835), 9);
+
+    let reset_blow_round = |w: &mut CombatWorld, skill_id: u32, seed: u64| {
+        {
+            let sess = w.state.sessions.get_mut(&1).expect("session");
+            sess.auto_soulshots.clear();
+            sess.skill_reuse_until.remove(&skill_id);
+            sess.combat.active_cast = None;
+            sess.combat.swing_end_ms = 0;
+        }
+        if let Some(m) = w.state.hot_world.get_entity(w.mob_id) {
+            let _ = w.state.hot_world.set_vitals(w.mob_id, m.max_hp, m.max_hp, m.mp, m.max_mp, 0.0, 0.0);
+            let _ = w.state.hot_world.set_flags(w.mob_id, m.flags | l2_hot_world_core::FLAG_ALIVE);
+        }
+        if let Some(npc) = w.state.npc_world.npcs.get_mut(&w.mob_id) {
+            npc.dead = false;
+        }
+        if let Some(p) = w.state.hot_world.get_entity(w.player_id) {
+            let _ = w.state.hot_world.set_vitals(w.player_id, p.max_hp, p.max_hp, p.max_mp, p.max_mp, p.cp, p.max_cp);
+        }
+        w.state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+    };
+
+    // (a) Mortal Blow -> Mortal Blow: discharges retained state == 2 -> 0 (NO manual loaded reset!).
+    reset_blow_round(&mut shot_blow, 16, land_seed);
+    let hp_before2 = shot_blow.entity_hp(shot_blow.mob_id);
+    let pkts2 = request_skill(&mut shot_blow, 16);
+    let hit_ms2 = skill_started_time_for(&pkts2, 16);
+    assert_eq!(shot_blow.session().soulshot_state, 2);
+    assert_eq!(session_shots(&shot_blow).0, true);
+    let _ = land_skill(&mut shot_blow, hit_ms2);
+    let shot_blow_damage2 = hp_before2 - shot_blow.entity_hp(shot_blow.mob_id);
+    assert!(shot_blow_damage2 > control_blow_damage, "second mortal blow consumes retained state 2 bonus");
+    assert_eq!(shot_blow.session().soulshot_state, 0, "second blow discharges retained state 2 -> 0");
+    assert_eq!(session_shots(&shot_blow).0, false, "soulshot cleared after state 2 discharge");
+    assert_eq!(owned_amount(&shot_blow, 1835), 9, "exactly 1 soulshot spent across 1 -> 2 -> 0 pair");
+
+    // (b) Mortal Blow -> Backstab -> Backstab: Backstab discharges state 2 -> 0 (never sticks at 2).
+    let mut backstab_control = build_world(
+        "shot_backstab_control",
+        WorldSpec {
+            equipped: &[(10, 7)],
+            carried: &[(1835, 10)],
+            skills: &[(16, 6), (30, 1)],
+            seed: land_seed,
+            ..base_spec()
+        },
+    );
+    let bc_hp = backstab_control.entity_hp(backstab_control.mob_id);
+    let bc_pkts = request_skill(&mut backstab_control, 30);
+    let _ = land_skill(&mut backstab_control, skill_started_time_for(&bc_pkts, 30));
+    let bc_dmg = bc_hp - backstab_control.entity_hp(backstab_control.mob_id);
+    assert!(bc_dmg > 0.0, "Backstab control must land positive damage from behind");
+
+    let mut blow_bs = build_world(
+        "shot_mortal_then_backstab",
+        WorldSpec {
+            equipped: &[(10, 7)],
+            carried: &[(1835, 10)],
+            skills: &[(16, 6), (30, 1)],
+            seed: land_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut blow_bs, &[1835]);
+    let pkts = request_skill(&mut blow_bs, 16);
+    let _ = land_skill(&mut blow_bs, skill_started_time_for(&pkts, 16));
+    assert_eq!(blow_bs.session().soulshot_state, 2);
+    assert_eq!(session_shots(&blow_bs).0, true);
+    assert_eq!(owned_amount(&blow_bs, 1835), 9);
+
+    reset_blow_round(&mut blow_bs, 30, land_seed);
+    let bs_pkts1 = request_skill(&mut blow_bs, 30);
+    let _ = land_skill(&mut blow_bs, skill_started_time_for(&bs_pkts1, 30));
+    assert_eq!(blow_bs.session().soulshot_state, 0, "Backstab must discharge retained state 2 -> 0");
+    assert_eq!(session_shots(&blow_bs).0, false);
+    assert_eq!(owned_amount(&blow_bs, 1835), 9);
+
+    reset_blow_round(&mut blow_bs, 30, land_seed);
+    let bs_hp2 = blow_bs.entity_hp(blow_bs.mob_id);
+    let bs_pkts2 = request_skill(&mut blow_bs, 30);
+    let _ = land_skill(&mut blow_bs, skill_started_time_for(&bs_pkts2, 30));
+    let bs_dmg2 = bs_hp2 - blow_bs.entity_hp(blow_bs.mob_id);
+    assert_eq!(bs_dmg2, bc_dmg, "second Backstab without reload must not receive free soulshot boost");
+    assert_eq!(blow_bs.session().soulshot_state, 0);
+    assert_eq!(session_shots(&blow_bs).0, false);
+
+    // (c) Mortal Blow -> non-blow physical skill (Power Strike 3): must clear state 2 -> 0.
+    let mut blow_ps = build_world(
+        "shot_mortal_then_powerstrike",
+        WorldSpec {
+            equipped: &[(10, 7)],
+            carried: &[(1835, 10)],
+            skills: &[(16, 6), (3, 6)],
+            seed: land_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut blow_ps, &[1835]);
+    let pkts = request_skill(&mut blow_ps, 16);
+    let _ = land_skill(&mut blow_ps, skill_started_time_for(&pkts, 16));
+    assert_eq!(blow_ps.session().soulshot_state, 2);
+    assert_eq!(session_shots(&blow_ps).0, true);
+
+    reset_blow_round(&mut blow_ps, 3, land_seed);
+    if let Some(a) = blow_ps.state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+        a.paperdoll[7].self_id = 2; // Long Sword for non-blow Power Strike (3)
+        a.combat.weapon_kind = l2_hot_combat_core::WeaponKind::Sword;
+    }
+    let ps_pkts = request_skill(&mut blow_ps, 3);
+    let _ = land_skill(&mut blow_ps, skill_started_time_for(&ps_pkts, 3));
+    assert_eq!(blow_ps.session().soulshot_state, 0, "non-blow physical skill must clear state 2 -> 0");
+    assert_eq!(session_shots(&blow_ps).0, false);
+    assert_eq!(owned_amount(&blow_ps, 1835), 9);
+
+    // (d) Mortal Blow -> perfect-blocked blow (against a shielded player): must clear state 2 -> 0.
+    // Note: NPCs have `shield_rate = 0.0`, so test shield block against a second player entity.
+    let block_seed = seed_with_rolls(3, |r| r[0] < 0.5 && r[1] < 0.99 && r[2] < 0.01);
+    let mut blow_blk = build_world(
+        "shot_mortal_then_blocked_blow",
+        WorldSpec {
+            equipped: &[(10, 7)],
+            carried: &[(1835, 10)],
+            skills: &[(16, 6)],
+            seed: land_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut blow_blk, &[1835]);
+    let pkts = request_skill(&mut blow_blk, 16);
+    let _ = land_skill(&mut blow_blk, skill_started_time_for(&pkts, 16));
+    assert_eq!(blow_blk.session().soulshot_state, 2);
+
+    let shield_pid = blow_blk.player_id + 100;
+    let p_snap = blow_blk.state.hot_world.get_entity(blow_blk.player_id).unwrap();
+    let px = 0.0f32;
+    let py = 0.0f32;
+    let pz = 0.0f32;
+    let _ = blow_blk.state.hot_world.set_position(blow_blk.player_id, px, py, pz);
+    blow_blk.state.aoi_grid.upsert(blow_blk.player_id, f64::from(px), f64::from(py));
+    let mut target_sess = ConnSession::new([0u8; 8]);
+    target_sess.phase = ConnPhase::InWorld;
+    let mut target_actor = blow_blk.session().actor.clone().expect("actor");
+    target_actor.char_id = i64::from(shield_pid);
+    target_actor.name = "HeadlessShieldTarget".to_string();
+    target_actor.combat.shield_rate = 100.0;
+    target_actor.combat.shield_def_angle = 360.0;
+    target_actor.combat.shield_p_def = 100.0;
+    target_sess.actor = Some(target_actor);
+    blow_blk.state.sessions.insert(2, target_sess);
+    blow_blk.state.char_to_conn.insert(i64::from(shield_pid), 2);
+    let _ = blow_blk.state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+        entity_id: shield_pid,
+        flags: l2_hot_world_core::FLAG_ALIVE | l2_hot_world_core::FLAG_REAL_PLAYER,
+        hp: 10_000.0,
+        max_hp: 10_000.0,
+        mp: 100.0,
+        max_mp: 100.0,
+        cp: 0.0,
+        max_cp: 0.0,
+        hp_regen: 0.0,
+        mp_regen: 0.0,
+        cp_regen: 0.0,
+        x: px + 25.0,
+        y: py,
+        z: pz,
+        move_speed: p_snap.move_speed,
+        aggro_radius: 0.0,
+        aggro_eligible_at_ms: 0,
+        lod_tier: p_snap.lod_tier,
+    });
+    blow_blk.state.aoi_grid.upsert(shield_pid, f64::from(px + 25.0), f64::from(py));
+    reset_blow_round(&mut blow_blk, 16, block_seed);
+    if let Some(sess) = blow_blk.state.sessions.get_mut(&1) {
+        sess.known_actors.insert(i64::from(shield_pid));
+        sess.target_id = Some(shield_pid as i32);
+    }
+    let hp_blk_before = blow_blk.entity_hp(shield_pid);
+    let mut blk_out = Vec::new();
+    handle_skill_use_request(&blow_blk.world_data, &blow_blk.store, &mut blow_blk.state, 1, 16, true, &mut blk_out);
+    let blk_pkts = packets_of(&blk_out);
+    assert!(
+        blk_pkts.iter().any(|p| p.first() == Some(&0x48)),
+        "expected SkillStarted (0x48) for shielded player target, got ops={:?} captions={:?}",
+        opcodes(&blk_pkts),
+        console_captions(&blk_pkts)
+    );
+    let _ = land_skill(&mut blow_blk, skill_started_time_for(&blk_pkts, 16));
+    assert_eq!(
+        hp_blk_before - blow_blk.entity_hp(shield_pid),
+        1.0,
+        "positive control: second blow actually hit SHIELD_DEFENSE_PERFECT_BLOCK"
+    );
+    assert_eq!(blow_blk.session().soulshot_state, 0, "blocked blow must clear state 2 -> 0");
+    assert_eq!(session_shots(&blow_blk).0, false);
 }
 
 #[test]

@@ -44,7 +44,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
@@ -53,9 +53,9 @@
         "zDiff": 0
       },
       "expected": {
-        "rawPermille": 800,
+        "rawPermille": 508.53751719094845,
         "modifier": 100,
-        "chance": 0.8
+        "chance": 0.5085375171909484
       },
       "provenance": {
         "method": "reference_formula",
@@ -76,7 +76,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": true,
           "front": false,
@@ -85,9 +85,9 @@
         "zDiff": 0
       },
       "expected": {
-        "rawPermille": 880,
-        "modifier": 110,
-        "chance": 0.88
+        "rawPermille": 661.0987723482331,
+        "modifier": 130,
+        "chance": 0.6610987723482331
       },
       "provenance": {
         "method": "reference_formula",
@@ -108,7 +108,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": false,
@@ -117,9 +117,9 @@
         "zDiff": 0
       },
       "expected": {
-        "rawPermille": 840,
-        "modifier": 105,
-        "chance": 0.84
+        "rawPermille": 610.2450206291381,
+        "modifier": 120,
+        "chance": 0.6102450206291381
       },
       "provenance": {
         "method": "reference_formula",
@@ -140,7 +140,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
@@ -149,9 +149,9 @@
         "zDiff": -60
       },
       "expected": {
-        "rawPermille": 776,
-        "modifier": 97,
-        "chance": 0.776
+        "rawPermille": 508.53751719094845,
+        "modifier": 100,
+        "chance": 0.5085375171909484
       },
       "provenance": {
         "method": "reference_formula",
@@ -172,7 +172,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
@@ -181,9 +181,9 @@
         "zDiff": 60
       },
       "expected": {
-        "rawPermille": 824,
-        "modifier": 103,
-        "chance": 0.824
+        "rawPermille": 508.53751719094845,
+        "modifier": 100,
+        "chance": 0.5085375171909484
       },
       "provenance": {
         "method": "reference_formula",
@@ -204,7 +204,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": true,
           "front": false,
@@ -213,9 +213,9 @@
         "zDiff": 60
       },
       "expected": {
-        "rawPermille": 824,
-        "modifier": 103,
-        "chance": 0.824
+        "rawPermille": 661.0987723482331,
+        "modifier": 130,
+        "chance": 0.6610987723482331
       },
       "provenance": {
         "method": "reference_formula",
@@ -245,7 +245,7 @@
         "zDiff": 0
       },
       "expected": {
-        "rawPermille": 4800,
+        "rawPermille": 1866.61858204504,
         "modifier": 100,
         "chance": 0.98
       },
@@ -277,9 +277,9 @@
         "zDiff": 0
       },
       "expected": {
-        "rawPermille": -9200,
+        "rawPermille": 50,
         "modifier": 100,
-        "chance": 0.2
+        "chance": 0.3
       },
       "provenance": {
         "method": "reference_formula",
@@ -300,7 +300,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
@@ -309,9 +309,9 @@
         "zDiff": 50
       },
       "expected": {
-        "rawPermille": 800,
+        "rawPermille": 508.53751719094845,
         "modifier": 100,
-        "chance": 0.8
+        "chance": 0.5085375171909484
       },
       "provenance": {
         "method": "reference_formula",
@@ -332,7 +332,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
@@ -341,9 +341,9 @@
         "zDiff": 51
       },
       "expected": {
-        "rawPermille": 824,
-        "modifier": 103,
-        "chance": 0.824
+        "rawPermille": 508.53751719094845,
+        "modifier": 100,
+        "chance": 0.5085375171909484
       },
       "provenance": {
         "method": "reference_formula",
@@ -364,7 +364,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
@@ -373,9 +373,9 @@
         "zDiff": -51
       },
       "expected": {
-        "rawPermille": 776,
-        "modifier": 97,
-        "chance": 0.776
+        "rawPermille": 508.53751719094845,
+        "modifier": 100,
+        "chance": 0.5085375171909484
       },
       "provenance": {
         "method": "reference_formula",
@@ -391,9 +391,9 @@
       }
     },
     {
-      "id": "hit-roll-hit-0.719",
+      "id": "hit-z-slope-uphill",
       "ruleId": "hit.physical",
-      "arithmetic": "f64+boolean",
+      "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
         "evasion": 20,
@@ -402,11 +402,139 @@
           "front": true,
           "night": false
         },
-        "zDiff": 0,
-        "roll": 0.719
+        "zDiff": -300
       },
       "expected": {
-        "chance": 0.8,
+        "rawPermille": 454.2307692307693,
+        "modifier": 50,
+        "chance": 0.45423076923076927
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-z-slope-downhill",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 700
+      },
+      "expected": {
+        "rawPermille": 454.2307692307693,
+        "modifier": 50,
+        "chance": 0.45423076923076927
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-z-cutoff-above",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": -501
+      },
+      "expected": {
+        "rawPermille": 0,
+        "modifier": 0,
+        "chance": 0.3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-z-cutoff-below",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 1100
+      },
+      "expected": {
+        "rawPermille": 0,
+        "modifier": 0,
+        "chance": 0.3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-roll-below-hit",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 40,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0,
+        "roll": 0.5075375171909484
+      },
+      "expected": {
+        "chance": 0.5085375171909484,
         "hit": true
       },
       "provenance": {
@@ -423,22 +551,22 @@
       }
     },
     {
-      "id": "hit-roll-hit-0.72",
+      "id": "hit-roll-tie-hit",
       "ruleId": "hit.physical",
       "arithmetic": "f64+boolean",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
           "night": false
         },
         "zDiff": 0,
-        "roll": 0.72
+        "roll": 0.5085375171909484
       },
       "expected": {
-        "chance": 0.8,
+        "chance": 0.5085375171909484,
         "hit": true
       },
       "provenance": {
@@ -455,23 +583,23 @@
       }
     },
     {
-      "id": "hit-roll-miss-0.721",
+      "id": "hit-roll-above-miss",
       "ruleId": "hit.physical",
       "arithmetic": "f64+boolean",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
           "night": false
         },
         "zDiff": 0,
-        "roll": 0.721
+        "roll": 0.5095375171909484
       },
       "expected": {
-        "chance": 0.8,
-        "hit": true
+        "chance": 0.5085375171909484,
+        "hit": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -4149,7 +4277,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 91.98365770880702
+        "chance": 90
       },
       "provenance": {
         "method": "reference_formula",
@@ -4175,7 +4303,7 @@
         "targetBaseStat": 43
       },
       "expected": {
-        "chance": 38.63701353212201
+        "chance": 37
       },
       "provenance": {
         "method": "reference_formula",
@@ -4201,7 +4329,7 @@
         "targetBaseStat": 43
       },
       "expected": {
-        "chance": 63.48728358458319
+        "chance": 67
       },
       "provenance": {
         "method": "reference_formula",
@@ -4227,7 +4355,7 @@
         "targetBaseStat": 43
       },
       "expected": {
-        "chance": 20.621823306778882
+        "chance": 67
       },
       "provenance": {
         "method": "reference_formula",
@@ -4283,7 +4411,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 76.6530480906725
+        "chance": 60
       },
       "provenance": {
         "method": "reference_formula",
@@ -4313,7 +4441,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 80.48570049520613
+        "chance": 93.33809511662427
       },
       "provenance": {
         "method": "reference_formula",
@@ -4343,7 +4471,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 89.1091684054068
+        "chance": 95
       },
       "provenance": {
         "method": "reference_formula",
@@ -4371,7 +4499,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 88.44582472000674
+        "chance": 90
       },
       "provenance": {
         "method": "reference_formula",
@@ -4399,7 +4527,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 70.75665977600539
+        "chance": 88
       },
       "provenance": {
         "method": "reference_formula",
@@ -4427,7 +4555,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 44.22291236000337
+        "chance": 76
       },
       "provenance": {
         "method": "reference_formula",
@@ -4455,7 +4583,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 0
+        "chance": 56
       },
       "provenance": {
         "method": "reference_formula",
@@ -4483,7 +4611,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 53.067494832004044
+        "chance": 88
       },
       "provenance": {
         "method": "reference_formula",
@@ -4510,7 +4638,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 45.99182885440351
+        "chance": 45
       },
       "provenance": {
         "method": "reference_formula",
@@ -4592,7 +4720,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 80
+        "chance": 90
       },
       "provenance": {
         "method": "reference_formula",
@@ -4620,7 +4748,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 71.63711186250191
+        "chance": 90
       },
       "provenance": {
         "method": "reference_formula",
@@ -4649,7 +4777,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 88.44582472000674
+        "chance": 90
       },
       "provenance": {
         "method": "reference_formula",
@@ -4678,7 +4806,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 91.98365770880702
+        "chance": 90
       },
       "provenance": {
         "method": "reference_formula",
@@ -4704,7 +4832,7 @@
         "targetBaseStat": 20
       },
       "expected": {
-        "chance": 83.2
+        "chance": 80
       },
       "provenance": {
         "method": "reference_formula",
@@ -5503,7 +5631,7 @@
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 0.18
+        "chancePct": 5
       },
       "provenance": {
         "method": "reference_formula",
@@ -5532,7 +5660,7 @@
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 18
+        "chancePct": 20
       },
       "provenance": {
         "method": "reference_formula",
@@ -5561,7 +5689,7 @@
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 95
+        "chancePct": 98
       },
       "provenance": {
         "method": "reference_formula",
@@ -5590,7 +5718,7 @@
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 0
+        "chancePct": 5
       },
       "provenance": {
         "method": "reference_formula",
@@ -5619,7 +5747,7 @@
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 78
+        "chancePct": 20
       },
       "provenance": {
         "method": "reference_formula",
@@ -5648,7 +5776,7 @@
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 33
+        "chancePct": 20
       },
       "provenance": {
         "method": "reference_formula",
@@ -5677,7 +5805,7 @@
         "cancelAdd": 0
       },
       "expected": {
-        "chancePct": 23
+        "chancePct": 20
       },
       "provenance": {
         "method": "reference_formula",
@@ -5706,7 +5834,7 @@
         "cancelAdd": -20
       },
       "expected": {
-        "chancePct": 0
+        "chancePct": 16
       },
       "provenance": {
         "method": "reference_formula",
@@ -5735,7 +5863,131 @@
         "cancelAdd": 10
       },
       "expected": {
-        "chancePct": 99
+        "chancePct": 98
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-men-40-threshold-floor",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 4,
+        "maxHp": 100,
+        "targetLevel": 20,
+        "attackerLevel": 20,
+        "isCrit": false,
+        "isMagic": false,
+        "cancelAdd": 0,
+        "men": 40,
+        "cancelMul": 1
+      },
+      "expected": {
+        "chancePct": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-men-24-above-threshold",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 4,
+        "maxHp": 100,
+        "targetLevel": 20,
+        "attackerLevel": 20,
+        "isCrit": false,
+        "isMagic": false,
+        "cancelAdd": 0,
+        "men": 24,
+        "cancelMul": 1
+      },
+      "expected": {
+        "chancePct": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-cancel-mul-half",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 250,
+        "maxHp": 500,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": false,
+        "cancelAdd": 0,
+        "men": 20,
+        "cancelMul": 0.5
+      },
+      "expected": {
+        "chancePct": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-high-att-tiny-no-floor",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 1,
+        "maxHp": 100,
+        "targetLevel": 20,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": false,
+        "cancelAdd": 0,
+        "men": 24,
+        "cancelMul": 1
+      },
+      "expected": {
+        "chancePct": 2
       },
       "provenance": {
         "method": "reference_formula",
@@ -5765,7 +6017,7 @@
         "roll": 10
       },
       "expected": {
-        "chancePct": 18,
+        "chancePct": 20,
         "breaks": true
       },
       "provenance": {
@@ -5796,7 +6048,38 @@
         "roll": 99
       },
       "expected": {
-        "chancePct": 18,
+        "chancePct": 20,
+        "breaks": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-roll-negative-roll",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "damage": 100,
+        "maxHp": 1000,
+        "targetLevel": 40,
+        "attackerLevel": 40,
+        "isCrit": false,
+        "isMagic": false,
+        "cancelAdd": 0,
+        "roll": -1
+      },
+      "expected": {
+        "chancePct": 20,
         "breaks": false
       },
       "provenance": {

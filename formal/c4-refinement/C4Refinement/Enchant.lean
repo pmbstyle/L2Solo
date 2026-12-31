@@ -18,8 +18,8 @@ namespace C4Refinement.Enchant
 Refines the extracted `l2_c4_rules_verified` enchant kernels to `C4Spec.Enchant`:
 
 * `default_weapon_enchant_chance_refines`: default weapon base chance
-  (40 magic / 66 fighter) for both `Bool` inputs, and the extracted armor (52) /
-  accessory (54) default constants match `C4Spec.Enchant.baseChance` for both
+  (40 magic / 70 fighter) for both `Bool` inputs, and the extracted armor (67) /
+  accessory (67) default constants match `C4Spec.Enchant.baseChance` for both
   `Bool` inputs. The config/scroll-type override, safe predicate and RNG roll
   remain runtime-tested (`enchant_rules.rs` is not Aeneas-extracted). -/
 
@@ -39,7 +39,7 @@ theorem default_weapon_enchant_chance_refines (is_magic_weapon : Bool) :
       unfold l2_c4_rules_verified.FIGHTER_WEAPON_ENCHANT_CHANCE_PCT at hr
       simp at hr; subst r; decide
 
-/-- Extracted default armor enchant chance (52) matches
+/-- Extracted default armor enchant chance (67) matches
 `C4Spec.Enchant.baseChance .armor` for both magic flags. -/
 theorem armor_enchant_chance_refines (magic : Bool) :
     l2_c4_rules_verified.ARMOR_ENCHANT_CHANCE_PCT.val =
@@ -47,7 +47,7 @@ theorem armor_enchant_chance_refines (magic : Bool) :
   unfold l2_c4_rules_verified.ARMOR_ENCHANT_CHANCE_PCT C4Spec.Enchant.baseChance
   cases magic <;> decide
 
-/-- Extracted default accessory enchant chance (54) matches
+/-- Extracted default accessory enchant chance (67) matches
 `C4Spec.Enchant.baseChance .accessory` for both magic flags. -/
 theorem accessory_enchant_chance_refines (magic : Bool) :
     l2_c4_rules_verified.ACCESSORY_ENCHANT_CHANCE_PCT.val =

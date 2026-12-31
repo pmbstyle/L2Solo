@@ -153,5 +153,10 @@
     "npcId": 1116,
     "skillId": 4032,
     "level": 8
+  },
+  {
+    "npcId": 1116,
+    "skillId": 4318,
+    "level": 1
   }
 ]

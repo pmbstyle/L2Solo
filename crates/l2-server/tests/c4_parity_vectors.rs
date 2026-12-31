@@ -492,21 +492,24 @@ fn karma_vectors_match_rust() {
     let root = vectors();
     let karma = obj(&root, "karma");
     for case in arr(karma, "wash") {
+        let level = case.get("level").and_then(Value::as_i64).unwrap_or(1) as i32;
         assert_eq!(
-            i64::from(karma_wash_for_experience(i(case, "exp"))),
+            i64::from(karma_wash_for_experience(i(case, "exp"), level)),
             i(case, "expectedWash"),
-            "karma wash exp={}",
+            "karma wash exp={} level={level}",
             i(case, "exp")
         );
     }
     for case in arr(karma, "lost") {
+        let level = case.get("level").and_then(Value::as_i64).unwrap_or(1) as i32;
         assert_eq!(
             i64::from(karma_lost_for_experience(
                 i(case, "karma") as i32,
-                i(case, "exp")
+                i(case, "exp"),
+                level,
             )),
             i(case, "expectedLost"),
-            "karma lost karma={} exp={}",
+            "karma lost karma={} exp={} level={level}",
             i(case, "karma"),
             i(case, "exp")
         );
@@ -657,15 +660,21 @@ fn combat_hit_and_crit_vectors_match_rust() {
     let root = vectors();
     let combat = obj(&root, "combat");
     for case in arr(combat, "hitChance") {
-        let context = hot::PositionContext {
+        let ctx = hot::PositionContext {
             behind: b(case, "behind"),
             front: b(case, "front"),
             night: b(case, "night"),
         };
         assert_close(
-            hot::hit_chance(f(case, "accuracy"), f(case, "evasion"), context, f(case, "zDiff")),
+            hot::hit_chance(f(case, "accuracy"), f(case, "evasion"), ctx, f(case, "zDiff")),
             f(case, "expected"),
-            &format!("hitChance {}", s(case, "context")),
+            &format!(
+                "hitChance acc={} eva={} ctx={} zDiff={}",
+                f(case, "accuracy"),
+                f(case, "evasion"),
+                s(case, "context"),
+                f(case, "zDiff")
+            ),
         );
     }
     for case in arr(combat, "rollCritical") {

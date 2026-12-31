@@ -1,0 +1,965 @@
+[
+  {
+    "selfId": "c4_dimension_vertices",
+    "bounds": [],
+    "spawns": [
+      {
+        "selfId": 7952,
+        "name": "Dimension Vertex 1",
+        "coords": [
+          {
+            "locX": 110828,
+            "locY": 15934,
+            "locZ": -4384,
+            "head": 228
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 7953,
+        "name": "Dimension Vertex 2",
+        "coords": [
+          {
+            "locX": 114048,
+            "locY": 20048,
+            "locZ": 928,
+            "head": 49444
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 7954,
+        "name": "Dimension Vertex 3",
+        "coords": [
+          {
+            "locX": 118600,
+            "locY": 16724,
+            "locZ": 5984,
+            "head": 42000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "c4_alliance_gatekeepers",
+    "bounds": [],
+    "spawns": [
+      {
+        "selfId": 8376,
+        "name": "Kurfa",
+        "coords": [
+          {
+            "locX": 149824,
+            "locY": -79840,
+            "locZ": -5579,
+            "head": 48000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8383,
+        "name": "Teranu",
+        "coords": [
+          {
+            "locX": 107680,
+            "locY": -52112,
+            "locZ": -2405,
+            "head": 60000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "c4_adventurer_agents",
+    "bounds": [],
+    "spawns": [
+      {
+        "selfId": 8775,
+        "name": "Adventurer Agent Town 01",
+        "coords": [
+          {
+            "locX": -83472,
+            "locY": 242896,
+            "locZ": -3730,
+            "head": 39000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8776,
+        "name": "Adventurer Agent Town 02",
+        "coords": [
+          {
+            "locX": -86080,
+            "locY": 241488,
+            "locZ": -3730,
+            "head": 57000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8777,
+        "name": "Adventurer Agent Town 03",
+        "coords": [
+          {
+            "locX": 12100,
+            "locY": 16635,
+            "locZ": -4584,
+            "head": 63000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8778,
+        "name": "Adventurer Agent Town 04",
+        "coords": [
+          {
+            "locX": 16864,
+            "locY": 15024,
+            "locZ": -4128,
+            "head": 30000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8779,
+        "name": "Adventurer Agent Town 05",
+        "coords": [
+          {
+            "locX": 6256,
+            "locY": 18768,
+            "locZ": -4029,
+            "head": 57000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8780,
+        "name": "Adventurer Agent Town 06",
+        "coords": [
+          {
+            "locX": 45443,
+            "locY": 48357,
+            "locZ": -3058,
+            "head": 50000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8781,
+        "name": "Adventurer Agent Town 07",
+        "coords": [
+          {
+            "locX": 43136,
+            "locY": 51376,
+            "locZ": -2994,
+            "head": 59000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8782,
+        "name": "Adventurer Agent Town 08",
+        "coords": [
+          {
+            "locX": 115627,
+            "locY": -177970,
+            "locZ": -896,
+            "head": 40000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8783,
+        "name": "Adventurer Agent Town 09",
+        "coords": [
+          {
+            "locX": 116640,
+            "locY": -183952,
+            "locZ": -1568,
+            "head": 39000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8784,
+        "name": "Adventurer Agent Town 10",
+        "coords": [
+          {
+            "locX": -44976,
+            "locY": -113696,
+            "locZ": -199,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8785,
+        "name": "Adventurer Agent Town 11",
+        "coords": [
+          {
+            "locX": -45840,
+            "locY": -116688,
+            "locZ": -240,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8786,
+        "name": "Adventurer Agent Town 12",
+        "coords": [
+          {
+            "locX": -45616,
+            "locY": -110320,
+            "locZ": -240,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8787,
+        "name": "Adventurer Agent Town 13",
+        "coords": [
+          {
+            "locX": -78992,
+            "locY": 152512,
+            "locZ": -3170,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8788,
+        "name": "Adventurer Agent Town 14",
+        "coords": [
+          {
+            "locX": -79400,
+            "locY": 155400,
+            "locZ": -3176,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8789,
+        "name": "Adventurer Agent Town 15",
+        "coords": [
+          {
+            "locX": -81904,
+            "locY": 153824,
+            "locZ": -3176,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8790,
+        "name": "Adventurer Agent Town 16",
+        "coords": [
+          {
+            "locX": -83160,
+            "locY": 150844,
+            "locZ": -3127,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8791,
+        "name": "Adventurer Agent Town 17",
+        "coords": [
+          {
+            "locX": -83524,
+            "locY": 149488,
+            "locZ": -3127,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8792,
+        "name": "Adventurer Agent Town 18",
+        "coords": [
+          {
+            "locX": -13328,
+            "locY": 122720,
+            "locZ": -3055,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8793,
+        "name": "Adventurer Agent Town 19",
+        "coords": [
+          {
+            "locX": -12466,
+            "locY": 123408,
+            "locZ": -3108,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8794,
+        "name": "Adventurer Agent Town 20",
+        "coords": [
+          {
+            "locX": -13944,
+            "locY": 126384,
+            "locZ": -3144,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8795,
+        "name": "Adventurer Agent Town 21",
+        "coords": [
+          {
+            "locX": -15518,
+            "locY": 124297,
+            "locZ": -3112,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8796,
+        "name": "Adventurer Agent Town 22",
+        "coords": [
+          {
+            "locX": -16464,
+            "locY": 123952,
+            "locZ": -3120,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8797,
+        "name": "Adventurer Agent Town 23",
+        "coords": [
+          {
+            "locX": 15856,
+            "locY": 142816,
+            "locZ": -2704,
+            "head": 15000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8798,
+        "name": "Adventurer Agent Town 24",
+        "coords": [
+          {
+            "locX": 17388,
+            "locY": 146912,
+            "locZ": -3104,
+            "head": 3000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8799,
+        "name": "Adventurer Agent Town 25",
+        "coords": [
+          {
+            "locX": 21088,
+            "locY": 145424,
+            "locZ": -3088,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8800,
+        "name": "Adventurer Agent Town 26",
+        "coords": [
+          {
+            "locX": 19248,
+            "locY": 143040,
+            "locZ": -3040,
+            "head": 31000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8801,
+        "name": "Adventurer Agent Town 27",
+        "coords": [
+          {
+            "locX": 17972,
+            "locY": 169945,
+            "locZ": -3496,
+            "head": 20000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8802,
+        "name": "Adventurer Agent Town 28",
+        "coords": [
+          {
+            "locX": 14784,
+            "locY": 168800,
+            "locZ": -3504,
+            "head": 58000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8803,
+        "name": "Adventurer Agent Town 29",
+        "coords": [
+          {
+            "locX": 13520,
+            "locY": 169840,
+            "locZ": -3712,
+            "head": 2000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8804,
+        "name": "Adventurer Agent Town 30",
+        "coords": [
+          {
+            "locX": 88384,
+            "locY": 147176,
+            "locZ": -3408,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8805,
+        "name": "Adventurer Agent Town 31",
+        "coords": [
+          {
+            "locX": 82840,
+            "locY": 147796,
+            "locZ": -3472,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8806,
+        "name": "Adventurer Agent Town 32",
+        "coords": [
+          {
+            "locX": 83680,
+            "locY": 143616,
+            "locZ": -3408,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8807,
+        "name": "Adventurer Agent Town 33",
+        "coords": [
+          {
+            "locX": 82768,
+            "locY": 146320,
+            "locZ": -3536,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8808,
+        "name": "Adventurer Agent Town 34",
+        "coords": [
+          {
+            "locX": 77424,
+            "locY": 148432,
+            "locZ": -3600,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8809,
+        "name": "Adventurer Agent Town 35",
+        "coords": [
+          {
+            "locX": 81660,
+            "locY": 152696,
+            "locZ": -3536,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8810,
+        "name": "Adventurer Agent Town 36",
+        "coords": [
+          {
+            "locX": 105850,
+            "locY": 109807,
+            "locZ": -3184,
+            "head": 46000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8811,
+        "name": "Adventurer Agent Town 37",
+        "coords": [
+          {
+            "locX": 85440,
+            "locY": 16816,
+            "locZ": -3609,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8812,
+        "name": "Adventurer Agent Town 38",
+        "coords": [
+          {
+            "locX": 85373,
+            "locY": 16200,
+            "locZ": -3665,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8813,
+        "name": "Adventurer Agent Town 39",
+        "coords": [
+          {
+            "locX": 85232,
+            "locY": 15568,
+            "locZ": -3609,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8814,
+        "name": "Adventurer Agent Town 40",
+        "coords": [
+          {
+            "locX": 80848,
+            "locY": 53168,
+            "locZ": -1558,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8815,
+        "name": "Adventurer Agent Town 41",
+        "coords": [
+          {
+            "locX": 81984,
+            "locY": 54256,
+            "locZ": -1494,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8816,
+        "name": "Adventurer Agent Town 42",
+        "coords": [
+          {
+            "locX": 81692,
+            "locY": 56128,
+            "locZ": -1523,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8817,
+        "name": "Adventurer Agent Town 43",
+        "coords": [
+          {
+            "locX": 81136,
+            "locY": 54832,
+            "locZ": -1523,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8818,
+        "name": "Adventurer Agent Town 44",
+        "coords": [
+          {
+            "locX": 79776,
+            "locY": 54032,
+            "locZ": -1558,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8819,
+        "name": "Adventurer Agent Town 45",
+        "coords": [
+          {
+            "locX": 110000,
+            "locY": 220608,
+            "locZ": -3480,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8820,
+        "name": "Adventurer Agent Town 46",
+        "coords": [
+          {
+            "locX": 111296,
+            "locY": 218472,
+            "locZ": -3459,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8821,
+        "name": "Adventurer Agent Town 47",
+        "coords": [
+          {
+            "locX": 115920,
+            "locY": 219472,
+            "locZ": -3663,
+            "head": 33000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8822,
+        "name": "Adventurer Agent Town 48",
+        "coords": [
+          {
+            "locX": 106992,
+            "locY": 218464,
+            "locZ": -3676,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8823,
+        "name": "Adventurer Agent Town 49",
+        "coords": [
+          {
+            "locX": 115056,
+            "locY": 74560,
+            "locZ": -2608,
+            "head": 9000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8824,
+        "name": "Adventurer Agent Town 50",
+        "coords": [
+          {
+            "locX": 115552,
+            "locY": 76416,
+            "locZ": -2672,
+            "head": 58000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8825,
+        "name": "Adventurer Agent Town 51",
+        "coords": [
+          {
+            "locX": 114592,
+            "locY": 77904,
+            "locZ": -2604,
+            "head": 60000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8826,
+        "name": "Adventurer Agent Town 52",
+        "coords": [
+          {
+            "locX": 118096,
+            "locY": 74272,
+            "locZ": -2404,
+            "head": 0
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8827,
+        "name": "Adventurer Agent Town 53",
+        "coords": [
+          {
+            "locX": 150856,
+            "locY": 24864,
+            "locZ": -2144,
+            "head": 26000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8828,
+        "name": "Adventurer Agent Town 54",
+        "coords": [
+          {
+            "locX": 148496,
+            "locY": 26544,
+            "locZ": -2208,
+            "head": 16500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8829,
+        "name": "Adventurer Agent Town 55",
+        "coords": [
+          {
+            "locX": 147132,
+            "locY": 25936,
+            "locZ": -2016,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8830,
+        "name": "Adventurer Agent Town 56",
+        "coords": [
+          {
+            "locX": 143376,
+            "locY": 26592,
+            "locZ": -2400,
+            "head": 56000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8831,
+        "name": "Adventurer Agent Town 57",
+        "coords": [
+          {
+            "locX": 147112,
+            "locY": 31056,
+            "locZ": -2464,
+            "head": 49000
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      },
+      {
+        "selfId": 8832,
+        "name": "Adventurer Agent Town 58",
+        "coords": [
+          {
+            "locX": 42928,
+            "locY": -41616,
+            "locZ": -2192,
+            "head": 37500
+          }
+        ],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  }
+]

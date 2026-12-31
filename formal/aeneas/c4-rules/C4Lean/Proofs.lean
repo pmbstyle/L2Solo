@@ -151,15 +151,15 @@ theorem weight_penalty_grade_spec (load max_load : Std.U64) :
   unfold weight_penalty_grade
   split_ifs <;> step* <;> scalar_tac
 
-/-- Exact weight-penalty thresholds (50% / 66.7% / 80% / 100% boundaries) using the
+/-- Exact weight-penalty thresholds (50% / 66.6% [333/500] / 80% / 100% boundaries) using the
     cross-multiplied integer arithmetic of the extracted implementation. -/
 @[step]
 theorem weight_penalty_grade_thresholds (load max_load : Std.U64)
     (hmax : 0 < max_load.val) (hload : 0 < load.val) :
     weight_penalty_grade load max_load ⦃ g =>
       (g.val = 0 ↔ 2 * load.val < max_load.val) ∧
-      (g.val = 1 ↔ max_load.val ≤ 2 * load.val ∧ 3 * load.val < 2 * max_load.val) ∧
-      (g.val = 2 ↔ 2 * max_load.val ≤ 3 * load.val ∧ 5 * load.val < 4 * max_load.val) ∧
+      (g.val = 1 ↔ max_load.val ≤ 2 * load.val ∧ 500 * load.val < 333 * max_load.val) ∧
+      (g.val = 2 ↔ 333 * max_load.val ≤ 500 * load.val ∧ 5 * load.val < 4 * max_load.val) ∧
       (g.val = 3 ↔ 4 * max_load.val ≤ 5 * load.val ∧ load.val < max_load.val) ∧
       (g.val = 4 ↔ max_load.val ≤ load.val) ⦄ := by
   unfold weight_penalty_grade
@@ -197,12 +197,12 @@ theorem weight_penalty_blocks_move_spec (grade : Std.U8) :
 
 /-! ## Enchant chances and scaling -/
 
-/-- Weapon enchant base chances: 66% fighter, 40% mage. -/
+/-- Weapon enchant base chances: 70% fighter, 40% C+ mage. -/
 @[step]
 theorem default_weapon_enchant_chance_spec (is_magic_weapon : Bool) :
     default_weapon_enchant_chance_pct is_magic_weapon ⦃ pct =>
       (is_magic_weapon = true → pct.val = 40) ∧
-      (is_magic_weapon = false → pct.val = 66) ⦄ := by
+      (is_magic_weapon = false → pct.val = 70) ⦄ := by
   unfold default_weapon_enchant_chance_pct MAGE_WEAPON_ENCHANT_CHANCE_PCT FIGHTER_WEAPON_ENCHANT_CHANCE_PCT
   split_ifs <;> step*
 

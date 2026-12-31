@@ -27,7 +27,8 @@
       "lisvus-arena-zone",
       "lisvus-arena-zones",
       "lisvus-peace-zone"
-    ]
+    ],
+    "overrideNote": "Water-zone minZ/maxZ (15003, 15023) and Giran Arena polygon envelope (X 72493..73493, Y 142263..143261, Z -3850..-3350) override pinned commit b7df731ac and l2j-lisvus rev fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975 to match canonical C4 geometry and elevations."
   },
   "vectors": [
     {
@@ -3803,12 +3804,12 @@
           "maxX": -98304,
           "minY": 196608,
           "maxY": 229376,
-          "minZ": -7810,
-          "maxZ": -3810
+          "minZ": -7780,
+          "maxZ": -3780
         },
         "x": -131071,
         "y": 196609,
-        "z": -5810
+        "z": -5780
       },
       "expected": {
         "inWaterZone": true
@@ -3843,12 +3844,12 @@
           "maxX": -98304,
           "minY": 196608,
           "maxY": 229376,
-          "minZ": -7810,
-          "maxZ": -3810
+          "minZ": -7780,
+          "maxZ": -3780
         },
         "x": -98304,
         "y": 196609,
-        "z": -5810
+        "z": -5780
       },
       "expected": {
         "inWaterZone": false
@@ -3883,12 +3884,12 @@
           "maxX": -54153,
           "minY": 78850,
           "maxY": 79360,
-          "minZ": -5438,
-          "maxZ": -4862
+          "minZ": -5408,
+          "maxZ": -4832
         },
         "x": -54153,
         "y": 79360,
-        "z": -5150
+        "z": -5120
       },
       "expected": {
         "inWaterZone": true
@@ -3923,12 +3924,12 @@
           "maxX": -54153,
           "minY": 78850,
           "maxY": 79360,
-          "minZ": -5438,
-          "maxZ": -4862
+          "minZ": -5408,
+          "maxZ": -4832
         },
         "x": -55869,
         "y": 78851,
-        "z": -5150
+        "z": -5120
       },
       "expected": {
         "inWaterZone": true
@@ -3963,8 +3964,8 @@
           "maxX": -54153,
           "minY": 78850,
           "maxY": 79360,
-          "minZ": -5438,
-          "maxZ": -4862
+          "minZ": -5408,
+          "maxZ": -4832
         },
         "x": -55869,
         "y": 78851,
@@ -4003,8 +4004,8 @@
           "maxX": -54153,
           "minY": 78850,
           "maxY": 79360,
-          "minZ": -5438,
-          "maxZ": -4862
+          "minZ": -5408,
+          "maxZ": -4832
         },
         "x": -55869,
         "y": 78851,
@@ -4043,7 +4044,9 @@
         "nPoly": 161,
         "cuboid": 28,
         "source": "https://gitlab.com/TheDnR/l2j-lisvus/-/raw/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/zones/waterZones.xml",
-        "revision": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975"
+        "revision": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+        "c4ElevationAdjusted": true,
+        "elevationRevisionNote": "Base XY footprints from l2j-lisvus waterZones.xml (rev fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975); minZ/maxZ adjusted to canonical C4 water surface and dungeon-entrance shaft elevations (raises 172 volumes by +30u and aligns 17 Cuboid shafts to submerged pool and floor geodata)."
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -4095,8 +4098,8 @@
           "l2solo-rust-server-siege"
         ]
       },
-      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
-      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+      "note": "drowning duration and tick damage follow C4 breathMul/breathAdd stats; native l2-server loads data/World/c4_water_zones.json (189 volumes) and checks water submersion and drowning in movement.rs.",
+      "currentL2SoloBehavior": "loaded via data_loader::load_water_zones (189 volumes, C4 elevation-adjusted) and checked in movement.rs, fishing.rs, combat.rs, skills.rs, and siege.rs."
     },
     {
       "id": "drown-maxhp-1",
@@ -4130,8 +4133,8 @@
           "l2solo-rust-server-siege"
         ]
       },
-      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
-      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+      "note": "drowning duration and tick damage follow C4 breathMul/breathAdd stats; native l2-server loads data/World/c4_water_zones.json (189 volumes) and checks water submersion and drowning in movement.rs.",
+      "currentL2SoloBehavior": "loaded via data_loader::load_water_zones (189 volumes, C4 elevation-adjusted) and checked in movement.rs, fishing.rs, combat.rs, skills.rs, and siege.rs."
     },
     {
       "id": "drown-maxhp-50",
@@ -4165,8 +4168,8 @@
           "l2solo-rust-server-siege"
         ]
       },
-      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
-      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+      "note": "drowning duration and tick damage follow C4 breathMul/breathAdd stats; native l2-server loads data/World/c4_water_zones.json (189 volumes) and checks water submersion and drowning in movement.rs.",
+      "currentL2SoloBehavior": "loaded via data_loader::load_water_zones (189 volumes, C4 elevation-adjusted) and checked in movement.rs, fishing.rs, combat.rs, skills.rs, and siege.rs."
     },
     {
       "id": "drown-maxhp-101",
@@ -4200,8 +4203,8 @@
           "l2solo-rust-server-siege"
         ]
       },
-      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
-      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+      "note": "drowning duration and tick damage follow C4 breathMul/breathAdd stats; native l2-server loads data/World/c4_water_zones.json (189 volumes) and checks water submersion and drowning in movement.rs.",
+      "currentL2SoloBehavior": "loaded via data_loader::load_water_zones (189 volumes, C4 elevation-adjusted) and checked in movement.rs, fishing.rs, combat.rs, skills.rs, and siege.rs."
     },
     {
       "id": "drown-maxhp-1000",
@@ -4235,8 +4238,8 @@
           "l2solo-rust-server-siege"
         ]
       },
-      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
-      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+      "note": "drowning duration and tick damage follow C4 breathMul/breathAdd stats; native l2-server loads data/World/c4_water_zones.json (189 volumes) and checks water submersion and drowning in movement.rs.",
+      "currentL2SoloBehavior": "loaded via data_loader::load_water_zones (189 volumes, C4 elevation-adjusted) and checked in movement.rs, fishing.rs, combat.rs, skills.rs, and siege.rs."
     },
     {
       "id": "drown-breath-1-2",
@@ -4270,8 +4273,8 @@
           "l2solo-rust-server-siege"
         ]
       },
-      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
-      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+      "note": "drowning duration and tick damage follow C4 breathMul/breathAdd stats; native l2-server loads data/World/c4_water_zones.json (189 volumes) and checks water submersion and drowning in movement.rs.",
+      "currentL2SoloBehavior": "loaded via data_loader::load_water_zones (189 volumes, C4 elevation-adjusted) and checked in movement.rs, fishing.rs, combat.rs, skills.rs, and siege.rs."
     },
     {
       "id": "drown-breath-add-5000",
@@ -4305,8 +4308,8 @@
           "l2solo-rust-server-siege"
         ]
       },
-      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
-      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+      "note": "drowning duration and tick damage follow C4 breathMul/breathAdd stats; native l2-server loads data/World/c4_water_zones.json (189 volumes) and checks water submersion and drowning in movement.rs.",
+      "currentL2SoloBehavior": "loaded via data_loader::load_water_zones (189 volumes, C4 elevation-adjusted) and checked in movement.rs, fishing.rs, combat.rs, skills.rs, and siege.rs."
     },
     {
       "id": "drown-breath-add-negative",
@@ -4340,8 +4343,8 @@
           "l2solo-rust-server-siege"
         ]
       },
-      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
-      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+      "note": "drowning duration and tick damage follow C4 breathMul/breathAdd stats; native l2-server loads data/World/c4_water_zones.json (189 volumes) and checks water submersion and drowning in movement.rs.",
+      "currentL2SoloBehavior": "loaded via data_loader::load_water_zones (189 volumes, C4 elevation-adjusted) and checked in movement.rs, fishing.rs, combat.rs, skills.rs, and siege.rs."
     },
     {
       "id": "drown-breath-zero",
@@ -4375,8 +4378,8 @@
           "l2solo-rust-server-siege"
         ]
       },
-      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
-      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+      "note": "drowning duration and tick damage follow C4 breathMul/breathAdd stats; native l2-server loads data/World/c4_water_zones.json (189 volumes) and checks water submersion and drowning in movement.rs.",
+      "currentL2SoloBehavior": "loaded via data_loader::load_water_zones (189 volumes, C4 elevation-adjusted) and checked in movement.rs, fishing.rs, combat.rs, skills.rs, and siege.rs."
     },
     {
       "id": "arena-bounds-audit",
@@ -4387,12 +4390,12 @@
       },
       "expected": {
         "bounds": {
-          "minX": 72496,
-          "maxX": 73472,
-          "minY": 142272,
-          "maxY": 143248,
-          "minZ": -3800,
-          "maxZ": -3600
+          "minX": 72493,
+          "maxX": 73493,
+          "minY": 142263,
+          "maxY": 143261,
+          "minZ": -3850,
+          "maxZ": -3350
         },
         "restart": {
           "locX": 73890,
@@ -4430,9 +4433,9 @@
       "ruleId": "zone.arena_giran",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "x": 72496,
-        "y": 142272,
-        "z": -3800
+        "x": 72494,
+        "y": 142264,
+        "z": -3850
       },
       "expected": {
         "inside": true
@@ -4460,9 +4463,9 @@
       "ruleId": "zone.arena_giran",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "x": 73472,
-        "y": 143248,
-        "z": -3600
+        "x": 73492,
+        "y": 143260,
+        "z": -3350
       },
       "expected": {
         "inside": true
@@ -4520,7 +4523,7 @@
       "ruleId": "zone.arena_giran",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "x": 73473,
+        "x": 73494,
         "y": 142400,
         "z": -3700
       },
@@ -4550,7 +4553,7 @@
       "ruleId": "zone.arena_giran",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "x": 72495,
+        "x": 72492,
         "y": 142400,
         "z": -3700
       },
@@ -4582,7 +4585,7 @@
       "inputs": {
         "x": 73000,
         "y": 142400,
-        "z": -3599
+        "z": -3349
       },
       "expected": {
         "inside": false
@@ -4612,7 +4615,7 @@
       "inputs": {
         "x": 73000,
         "y": 142400,
-        "z": -3801
+        "z": -3851
       },
       "expected": {
         "inside": false

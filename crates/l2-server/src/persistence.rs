@@ -177,6 +177,17 @@ pub struct ClanHallRow {
     pub next_rent_retry_at: i64,
 }
 
+/// One row of the `clan_hall_functions` table (per-function 1/2/3/7-day billing).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClanHallFunctionRow {
+    pub hall_id: i64,
+    pub kind: String,
+    pub level: i64,
+    pub lease: i64,
+    pub period_days: i64,
+    pub end_time: i64,
+}
+
 /// One row of the `clan_hall_bids` table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClanHallBidRow {
@@ -233,6 +244,11 @@ pub struct BotLifeRow {
     /// `upsert_bot_life_states` so promotions survive restarts without adding a
     /// column to `bot_life_state`.
     pub class_id: i32,
+    /// Current character PvP kill count. Mirrored monotonically into
+    /// `characters.pvp` (`MAX(COALESCE(pvp, 0), ?)`) by `upsert_bot_life_states`
+    /// so stale cold batches can never overwrite a higher hot PvP tally, without
+    /// touching `characters.pk` or `characters.karma`.
+    pub pvp: i32,
     pub exp: i64,
     pub sp: i64,
     pub adena: i64,
@@ -674,7 +690,8 @@ fn serialize_macro_commands(commands: &[MacroCommandRecord]) -> String {
 }
 
 use l2_clan_core::lifecycle::{
-    clan_crest_id_from_seed, CLAN_CREST_CLEARED_ID, MAX_CLAN_CREST_ID, MIN_CLAN_CREST_ID,
+    clan_crest_id_from_seed, is_high_range_crest_id, CLAN_CREST_CLEARED_ID, MAX_CLAN_CREST_ID,
+    MIN_CLAN_CREST_ID,
 };
 #[cfg(test)]
 use l2_clan_core::lifecycle::CLAN_CREST_ID_SPAN;
@@ -712,7 +729,7 @@ fn allocate_clan_crest_id(tx: &Transaction<'_>, base_seed: u64) -> io::Result<i3
             )
             .optional()
             .map_err(sql_err)?;
-        if taken.is_none() {
+        if taken.is_none() && is_high_range_crest_id(candidate) {
             return Ok(candidate);
         }
     }
@@ -733,12 +750,15 @@ fn allocate_clan_crest_id(tx: &Transaction<'_>, base_seed: u64) -> io::Result<i3
                 "clan crest id space exhausted",
             )
         })?;
-    i32::try_from(next).map_err(|_| {
-        io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "clan crest id space exhausted",
-        )
-    })
+    i32::try_from(next)
+        .ok()
+        .filter(|&id| is_high_range_crest_id(id))
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "clan crest id space exhausted",
+            )
+        })
 }
 
 #[derive(Clone, Debug, Default)]
@@ -759,6 +779,20 @@ pub struct WorldStore {
     perf: Option<SharedPerfCollector>,
 }
 
+/// Atomic Noblesse grant executed inside `WorldStore::apply_quest_step_with_extras`'s
+/// single `IMMEDIATE` SQLite transaction (Q247 Possessor of a Precious Soul - 4).
+#[derive(Clone, Debug)]
+pub struct NoblesseGrantSpec {
+    pub params: l2_siege_core::olympiad::NoblesseParams,
+    pub class_id: i32,
+    pub char_name: String,
+    pub subclass_level: i64,
+    pub third_class: bool,
+    pub path_quest_done: bool,
+    pub skills_to_grant: Vec<NewSkillSpec>,
+    pub now_ms: i64,
+}
+
 /// Extra atomic side-effects executed inside `WorldStore::apply_quest_step_with_extras`'s
 /// single `IMMEDIATE` SQLite transaction.
 #[derive(Clone, Debug, Default)]
@@ -770,12 +804,233 @@ pub struct QuestStepExtras {
     pub pet_give: Option<(AddItemSpec, PetDataRecord, f64)>,
     /// Atomic hatchling -> strider evolution `(hatch_item_id, expected_hatch_self_id, strider_spec, strider_npc_id, min_level, base_hp, base_mp)` (Q421).
     pub pet_evolve: Option<(i64, u32, AddItemSpec, u32, i32, f64, f64)>,
-    /// Atomic class promotion to `target_class_id` using POST-EXP-AWARD `level` (Q401-Q418, Q1001).
+    /// Atomic class promotion to `target_class_id` using POST-EXP-AWARD `level` (Q401-Q418, Q70-Q100, Q1001).
     pub promote_class_to: Option<i32>,
+    /// Atomic Noblesse grant executed inside the same quest-completion transaction (Q247).
+    pub grant_noblesse: Option<NoblesseGrantSpec>,
     /// In-transaction capacity check against `max_load` for every `gives` entry (`RecipeContract` claim).
     pub check_capacity_max_load: Option<f64>,
     /// Recipes deleted from `character_recipes` inside the same transaction (Q216/abort cleanup).
     pub delete_recipes: Vec<i32>,
+}
+
+fn tx_restore_noblesse_skills(tx: &Transaction<'_>, character_id: i64) -> rusqlite::Result<()> {
+    let is_noblesse: i64 = tx
+        .query_row(
+            "SELECT COALESCE(is_noblesse, 0) FROM olympiad_nobles WHERE char_id = ?1",
+            params![character_id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(0);
+    if is_noblesse != 0 {
+        for &sid in l2_siege_core::olympiad::NOBLESSE_SKILL_IDS {
+            tx.execute(
+                "INSERT INTO skills (characterId, selfId, name, passive, level) \
+                 SELECT characterId, selfId, name, passive, level \
+                 FROM character_subclass_skills \
+                 WHERE characterId = ?1 AND selfId = ?2 LIMIT 1 \
+                 ON CONFLICT(characterId, selfId) DO NOTHING",
+                params![character_id, i64::from(sid)],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tx_grant_noblesse(
+    tx: &Transaction<'_>,
+    world_data: Option<&LoadedWorldData>,
+    params: &l2_siege_core::olympiad::NoblesseParams,
+    char_id: i64,
+    class_id: i32,
+    char_name: &str,
+    subclass_level: i64,
+    third_class: bool,
+    path_quest_done: bool,
+    skills_to_grant: &[NewSkillSpec],
+    now_ms: i64,
+) -> io::Result<(bool, bool, OlympiadNobleRow)> {
+    let existing: Option<OlympiadNobleRow> = tx
+        .query_row(
+            "SELECT char_id, class_id, char_name, olympiad_points, competitions_done, \
+             competitions_won, competitions_lost, is_noblesse, hero_cycle, hero_win_count, \
+             previous_point, standby_bonus_claimed_cycle, updated_at \
+             FROM olympiad_nobles WHERE char_id = ?1",
+            params![char_id],
+            row_to_olympiad_noble,
+        )
+        .optional()
+        .map_err(sql_err)?;
+    let existing_status = existing.as_ref().is_some_and(|r| r.is_noblesse);
+    let (eligible, granted) = l2_siege_core::olympiad::evaluate_noblesse_grant(
+        params,
+        subclass_level,
+        third_class,
+        path_quest_done,
+        existing_status,
+    );
+
+    // Record the character's main class (index 0) in olympiad_nobles so Olympiad registration
+    // matches `main_class: i64::from(class_id) == row.class_id`.
+    let main_class_id: i32 = tx
+        .query_row(
+            "SELECT classId FROM character_subclasses WHERE characterId = ?1 AND classIndex = 0 LIMIT 1",
+            params![char_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(sql_err)?
+        .unwrap_or(class_id);
+
+    let row = if granted {
+        if let Some(mut cur) = existing {
+            if !cur.is_noblesse {
+                tx.execute(
+                    "UPDATE olympiad_nobles SET is_noblesse = 1, class_id = ?1, \
+                     char_name = ?2, updated_at = ?3 WHERE char_id = ?4",
+                    params![i64::from(main_class_id), char_name, now_ms, char_id],
+                )
+                .map_err(sql_err)?;
+                cur.is_noblesse = true;
+                cur.class_id = i64::from(main_class_id);
+                cur.char_name = char_name.to_string();
+                cur.updated_at = now_ms;
+            }
+            cur
+        } else {
+            let init_pts = l2_siege_core::olympiad::OLYMPIAD_INITIAL_POINTS;
+            tx.execute(
+                "INSERT INTO olympiad_nobles \
+                 (char_id, class_id, char_name, olympiad_points, competitions_done, \
+                  competitions_won, competitions_lost, is_noblesse, hero_cycle, \
+                  hero_win_count, previous_point, standby_bonus_claimed_cycle, updated_at) \
+                 VALUES (?1, ?2, ?3, ?4, 0, 0, 0, 1, 0, 0, 0, 0, ?5)",
+                params![char_id, i64::from(main_class_id), char_name, init_pts, now_ms],
+            )
+            .map_err(sql_err)?;
+            OlympiadNobleRow {
+                char_id,
+                class_id: i64::from(main_class_id),
+                char_name: char_name.to_string(),
+                olympiad_points: init_pts,
+                competitions_done: 0,
+                competitions_won: 0,
+                competitions_lost: 0,
+                is_noblesse: true,
+                hero_cycle: 0,
+                hero_win_count: 0,
+                previous_point: 0,
+                standby_bonus_claimed_cycle: 0,
+                updated_at: now_ms,
+            }
+        }
+    } else if let Some(cur) = existing {
+        cur
+    } else {
+        OlympiadNobleRow {
+            char_id,
+            class_id: i64::from(main_class_id),
+            char_name: char_name.to_string(),
+            olympiad_points: 0,
+            competitions_done: 0,
+            competitions_won: 0,
+            competitions_lost: 0,
+            is_noblesse: false,
+            hero_cycle: 0,
+            hero_win_count: 0,
+            previous_point: 0,
+            standby_bonus_claimed_cycle: 0,
+            updated_at: now_ms,
+        }
+    };
+
+    if granted && !existing_status {
+        let active_idx: Option<i32> = tx
+            .query_row(
+                "SELECT classIndex FROM character_subclasses WHERE characterId = ?1 AND active != 0 LIMIT 1",
+                params![char_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        for sk in skills_to_grant {
+            tx.execute(
+                "INSERT INTO skills (characterId, selfId, name, passive, level) \
+                 VALUES (?1, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT(characterId, selfId) DO NOTHING",
+                params![
+                    char_id,
+                    i64::from(sk.self_id),
+                    sk.name,
+                    i64::from(sk.passive),
+                    i64::from(sk.level),
+                ],
+            )
+            .map_err(sql_err)?;
+            // Persist Noblesse skills on main class (index 0) and active subclass slot so
+            // switching or cancelling/replacing the active subclass never wipes them.
+            tx.execute(
+                "INSERT INTO character_subclass_skills (characterId, classIndex, selfId, name, passive, level) \
+                 VALUES (?1, 0, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT(characterId, classIndex, selfId) DO NOTHING",
+                params![
+                    char_id,
+                    i64::from(sk.self_id),
+                    sk.name,
+                    i64::from(sk.passive),
+                    i64::from(sk.level),
+                ],
+            )
+            .map_err(sql_err)?;
+            if let Some(idx) = active_idx {
+                if idx != 0 {
+                    tx.execute(
+                        "INSERT INTO character_subclass_skills (characterId, classIndex, selfId, name, passive, level) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+                         ON CONFLICT(characterId, classIndex, selfId) DO NOTHING",
+                        params![
+                            char_id,
+                            idx,
+                            i64::from(sk.self_id),
+                            sk.name,
+                            i64::from(sk.passive),
+                            i64::from(sk.level),
+                        ],
+                    )
+                    .map_err(sql_err)?;
+                }
+            }
+        }
+        let has_tiara: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM items WHERE characterId = ?1 AND selfId = ?2 AND amount > 0",
+                params![char_id, l2_siege_core::olympiad::NOBLESSE_TIARA_ITEM_ID],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if has_tiara == 0 {
+            tx_add_item(
+                tx,
+                world_data,
+                char_id,
+                AddItemSpec {
+                    self_id: u32::try_from(l2_siege_core::olympiad::NOBLESSE_TIARA_ITEM_ID)
+                        .map_err(|_| {
+                            io::Error::new(io::ErrorKind::InvalidData, "invalid Noblesse Tiara id")
+                        })?,
+                    name: "Noblesse Tiara".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )?;
+        }
+    }
+
+    Ok((eligible, granted, row))
 }
 
 fn tx_check_reward_capacity(
@@ -1040,6 +1295,15 @@ impl WorldStore {
                 placedAt INTEGER NOT NULL,
                 PRIMARY KEY (hallId, clanId)
             ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS clan_hall_functions (
+                hallId INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                level INTEGER NOT NULL,
+                lease INTEGER NOT NULL,
+                periodDays INTEGER NOT NULL,
+                endTime INTEGER NOT NULL,
+                PRIMARY KEY (hallId, kind)
+            ) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS pet_data (
                 object_id INTEGER PRIMARY KEY,
                 npc_id INTEGER NOT NULL,
@@ -1149,6 +1413,12 @@ impl WorldStore {
                 rate INTEGER NOT NULL DEFAULT 0,
                 endTime INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (castleId, type)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS castle_door_upgrades (
+                castleId INTEGER NOT NULL,
+                doorId INTEGER NOT NULL,
+                hpMult INTEGER NOT NULL,
+                PRIMARY KEY (castleId, doorId)
             ) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS olympiad_meta (
                 key TEXT PRIMARY KEY,
@@ -2043,9 +2313,7 @@ impl WorldStore {
     }
 
     /// Atomically verifies sequential skill level progression, debits `sp_cost`,
-    /// optionally consumes 1 unequipped non-pet spellbook across stacks, and upserts
-    /// `skill` inside a single `IMMEDIATE` transaction.
-    /// Rolls back completely on bad level, insufficient SP, missing spellbook, or any SQLite error.
+    /// optionally consumes `book_item_id` (count 1) across stacks, and upserts `skill`.
     #[must_use = "check the returned acquire result; discarding it risks silent SP/book desync"]
     pub fn acquire_skill_atomic(
         &mut self,
@@ -2054,7 +2322,27 @@ impl WorldStore {
         book_item_id: Option<u32>,
         skill: &NewSkillSpec,
     ) -> Result<AcquireSkillOutcome, AcquireSkillError> {
-        if skill.level < 1 || sp_cost < 0 {
+        self.acquire_skill_atomic_with_count(
+            character_id,
+            sp_cost,
+            book_item_id.map(|bid| (bid, 1)),
+            skill,
+        )
+    }
+
+    /// Atomically verifies sequential skill level progression, debits `sp_cost`,
+    /// optionally consumes `count` unequipped non-pet copies of `item_id` across
+    /// stacks, and upserts `skill` inside a single `IMMEDIATE` transaction.
+    /// Rolls back completely on bad level, insufficient SP, missing items, or any SQLite error.
+    #[must_use = "check the returned acquire result; discarding it risks silent SP/book desync"]
+    pub fn acquire_skill_atomic_with_count(
+        &mut self,
+        character_id: i64,
+        sp_cost: i64,
+        book_item: Option<(u32, i64)>,
+        skill: &NewSkillSpec,
+    ) -> Result<AcquireSkillOutcome, AcquireSkillError> {
+        if skill.level < 1 || sp_cost < 0 || book_item.is_some_and(|(_, cnt)| cnt < 1) {
             return Err(AcquireSkillError::InvalidInput("invalid_skill_level_or_sp_cost"));
         }
         let t0 = self.sqlite_write_start();
@@ -2090,8 +2378,8 @@ impl WorldStore {
             return Err(AcquireSkillError::InsufficientSp);
         }
         let mut consumed_book = false;
-        if let Some(bid) = book_item_id {
-            if let Err(err) = tx_consume_item_across_stacks(&tx, character_id, bid, 1) {
+        if let Some((bid, count)) = book_item {
+            if let Err(err) = tx_consume_item_across_stacks(&tx, character_id, bid, count) {
                 return if err.kind() == io::ErrorKind::InvalidInput {
                     Err(AcquireSkillError::MissingItem)
                 } else {
@@ -2434,6 +2722,8 @@ impl WorldStore {
             params![character_id, target_index],
         )
         .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx_restore_noblesse_skills(&tx, character_id)
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
         tx.commit().map_err(|e| SubclassError::Io(e.to_string()))?;
         self.pending.remove(&character_id);
         self.finish_sqlite_write(t0);
@@ -2508,6 +2798,8 @@ impl WorldStore {
                 )
                 .map_err(|e| SubclassError::Io(e.to_string()))?;
             }
+            tx_restore_noblesse_skills(&tx, character_id)
+                .map_err(|e| SubclassError::Io(e.to_string()))?;
             tx.execute(
                 "UPDATE characters SET classId = ?1, level = ?2, exp = ?3, sp = 0,                  hp = ?4, maxHp = ?4, mp = ?5, maxMp = ?5, cp = ?6, effects = ?7 WHERE id = ?8",
                 params![new_class_id, start_level, start_exp, start_hp, start_mp, start_cp, effects_json, character_id],
@@ -2735,6 +3027,38 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Updates a character's persisted cosmetic appearance fields (`face`,
+    /// `hair`, `hairColor`) used by `i_change_face`, `i_change_hair_style`, and
+    /// `i_change_hair_color`.
+    pub fn update_character_appearance(
+        &mut self,
+        character_id: i64,
+        face: Option<i32>,
+        hair: Option<i32>,
+        hair_color: Option<i32>,
+    ) -> io::Result<()> {
+        let ch = self.character_by_id(character_id).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::NotFound, "character not found")
+        })?;
+        let next_face = face.unwrap_or(ch.face);
+        let next_hair = hair.unwrap_or(ch.hair);
+        let next_hair_color = hair_color.unwrap_or(ch.hair_color);
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE characters SET face = ?1, hair = ?2, hairColor = ?3 WHERE id = ?4",
+                params![next_face, next_hair, next_hair_color, character_id],
+            )
+            .map_err(sql_err)?;
+        if updated == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "character not found",
+            ));
+        }
+        Ok(())
+    }
+
     /// Reads one `clan_crests` row by id (server-side crest id stored in `clans.crestId`).
     pub fn fetch_clan_crest(&self, crest_id: i32) -> Option<ClanCrestRecord> {
         self.conn
@@ -2793,6 +3117,53 @@ impl WorldStore {
             .map_err(sql_err)?;
             tx.execute(
                 "UPDATE clans SET crestId = ?1 WHERE id = ?2",
+                params![crest_id, clan_id],
+            )
+            .map_err(sql_err)?;
+            Some(crest_id)
+        };
+        tx.commit().map_err(sql_err)?;
+        Ok(crest_id)
+    }
+
+    /// Stores a player-uploaded large pledge emblem for `clan_id` (`kind = 'pledge_large'`)
+    /// and points `clans.crestLargeId` at it. Empty `data` clears the large emblem.
+    pub fn set_clan_large_crest(&mut self, clan_id: i64, data: &[u8]) -> io::Result<Option<i32>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let exists: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM clans WHERE id = ?1",
+                params![clan_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if exists.is_none() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "clan not found"));
+        }
+        let crest_id = if data.is_empty() {
+            tx.execute(
+                "UPDATE clans SET crestLargeId = ?1 WHERE id = ?2",
+                params![CLAN_CREST_CLEARED_ID, clan_id],
+            )
+            .map_err(sql_err)?;
+            None
+        } else {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            let crest_id = allocate_clan_crest_id(&tx, clan_crest_seed(clan_id))?;
+            tx.execute(
+                "INSERT INTO clan_crests (id, clanId, kind, data, createdAt) VALUES (?1, ?2, 'pledge_large', ?3, ?4)",
+                params![crest_id, clan_id, data, now_ms],
+            )
+            .map_err(sql_err)?;
+            tx.execute(
+                "UPDATE clans SET crestLargeId = ?1 WHERE id = ?2",
                 params![crest_id, clan_id],
             )
             .map_err(sql_err)?;
@@ -3801,6 +4172,282 @@ impl WorldStore {
         Ok(spendable.saturating_sub(total_due.max(0)))
     }
 
+    pub fn fetch_clan_hall_functions(
+        &self,
+        hall_id: i64,
+    ) -> io::Result<Vec<ClanHallFunctionRow>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT hallId, kind, level, lease, periodDays, endTime \
+                 FROM clan_hall_functions WHERE hallId = ?1 ORDER BY kind",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![hall_id], |r| {
+                Ok(ClanHallFunctionRow {
+                    hall_id: r.get(0)?,
+                    kind: r.get(1)?,
+                    level: r.get(2)?,
+                    lease: r.get(3)?,
+                    period_days: r.get(4)?,
+                    end_time: r.get(5)?,
+                })
+            })
+            .map_err(sql_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(sql_err)?;
+        Ok(rows)
+    }
+
+    /// Atomically debits an advance or renewal clan hall function fee from `leader_id`,
+    /// updates the parent `clan_halls` function level columns, and upserts or deletes
+    /// the corresponding `clan_hall_functions` billing row.
+    pub fn apply_clan_hall_function_atomic(
+        &mut self,
+        leader_id: i64,
+        fee: i64,
+        next_row: &ClanHallRow,
+        func_row: Option<&ClanHallFunctionRow>,
+        delete_kind: Option<&str>,
+    ) -> io::Result<i64> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[leader_id])?;
+        let spendable = tx_total_adena(&tx, leader_id)?;
+        if fee > 0 {
+            tx_debit_adena(&tx, leader_id, fee)?;
+        }
+        tx_upsert_clan_hall(&tx, next_row)?;
+        if let Some(kind) = delete_kind {
+            tx.execute(
+                "DELETE FROM clan_hall_functions WHERE hallId = ?1 AND kind = ?2",
+                params![next_row.hall_id, kind],
+            )
+            .map_err(sql_err)?;
+        }
+        if let Some(f) = func_row {
+            tx.execute(
+                "INSERT INTO clan_hall_functions (hallId, kind, level, lease, periodDays, endTime) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+                 ON CONFLICT(hallId, kind) DO UPDATE SET \
+                     level = excluded.level, lease = excluded.lease, \
+                     periodDays = excluded.periodDays, endTime = excluded.endTime",
+                params![f.hall_id, f.kind, f.level, f.lease, f.period_days, f.end_time],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&leader_id);
+        Ok(spendable.saturating_sub(fee.max(0)))
+    }
+
+    pub fn clear_clan_hall_functions(&mut self, hall_id: i64) -> io::Result<()> {
+        self.conn
+            .execute(
+                "DELETE FROM clan_hall_functions WHERE hallId = ?1",
+                params![hall_id],
+            )
+            .map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Atomically transfers Adena between `char_id` and `castle_id`'s treasury.
+    /// Positive `delta_treasury` deposits from player into treasury; negative withdraws.
+    /// Returns the updated castle treasury balance.
+    pub fn castle_treasury_transfer_atomic(
+        &mut self,
+        char_id: i64,
+        castle_id: i64,
+        delta_treasury: i64,
+        max_adena: i64,
+    ) -> io::Result<i64> {
+        if delta_treasury == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "transfer amount must be positive",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        tx_require_character(&tx, char_id)?;
+        let (tax_percent, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
+        let new_treasury = if delta_treasury > 0 {
+            let next = treasury.checked_add(delta_treasury).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "castle treasury overflow")
+            })?;
+            if next > max_adena {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "castle treasury limit exceeded",
+                ));
+            }
+            tx_debit_adena(&tx, char_id, delta_treasury)?;
+            next
+        } else {
+            let withdraw = delta_treasury.checked_abs().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "invalid withdraw amount")
+            })?;
+            if withdraw > treasury {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "insufficient castle treasury",
+                ));
+            }
+            let player_adena = tx_total_adena(&tx, char_id)?;
+            let next_player = player_adena.checked_add(withdraw).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "adena overflow")
+            })?;
+            if next_player > max_adena {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "player adena limit exceeded",
+                ));
+            }
+            tx_add_item(
+                &tx,
+                world_data.as_deref(),
+                char_id,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: withdraw,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )?;
+            treasury - withdraw
+        };
+        tx_save_castle_finance(
+            &tx,
+            &CastleFinanceUpdate {
+                castle_id,
+                tax_percent,
+                treasury: new_treasury,
+            },
+        )?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&char_id);
+        Ok(new_treasury)
+    }
+
+    /// Atomically debits `cost` from `castle_id`'s treasury and returns the new balance.
+    pub fn castle_treasury_debit_atomic(
+        &mut self,
+        castle_id: i64,
+        cost: i64,
+    ) -> io::Result<i64> {
+        if cost <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "debit amount must be positive",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let (tax_percent, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
+        if cost > treasury {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "insufficient castle treasury",
+            ));
+        }
+        let new_treasury = treasury - cost;
+        tx_save_castle_finance(
+            &tx,
+            &CastleFinanceUpdate {
+                castle_id,
+                tax_percent,
+                treasury: new_treasury,
+            },
+        )?;
+        tx.commit().map_err(sql_err)?;
+        Ok(new_treasury)
+    }
+
+    /// Loads persisted castle door HP multipliers (`door_id -> hp_mult`) for `castle_id`.
+    pub fn fetch_castle_door_upgrades(
+        &self,
+        castle_id: i64,
+    ) -> io::Result<std::collections::HashMap<u32, i64>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT doorId, hpMult FROM castle_door_upgrades WHERE castleId = ?1",
+            )
+            .map_err(sql_err)?;
+        let mut out = std::collections::HashMap::new();
+        let rows = stmt
+            .query_map(params![castle_id], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+            })
+            .map_err(sql_err)?;
+        for row in rows {
+            let (did, mult) = row.map_err(sql_err)?;
+            if let Ok(door_id) = u32::try_from(did) {
+                if mult >= 2 {
+                    out.insert(door_id, mult);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Atomically debits `cost` from `castle_id`'s treasury and persists upgraded door multipliers.
+    pub fn upgrade_castle_doors_atomic(
+        &mut self,
+        castle_id: i64,
+        cost: i64,
+        upgrades: &[(u32, i64)],
+    ) -> io::Result<i64> {
+        if cost <= 0 || upgrades.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "door upgrade requires positive cost and target doors",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let (tax_percent, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
+        if cost > treasury {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "insufficient castle treasury",
+            ));
+        }
+        let new_treasury = treasury - cost;
+        tx_save_castle_finance(
+            &tx,
+            &CastleFinanceUpdate {
+                castle_id,
+                tax_percent,
+                treasury: new_treasury,
+            },
+        )?;
+        for &(door_id, hp_mult) in upgrades {
+            tx.execute(
+                "INSERT INTO castle_door_upgrades (castleId, doorId, hpMult) \
+                 VALUES (?1, ?2, ?3) \
+                 ON CONFLICT(castleId, doorId) DO UPDATE SET hpMult = excluded.hpMult",
+                params![castle_id, i64::from(door_id), hp_mult],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(new_treasury)
+    }
+
     #[cfg(test)]
     pub(crate) fn insert_adena_stack_for_test(&mut self, character_id: i64, amount: i64) {
         self.conn
@@ -4454,6 +5101,44 @@ impl WorldStore {
         Ok(inserted > 0)
     }
 
+    /// Atomically persists both directed edges of a mutual clan war declaration
+    /// inside one `IMMEDIATE` transaction. Returns `(ab_inserted, ba_inserted)`.
+    pub fn declare_clan_war_pair(
+        &mut self,
+        clan_a: i64,
+        clan_b: i64,
+        started_at: i64,
+    ) -> io::Result<(bool, bool)> {
+        if clan_a <= 0 || clan_b <= 0 || clan_a == clan_b {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid clan war pair",
+            ));
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let ab = tx
+            .execute(
+                "INSERT OR IGNORE INTO clan_wars (attackerClanId, defenderClanId, startedAt) \
+                 VALUES (?1, ?2, ?3)",
+                params![clan_a, clan_b, started_at],
+            )
+            .map_err(sql_err)?;
+        let ba = tx
+            .execute(
+                "INSERT OR IGNORE INTO clan_wars (attackerClanId, defenderClanId, startedAt) \
+                 VALUES (?1, ?2, ?3)",
+                params![clan_b, clan_a, started_at],
+            )
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok((ab > 0, ba > 0))
+    }
+
     /// Removes an outgoing clan war declaration. Returns `false` if not active.
     pub fn stop_clan_war(
         &mut self,
@@ -5057,7 +5742,8 @@ impl WorldStore {
             "SELECT l.characterId, l.accountName, l.characterName, l.level, l.exp, l.sp, l.adena, \
              l.homeRegion, l.currentRegion, l.spotId, l.activity, l.phase, l.locX, l.locY, l.locZ, \
              l.hp, l.maxHp, l.mp, l.maxMp, l.partyId, l.statsJson, l.updatedAt, \
-             COALESCE(c.classId, 0), l.activityStartedAt, l.nextResolveAt, l.lastResolvedAt \
+             COALESCE(c.classId, 0), l.activityStartedAt, l.nextResolveAt, l.lastResolvedAt, \
+             COALESCE(c.pvp, 0) \
              FROM bot_life_state l \
              LEFT JOIN characters c ON c.id = l.characterId ORDER BY l.characterId",
         ) else {
@@ -5070,6 +5756,7 @@ impl WorldStore {
                 character_name: r.get(2)?,
                 level: r.get(3)?,
                 class_id: r.get(22)?,
+                pvp: r.get(26)?,
                 exp: r.get(4)?,
                 sp: r.get(5)?,
                 adena: r.get(6)?,
@@ -5163,15 +5850,15 @@ impl WorldStore {
                 ])
                 .map_err(sql_err)?;
             }
-            // Mirror promoted class ids, live progression, and world coordinates
-            // into characters in the same transaction (no bot_life_state schema
-            // change). The WHERE guard keeps unchanged rows cheap.
+            // Mirror promoted class ids, live progression, world coordinates, and
+            // monotonically non-decreasing PvP counts into characters in the same
+            // transaction (no bot_life_state schema change). Never overwrite pk/karma.
             let mut class_stmt = tx
                 .prepare_cached(
                     "UPDATE characters SET classId = ?1, level = ?2, exp = ?3, sp = ?4, \
-                     locX = ?5, locY = ?6, locZ = ?7 \
+                     locX = ?5, locY = ?6, locZ = ?7, pvp = MAX(COALESCE(pvp, 0), ?9) \
                      WHERE id = ?8 AND (classId <> ?1 OR level <> ?2 OR exp <> ?3 OR sp <> ?4 \
-                     OR locX <> ?5 OR locY <> ?6 OR locZ <> ?7)",
+                     OR locX <> ?5 OR locY <> ?6 OR locZ <> ?7 OR COALESCE(pvp, 0) < ?9)",
                 )
                 .map_err(sql_err)?;
             for row in rows {
@@ -5184,7 +5871,8 @@ impl WorldStore {
                         row.loc_x,
                         row.loc_y,
                         row.loc_z,
-                        row.character_id
+                        row.character_id,
+                        row.pvp.max(0),
                     ])
                     .map_err(sql_err)?;
             }
@@ -5231,6 +5919,729 @@ impl WorldStore {
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
         Ok(true)
+    }
+
+    /// Atomically moves `amount` Adena from `bot_life_state.adena` into `items(selfId = 57)`
+    /// for a bot character in one `IMMEDIATE` transaction. When `leader_adena_snapshot` is
+    /// `Some(live)` and the bot is non-hot with no active AFK shop row, `bot_life_state.adena`
+    /// is synced to `live` inside the same transaction before debiting so recent cold-hunt
+    /// earnings stay aligned across the periodic persist window without clobbering AFK escrow.
+    /// Returns `Ok(None)` if the character has no `bot_life_state` row, or `Err` if balance
+    /// is insufficient.
+    #[cfg(feature = "bots")]
+    pub fn transfer_bot_adena_to_items_atomic(
+        &mut self,
+        character_id: i64,
+        amount: i64,
+        leader_adena_snapshot: Option<i64>,
+        now_ms: i64,
+    ) -> io::Result<Option<i64>> {
+        if amount < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "transfer amount must be non-negative",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let row: Option<(i64, String)> = tx
+            .query_row(
+                "SELECT adena, phase FROM bot_life_state WHERE characterId = ?1",
+                params![character_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((mut cur_adena, phase)) = row else {
+            return Ok(None);
+        };
+        if let Some(live_adena) = leader_adena_snapshot {
+            if phase == "hot" {
+                return Ok(None);
+            }
+            let has_active_shop: bool = tx
+                .query_row(
+                    "SELECT 1 FROM afk_trade_shops \
+                     WHERE ownerId = ?1 AND status = 'active' AND kind = 'shop' \
+                     LIMIT 1",
+                    params![character_id],
+                    |_| Ok(true),
+                )
+                .optional()
+                .map_err(sql_err)?
+                .unwrap_or(false);
+            if has_active_shop {
+                return Ok(None);
+            }
+            cur_adena = live_adena.max(0);
+            tx.execute(
+                "UPDATE bot_life_state SET adena = ?1, updatedAt = ?2 WHERE characterId = ?3",
+                params![cur_adena, now_ms, character_id],
+            )
+            .map_err(sql_err)?;
+        }
+        if amount == 0 {
+            if leader_adena_snapshot.is_some() {
+                tx.commit().map_err(sql_err)?;
+                self.pending.remove(&character_id);
+            }
+            return Ok(Some(cur_adena));
+        }
+        if cur_adena < amount {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "insufficient bot adena",
+            ));
+        }
+        let next_adena = cur_adena - amount;
+        let updated = tx
+            .execute(
+                "UPDATE bot_life_state SET adena = ?1, updatedAt = ?2 \
+                 WHERE characterId = ?3 AND adena >= ?4",
+                params![next_adena, now_ms, character_id, amount],
+            )
+            .map_err(sql_err)?;
+        if updated != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "insufficient bot adena",
+            ));
+        }
+        tx_credit_adena(&tx, world_data.as_deref(), character_id, amount)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(Some(next_adena))
+    }
+
+    /// Atomically places a clan hall bid funded directly from the clan's
+    /// `clan_warehouse_items` Adena row in a single `IMMEDIATE` transaction (never
+    /// staging funds in the leader's personal `items(selfId = 57)`). Enforces CWH
+    /// access rights, clan level >= `CLAN_HALL_MIN_LEVEL`, non-dissolving status,
+    /// no owned hall (including contestable halls), no active bid on any hall,
+    /// open auction bounds, `top_bid < bid_amount`, and the 2-week rent reserve.
+    #[cfg(feature = "bots")]
+    #[allow(clippy::too_many_arguments)]
+    pub fn place_clan_hall_bid_from_cwh_atomic(
+        &mut self,
+        hall_id: i64,
+        def_min_bid: i64,
+        weekly_rent: i64,
+        clan_id: i64,
+        leader_id: i64,
+        wh_row_id: i64,
+        bid_amount: i64,
+        now_sec: i64,
+        now_ms: i64,
+    ) -> io::Result<()> {
+        if bid_amount <= 0 || bid_amount > i64::from(i32::MAX) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid clan hall bid amount",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[leader_id])?;
+        tx_resolve_clan_wh_actor(&tx, leader_id, clan_id).map_err(|_| {
+            io::Error::new(io::ErrorKind::PermissionDenied, "clan warehouse access denied")
+        })?;
+        let clan_row: Option<(i64, i64, i64)> = tx
+            .query_row(
+                "SELECT leaderId, level, dissolvingExpiryTime FROM clans WHERE id = ?1",
+                params![clan_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((db_leader, db_level, dissolving_expiry)) = clan_row else {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "clan not found"));
+        };
+        let owns_any_hall: bool = tx
+            .query_row(
+                "SELECT 1 FROM clan_halls WHERE ownerClanId = ?1 LIMIT 1",
+                params![clan_id],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(false);
+        let has_any_bid: bool = tx
+            .query_row(
+                "SELECT 1 FROM clan_hall_bids WHERE clanId = ?1 LIMIT 1",
+                params![clan_id],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(false);
+        if owns_any_hall
+            || l2_clan_core::clan_hall::clan_hall_multi_bid_blocked(0, has_any_bid)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "clan already owns or bids on a clan hall",
+            ));
+        }
+        let hall_state: Option<(i64, i64, i64)> = tx
+            .query_row(
+                "SELECT state, auctionEndAt, minimumBid FROM clan_halls WHERE hallId = ?1",
+                params![hall_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((state, auction_end_at, row_min_bid)) = hall_state else {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "clan hall not found"));
+        };
+        let top_bid: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(amount), 0) FROM clan_hall_bids WHERE hallId = ?1",
+                params![hall_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        let min_bid = row_min_bid.max(def_min_bid);
+        let auction_open = state == 1 && auction_end_at > now_sec;
+        let allowed = l2_clan_core::clan_hall::clan_hall_bid_allowed(
+            &l2_clan_core::clan_hall::ClanHallBidInput {
+                level: db_level,
+                has_clan: true,
+                is_leader: db_leader == leader_id,
+                dissolving: dissolving_expiry > 0,
+                already_owns: owns_any_hall,
+                auction_open,
+                amount: bid_amount,
+                minimum: min_bid,
+                previous: 0,
+            },
+        );
+        if !allowed || top_bid >= bid_amount {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "clan hall bid rejected by auction rules",
+            ));
+        }
+        let wh_row: Option<(i64, i64)> = tx
+            .query_row(
+                "SELECT amount, reservedAmount FROM clan_warehouse_items \
+                 WHERE id = ?1 AND clanId = ?2 AND selfId = 57 AND enchant = 0 \
+                   AND petData IS NULL AND amount > 0",
+                params![wh_row_id, clan_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((wh_amount, wh_reserved)) = wh_row else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "clan warehouse adena row not found",
+            ));
+        };
+        let reserved = wh_reserved.max(0);
+        let available = wh_amount.saturating_sub(reserved);
+        let (reserve_short, _) =
+            l2_clan_core::clan_hall::evaluate_clan_hall_reserve(available, bid_amount, weekly_rent);
+        if reserve_short || available < bid_amount {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "insufficient clan warehouse reserve for bid",
+            ));
+        }
+        let wh_rem = wh_amount - bid_amount;
+        if wh_rem < reserved {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "bid violates clan warehouse reservation",
+            ));
+        }
+        if wh_rem > 0 {
+            tx.execute(
+                "UPDATE clan_warehouse_items SET amount = ?1, updatedAt = ?2 WHERE id = ?3",
+                params![wh_rem, now_ms, wh_row_id],
+            )
+            .map_err(sql_err)?;
+        } else {
+            tx.execute(
+                "DELETE FROM clan_warehouse_items WHERE id = ?1",
+                params![wh_row_id],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.execute(
+            "INSERT INTO clan_hall_bids (hallId, clanId, amount, placedAt) \
+             VALUES (?1, ?2, ?3, ?4)",
+            params![hall_id, clan_id, bid_amount, now_sec],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&leader_id);
+        Ok(())
+    }
+
+    /// Atomically drains any unequipped non-pet `items(selfId = 57)` balance back into
+    /// `bot_life_state.adena` for a non-hot bot character.
+    /// Returns `Ok(None)` when the character has no `bot_life_state` row, or
+    /// `Ok(Some((new_db_adena, drained_delta)))` (with `drained_delta == 0` when hot or empty).
+    #[cfg(feature = "bots")]
+    pub fn reconcile_bot_items_adena_to_life_atomic(
+        &mut self,
+        character_id: i64,
+        now_ms: i64,
+    ) -> io::Result<Option<(i64, i64)>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let row: Option<(i64, String)> = tx
+            .query_row(
+                "SELECT adena, phase FROM bot_life_state WHERE characterId = ?1",
+                params![character_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((cur_adena, phase)) = row else {
+            return Ok(None);
+        };
+        if phase == "hot" {
+            return Ok(Some((cur_adena, 0)));
+        }
+        let drain: i64 = tx
+            .query_row(
+                "SELECT COALESCE(SUM(amount), 0) FROM items \
+                 WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 \
+                   AND petData IS NULL AND amount > 0",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if drain <= 0 {
+            return Ok(Some((cur_adena, 0)));
+        }
+        let next_adena = cur_adena.checked_add(drain).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "bot adena overflow on reconcile")
+        })?;
+        tx_debit_adena(&tx, character_id, drain)?;
+        tx.execute(
+            "UPDATE bot_life_state SET adena = ?1, updatedAt = ?2 WHERE characterId = ?3",
+            params![next_adena, now_ms, character_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(Some((next_adena, drain)))
+    }
+
+    /// Returns `(item_row_id, amount)` for the first unequipped non-pet Adena stack
+    /// owned by `character_id` holding at least `min_amount`.
+    #[cfg(feature = "bots")]
+    pub fn bot_items_adena_row_for_deposit(
+        &self,
+        character_id: i64,
+        min_amount: i64,
+    ) -> Option<(i64, i64)> {
+        self.conn
+            .query_row(
+                "SELECT id, amount FROM items \
+                 WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 \
+                   AND petData IS NULL AND amount >= ?2 \
+                 ORDER BY id LIMIT 1",
+                params![character_id, min_amount],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .ok()
+    }
+
+    /// Returns total unequipped non-pet Adena currently in `items` for `character_id`.
+    #[cfg(feature = "bots")]
+    pub fn bot_items_adena_total(&self, character_id: i64) -> i64 {
+        self.conn
+            .query_row(
+                "SELECT COALESCE(SUM(amount), 0) FROM items \
+                 WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 \
+                   AND petData IS NULL AND amount > 0",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0)
+    }
+
+    /// Filters `leader_ids` down to those that currently hold any unequipped non-pet
+    /// Adena in `items(selfId = 57)`.
+    #[cfg(feature = "bots")]
+    pub fn bot_leaders_with_items_adena(&self, leader_ids: &[i64]) -> Vec<i64> {
+        let mut out = Vec::new();
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT 1 FROM items \
+             WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 \
+               AND petData IS NULL AND amount > 0 \
+             LIMIT 1",
+        ) else {
+            return out;
+        };
+        for &cid in leader_ids {
+            if matches!(stmt.query_row(params![cid], |_| Ok(())), Ok(())) {
+                out.push(cid);
+            }
+        }
+        out
+    }
+
+    /// Returns all currently equipped, non-pet, single-unit items owned by `character_id`.
+    #[cfg(feature = "bots")]
+    pub fn bot_equipped_enchant_items(&self, character_id: i64) -> Vec<ItemRecord> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT id, selfId, name, amount, enchant, equipped, slot FROM items \
+             WHERE characterId = ?1 AND equipped = 1 AND amount = 1 AND petData IS NULL \
+             ORDER BY id",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![character_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, i64>(5)?,
+                r.get::<_, i64>(6)?,
+            ))
+        }) else {
+            return Vec::new();
+        };
+        let mut items = Vec::new();
+        for row in rows.flatten() {
+            let (id, self_id, name, amount, enchant, equipped, slot) = row;
+            let self_id = u32::try_from(self_id).unwrap_or(0);
+            items.push(self.build_item_record(
+                id,
+                self_id,
+                name,
+                amount,
+                enchant,
+                equipped != 0,
+                slot,
+            ));
+        }
+        items
+    }
+
+    /// Atomically applies one cold-bot equipment enchant attempt inside a single
+    /// `IMMEDIATE` transaction:
+    /// - Returns `Ok(None)` without debiting or mutating when the character has no
+    ///   `bot_life_state` row, when DB `phase == "hot"`, or when an active
+    ///   `afk_trade_shops` (`kind = 'shop'`) row exists.
+    /// - On success (always for `is_safe`, otherwise `roll_pct < chance_pct`):
+    ///   increments `items.enchant` by 1, keeps `equipped = 1`, and debits only
+    ///   `scroll_cost` from `bot_life_state.adena`.
+    /// - On break (only possible when `!is_safe`): deletes the broken row, credits
+    ///   `crystal_amount` crystals (if `> 0`), inserts and equips a fresh `+0`
+    ///   replacement in the exact same paperdoll slot, and debits
+    ///   `scroll_cost + replacement_cost` from `bot_life_state.adena`.
+    #[cfg(feature = "bots")]
+    pub fn bot_enchant_equipped_item_atomic(
+        &mut self,
+        req: &BotEnchantRequest,
+    ) -> io::Result<Option<BotEnchantOutcome>> {
+        if req.scroll_cost <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "bot enchant scroll cost must be positive",
+            ));
+        }
+        if req.replacement_cost < 0 || (!req.is_safe && req.replacement_cost <= 0) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid bot enchant replacement cost",
+            ));
+        }
+        if !req.roll_pct.is_finite() || !(0.0..100.0).contains(&req.roll_pct) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "bot enchant roll must be in [0, 100)",
+            ));
+        }
+        if !req.chance_pct.is_finite() || !(0.0..=100.0).contains(&req.chance_pct) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "bot enchant chance must be in [0, 100]",
+            ));
+        }
+        if req.is_safe && req.chance_pct < 100.0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "safe bot enchant requires 100% chance",
+            ));
+        }
+        if req.expected_enchant < 0 || req.expected_enchant >= req.max_enchant {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "bot enchant level out of range",
+            ));
+        }
+        if req.crystal_amount < 0
+            || req.crystal_amount > i64::from(i32::MAX)
+            || (req.crystal_amount > 0 && req.crystal_self_id == 0)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid bot enchant crystal yield",
+            ));
+        }
+        let required_adena = if req.is_safe {
+            req.scroll_cost
+        } else {
+            req.scroll_cost
+                .checked_add(req.replacement_cost)
+                .ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "bot enchant required adena overflow",
+                    )
+                })?
+        };
+        let default_crystal_name = if req.crystal_amount > 0 && req.crystal_name.is_empty() {
+            self.item_default_name(req.crystal_self_id)
+        } else {
+            req.crystal_name.clone()
+        };
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[req.character_id])?;
+
+        let life_row: Option<(i64, String)> = tx
+            .query_row(
+                "SELECT adena, phase FROM bot_life_state WHERE characterId = ?1",
+                params![req.character_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((db_adena, phase)) = life_row else {
+            return Ok(None);
+        };
+        if phase == "hot" {
+            return Ok(None);
+        }
+        let has_active_shop: bool = tx
+            .query_row(
+                "SELECT 1 FROM afk_trade_shops \
+                 WHERE ownerId = ?1 AND status = 'active' AND kind = 'shop' \
+                 LIMIT 1",
+                params![req.character_id],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(false);
+        if has_active_shop {
+            return Ok(None);
+        }
+
+        let target_row: Option<(i64, String, i64, i64, i64, i64, Option<String>)> = tx
+            .query_row(
+                "SELECT selfId, name, amount, enchant, equipped, slot, petData \
+                 FROM items WHERE id = ?1 AND characterId = ?2",
+                params![req.target_item_id, req.character_id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((t_self_id, t_name, t_amount, t_enchant, t_equipped, t_slot, t_pet_data)) =
+            target_row
+        else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "bot enchant target not found",
+            ));
+        };
+        if t_pet_data.is_some()
+            || t_equipped == 0
+            || t_amount != 1
+            || u32::try_from(t_self_id).ok() != Some(req.target_self_id)
+            || t_enchant != i64::from(req.expected_enchant)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "bot enchant target changed",
+            ));
+        }
+
+        let cur_adena = req.live_adena_snapshot.map(|v| v.max(0)).unwrap_or(db_adena);
+        if cur_adena < required_adena {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "insufficient bot adena",
+            ));
+        }
+
+        let succeeded = req.is_safe || req.roll_pct < req.chance_pct;
+        let outcome = if succeeded {
+            let new_enchant = req.expected_enchant.checked_add(1).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "bot enchant overflow")
+            })?;
+            let adena_spent = req.scroll_cost;
+            let next_adena = cur_adena - adena_spent;
+            let updated = tx_set_item_enchant(
+                &tx,
+                world_data.as_deref(),
+                req.character_id,
+                req.target_item_id,
+                new_enchant,
+            )?;
+            let life_updated = tx
+                .execute(
+                    "UPDATE bot_life_state SET adena = ?1, updatedAt = ?2 WHERE characterId = ?3",
+                    params![next_adena, req.now_ms, req.character_id],
+                )
+                .map_err(sql_err)?;
+            if life_updated != 1 {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "bot_life_state row disappeared during enchant",
+                ));
+            }
+            BotEnchantOutcome::Success {
+                item_id: req.target_item_id,
+                self_id: req.target_self_id,
+                old_enchant: req.expected_enchant,
+                new_enchant: updated.enchant,
+                adena_spent,
+                post_db_adena: next_adena,
+            }
+        } else {
+            let adena_spent = required_adena;
+            let next_adena = cur_adena - adena_spent;
+            let deleted = tx
+                .execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![req.target_item_id, req.character_id],
+                )
+                .map_err(sql_err)?;
+            if deleted != 1 {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "bot enchant target disappeared during break",
+                ));
+            }
+            if req.crystal_amount > 0 {
+                tx_add_item(
+                    &tx,
+                    world_data.as_deref(),
+                    req.character_id,
+                    AddItemSpec {
+                        self_id: req.crystal_self_id,
+                        name: if default_crystal_name.is_empty() {
+                            format!("Crystal {}", req.crystal_self_id)
+                        } else {
+                            default_crystal_name
+                        },
+                        amount: req.crystal_amount,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )?;
+            }
+            let replace_slot = i32::try_from(t_slot).unwrap_or(0);
+            let replacement = tx_add_item(
+                &tx,
+                world_data.as_deref(),
+                req.character_id,
+                AddItemSpec {
+                    self_id: req.target_self_id,
+                    name: t_name,
+                    amount: 1,
+                    enchant: 0,
+                    slot: replace_slot,
+                    stackable: false,
+                },
+            )?
+            .into_iter()
+            .next()
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::Other,
+                    "bot enchant replacement insert returned no row",
+                )
+            })?;
+            let reequipped = tx
+                .execute(
+                    "UPDATE items SET equipped = 1, slot = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![replace_slot, replacement.id, req.character_id],
+                )
+                .map_err(sql_err)?;
+            if reequipped != 1 {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "bot enchant replacement disappeared before re-equip",
+                ));
+            }
+            let life_updated = tx
+                .execute(
+                    "UPDATE bot_life_state SET adena = ?1, updatedAt = ?2 WHERE characterId = ?3",
+                    params![next_adena, req.now_ms, req.character_id],
+                )
+                .map_err(sql_err)?;
+            if life_updated != 1 {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "bot_life_state row disappeared during enchant break",
+                ));
+            }
+            BotEnchantOutcome::BrokenReplaced {
+                broken_item_id: req.target_item_id,
+                replacement_item_id: replacement.id,
+                self_id: req.target_self_id,
+                old_enchant: req.expected_enchant,
+                crystal_self_id: req.crystal_self_id,
+                crystal_amount: req.crystal_amount,
+                adena_spent,
+                post_db_adena: next_adena,
+            }
+        };
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&req.character_id);
+        Ok(Some(outcome))
+    }
+
+    /// Returns `(wh_row_id, available_amount, total_amount)` for the primary Adena row
+    /// in `clan_id`'s clan warehouse.
+    #[cfg(feature = "bots")]
+    pub fn bot_cwh_adena_row(&self, clan_id: i64) -> Option<(i64, i64, i64)> {
+        self.conn
+            .query_row(
+                "SELECT id, MAX(0, amount - reservedAmount), amount \
+                 FROM clan_warehouse_items \
+                 WHERE clanId = ?1 AND selfId = 57 AND enchant = 0 \
+                   AND petData IS NULL AND amount > 0 \
+                 ORDER BY id LIMIT 1",
+                params![clan_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .ok()
     }
 
     pub fn create_character(
@@ -6605,9 +8016,10 @@ pub struct ManorTurnoverOutcome {
     pub next_turnover_ms: i64,
 }
 
-pub const MANOR_TURNOVER_BOUNDARY_MS: i64 = 72_360_000;
+pub const MANOR_TURNOVER_BOUNDARY_MS: i64 = 72_300_000;
 
-/// Next `20:06 UTC` manor turnover timestamp relative to `now_ms`.
+/// Next `20:05 UTC` manor turnover timestamp relative to `now_ms`, aligned with the
+/// end of the `[19:55:00, 20:05:00)` UTC maintenance lockout window.
 pub fn next_manor_turnover_ms(now_ms: i64) -> i64 {
     let day_ms = l2_siege_core::manor::MANOR_DAY_MS;
     let tod = now_ms.rem_euclid(day_ms);
@@ -6660,6 +8072,51 @@ pub struct EnchantPersistOutcome {
     pub target_equipped: bool,
     pub target_enchant: Option<i16>,
     pub crystals: Option<ItemRecord>,
+}
+
+/// Request parameters for [`WorldStore::bot_enchant_equipped_item_atomic`].
+#[cfg(feature = "bots")]
+#[derive(Clone, Debug)]
+pub struct BotEnchantRequest {
+    pub character_id: i64,
+    pub target_item_id: i64,
+    pub target_self_id: u32,
+    pub expected_enchant: i16,
+    pub scroll_cost: i64,
+    pub replacement_cost: i64,
+    pub is_safe: bool,
+    pub roll_pct: f64,
+    pub chance_pct: f64,
+    pub max_enchant: i16,
+    pub crystal_self_id: u32,
+    pub crystal_name: String,
+    pub crystal_amount: i64,
+    pub live_adena_snapshot: Option<i64>,
+    pub now_ms: i64,
+}
+
+/// Committed outcome from [`WorldStore::bot_enchant_equipped_item_atomic`].
+#[cfg(feature = "bots")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BotEnchantOutcome {
+    Success {
+        item_id: i64,
+        self_id: u32,
+        old_enchant: i16,
+        new_enchant: i16,
+        adena_spent: i64,
+        post_db_adena: i64,
+    },
+    BrokenReplaced {
+        broken_item_id: i64,
+        replacement_item_id: i64,
+        self_id: u32,
+        old_enchant: i16,
+        crystal_self_id: u32,
+        crystal_amount: i64,
+        adena_spent: i64,
+        post_db_adena: i64,
+    },
 }
 
 fn tx_total_adena(tx: &Connection, character_id: i64) -> io::Result<i64> {
@@ -6808,17 +8265,54 @@ fn tx_finalize_clan_dissolve(
         params![clan_id],
     )
     .map_err(sql_err)?;
-    // Defensively release any owned clan halls back to unowned open auction so
-    // no hall ever points at a deleted clan ID.
+    // Defensively release any owned clan halls: auctionable halls return to open
+    // auction (state = 1), while non-auctionable contestable halls return idle
+    // (state = 0, auctionEndAt = 0) so no hall points at a deleted clan ID.
+    let non_auctionable_ids: Vec<i64> = match world_data {
+        Some(wd) => wd
+            .clan_halls
+            .iter()
+            .filter(|h| !h.auctionable)
+            .map(|h| h.id)
+            .collect(),
+        None => vec![21, 34, 35],
+    };
     let auction_end_sec = (now_ms / 1000).saturating_add(7 * 86_400);
-    tx.execute(
-        "UPDATE clan_halls SET ownerClanId = 0, state = 1, auctionEndAt = ?2, \
-         deposit = 0, costFail = 0, hpLevel = 0, mpLevel = 0, expLevel = 0, \
-         supportLevel = 0, teleportLevel = 0, itemLevel = 0, nextRentRetryAt = 0 \
-         WHERE ownerClanId = ?1",
-        params![clan_id, auction_end_sec],
-    )
-    .map_err(sql_err)?;
+    let owned_hall_ids: Vec<i64> = {
+        let mut stmt = tx
+            .prepare("SELECT hallId FROM clan_halls WHERE ownerClanId = ?1")
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![clan_id], |r| r.get::<_, i64>(0))
+            .map_err(sql_err)?;
+        rows.filter_map(Result::ok).collect()
+    };
+    for hall_id in owned_hall_ids {
+        if non_auctionable_ids.contains(&hall_id) {
+            tx.execute(
+                "UPDATE clan_halls SET ownerClanId = 0, state = 0, auctionEndAt = 0, \
+                 deposit = 0, costFail = 0, hpLevel = 0, mpLevel = 0, expLevel = 0, \
+                 supportLevel = 0, teleportLevel = 0, itemLevel = 0, nextRentRetryAt = 0 \
+                 WHERE hallId = ?1",
+                params![hall_id],
+            )
+            .map_err(sql_err)?;
+        } else {
+            tx.execute(
+                "UPDATE clan_halls SET ownerClanId = 0, state = 1, auctionEndAt = ?2, \
+                 deposit = 0, costFail = 0, hpLevel = 0, mpLevel = 0, expLevel = 0, \
+                 supportLevel = 0, teleportLevel = 0, itemLevel = 0, nextRentRetryAt = 0 \
+                 WHERE hallId = ?1",
+                params![hall_id, auction_end_sec],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.execute(
+            "DELETE FROM clan_hall_functions WHERE hallId = ?1",
+            params![hall_id],
+        )
+        .map_err(sql_err)?;
+    }
     let mut stmt = tx
         .prepare("SELECT id FROM characters WHERE clanId = ?1 ORDER BY id")
         .map_err(sql_err)?;
@@ -8878,6 +10372,124 @@ impl WorldStore {
         Ok(freed)
     }
 
+    /// Atomically consumes one item (when `consume` is true) and grants SP
+    /// inside a single `IMMEDIATE` SQLite transaction so a failure rolls back
+    /// both mutations cleanly.
+    #[must_use = "check the returned mutation result; discarding it risks silent C4 economy dupes"]
+    pub fn consume_item_and_grant_sp(
+        &mut self,
+        character_id: i64,
+        item_id: i64,
+        consume: bool,
+        sp_power: f64,
+    ) -> io::Result<(i64, i64)> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let current_sp: i64 = tx
+            .query_row(
+                "SELECT sp FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| match e {
+                rusqlite::Error::QueryReturnedNoRows => {
+                    io::Error::new(io::ErrorKind::NotFound, "character not found")
+                }
+                other => sql_err(other),
+            })?;
+        if consume {
+            tx_consume_item(
+                &tx,
+                world_data.as_deref(),
+                character_id,
+                item_id,
+                1,
+                true,
+            )?;
+        }
+        let (gained, after) = l2_skills_core::lifecycle::apply_give_sp(current_sp, sp_power);
+        let updated = tx
+            .execute(
+                "UPDATE characters SET sp = ?1 WHERE id = ?2",
+                params![after, character_id],
+            )
+            .map_err(sql_err)?;
+        if updated == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "character not found",
+            ));
+        }
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok((gained, after))
+    }
+
+    /// Atomically consumes one cosmetic potion (when `consume` is true) and
+    /// updates `face`/`hair`/`hairColor` inside a single `IMMEDIATE` SQLite
+    /// transaction so a failure rolls back both mutations cleanly.
+    #[must_use = "check the returned mutation result; discarding it risks silent C4 economy dupes"]
+    pub fn consume_item_and_update_appearance(
+        &mut self,
+        character_id: i64,
+        item_id: i64,
+        consume: bool,
+        face: Option<i32>,
+        hair: Option<i32>,
+        hair_color: Option<i32>,
+    ) -> io::Result<()> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let (cur_face, cur_hair, cur_hair_color): (i32, i32, i32) = tx
+            .query_row(
+                "SELECT face, hair, hairColor FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(|e| match e {
+                rusqlite::Error::QueryReturnedNoRows => {
+                    io::Error::new(io::ErrorKind::NotFound, "character not found")
+                }
+                other => sql_err(other),
+            })?;
+        if consume {
+            tx_consume_item(
+                &tx,
+                world_data.as_deref(),
+                character_id,
+                item_id,
+                1,
+                true,
+            )?;
+        }
+        let next_face = face.unwrap_or(cur_face);
+        let next_hair = hair.unwrap_or(cur_hair);
+        let next_hair_color = hair_color.unwrap_or(cur_hair_color);
+        let updated = tx
+            .execute(
+                "UPDATE characters SET face = ?1, hair = ?2, hairColor = ?3 WHERE id = ?4",
+                params![next_face, next_hair, next_hair_color, character_id],
+            )
+            .map_err(sql_err)?;
+        if updated == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "character not found",
+            ));
+        }
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(())
+    }
+
     #[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
     pub fn consume_item(
         &mut self,
@@ -9060,6 +10672,82 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(created)
+    }
+
+    /// Atomically debits `(character_id, self_id, amount)` across multiple
+    /// characters in a single `IMMEDIATE` transaction. Rolls back all debits
+    /// if any character is missing or lacks enough unequipped items.
+    pub fn debit_items_multi(&mut self, debits: &[(i64, u32, i64)]) -> io::Result<()> {
+        if debits.is_empty() {
+            return Ok(());
+        }
+        let mut char_ids: Vec<i64> = debits.iter().map(|&(cid, _, _)| cid).collect();
+        char_ids.sort_unstable();
+        char_ids.dedup();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &char_ids)?;
+        for &cid in &char_ids {
+            tx_require_character(&tx, cid)?;
+        }
+        for &(cid, self_id, amount) in debits {
+            tx_debit_by_self_id(&tx, cid, self_id, amount)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        for cid in char_ids {
+            self.pending.remove(&cid);
+        }
+        Ok(())
+    }
+
+    /// Reads a character's current level and total unequipped, non-pet (`petData IS NULL`)
+    /// stack amount for `self_id` directly from SQLite (consistent with `tx_debit_by_self_id`).
+    pub fn character_level_and_unequipped_item_sum(
+        &self,
+        character_id: i64,
+        self_id: u32,
+    ) -> io::Result<Option<(i32, i64)>> {
+        let level: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT level FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some(db_level) = level else {
+            return Ok(None);
+        };
+        let pending_hot = self.pending.get(&character_id);
+        let eff_level = pending_hot
+            .and_then(|c| c.experience.map(|(lvl, _, _)| lvl))
+            .unwrap_or(db_level as i32);
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, amount FROM items \
+                 WHERE characterId = ?1 AND selfId = ?2 AND equipped = 0 AND petData IS NULL",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![character_id, i64::from(self_id)], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+            })
+            .map_err(sql_err)?;
+        let mut sum = 0i64;
+        for row in rows {
+            let (row_id, db_amt) = row.map_err(sql_err)?;
+            let eff_amt = pending_hot
+                .and_then(|p| p.item_amounts.get(&row_id).copied())
+                .unwrap_or(db_amt);
+            if eff_amt > 0 {
+                sum = sum.saturating_add(eff_amt);
+            }
+        }
+        Ok(Some((eff_level, sum)))
     }
 
     /// Returns the number of Dawn's Certificates issued by `castle_id` in `cycle`.
@@ -9809,127 +11497,19 @@ impl WorldStore {
         flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
         tx_require_character(&tx, char_id)?;
 
-        let existing: Option<OlympiadNobleRow> = tx
-            .query_row(
-                "SELECT char_id, class_id, char_name, olympiad_points, competitions_done, \
-                 competitions_won, competitions_lost, is_noblesse, hero_cycle, hero_win_count, \
-                 previous_point, standby_bonus_claimed_cycle, updated_at \
-                 FROM olympiad_nobles WHERE char_id = ?1",
-                params![char_id],
-                row_to_olympiad_noble,
-            )
-            .optional()
-            .map_err(sql_err)?;
-        let existing_status = existing.as_ref().is_some_and(|r| r.is_noblesse);
-        let (eligible, granted) = l2_siege_core::olympiad::evaluate_noblesse_grant(
+        let (eligible, granted, row) = tx_grant_noblesse(
+            &tx,
+            world_data.as_deref(),
             params,
+            char_id,
+            class_id,
+            char_name,
             subclass_level,
             third_class,
             path_quest_done,
-            existing_status,
-        );
-
-        let row = if granted {
-            if let Some(mut cur) = existing {
-                if !cur.is_noblesse {
-                    tx.execute(
-                        "UPDATE olympiad_nobles SET is_noblesse = 1, class_id = ?1, \
-                         char_name = ?2, updated_at = ?3 WHERE char_id = ?4",
-                        params![i64::from(class_id), char_name, now_ms, char_id],
-                    )
-                    .map_err(sql_err)?;
-                    cur.is_noblesse = true;
-                    cur.class_id = i64::from(class_id);
-                    cur.char_name = char_name.to_string();
-                    cur.updated_at = now_ms;
-                }
-                cur
-            } else {
-                let init_pts = l2_siege_core::olympiad::OLYMPIAD_INITIAL_POINTS;
-                tx.execute(
-                    "INSERT INTO olympiad_nobles \
-                     (char_id, class_id, char_name, olympiad_points, competitions_done, \
-                      competitions_won, competitions_lost, is_noblesse, hero_cycle, \
-                      hero_win_count, previous_point, standby_bonus_claimed_cycle, updated_at) \
-                     VALUES (?1, ?2, ?3, ?4, 0, 0, 0, 1, 0, 0, 0, 0, ?5)",
-                    params![char_id, i64::from(class_id), char_name, init_pts, now_ms],
-                )
-                .map_err(sql_err)?;
-                OlympiadNobleRow {
-                    char_id,
-                    class_id: i64::from(class_id),
-                    char_name: char_name.to_string(),
-                    olympiad_points: init_pts,
-                    competitions_done: 0,
-                    competitions_won: 0,
-                    competitions_lost: 0,
-                    is_noblesse: true,
-                    hero_cycle: 0,
-                    hero_win_count: 0,
-                    previous_point: 0,
-                    standby_bonus_claimed_cycle: 0,
-                    updated_at: now_ms,
-                }
-            }
-        } else if let Some(cur) = existing {
-            cur
-        } else {
-            OlympiadNobleRow {
-                char_id,
-                class_id: i64::from(class_id),
-                char_name: char_name.to_string(),
-                olympiad_points: 0,
-                competitions_done: 0,
-                competitions_won: 0,
-                competitions_lost: 0,
-                is_noblesse: false,
-                hero_cycle: 0,
-                hero_win_count: 0,
-                previous_point: 0,
-                standby_bonus_claimed_cycle: 0,
-                updated_at: now_ms,
-            }
-        };
-
-        if granted && !existing_status {
-            for sk in skills_to_grant {
-                tx.execute(
-                    "INSERT INTO skills (characterId, selfId, name, passive, level) \
-                     VALUES (?1, ?2, ?3, ?4, ?5) \
-                     ON CONFLICT(characterId, selfId) DO NOTHING",
-                    params![
-                        char_id,
-                        i64::from(sk.self_id),
-                        sk.name,
-                        i64::from(sk.passive),
-                        i64::from(sk.level),
-                    ],
-                )
-                .map_err(sql_err)?;
-            }
-            let has_tiara: i64 = tx
-                .query_row(
-                    "SELECT COUNT(*) FROM items WHERE characterId = ?1 AND selfId = ?2 AND amount > 0",
-                    params![char_id, l2_siege_core::olympiad::NOBLESSE_TIARA_ITEM_ID],
-                    |r| r.get(0),
-                )
-                .map_err(sql_err)?;
-            if has_tiara == 0 {
-                tx_add_item(
-                    &tx,
-                    world_data.as_deref(),
-                    char_id,
-                    AddItemSpec {
-                        self_id: u32::try_from(l2_siege_core::olympiad::NOBLESSE_TIARA_ITEM_ID).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid Noblesse Tiara id"))?,
-                        name: "Noblesse Tiara".to_string(),
-                        amount: 1,
-                        enchant: 0,
-                        slot: 0,
-                        stackable: false,
-                    },
-                )?;
-            }
-        }
+            skills_to_grant,
+            now_ms,
+        )?;
 
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&char_id);
@@ -11181,7 +12761,7 @@ impl WorldStore {
                 crystal_amount,
                 ..
             } => {
-                if crystal_amount <= 0 || crystal_amount > i64::from(i32::MAX) {
+                if crystal_amount < 0 || crystal_amount > i64::from(i32::MAX) {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
                         "invalid crystal yield",
@@ -11192,25 +12772,29 @@ impl WorldStore {
                     params![target_item_id, character_id],
                 )
                 .map_err(sql_err)?;
-                let crystal_record = tx_add_item(
-                    &tx,
-                    world_data.as_deref(),
-                    character_id,
-                    AddItemSpec {
-                        self_id: crystal_self_id,
-                        name: if default_crystal_name.is_empty() {
-                            format!("Crystal {crystal_self_id}")
-                        } else {
-                            default_crystal_name
+                let crystal_record = if crystal_amount == 0 {
+                    None
+                } else {
+                    tx_add_item(
+                        &tx,
+                        world_data.as_deref(),
+                        character_id,
+                        AddItemSpec {
+                            self_id: crystal_self_id,
+                            name: if default_crystal_name.is_empty() {
+                                format!("Crystal {crystal_self_id}")
+                            } else {
+                                default_crystal_name
+                            },
+                            amount: crystal_amount,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: true,
                         },
-                        amount: crystal_amount,
-                        enchant: 0,
-                        slot: 0,
-                        stackable: true,
-                    },
-                )?
-                .into_iter()
-                .next();
+                    )?
+                    .into_iter()
+                    .next()
+                };
                 (None, crystal_record)
             }
         };
@@ -13561,10 +15145,12 @@ impl WorldStore {
 
     /// Atomically sells crops to a castle's active manor procure list (period 0).
     /// Resolves `reward_type` -> `(reward_item_id, reward_item_price)` inside the
-    /// `IMMEDIATE` transaction, draws first from `reservedBudget - spentBudget`
+    /// `IMMEDIATE` transaction, debits any cross-territory 5% commission from the
+    /// seller's Adena inventory (failing atomically with zero mutation if the
+    /// seller lacks Adena), draws first from `reservedBudget - spentBudget`
     /// (debiting `castle_sieges.treasury` only for any unreserved excess so total
-    /// castle Adena outflow matches `cost + commission` exactly once), and credits
-    /// the reward item with `i32::MAX`-safe multi-stack splitting and capacity/weight checks.
+    /// castle Adena outflow matches `cost` exactly once), and credits the reward
+    /// item with `i32::MAX`-safe multi-stack splitting and capacity/weight checks.
     #[allow(clippy::too_many_arguments)]
     pub fn manor_sell_crop(
         &mut self,
@@ -13657,6 +15243,10 @@ impl WorldStore {
                 io::ErrorKind::InvalidInput,
                 "manor crop trade rejected",
             ));
+        }
+
+        if trade.commission > 0 {
+            tx_debit_adena(&tx, character_id, trade.commission)?;
         }
 
         let crop_mass = item_mass(world_data.as_deref(), crop_id as u32);
@@ -16340,11 +17930,45 @@ impl WorldStore {
         castle_finances: &[CastleFinanceUpdate],
         castle_tax_income: &[CastleTaxIncomeEntry],
     ) -> Result<(), WarehouseError> {
-        if required.is_empty() || product_self_id == 0 || product_amount <= 0 {
+        self.exchange_multisell_atomic_multi_product(
+            character_id,
+            required,
+            &[(product_self_id, product_amount)],
+            max_load,
+            require_zero_enchant,
+            keep_enchant,
+            locked_item_ids,
+            castle_finances,
+            castle_tax_income,
+        )
+    }
+
+    /// Atomic multi-sell exchange granting one or more products (e.g. list `511`
+    /// material plus bonus Adena) inside one `IMMEDIATE` SQLite transaction.
+    /// When `keep_enchant` is `Some(e)`, `e` applies to the primary product (`index 0`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn exchange_multisell_atomic_multi_product(
+        &mut self,
+        character_id: i64,
+        required: &[(u32, i64)],
+        products: &[(u32, i64)],
+        max_load: f64,
+        require_zero_enchant: bool,
+        keep_enchant: Option<i16>,
+        locked_item_ids: &HashSet<i64>,
+        castle_finances: &[CastleFinanceUpdate],
+        castle_tax_income: &[CastleTaxIncomeEntry],
+    ) -> Result<(), WarehouseError> {
+        if required.is_empty() || products.is_empty() {
             return Err(WarehouseError::InvalidTransfer);
         }
         if let Some(e) = keep_enchant {
             if e < 0 {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+        }
+        for &(prod_sid, prod_amt) in products {
+            if prod_sid == 0 || prod_amt <= 0 {
                 return Err(WarehouseError::InvalidTransfer);
             }
         }
@@ -16404,7 +18028,10 @@ impl WorldStore {
             }
             let req_wire = world_data.as_deref().and_then(|wd| wd.item_wire.get(&req_sid));
             let req_stackable = req_wire.is_some_and(|w| w.stackable);
-            if keep_enchant.is_some() && !req_stackable && (req_amt != 1 || product_amount != 1) {
+            if keep_enchant.is_some()
+                && !req_stackable
+                && (req_amt != 1 || products.len() != 1 || products[0].1 != 1)
+            {
                 return Err(WarehouseError::InvalidTransfer);
             }
             let mut need = req_amt;
@@ -16444,27 +18071,22 @@ impl WorldStore {
             }
         }
 
-        let prod_wire = world_data
-            .as_deref()
-            .and_then(|wd| wd.item_wire.get(&product_self_id));
-        let prod_stackable = prod_wire.is_some_and(|w| w.stackable);
-        let prod_name = prod_wire
-            .map(|w| w.name.as_str())
-            .unwrap_or("");
-        let prod_mass = prod_wire
-            .map(|w| w.mass)
-            .filter(|m| m.is_finite() && *m > 0.0)
-            .unwrap_or(0.0);
-        let prod_enchant = keep_enchant.map_or(0i64, i64::from);
-        if !prod_stackable && product_amount > i64::from(i32::MAX) {
-            return Err(WarehouseError::StackOverflow);
+        // Aggregate duplicate stackable products on `(self_id, enchant)` preserving order.
+        struct PlannedProduct<'a> {
+            self_id: u32,
+            amount: i64,
+            enchant: i64,
+            stackable: bool,
+            name: &'a str,
+            mass: f64,
+            existing_row: Option<(i64, i64)>,
+            merged_amount: i64,
         }
 
         let mut cur_slots = 0usize;
         let mut cur_load = 0.0f64;
         let mut freed_slots = 0usize;
-        let mut existing_prod: Option<(i64, i64)> = None;
-        for &(row_id, sid, amt, enchant, _eq, ref pet_data) in &inv {
+        for &(row_id, sid, amt, _enchant, _eq, ref _pet_data) in &inv {
             let wire = world_data.as_deref().and_then(|wd| wd.item_wire.get(&sid));
             let row_stackable = wire.is_some_and(|w| w.stackable);
             let row_mass = wire
@@ -16478,30 +18100,83 @@ impl WorldStore {
             let rem = amt - take;
             if rem <= 0 {
                 freed_slots = freed_slots.saturating_add(slot_cost);
-            } else {
-                if !row_stackable {
-                    freed_slots = freed_slots.saturating_add(take as usize);
-                }
-                if prod_stackable
-                    && sid == product_self_id
-                    && enchant == prod_enchant
-                    && pet_data.is_none()
-                    && existing_prod.is_none()
-                {
-                    existing_prod = Some((row_id, rem));
-                }
+            } else if !row_stackable {
+                freed_slots = freed_slots.saturating_add(take as usize);
             }
         }
 
-        let added_slots = if prod_stackable {
-            usize::from(existing_prod.is_none())
-        } else {
-            product_amount as usize
-        };
+        let mut planned: Vec<PlannedProduct<'_>> = Vec::with_capacity(products.len());
+        for (idx, &(prod_sid, prod_amt)) in products.iter().enumerate() {
+            let prod_wire = world_data.as_deref().and_then(|wd| wd.item_wire.get(&prod_sid));
+            let prod_stackable = prod_wire.is_some_and(|w| w.stackable);
+            let prod_name = prod_wire.map(|w| w.name.as_str()).unwrap_or("");
+            let prod_mass = prod_wire
+                .map(|w| w.mass)
+                .filter(|m| m.is_finite() && *m > 0.0)
+                .unwrap_or(0.0);
+            let prod_enchant = if idx == 0 {
+                keep_enchant.map_or(0i64, i64::from)
+            } else {
+                0i64
+            };
+            if prod_stackable {
+                if let Some(existing) = planned
+                    .iter_mut()
+                    .find(|p| p.stackable && p.self_id == prod_sid && p.enchant == prod_enchant)
+                {
+                    existing.amount = existing
+                        .amount
+                        .checked_add(prod_amt)
+                        .ok_or(WarehouseError::StackOverflow)?;
+                    continue;
+                }
+            }
+            planned.push(PlannedProduct {
+                self_id: prod_sid,
+                amount: prod_amt,
+                enchant: prod_enchant,
+                stackable: prod_stackable,
+                name: prod_name,
+                mass: prod_mass,
+                existing_row: None,
+                merged_amount: 0,
+            });
+        }
+
+        let mut added_slots = 0usize;
+        let mut added_load = 0.0f64;
+        for plan in &mut planned {
+            if !plan.stackable && plan.amount > i64::from(i32::MAX) {
+                return Err(WarehouseError::StackOverflow);
+            }
+            if plan.stackable {
+                let found = inv.iter().find_map(|&(row_id, sid, amt, enchant, _eq, ref pet_data)| {
+                    let take = consumed.get(&row_id).copied().unwrap_or(0);
+                    let rem = amt - take;
+                    if rem > 0 && sid == plan.self_id && enchant == plan.enchant && pet_data.is_none() {
+                        Some((row_id, rem))
+                    } else {
+                        None
+                    }
+                });
+                let existing_amt = found.map_or(0, |(_, a)| a.max(0)) as u64;
+                let merged = merge_stacks(existing_amt, plan.amount as u64, MAX_STACK)
+                    .filter(|m| m.second == 0)
+                    .ok_or(WarehouseError::StackOverflow)?;
+                plan.existing_row = found;
+                plan.merged_amount = merged.first as i64;
+                if found.is_none() {
+                    added_slots = added_slots.saturating_add(1);
+                }
+            } else {
+                added_slots = added_slots.saturating_add(plan.amount as usize);
+            }
+            added_load += plan.mass * (plan.amount as f64);
+        }
+
         if cur_slots.saturating_sub(freed_slots).saturating_add(added_slots) > slot_limit {
             return Err(WarehouseError::InventoryFull);
         }
-        let added_load = prod_mass * (product_amount as f64);
         if max_load.is_finite() && max_load > 0.0 {
             let next_load = (cur_load - removed_load).max(0.0) + added_load;
             if !next_load.is_finite() || next_load > max_load {
@@ -16509,74 +18184,54 @@ impl WorldStore {
             }
         }
 
-        if prod_stackable {
-            let existing_amt = existing_prod.map_or(0, |(_, a)| a.max(0)) as u64;
-            let merged = merge_stacks(existing_amt, product_amount as u64, MAX_STACK)
-                .filter(|m| m.second == 0)
-                .ok_or(WarehouseError::StackOverflow)?;
-            let new_amt = merged.first as i64;
-            for (&row_id, &take) in &consumed {
-                let row_amt = inv.iter().find(|r| r.0 == row_id).map(|r| r.2).unwrap_or(0);
-                let rem = row_amt - take;
-                if rem > 0 {
-                    tx.execute(
-                        "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
-                        params![rem, row_id, character_id],
-                    )
-                    .map_err(|e| WarehouseError::Io(sql_err(e)))?;
-                } else {
-                    tx.execute(
-                        "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
-                        params![row_id, character_id],
-                    )
-                    .map_err(|e| WarehouseError::Io(sql_err(e)))?;
-                }
-            }
-            if let Some((pid, _)) = existing_prod {
+        for (&row_id, &take) in &consumed {
+            let row_amt = inv.iter().find(|r| r.0 == row_id).map(|r| r.2).unwrap_or(0);
+            let rem = row_amt - take;
+            if rem > 0 {
                 tx.execute(
                     "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
-                    params![new_amt, pid, character_id],
+                    params![rem, row_id, character_id],
                 )
                 .map_err(|e| WarehouseError::Io(sql_err(e)))?;
             } else {
                 tx.execute(
-                    "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId) \
-                     VALUES (?1, ?2, ?3, ?4, NULL, 0, 0, ?5)",
-                    params![
-                        i64::from(product_self_id),
-                        prod_name,
-                        product_amount,
-                        prod_enchant,
-                        character_id
-                    ],
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![row_id, character_id],
                 )
                 .map_err(|e| WarehouseError::Io(sql_err(e)))?;
             }
-        } else {
-            for (&row_id, &take) in &consumed {
-                let row_amt = inv.iter().find(|r| r.0 == row_id).map(|r| r.2).unwrap_or(0);
-                let rem = row_amt - take;
-                if rem > 0 {
+        }
+        for plan in &planned {
+            if plan.stackable {
+                if let Some((pid, _)) = plan.existing_row {
                     tx.execute(
                         "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
-                        params![rem, row_id, character_id],
+                        params![plan.merged_amount, pid, character_id],
                     )
                     .map_err(|e| WarehouseError::Io(sql_err(e)))?;
                 } else {
                     tx.execute(
-                        "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
-                        params![row_id, character_id],
+                        "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId) \
+                         VALUES (?1, ?2, ?3, ?4, NULL, 0, 0, ?5)",
+                        params![
+                            i64::from(plan.self_id),
+                            plan.name,
+                            plan.amount,
+                            plan.enchant,
+                            character_id
+                        ],
                     )
                     .map_err(|e| WarehouseError::Io(sql_err(e)))?;
                 }
-            }
-            for _ in 0..product_amount {
-                tx.execute(
-                    "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId) \
-                     VALUES (?1, ?2, 1, ?3, NULL, 0, 0, ?4)",
-                    params![i64::from(product_self_id), prod_name, prod_enchant, character_id],
-                )
-                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            } else {
+                for _ in 0..plan.amount {
+                    tx.execute(
+                        "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId) \
+                         VALUES (?1, ?2, 1, ?3, NULL, 0, 0, ?4)",
+                        params![i64::from(plan.self_id), plan.name, plan.enchant, character_id],
+                    )
+                    .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+                }
             }
         }
 
@@ -17036,6 +18691,114 @@ impl WorldStore {
         a_max_load: f64,
         b_max_load: f64,
     ) -> Result<(), PlayerTradeFailure> {
+        let world_data = self.world_data.clone();
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|_| PlayerTradeFailure::Storage)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[a_char_id, b_char_id])
+            .map_err(|_| PlayerTradeFailure::Storage)?;
+        Self::tx_settle_player_trade(
+            &tx,
+            world_data.as_deref(),
+            a_char_id,
+            b_char_id,
+            a_items,
+            b_items,
+            a_max_load,
+            b_max_load,
+        )?;
+        tx.commit().map_err(|_| PlayerTradeFailure::Storage)?;
+        self.pending.remove(&a_char_id);
+        self.pending.remove(&b_char_id);
+        self.finish_sqlite_write(t0);
+        Ok(())
+    }
+
+    /// Atomically settles a player-to-bot gift/supply trade in one `IMMEDIATE`
+    /// transaction. When `bot_char_id` exists in `bot_life_state` and receives Adena,
+    /// that exact delta is routed into `bot_life_state.adena` (never leaving a
+    /// duplicate balance in `items(selfId = 57)` alongside the bot's cold wallet).
+    /// Returns `Ok(Some((new_bot_life_adena, credited_delta)))` when `bot_life_state`
+    /// was credited.
+    #[cfg(feature = "bots")]
+    pub fn settle_player_to_bot_trade(
+        &mut self,
+        player_char_id: i64,
+        bot_char_id: i64,
+        player_items: &[PlayerTradeLineSpec],
+        player_max_load: f64,
+        now_ms: i64,
+    ) -> Result<Option<(i64, i64)>, PlayerTradeFailure> {
+        let world_data = self.world_data.clone();
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|_| PlayerTradeFailure::Storage)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[player_char_id, bot_char_id])
+            .map_err(|_| PlayerTradeFailure::Storage)?;
+        Self::tx_settle_player_trade(
+            &tx,
+            world_data.as_deref(),
+            player_char_id,
+            bot_char_id,
+            player_items,
+            &[],
+            player_max_load,
+            f64::INFINITY,
+        )?;
+        let adena_delta: i64 = player_items
+            .iter()
+            .filter(|l| l.self_id == 57)
+            .map(|l| l.amount)
+            .fold(0i64, i64::saturating_add);
+        let credited = if adena_delta > 0 {
+            let cur_life: Option<i64> = tx
+                .query_row(
+                    "SELECT adena FROM bot_life_state WHERE characterId = ?1",
+                    params![bot_char_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|_| PlayerTradeFailure::Storage)?;
+            if let Some(cur_life_adena) = cur_life {
+                let next_life_adena = cur_life_adena
+                    .checked_add(adena_delta)
+                    .ok_or(PlayerTradeFailure::StackOverflow)?;
+                tx_debit_adena(&tx, bot_char_id, adena_delta)
+                    .map_err(|_| PlayerTradeFailure::Storage)?;
+                tx.execute(
+                    "UPDATE bot_life_state SET adena = ?1, updatedAt = ?2 WHERE characterId = ?3",
+                    params![next_life_adena, now_ms, bot_char_id],
+                )
+                .map_err(|_| PlayerTradeFailure::Storage)?;
+                Some((next_life_adena, adena_delta))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        tx.commit().map_err(|_| PlayerTradeFailure::Storage)?;
+        self.pending.remove(&player_char_id);
+        self.pending.remove(&bot_char_id);
+        self.finish_sqlite_write(t0);
+        Ok(credited)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn tx_settle_player_trade(
+        tx: &Transaction<'_>,
+        world_data: Option<&LoadedWorldData>,
+        a_char_id: i64,
+        b_char_id: i64,
+        a_items: &[PlayerTradeLineSpec],
+        b_items: &[PlayerTradeLineSpec],
+        a_max_load: f64,
+        b_max_load: f64,
+    ) -> Result<(), PlayerTradeFailure> {
         const MAX_TRADE_LINES: usize = 64;
         if a_char_id < 1
             || b_char_id < 1
@@ -17080,16 +18843,8 @@ impl WorldStore {
             pet_data: Option<String>,
         }
 
-        let world_data = self.world_data.clone();
-        let t0 = self.sqlite_write_start();
-        let tx = self
-            .conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-            .map_err(|_| PlayerTradeFailure::Storage)?;
-        flush_pending_chars_in_tx(&tx, &self.pending, &[a_char_id, b_char_id])
-            .map_err(|_| PlayerTradeFailure::Storage)?;
-        tx_require_character(&tx, a_char_id).map_err(|_| PlayerTradeFailure::Storage)?;
-        tx_require_character(&tx, b_char_id).map_err(|_| PlayerTradeFailure::Storage)?;
+        tx_require_character(tx, a_char_id).map_err(|_| PlayerTradeFailure::Storage)?;
+        tx_require_character(tx, b_char_id).map_err(|_| PlayerTradeFailure::Storage)?;
         let a_race: i32 = tx
             .query_row(
                 "SELECT race FROM characters WHERE id = ?1",
@@ -17146,7 +18901,6 @@ impl WorldStore {
                 }
                 let self_id = u32::try_from(db_self_id).unwrap_or(0);
                 let mass = world_data
-                    .as_deref()
                     .and_then(|wd| wd.item_wire.get(&self_id))
                     .map(|w| w.mass)
                     .filter(|m| m.is_finite() && *m > 0.0)
@@ -17217,13 +18971,12 @@ impl WorldStore {
                                 incoming: &[ResolvedLine],
                                 max_load: f64|
          -> Result<TradeReceiverProjection, PlayerTradeFailure> {
-            let slot_limit = tx_inventory_slot_limit(&tx, char_id, race)
+            let slot_limit = tx_inventory_slot_limit(tx, char_id, race)
                 .map_err(|_| PlayerTradeFailure::Storage)?;
             let rows: Vec<TradeBagRow> = bag
                 .iter()
                 .map(|row| {
                     let wire = world_data
-                        .as_deref()
                         .and_then(|wd| wd.item_wire.get(&row.self_id));
                     TradeBagRow {
                         id: row.id,
@@ -17398,11 +19151,6 @@ impl WorldStore {
         verify_post_outgoing_adena(a_char_id, &b_out)?;
         deliver_incoming(a_char_id, &b_out)?;
         deliver_incoming(b_char_id, &a_out)?;
-
-        tx.commit().map_err(|_| PlayerTradeFailure::Storage)?;
-        self.pending.remove(&a_char_id);
-        self.pending.remove(&b_char_id);
-        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -18120,6 +19868,28 @@ impl WorldStore {
             .map_err(sql_err)?;
         }
 
+        if let Some(ref ng) = extras.grant_noblesse {
+            let (eligible, granted, _row) = tx_grant_noblesse(
+                &tx,
+                world_data.as_deref(),
+                &ng.params,
+                character_id,
+                ng.class_id,
+                &ng.char_name,
+                ng.subclass_level,
+                ng.third_class,
+                ng.path_quest_done,
+                &ng.skills_to_grant,
+                ng.now_ms,
+            )?;
+            if !eligible || !granted {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "noblesse_ineligible",
+                ));
+            }
+        }
+
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(QuestStepCommitOutcome {
@@ -18716,6 +20486,75 @@ impl WorldStore {
         tx.commit().map_err(|e| BbsMailError::Io(e.to_string()))?;
         self.finish_sqlite_write(t0);
         Ok((mail_id, recipient_id, canonical_name))
+    }
+
+    /// Sends one BBS mail message to all `recipients` (`(char_id, name)`) in a single
+    /// `IMMEDIATE` transaction without re-querying by name. Returns `(delivered_ids,
+    /// skipped_full, skipped_other)`.
+    pub fn send_bbs_mail_batch_atomic(
+        &mut self,
+        sender_id: i64,
+        sender_name: &str,
+        recipients: &[(i64, String)],
+        title: &str,
+        body: &str,
+        now_ms: i64,
+    ) -> Result<(Vec<i64>, usize, usize), BbsMailError> {
+        if sender_id <= 0 || sender_name.is_empty() || title.is_empty() || body.is_empty() {
+            return Err(BbsMailError::InvalidInput);
+        }
+        if recipients.is_empty() {
+            return Ok((Vec::new(), 0, 0));
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| BbsMailError::Io(e.to_string()))?;
+        let mut delivered = Vec::with_capacity(recipients.len());
+        let mut skipped_full = 0usize;
+        let mut skipped_other = 0usize;
+        for (recipient_id, recipient_name) in recipients {
+            if *recipient_id <= 0 || recipient_name.is_empty() {
+                skipped_other += 1;
+                continue;
+            }
+            let count: i64 = match tx.query_row(
+                "SELECT COUNT(*) FROM bbs_mail WHERE recipient_id = ?1",
+                params![recipient_id],
+                |r| r.get(0),
+            ) {
+                Ok(c) => c,
+                Err(_) => {
+                    skipped_other += 1;
+                    continue;
+                }
+            };
+            if count >= MAX_BBS_MAIL_INBOX as i64 {
+                skipped_full += 1;
+                continue;
+            }
+            match tx.execute(
+                "INSERT INTO bbs_mail \
+                 (sender_id, sender_name, recipient_id, recipient_name, title, body, is_read, created_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
+                params![
+                    sender_id,
+                    sender_name,
+                    recipient_id,
+                    recipient_name,
+                    title,
+                    body,
+                    now_ms
+                ],
+            ) {
+                Ok(_) => delivered.push(*recipient_id),
+                Err(_) => skipped_other += 1,
+            }
+        }
+        tx.commit().map_err(|e| BbsMailError::Io(e.to_string()))?;
+        self.finish_sqlite_write(t0);
+        Ok((delivered, skipped_full, skipped_other))
     }
 
     /// Lists inbox mail rows owned by `char_id`, newest first.
@@ -20731,6 +22570,64 @@ mod tests {
         assert!(after.items.iter().all(|i| i.id != sword.id && i.id != scroll.id));
         assert_eq!(
             after.items.iter().find(|i| i.self_id == 1458).unwrap().amount,
+            50
+        );
+
+        // Zero-crystal break deletes target and scroll atomically without creating a 0-amount row.
+        let sword2 = s
+            .add_item(
+                hero.id,
+                AddItemSpec {
+                    self_id: 129,
+                    name: "Sword of Revolution".to_string(),
+                    amount: 1,
+                    enchant: 3,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .find(|i| i.self_id == 129)
+            .unwrap();
+        let scroll2 = s
+            .add_item(
+                hero.id,
+                AddItemSpec {
+                    self_id: 955,
+                    name: "Scroll: Enchant Weapon (D)".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .find(|i| i.self_id == 955)
+            .unwrap();
+        let zero_brk = s
+            .enchant_inventory_item(
+                hero.id,
+                scroll2.id,
+                955,
+                sword2.id,
+                129,
+                3,
+                EnchantPersistAction::BreakToCrystals {
+                    crystal_self_id: 1458,
+                    crystal_name: "Crystal: D-Grade".to_string(),
+                    crystal_amount: 0,
+                },
+            )
+            .unwrap();
+        assert!(matches!(zero_brk.scroll, ConsumeItemOutcome::Deleted { .. }));
+        assert!(zero_brk.crystals.is_none());
+        let after_zero = s.character_by_id(hero.id).unwrap();
+        assert!(after_zero.items.iter().all(|i| i.id != sword2.id && i.id != scroll2.id));
+        assert!(after_zero.items.iter().all(|i| i.amount > 0));
+        assert_eq!(
+            after_zero.items.iter().find(|i| i.self_id == 1458).unwrap().amount,
             50
         );
     }
@@ -23482,12 +25379,42 @@ mod native_persistence_tests {
         assert_eq!(store.fetch_all_clan_wars().unwrap(), vec![(c3.id, c2.id)]);
         assert!(store.stop_clan_war(c3.id, c2.id).unwrap());
 
+        // Atomic mutual pair helper: validation, idempotency, one-sided completion, and rollback.
+        assert!(store.declare_clan_war_pair(0, c2.id, 7000).is_err());
+        assert!(store.declare_clan_war_pair(c2.id, -1, 7000).is_err());
+        assert!(store.declare_clan_war_pair(c2.id, c2.id, 7000).is_err());
+        assert!(store.fetch_all_clan_wars().unwrap().is_empty());
+        assert_eq!(store.declare_clan_war_pair(c2.id, c3.id, 7000).unwrap(), (true, true));
+        assert_eq!(store.declare_clan_war_pair(c2.id, c3.id, 8000).unwrap(), (false, false));
+        assert_eq!(store.fetch_all_clan_wars().unwrap().len(), 2);
+        assert!(store.stop_clan_war(c3.id, c2.id).unwrap());
+        assert_eq!(store.declare_clan_war_pair(c2.id, c3.id, 9000).unwrap(), (false, true));
+        assert!(store.stop_clan_war(c2.id, c3.id).unwrap());
+        assert!(store.stop_clan_war(c3.id, c2.id).unwrap());
+        // Force a failure on the second edge and verify the first edge is rolled back.
+        store
+            .conn
+            .execute_batch(&format!(
+                "CREATE TRIGGER fail_second_war_edge BEFORE INSERT ON clan_wars \
+                 WHEN NEW.attackerClanId = {} AND NEW.defenderClanId = {} \
+                 BEGIN SELECT RAISE(ABORT, 'injected failure'); END;",
+                c3.id, c2.id
+            ))
+            .unwrap();
+        assert!(store.declare_clan_war_pair(c2.id, c3.id, 9500).is_err());
+        assert!(
+            store.fetch_all_clan_wars().unwrap().is_empty(),
+            "failed second edge must roll back the first edge atomically"
+        );
+        store.conn.execute_batch("DROP TRIGGER fail_second_war_edge;").unwrap();
+
         let row = BotLifeRow {
             character_id: member,
             account_name: "bot_pop_2".to_string(),
             character_name: "MemberBot".to_string(),
             level: 5,
             class_id: 53,
+            pvp: 0,
             exp: 100,
             sp: 20,
             adena: 1234,
@@ -23554,6 +25481,22 @@ mod native_persistence_tests {
         assert_eq!(loaded[0].next_resolve_at, Some(600));
         assert_eq!(loaded[0].last_resolved_at, Some(450));
         assert_eq!(store.character_by_id(member).unwrap().class_id, 56);
+        // Monotonic characters.pvp mirror: advances upward, never downgrades higher
+        // hot counts (even when other columns update), and never touches pk or karma.
+        store.update_character_pvp_pk_karma(member, 5, 2, 240).unwrap();
+        let mut stale_pvp = loaded[0].clone();
+        stale_pvp.level = 8;
+        stale_pvp.pvp = 2;
+        store.upsert_bot_life_states(&[stale_pvp]).unwrap();
+        let ch = store.character_by_id(member).unwrap();
+        assert_eq!((ch.pvp, ch.pk, ch.karma), (5, 2, 240));
+        assert_eq!(store.load_bot_life_states()[0].pvp, 5);
+        let mut higher_pvp = store.load_bot_life_states()[0].clone();
+        higher_pvp.pvp = 7;
+        store.upsert_bot_life_states(&[higher_pvp]).unwrap();
+        let ch = store.character_by_id(member).unwrap();
+        assert_eq!((ch.pvp, ch.pk, ch.karma), (7, 2, 240));
+        assert_eq!(store.load_bot_life_states()[0].pvp, 7);
         let _ = fs::remove_file(&db);
     }
 
@@ -24240,6 +26183,7 @@ mod native_persistence_tests {
                     character_name: "headless-char-afk-1".to_string(),
                     level: 25,
                     class_id: 56,
+                    pvp: 0,
                     exp: 100_000,
                     sp: 5_000,
                     adena: 50_000,
@@ -24268,6 +26212,7 @@ mod native_persistence_tests {
                     character_name: "headless-char-afk-ad".to_string(),
                     level: 25,
                     class_id: 0,
+                    pvp: 0,
                     exp: 100_000,
                     sp: 5_000,
                     adena: 10_000,
@@ -24524,6 +26469,7 @@ mod native_persistence_tests {
                     character_name: "headless-char-seller".to_string(),
                     level: 25,
                     class_id: 56,
+                    pvp: 0,
                     exp: 100_000,
                     sp: 5_000,
                     adena: 1_000,
@@ -24552,6 +26498,7 @@ mod native_persistence_tests {
                     character_name: "headless-char-buyer".to_string(),
                     level: 25,
                     class_id: 0,
+                    pvp: 0,
                     exp: 100_000,
                     sp: 5_000,
                     adena: 500,
@@ -25053,7 +27000,7 @@ mod native_persistence_tests {
             })
             .expect("char")
             .id;
-        store.record_experience(ch, 77, 10_000_000, 500_000, true).unwrap();
+        store.record_experience(ch, 77, 11_000_000, 600_000, true).unwrap();
         let book = store
             .add_item(
                 ch,
@@ -25074,19 +27021,19 @@ mod native_persistence_tests {
             passive: false,
             level: 101,
         };
-        let floors = [(76, 5_000_000i64), (77, 10_000_000i64), (78, 20_000_000i64)];
-        assert!(store.enchant_skill_atomic(ch, 600_000, 3_060_000, 5_000_000, &floors, Some(book), &skill_101).is_err());
-        assert!(store.enchant_skill_atomic(ch, 250_000, 3_060_000, 8_000_000, &floors, Some(book), &skill_101).is_err());
-        assert!(store.enchant_skill_atomic(ch, 250_000, 3_060_000, 5_000_000, &floors, Some(999_999), &skill_101).is_err());
+        let floors = [(76, 5_000_000i64), (77, 11_000_000i64), (78, 20_000_000i64)];
+        assert!(store.enchant_skill_atomic(ch, 700_000, 5_500_000, 5_000_000, &floors, Some(book), &skill_101).is_err());
+        assert!(store.enchant_skill_atomic(ch, 550_000, 5_500_000, 8_000_000, &floors, Some(book), &skill_101).is_err());
+        assert!(store.enchant_skill_atomic(ch, 550_000, 5_500_000, 5_000_000, &floors, Some(999_999), &skill_101).is_err());
         let after_fail = store.character_by_id(ch).unwrap();
-        assert_eq!((after_fail.sp, after_fail.exp, after_fail.level), (500_000, 10_000_000, 77));
+        assert_eq!((after_fail.sp, after_fail.exp, after_fail.level), (600_000, 11_000_000, 77));
         assert_eq!(after_fail.items.iter().filter(|i| i.self_id == 6622).count(), 1);
         assert_eq!(store.skills_for_character(ch)[0].1, 28);
 
         let (sp, exp, char_lv, lv) = store
-            .enchant_skill_atomic(ch, 250_000, 3_060_000, 5_000_000, &floors, Some(book), &skill_101)
+            .enchant_skill_atomic(ch, 550_000, 5_500_000, 5_000_000, &floors, Some(book), &skill_101)
             .expect("commit");
-        assert_eq!((sp, exp, char_lv, lv), (250_000, 6_940_000, 76, 101));
+        assert_eq!((sp, exp, char_lv, lv), (50_000, 5_500_000, 76, 101));
         assert_eq!(store.character_by_id(ch).unwrap().level, 76);
         assert_eq!(store.character_by_id(ch).unwrap().items.iter().filter(|i| i.self_id == 6622).count(), 0);
         assert_eq!(store.skills_for_character(ch)[0].1, 101);
@@ -25693,7 +27640,71 @@ mod native_persistence_tests {
         insert_both_skills(&store, leader, i64::from(l2_siege_core::rules::SEAL), "Seal of Ruler");
         insert_both_skills(&store, leader, i64::from(l2_siege_core::rules::HEADQUARTERS), "Build Headquarters");
         insert_both_skills(&store, leader, 1323, "Noblesse Blessing");
+        // Verify non-auctionable contestable hall (21) resets to idle (state=0, auctionEndAt=0)
+        // while auctionable hall (22) resets to open auction (state=1).
+        store
+            .upsert_clan_hall(&ClanHallRow {
+                hall_id: 21,
+                owner_clan_id: clan.id,
+                state: 0,
+                hp_level: 20,
+                ..Default::default()
+            })
+            .unwrap();
+        store
+            .apply_clan_hall_function_atomic(
+                leader,
+                0,
+                &store.clan_hall_by_id(21).unwrap(),
+                Some(&ClanHallFunctionRow {
+                    hall_id: 21,
+                    kind: "hp".to_string(),
+                    level: 20,
+                    lease: 1000,
+                    period_days: 3,
+                    end_time: 1_700_000_000,
+                }),
+                None,
+            )
+            .unwrap();
+        let leader2 = make(&mut store, "headless_c2", "ClanLeadTwo", 12, 40);
+        let clan_auc = store.create_clan("HeadlessDissolveAuc", leader2).unwrap();
+        store
+            .upsert_clan_hall(&ClanHallRow {
+                hall_id: 22,
+                owner_clan_id: clan_auc.id,
+                state: 0,
+                mp_level: 5,
+                ..Default::default()
+            })
+            .unwrap();
+        store
+            .apply_clan_hall_function_atomic(
+                leader2,
+                0,
+                &store.clan_hall_by_id(22).unwrap(),
+                Some(&ClanHallFunctionRow {
+                    hall_id: 22,
+                    kind: "mp".to_string(),
+                    level: 5,
+                    lease: 500,
+                    period_days: 1,
+                    end_time: 1_700_000_000,
+                }),
+                None,
+            )
+            .unwrap();
+        assert_eq!(store.fetch_clan_hall_functions(21).unwrap().len(), 1);
+        assert_eq!(store.fetch_clan_hall_functions(22).unwrap().len(), 1);
         store.dissolve_clan(clan.id, leader).unwrap().expect("clan must dissolve");
+        let h21 = store.clan_hall_by_id(21).unwrap();
+        assert_eq!((h21.owner_clan_id, h21.state, h21.auction_end_at), (0, 0, 0));
+        assert!(store.fetch_clan_hall_functions(21).unwrap().is_empty());
+        store.dissolve_clan(clan_auc.id, leader2).unwrap().expect("auction hall clan must dissolve");
+        let h22 = store.clan_hall_by_id(22).unwrap();
+        assert_eq!((h22.owner_clan_id, h22.state), (0, 1));
+        assert!(h22.auction_end_at > 0);
+        assert!(store.fetch_clan_hall_functions(22).unwrap().is_empty());
         for sid in [
             i64::from(l2_siege_core::rules::SEAL),
             i64::from(l2_siege_core::rules::HEADQUARTERS),
@@ -25835,6 +27846,117 @@ mod native_persistence_tests {
         assert_eq!(ch_d.mp, 520.0);
         assert_eq!(ch_d.max_mp, 520.0);
         assert!(!ch_d.items.iter().any(|it| matches!(it.self_id, 2633 | 2734 | 2820)));
+
+        let _ = fs::remove_dir_all(db_path.parent().unwrap());
+    }
+
+    #[test]
+    fn consume_item_and_grant_sp_and_appearance_roll_back_atomically() {
+        let db_path = temp_db("atomic_sp_cosmetic");
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        store.ensure_account("headless_1", "").unwrap();
+        let ch = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "AtomicChar".to_string(),
+                race: 0,
+                sex: 0,
+                class_id: 0,
+                hair: 1,
+                hair_color: 2,
+                face: 1,
+                level: 40,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 300.0,
+                max_mp: 300.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let cid = ch.id;
+        let sp_item = store
+            .add_item(
+                cid,
+                AddItemSpec {
+                    self_id: 5593,
+                    name: "SP Scroll".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .find(|i| i.self_id == 5593)
+            .unwrap()
+            .id;
+        let face_item = store
+            .add_item(
+                cid,
+                AddItemSpec {
+                    self_id: 5235,
+                    name: "Face Lift".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .find(|i| i.self_id == 5235)
+            .unwrap()
+            .id;
+        let sp_before = ch.sp;
+
+        // Abort UPDATE characters after tx_consume_item runs to prove real SQLite rollback.
+        store
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER fail_sp_update BEFORE UPDATE OF sp ON characters
+                 BEGIN SELECT RAISE(ABORT, 'injected sp failure'); END;
+                 CREATE TRIGGER fail_face_update BEFORE UPDATE OF face ON characters
+                 BEGIN SELECT RAISE(ABORT, 'injected face failure'); END;",
+            )
+            .unwrap();
+
+        assert!(store.consume_item_and_grant_sp(cid, sp_item, true, 500.0).is_err());
+        let after_sp_fail = store.character_by_id(cid).unwrap();
+        assert_eq!(after_sp_fail.sp, sp_before);
+        assert!(after_sp_fail.items.iter().any(|i| i.id == sp_item && i.amount == 1));
+
+        assert!(store
+            .consume_item_and_update_appearance(cid, face_item, true, Some(0), None, None)
+            .is_err());
+        let after_face_fail = store.character_by_id(cid).unwrap();
+        assert_eq!(
+            (after_face_fail.face, after_face_fail.hair, after_face_fail.hair_color),
+            (1, 1, 2)
+        );
+        assert!(after_face_fail.items.iter().any(|i| i.id == face_item && i.amount == 1));
+
+        // Positive controls after dropping triggers: item and character update commit atomically.
+        store
+            .conn
+            .execute_batch("DROP TRIGGER fail_sp_update; DROP TRIGGER fail_face_update;")
+            .unwrap();
+        let (gained, after_sp) = store.consume_item_and_grant_sp(cid, sp_item, true, 500.0).unwrap();
+        assert_eq!((gained, after_sp), (500, sp_before + 500));
+        store
+            .consume_item_and_update_appearance(cid, face_item, true, Some(0), None, None)
+            .unwrap();
+        let final_ch = store.character_by_id(cid).unwrap();
+        assert_eq!(final_ch.sp, sp_before + 500);
+        assert_eq!((final_ch.face, final_ch.hair, final_ch.hair_color), (0, 1, 2));
+        assert!(final_ch.items.iter().all(|i| i.id != sp_item && i.id != face_item));
 
         let _ = fs::remove_dir_all(db_path.parent().unwrap());
     }

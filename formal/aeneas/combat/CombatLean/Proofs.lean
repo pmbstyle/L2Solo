@@ -13,11 +13,11 @@ theorem whole_pull_spec (size : Std.U64) :
   unfold whole_pull
   split_ifs <;> step*
 
-/-- Theorem 2 (`clamp_hit_chance_permille`): Always bounded in `[200, 980]` (`0.2..0.98`). -/
+/-- Theorem 2 (`clamp_hit_chance_permille`): Always bounded in `[300, 980]` (`0.30..0.98`). -/
 @[step]
 theorem clamp_hit_chance_spec (raw : Std.U64) :
     clamp_hit_chance_permille raw ⦃ r =>
-      200 ≤ r.val ∧ r.val ≤ 980 ⦄ := by
+      300 ≤ r.val ∧ r.val ≤ 980 ⦄ := by
   unfold clamp_hit_chance_permille HIT_CHANCE_MIN_PERMILLE HIT_CHANCE_MAX_PERMILLE
   split_ifs <;> step*
 
@@ -30,19 +30,18 @@ theorem clamp_magic_success_spec (fail_rate : Std.U64) :
   split_ifs <;> step*
 
 /--
-Theorem 4 (`melee_reflection_split` conservation & safety):
-1. Bow hits redirect nothing (`out_damage = damage`, `reflected = 0`).
-2. `out_damage ≤ damage`, `reflected ≤ damage`, and `reflected ≤ max_hp`.
-3. `out_damage + reflected ≤ damage` (total reflected + remaining never exceeds original hit).
+Theorem 4 (`melee_reflection_split` additive Damage Shield bounds):
+1. Target always takes the full hit (`out_damage = damage`).
+2. Bow hits reflect nothing (`reflected = 0`).
+3. `reflected ≤ damage` and `reflected ≤ max_hp`.
 -/
 @[step]
 theorem melee_reflection_split_spec (damage percent max_hp : Std.U64) (bow : Bool)
     (hfit : damage.val * percent.val ≤ Std.U64.max) :
     melee_reflection_split damage percent max_hp bow ⦃ r =>
-      r.out_damage.val ≤ damage.val ∧
+      r.out_damage.val = damage.val ∧
       r.reflected.val ≤ damage.val ∧
       r.reflected.val ≤ max_hp.val ∧
-      r.out_damage.val + r.reflected.val ≤ damage.val ∧
       (bow = true → r.out_damage.val = damage.val ∧ r.reflected.val = 0) ⦄ := by
   unfold melee_reflection_split
   split_ifs
@@ -50,7 +49,7 @@ theorem melee_reflection_split_spec (damage percent max_hp : Std.U64) (bow : Boo
   · step*
   · step*
   · step*
-    split_ifs <;> step* <;> split_ifs <;> step* <;> scalar_tac
+    split_ifs <;> step*
 
 /--
 Theorem 5 (`owner_hate_cap` tightness & non-exceedance):

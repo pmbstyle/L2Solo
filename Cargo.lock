@@ -583,6 +583,7 @@ dependencies = [
  "l2-siege-core",
  "l2-skills-core",
  "l2-stat-core",
+ "l2-trade-core",
  "l2-world-data",
  "rusqlite",
  "serde",
@@ -732,6 +733,7 @@ version = "0.1.0"
 dependencies = [
  "l2-sim-clock",
  "l2-spatial-core",
+ "l2-stat-core",
 ]
 
 [[package]]

@@ -139,12 +139,12 @@ def isSafeEnchant (cat : EnchantCategory) (slot level safeMax safeMaxFull : Nat)
     (cat = EnchantCategory.armor ∧ slot = 15 ∧ decide (level < safeMaxFull))
 
 /-- Default non-safe success chance percentage by category and magic flag
-(fighter weapon 66, magic weapon 40, armor 52, accessory 54). -/
+(fighter weapon 70, C+ magic weapon 40, armor 67, accessory 67). -/
 def baseChance (cat : EnchantCategory) (magicWeapon : Bool) : Nat :=
   match cat with
-  | EnchantCategory.weapon => if magicWeapon then 40 else 66
-  | EnchantCategory.armor => 52
-  | EnchantCategory.accessory => 54
+  | EnchantCategory.weapon => if magicWeapon then 40 else 70
+  | EnchantCategory.armor => 67
+  | EnchantCategory.accessory => 67
 
 /-- Effective chance: safe attempts always succeed (100), otherwise the
 category/magic default. Config overrides are runtime-tested. -/
@@ -167,7 +167,7 @@ def crystalBonus (grade : EnchantGrade) : Option (Nat × Nat) :=
   | .d => some (11, 90)
   | .c => some (6, 45)
   | .b => some (11, 67)
-  | .a => some (19, 144)
+  | .a => some (20, 145)
   | .s => some (25, 250)
   | .none => none
 
@@ -186,11 +186,23 @@ def crystalCount (base : Nat) (grade : EnchantGrade) (isWeapon : Bool)
         else
           base + armorBonus * (if 3 < level then 3 * level - 6 else level)
 
-/-- Crystal yield on a break: total crystals minus `floor((base + 1) / 2)`
-penalty, floored at 1. -/
+/-- Crystal yield on a break: `floor(base / 2)` plus per-step enchant crystal
+bonus (weapon doubles above +3; armor triples above +3 normal or +4 full-body).
+Returns 0 for zero base crystals or ungraded items. -/
 def breakCrystalYield (base : Nat) (grade : EnchantGrade) (isWeapon : Bool)
-    (level : Nat) : Nat :=
-  max 1 (crystalCount base grade isWeapon level - (base + 1) / 2)
+    (level : Nat) (isFullBody : Bool := false) : Nat :=
+  if base = 0 then 0
+  else
+    match crystalBonus grade with
+    | none => 0
+    | some (armorBonus, weaponBonus) =>
+        let safe := if isFullBody then 4 else 3
+        let step :=
+          if isWeapon then
+            weaponBonus * (if 3 < level then 2 * level - 3 else level)
+          else
+            armorBonus * (if safe < level then 3 * level - 2 * safe else level)
+        base / 2 + step
 
 
 /-- Signed 32-bit integer maximum (i32::MAX), the runtime clamp bound. -/
@@ -201,20 +213,33 @@ def enchantSteps (level over : Nat) : Nat :=
   if level < 3 then level else 3 + (level - 3) * over
 
 /-- Per-step weapon P.Atk bonus for a grade id (0 none, 1 D, 2 C, 3 B, 4 A, 5 S)
-    and scaling class (0 one-hand/staff, 1 two-hand/dual/fist/dual-fist/pole, 2 bow). -/
+    and scaling class (0 one-hand/dagger/pole/fist, 1 two-hand sword/blunt/dual/dualfist, 2 bow). -/
 def weaponPatkPerStep (grade cls : Nat) : Nat :=
-  let base :=
+  if cls = 2 then
+    if grade = 5 then 10
+    else if grade = 4 then 8
+    else if grade = 2 ∨ grade = 3 then 6
+    else if grade = 1 then 4
+    else 0
+  else if cls = 1 then
+    if grade = 5 then 6
+    else if grade = 4 then 5
+    else if grade = 2 ∨ grade = 3 then 4
+    else if grade = 1 then 2
+    else 0
+  else
     if grade = 5 then 5
     else if grade = 4 then 4
     else if grade = 2 ∨ grade = 3 then 3
-    else 2
-  if cls = 2 then base * 2 else if cls = 1 then base + 1 else base
+    else if grade = 1 then 2
+    else 0
 
 /-- Per-step weapon M.Atk bonus for a grade id. -/
 def weaponMatkPerStep (grade : Nat) : Nat :=
   if grade = 5 then 4
   else if grade = 2 ∨ grade = 3 ∨ grade = 4 then 3
-  else 2
+  else if grade = 1 then 2
+  else 0
 
 /-- Weapon P.Atk enchant bonus: min(i32::MAX, steps * per-step). -/
 def weaponEnchantPatkBonus (grade cls level : Nat) : Nat :=

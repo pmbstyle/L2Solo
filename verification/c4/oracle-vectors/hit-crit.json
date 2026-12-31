@@ -34,7 +34,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
@@ -43,12 +43,12 @@
         "zDiff": 0
       },
       "expected": {
-        "rawPermille": 800,
+        "rawPermille": 508.53751719094845,
         "modifier": 100,
-        "chance": 0.8
+        "chance": 0.5085375171909484
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -69,7 +69,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
@@ -78,12 +78,12 @@
         "zDiff": 0
       },
       "expected": {
-        "rawPermille": 720,
-        "modifier": 90,
-        "chance": 0.72
+        "rawPermille": 508.53751719094845,
+        "modifier": 100,
+        "chance": 0.5085375171909484
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -104,7 +104,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": true,
           "front": false,
@@ -113,12 +113,12 @@
         "zDiff": 60
       },
       "expected": {
-        "rawPermille": 904,
-        "modifier": 113,
-        "chance": 0.904
+        "rawPermille": 661.0987723482331,
+        "modifier": 130,
+        "chance": 0.6610987723482331
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -139,7 +139,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": true,
           "front": false,
@@ -148,12 +148,12 @@
         "zDiff": 60
       },
       "expected": {
-        "rawPermille": 824,
-        "modifier": 103,
-        "chance": 0.824
+        "rawPermille": 661.0987723482331,
+        "modifier": 130,
+        "chance": 0.6610987723482331
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -174,7 +174,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": true,
           "front": false,
@@ -183,12 +183,12 @@
         "zDiff": -60
       },
       "expected": {
-        "rawPermille": 776,
-        "modifier": 97,
-        "chance": 0.776
+        "rawPermille": 661.0987723482331,
+        "modifier": 130,
+        "chance": 0.6610987723482331
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -209,7 +209,7 @@
       "arithmetic": "f64",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": false,
@@ -218,12 +218,12 @@
         "zDiff": 0
       },
       "expected": {
-        "rawPermille": 760,
-        "modifier": 95,
-        "chance": 0.76
+        "rawPermille": 610.2450206291381,
+        "modifier": 120,
+        "chance": 0.6102450206291381
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -253,12 +253,12 @@
         "zDiff": 0
       },
       "expected": {
-        "rawPermille": 4320,
-        "modifier": 90,
+        "rawPermille": 1866.61858204504,
+        "modifier": 100,
         "chance": 0.98
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -288,12 +288,12 @@
         "zDiff": 0
       },
       "expected": {
-        "rawPermille": -8280,
-        "modifier": 90,
-        "chance": 0.2
+        "rawPermille": 50,
+        "modifier": 100,
+        "chance": 0.3
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -314,23 +314,23 @@
       "arithmetic": "f64+boolean",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
           "night": true
         },
         "zDiff": 0,
-        "roll": 0.719
+        "roll": 0.5075375171909484
       },
       "expected": {
-        "rawPermille": 720,
-        "modifier": 90,
-        "chance": 0.72,
+        "rawPermille": 508.53751719094845,
+        "modifier": 100,
+        "chance": 0.5085375171909484,
         "hit": true
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -351,23 +351,23 @@
       "arithmetic": "f64+boolean",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
           "night": true
         },
         "zDiff": 0,
-        "roll": 0.72
+        "roll": 0.5085375171909484
       },
       "expected": {
-        "rawPermille": 720,
-        "modifier": 90,
-        "chance": 0.72,
+        "rawPermille": 508.53751719094845,
+        "modifier": 100,
+        "chance": 0.5085375171909484,
         "hit": true
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -388,23 +388,23 @@
       "arithmetic": "f64+boolean",
       "inputs": {
         "accuracy": 20,
-        "evasion": 20,
+        "evasion": 40,
         "context": {
           "behind": false,
           "front": true,
           "night": true
         },
         "zDiff": 0,
-        "roll": 0.721
+        "roll": 0.5095375171909484
       },
       "expected": {
-        "rawPermille": 720,
-        "modifier": 90,
-        "chance": 0.72,
+        "rawPermille": 508.53751719094845,
+        "modifier": 100,
+        "chance": 0.5085375171909484,
         "hit": false
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",

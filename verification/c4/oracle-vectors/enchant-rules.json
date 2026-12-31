@@ -1635,7 +1635,7 @@
         "config": {}
       },
       "expected": {
-        "chance": 66
+        "chance": 70
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -1685,7 +1685,7 @@
         "config": {}
       },
       "expected": {
-        "chance": 66
+        "chance": 70
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -1735,7 +1735,7 @@
         "config": {}
       },
       "expected": {
-        "chance": 52
+        "chance": 66.66666666666667
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -1760,7 +1760,7 @@
         "config": {}
       },
       "expected": {
-        "chance": 54
+        "chance": 66.66666666666667
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -1868,6 +1868,702 @@
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-wpn-magic-D-lv3",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": true,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "level": 3,
+        "config": {}
+      },
+      "expected": {
+        "chance": 70
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-wpn-magic-NONE-lv3",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": true,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "NONE",
+        "level": 3,
+        "config": {}
+      },
+      "expected": {
+        "chance": 70
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-wpn-fighter-D-lv15",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "level": 15,
+        "config": {}
+      },
+      "expected": {
+        "chance": 35
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-wpn-magic-C-lv15",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": true,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "C",
+        "level": 15,
+        "config": {}
+      },
+      "expected": {
+        "chance": 20
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-full-slot15-lv3",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 15,
+        "level": 3,
+        "config": {}
+      },
+      "expected": {
+        "chance": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-full-slot15-lv4",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 15,
+        "level": 4,
+        "config": {}
+      },
+      "expected": {
+        "chance": 66.66666666666667
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-full-slot15-lv15",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 15,
+        "level": 15,
+        "config": {}
+      },
+      "expected": {
+        "chance": 3.8461538461538467
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-full-slot15-lv20",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 15,
+        "level": 20,
+        "config": {}
+      },
+      "expected": {
+        "chance": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv20",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 20,
+        "config": {}
+      },
+      "expected": {
+        "chance": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv4",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 4,
+        "config": {}
+      },
+      "expected": {
+        "chance": 33.33333333333334
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv5",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 5,
+        "config": {}
+      },
+      "expected": {
+        "chance": 25
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv6",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 6,
+        "config": {}
+      },
+      "expected": {
+        "chance": 20
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv7",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 7,
+        "config": {}
+      },
+      "expected": {
+        "chance": 16.666666666666657
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv8",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 8,
+        "config": {}
+      },
+      "expected": {
+        "chance": 14.285714285714292
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv9",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 9,
+        "config": {}
+      },
+      "expected": {
+        "chance": 12.5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv10",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 10,
+        "config": {}
+      },
+      "expected": {
+        "chance": 11.111111111111114
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv11",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 11,
+        "config": {}
+      },
+      "expected": {
+        "chance": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv12",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 12,
+        "config": {}
+      },
+      "expected": {
+        "chance": 9.090909090909093
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv13",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 13,
+        "config": {}
+      },
+      "expected": {
+        "chance": 8.333333333333343
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv14",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 14,
+        "config": {}
+      },
+      "expected": {
+        "chance": 7.692307692307693
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv15",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 15,
+        "config": {}
+      },
+      "expected": {
+        "chance": 3.5714285714285694
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv16",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 16,
+        "config": {}
+      },
+      "expected": {
+        "chance": 3.3333333333333357
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv17",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 17,
+        "config": {}
+      },
+      "expected": {
+        "chance": 3.125
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv18",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 18,
+        "config": {}
+      },
+      "expected": {
+        "chance": 2.941176470588239
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "curve-armor-norm-slot10-lv19",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "f64_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "grade": "D",
+        "slot": 10,
+        "level": 19,
+        "config": {}
+      },
+      "expected": {
+        "chance": 2.7777777777777786
+      },
+      "provenance": {
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-c4-enchant-rules",
           "l2solo-js-enchant",
@@ -3235,8 +3931,8 @@
         "level": 1
       },
       "expected": {
-        "crystals": 244,
-        "breakYield": 194
+        "crystals": 245,
+        "breakYield": 195
       },
       "provenance": {
         "method": "reference_formula",
@@ -3259,8 +3955,8 @@
         "level": 3
       },
       "expected": {
-        "crystals": 532,
-        "breakYield": 482
+        "crystals": 535,
+        "breakYield": 485
       },
       "provenance": {
         "method": "reference_formula",
@@ -3283,8 +3979,8 @@
         "level": 4
       },
       "expected": {
-        "crystals": 820,
-        "breakYield": 770
+        "crystals": 825,
+        "breakYield": 775
       },
       "provenance": {
         "method": "reference_formula",
@@ -3307,8 +4003,8 @@
         "level": 5
       },
       "expected": {
-        "crystals": 1108,
-        "breakYield": 1058
+        "crystals": 1115,
+        "breakYield": 1065
       },
       "provenance": {
         "method": "reference_formula",
@@ -3331,8 +4027,8 @@
         "level": 10
       },
       "expected": {
-        "crystals": 2548,
-        "breakYield": 2498
+        "crystals": 2565,
+        "breakYield": 2515
       },
       "provenance": {
         "method": "reference_formula",
@@ -3379,8 +4075,8 @@
         "level": 1
       },
       "expected": {
-        "crystals": 119,
-        "breakYield": 69
+        "crystals": 120,
+        "breakYield": 70
       },
       "provenance": {
         "method": "reference_formula",
@@ -3403,8 +4099,8 @@
         "level": 3
       },
       "expected": {
-        "crystals": 157,
-        "breakYield": 107
+        "crystals": 160,
+        "breakYield": 110
       },
       "provenance": {
         "method": "reference_formula",
@@ -3427,8 +4123,8 @@
         "level": 4
       },
       "expected": {
-        "crystals": 214,
-        "breakYield": 164
+        "crystals": 220,
+        "breakYield": 170
       },
       "provenance": {
         "method": "reference_formula",
@@ -3451,8 +4147,8 @@
         "level": 5
       },
       "expected": {
-        "crystals": 271,
-        "breakYield": 221
+        "crystals": 280,
+        "breakYield": 230
       },
       "provenance": {
         "method": "reference_formula",
@@ -3475,8 +4171,8 @@
         "level": 10
       },
       "expected": {
-        "crystals": 556,
-        "breakYield": 506
+        "crystals": 580,
+        "breakYield": 530
       },
       "provenance": {
         "method": "reference_formula",
@@ -3788,7 +4484,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3812,7 +4508,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3836,7 +4532,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3860,7 +4556,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3884,7 +4580,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3908,7 +4604,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3932,7 +4628,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3956,7 +4652,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3980,7 +4676,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -4004,7 +4700,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -4028,7 +4724,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -4052,7 +4748,7 @@
       },
       "expected": {
         "crystals": 100,
-        "breakYield": 50
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -4076,7 +4772,7 @@
       },
       "expected": {
         "crystals": 0,
-        "breakYield": 1
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -4100,7 +4796,7 @@
       },
       "expected": {
         "crystals": 0,
-        "breakYield": 1
+        "breakYield": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -4123,8 +4819,108 @@
         "level": 4
       },
       "expected": {
-        "crystals": 164,
-        "breakYield": 139
+        "crystals": 170,
+        "breakYield": 145
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-400-A-armor-full-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 400,
+        "grade": "A",
+        "isWeapon": false,
+        "slot": 15,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 460,
+        "breakYield": 260
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-400-A-armor-full-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 400,
+        "grade": "A",
+        "isWeapon": false,
+        "slot": 15,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 520,
+        "breakYield": 280
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-400-A-armor-full-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 400,
+        "grade": "A",
+        "isWeapon": false,
+        "slot": 15,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 580,
+        "breakYield": 340
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-400-A-armor-full-6",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 400,
+        "grade": "A",
+        "isWeapon": false,
+        "slot": 15,
+        "level": 6
+      },
+      "expected": {
+        "crystals": 640,
+        "breakYield": 400
       },
       "provenance": {
         "method": "reference_formula",
@@ -4313,7 +5109,7 @@
         "level": 4
       },
       "expected": {
-        "breakYield": 139
+        "breakYield": 145
       },
       "provenance": {
         "method": "reference_formula",
@@ -4336,7 +5132,55 @@
         "level": 0
       },
       "expected": {
-        "breakYield": 1
+        "breakYield": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "break-400-A-full-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 400,
+        "grade": "A",
+        "isWeapon": false,
+        "slot": 15,
+        "level": 4
+      },
+      "expected": {
+        "breakYield": 280
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "break-400-A-full-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 400,
+        "grade": "A",
+        "isWeapon": false,
+        "slot": 15,
+        "level": 5
+      },
+      "expected": {
+        "breakYield": 340
       },
       "provenance": {
         "method": "reference_formula",

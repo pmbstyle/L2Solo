@@ -22,6 +22,10 @@ pub mod social;
 pub mod strategy_equip;
 pub mod war;
 
+pub use clan_hall::{
+    clan_hall_deco_by_id, clan_hall_deco_by_name, clan_hall_deco_for_function, ClanHallDecoDef,
+    ClanHallDecoKind, CLAN_HALL_DECOS,
+};
 pub use crest_dds::bmp_to_dxt1_dds;
 
 /// JS-compatible `Math.max(a, b)` that propagates `NaN` and preserves `+0.0 > -0.0`.

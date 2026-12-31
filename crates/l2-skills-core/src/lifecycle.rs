@@ -39,6 +39,22 @@ pub fn apply_give_sp(current_sp: i64, power: f64) -> (i64, i64) {
     (gained, current_sp.saturating_add(gained))
 }
 
+/// Computes the C4 `i_hp_by_level_self` / `i_mp_by_level_self` self-restore
+/// amount scaled by the caster-minus-target level gap:
+/// `diff = max(0, caster_level - target_level)`,
+/// `pct = max(0, (10 - diff) * 10)`,
+/// `floor((power * pct) / 100)`.
+/// Returns `0.0` for non-finite or non-positive `power`.
+#[inline]
+pub fn restore_by_level_self(power: f64, caster_level: i32, target_level: i32) -> f64 {
+    if !power.is_finite() || power <= 0.0 {
+        return 0.0;
+    }
+    let diff = caster_level.saturating_sub(target_level).max(0);
+    let pct = (10i32.saturating_sub(diff)).saturating_mul(10).max(0);
+    ((power * f64::from(pct)) / 100.0).floor().max(0.0)
+}
+
 /// C4 `Attack.shouldConsumeSkillItems`: only `damage`, `effect`, `healPercent`,
 /// `siegeFlag`, and `resurrect` casts consume generic reagents at landing.
 #[inline]
@@ -93,6 +109,7 @@ pub struct SkillRequirementState {
     pub max_hp: f64,
     pub is_summon: bool,
     pub mounted: bool,
+    pub on_wyvern: bool,
     pub summon_valid: bool,
     pub item_count: i64,
     pub material_count: i64,
@@ -104,6 +121,20 @@ pub struct SkillRequirementState {
     pub elemental_seeds: bool,
     pub is_night: bool,
     pub siege_attacker: bool,
+    pub in_restricted_territory: bool,
+    pub actor_karma: i32,
+    pub target_level: i32,
+    pub has_castle: bool,
+    pub has_clan_hall: bool,
+    pub firecracker_open_sky: bool,
+}
+
+/// Clan residence requirement evaluated by `op_home`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HomeRequirement {
+    Homeless,
+    Castle,
+    ClanHall,
 }
 
 /// Active-skill requirements checked by [`evaluate_active_skill_requirements`].
@@ -125,6 +156,186 @@ pub struct SkillRequirementInput {
     pub elemental_seeds: bool,
     pub night: bool,
     pub siege_attacker: bool,
+    pub not_territory: bool,
+    pub require_wyvern: bool,
+    pub alignment_chaotic: Option<bool>,
+    pub home: Option<HomeRequirement>,
+    pub level_range: Option<(i32, i32)>,
+    pub firecracker_clearance: bool,
+}
+
+/// Returns `true` when `skill_id` summons a siege golem or siege cannon
+/// (`can_summon_siege_golem`: `13` Siege Golem, `299` Wild Hog Cannon).
+#[inline]
+pub const fn is_siege_golem_summon_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 13 | 299)
+}
+
+/// Validates a corpse-consumption target (`consume_body`): must be a dead,
+/// attackable non-boss NPC (corpse removal prevents double consumption).
+#[inline]
+pub const fn validate_consume_body_target(
+    is_attackable_npc: bool,
+    is_dead: bool,
+    is_raid_boss: bool,
+) -> bool {
+    is_attackable_npc && is_dead && !is_raid_boss
+}
+
+/// Returns the alignment requirement for `op_alignment`: `Some(false)` requires
+/// lawful (`karma == 0`), `Some(true)` requires chaotic (`karma > 0`).
+#[inline]
+pub const fn alignment_requirement_for_skill(skill_id: i32) -> Option<bool> {
+    match skill_id {
+        2213 => Some(false),
+        _ => None,
+    }
+}
+
+/// Checks whether `karma` satisfies `op_alignment`.
+#[inline]
+pub const fn alignment_satisfied(requires_chaotic: bool, karma: i32) -> bool {
+    if requires_chaotic {
+        karma > 0
+    } else {
+        karma == 0
+    }
+}
+
+/// Returns the clan-residence requirement (`op_home`) for `skill_id`.
+#[inline]
+pub const fn home_requirement_for_skill(skill_id: i32) -> Option<HomeRequirement> {
+    match skill_id {
+        2177 => Some(HomeRequirement::ClanHall),
+        2178 => Some(HomeRequirement::Castle),
+        _ => None,
+    }
+}
+
+/// Checks whether a player's clan ownership satisfies `op_home`.
+#[inline]
+pub const fn home_requirement_satisfied(
+    req: HomeRequirement,
+    has_castle: bool,
+    has_clan_hall: bool,
+) -> bool {
+    match req {
+        HomeRequirement::Homeless => !has_castle && !has_clan_hall,
+        HomeRequirement::Castle => has_castle,
+        HomeRequirement::ClanHall => has_clan_hall,
+    }
+}
+
+/// Returns `true` when `skill_id` requires being mounted on a wyvern (`op_wyvern`).
+#[inline]
+pub const fn requires_wyvern_mount(skill_id: i32) -> bool {
+    skill_id == 4289
+}
+
+/// Returns the vertical open-sky clearance in world units required by `op_use_firecracker`.
+#[inline]
+pub const fn firecracker_clearance_for_skill(skill_id: i32) -> Option<i32> {
+    match skill_id {
+        2025 => Some(300),
+        _ => None,
+    }
+}
+
+/// Checks whether geodata confirms open sky above a firecracker user.
+/// Returns `false` only when loaded geodata reports a ceiling layer in
+/// `(z, z + clearance]`; fails open when the region is unloaded (`None`).
+#[inline]
+pub const fn firecracker_clearance_ok(has_ceiling_within: Option<bool>) -> bool {
+    !matches!(has_ceiling_within, Some(true))
+}
+
+/// Returns the inclusive `(min_level, max_level)` target bracket for `check_level`.
+#[inline]
+pub const fn check_level_range_for_skill(skill_id: i32, level: i32) -> Option<(i32, i32)> {
+    match (skill_id, level) {
+        (2168, 1) => Some((1, 19)),
+        (2168, 2) => Some((20, 39)),
+        (2168, 3) => Some((40, 51)),
+        (2168, 4) => Some((52, 60)),
+        (2168, 5) => Some((61, 75)),
+        (2168, 6) => Some((76, 80)),
+        _ => None,
+    }
+}
+
+/// Checks whether `target_level` falls within inclusive `[min_level, max_level]`.
+#[inline]
+pub const fn target_level_range_holds(target_level: i32, min_level: i32, max_level: i32) -> bool {
+    target_level >= min_level && target_level <= max_level
+}
+
+/// Canonical C4 `op_not_territory` polygons shared by the 12 player/item
+/// escape and recall skills (`1050, 1255, 2013, 2036, 2040, 2041, 2099, 2100,
+/// 2177, 2178, 2213, 2214`).
+const ESCAPE_RESTRICTED_TERRITORIES: &[(&[(i32, i32)], i32, i32)] = &[
+    (
+        &[
+            (-115727, -251652),
+            (-113365, -251655),
+            (-113365, -248191),
+            (-115727, -248194),
+        ],
+        -3050,
+        -2850,
+    ),
+    (
+        &[
+            (-116299, -251426),
+            (-115745, -251426),
+            (-115745, -250840),
+            (-116296, -250840),
+        ],
+        -3049,
+        -2849,
+    ),
+    (
+        &[
+            (-113350, -251408),
+            (-112797, -251407),
+            (-112798, -250855),
+            (-113353, -250857),
+        ],
+        -3053,
+        -2853,
+    ),
+];
+
+/// Returns `true` when `skill_id` carries the canonical C4 `op_not_territory`
+/// restriction blocking escape and recall skills inside restricted territories.
+#[inline]
+pub const fn has_escape_not_territory_cond(skill_id: i32) -> bool {
+    matches!(
+        skill_id,
+        1050 | 1255 | 2013 | 2036 | 2040 | 2041 | 2099 | 2100 | 2177 | 2178 | 2213 | 2214
+    )
+}
+
+/// Returns `true` when `(x, y, z)` lies inside any canonical C4
+/// `op_not_territory` escape-restricted polygon (inclusive Z range).
+pub fn is_in_escape_restricted_territory(x: i32, y: i32, z: i32) -> bool {
+    ESCAPE_RESTRICTED_TERRITORIES.iter().any(|&(poly, min_z, max_z)| {
+        if z < min_z || z > max_z || poly.len() < 3 {
+            return false;
+        }
+        let mut inside = false;
+        let mut j = poly.len() - 1;
+        for i in 0..poly.len() {
+            let (xi, yi) = (f64::from(poly[i].0), f64::from(poly[i].1));
+            let (xj, yj) = (f64::from(poly[j].0), f64::from(poly[j].1));
+            let (px, py) = (f64::from(x), f64::from(y));
+            let crosses_y = (yi > py) != (yj > py);
+            if crosses_y && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
+                inside = !inside;
+            }
+            j = i;
+        }
+        inside
+    })
 }
 
 /// Failure descriptor returned by [`evaluate_active_skill_requirements`].
@@ -233,6 +444,50 @@ pub fn evaluate_active_skill_requirements(
             message: "Can only be used by siege attackers.".to_string(),
         });
     }
+    if req.not_territory && state.in_restricted_territory {
+        return Some(SkillRequirementFailure {
+            reason: "not_territory",
+            message: "You cannot use this skill in this area.".to_string(),
+        });
+    }
+    if req.require_wyvern && !state.on_wyvern {
+        return Some(SkillRequirementFailure {
+            reason: "wyvern",
+            message: "Can only be used while riding a wyvern.".to_string(),
+        });
+    }
+    if let Some(requires_chaotic) = req.alignment_chaotic {
+        if !alignment_satisfied(requires_chaotic, state.actor_karma) {
+            return Some(SkillRequirementFailure {
+                reason: "alignment",
+                message: "You cannot use this skill with your current alignment.".to_string(),
+            });
+        }
+    }
+    if let Some(home_req) = req.home {
+        if !home_requirement_satisfied(home_req, state.has_castle, state.has_clan_hall) {
+            return Some(SkillRequirementFailure {
+                reason: "home",
+                message: "Your clan does not own the required residence.".to_string(),
+            });
+        }
+    }
+    if let Some((min_lv, max_lv)) = req.level_range {
+        if !target_level_range_holds(state.target_level, min_lv, max_lv) {
+            return Some(SkillRequirementFailure {
+                reason: "level_range",
+                message: format!(
+                    "Can only be used by characters between levels {min_lv} and {max_lv}."
+                ),
+            });
+        }
+    }
+    if req.firecracker_clearance && !state.firecracker_open_sky {
+        return Some(SkillRequirementFailure {
+            reason: "firecracker",
+            message: "You cannot use a firecracker here.".to_string(),
+        });
+    }
     None
 }
 
@@ -306,6 +561,21 @@ pub fn should_upsert_skill_level(stored_level: i32, resolved_level: i32) -> bool
     resolved_level > stored_level
 }
 
+/// C4 Charm of Luck (`2168`, `p_reduce_drop_penalty`) inclusive character-level
+/// brackets per skill level (No-Grade through S-Grade).
+#[inline]
+pub fn charm_of_luck_covers_level(skill_level: i32, char_level: i32) -> bool {
+    match skill_level {
+        1 => (1..=19).contains(&char_level),
+        2 => (20..=39).contains(&char_level),
+        3 => (40..=51).contains(&char_level),
+        4 => (52..=60).contains(&char_level),
+        5 => (61..=75).contains(&char_level),
+        6 => (76..=80).contains(&char_level),
+        _ => false,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Cancel / Bane / Negate selection (C4Spec/Skills.lean)
 // ---------------------------------------------------------------------------
@@ -346,6 +616,16 @@ pub fn c4_dispel_effect_chance(
         0.0
     };
     (base_prob + d_lv * 2.0 + time_bonus).clamp(25.0, 75.0)
+}
+
+/// C4 `i_dispel_all` per-effect base dispel chance: `clamp((caster_ml - effect_ml) * 2 + 75, 20, 100)`.
+/// Effects with `target_effect_magic_level < 0` are immune (`0.0`).
+#[inline]
+pub fn c4_dispel_all_chance(caster_magic_level: i64, target_effect_magic_level: i64) -> f64 {
+    if target_effect_magic_level < 0 {
+        return 0.0;
+    }
+    ((caster_magic_level - target_effect_magic_level) * 2 + 75).clamp(20, 100) as f64
 }
 
 /// `C4Spec.Skills.baneRate`: `clamp(180 / (1 + level), 40, 95)`.
@@ -426,31 +706,8 @@ pub fn select_bane_effects<'a>(
     }
 }
 
-/// Pure cancel selection: rolls each dispellable non-debuff effect against
-/// `cancel_rate(e.level)` in order, skipping `magic_level == -1` immune buffs
-/// and stopping when `max_cancelled > 0` hits reach the cap.
-pub fn select_cancel_effects<'a>(
-    effects: &[CleanEffectEntry<'a>],
-    max_cancelled: usize,
-    rolls: &[f64],
-    landed: bool,
-) -> CleanSelection<'a> {
-    select_cancel_effects_with_prob(effects, max_cancelled, rolls, landed, 0.0)
-}
-
-/// Like [`select_cancel_effects`], but allows `base_prob >= 100.0` to override
-/// `magic_level == -1` immunity.
-pub fn select_cancel_effects_with_prob<'a>(
-    effects: &[CleanEffectEntry<'a>],
-    max_cancelled: usize,
-    rolls: &[f64],
-    landed: bool,
-    base_prob: f64,
-) -> CleanSelection<'a> {
-    select_cancel_effects_with_vuln(effects, max_cancelled, rolls, landed, base_prob, 1.0)
-}
-
-/// Variant of [`select_cancel_effects_with_prob`] applying the defender's
+/// Variant of `select_cancel_effects_with_vuln` (canonical cancel selection)
+/// applying optional `base_prob >= 100.0` immunity override and the defender's
 /// `cancelVuln` multiplier (e.g. Touch of Life 341 = `0.4`) to each candidate
 /// buff's cancel chance before comparing against `rolls`.
 pub fn select_cancel_effects_with_vuln<'a>(
@@ -639,6 +896,269 @@ pub fn calc_heal_clamped(hp: f64, max_hp: f64, power: f64) -> f64 {
     (safe_hp + safe_power).clamp(0.0, safe_max)
 }
 
+/// Required target race filter for active skills (`target_race`), reusing
+/// `undead_only` as `"undead"` when no explicit race string is present.
+#[inline]
+pub fn required_target_race(undead_only: bool, explicit_race: Option<&str>) -> Option<&str> {
+    if let Some(r) = explicit_race.map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(r);
+    }
+    if undead_only {
+        Some("undead")
+    } else {
+        None
+    }
+}
+
+/// Evaluates `target_race` against an NPC's race string and undead trait flag.
+#[inline]
+pub fn target_race_satisfied(required_race: &str, npc_race: &str, is_undead: bool) -> bool {
+    let req = required_race
+        .trim()
+        .to_ascii_lowercase();
+    let req = req.strip_prefix("race_").unwrap_or(&req);
+    if req.is_empty() {
+        return true;
+    }
+    if req == "undead" {
+        return is_undead;
+    }
+    let actual = npc_race.trim().to_ascii_lowercase();
+    if actual.is_empty() {
+        return false;
+    }
+    match req {
+        "bug" | "insect" => matches!(actual.as_str(), "bug" | "insect"),
+        "demon" | "demonic" => matches!(actual.as_str(), "demon" | "demonic"),
+        "angel" | "divine" => matches!(actual.as_str(), "angel" | "divine"),
+        "construct" | "magic_creature" => matches!(actual.as_str(), "construct" | "magic_creature"),
+        _ => actual == req,
+    }
+}
+
+/// Companion class required by `op_companion` skills (e.g. `2179` -> `Pet`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompanionKind {
+    Any,
+    Pet,
+    Servitor,
+}
+
+/// Returns the `op_companion` requirement for `skill_id`, if any.
+#[inline]
+pub const fn companion_requirement_for_skill(skill_id: u32) -> Option<CompanionKind> {
+    match skill_id {
+        2179 => Some(CompanionKind::Pet),
+        _ => None,
+    }
+}
+
+/// Evaluates whether a target entity satisfies an `op_companion` requirement.
+#[inline]
+pub const fn companion_requirement_satisfied(
+    required: CompanionKind,
+    is_summon: bool,
+    is_pet: bool,
+) -> bool {
+    if !is_summon {
+        return false;
+    }
+    match required {
+        CompanionKind::Any => true,
+        CompanionKind::Pet => is_pet,
+        CompanionKind::Servitor => !is_pet,
+    }
+}
+
+/// Evaluates `op_unlock` target eligibility for castle doors.
+#[inline]
+pub const fn validate_unlock_target(
+    is_castle_door: bool,
+    is_destroyed: bool,
+    is_open: bool,
+) -> bool {
+    is_castle_door && !is_destroyed && !is_open
+}
+
+/// Returns `true` when `skill_id` requires the `op_siege_hammer` condition
+/// (`325` Strider Siege Assault).
+#[inline]
+pub const fn is_siege_hammer_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 325)
+}
+
+/// Validates `op_siege_hammer` caster mount and castle-door target state.
+#[inline]
+pub const fn validate_siege_hammer_target(
+    mounted_on_strider: bool,
+    is_castle_door: bool,
+    is_destroyed: bool,
+    is_invulnerable: bool,
+) -> Result<(), &'static str> {
+    if !mounted_on_strider {
+        return Err("Strider Siege Assault requires riding a strider.");
+    }
+    if !is_castle_door || is_destroyed || is_invulnerable {
+        return Err("Invalid target.");
+    }
+    Ok(())
+}
+
+/// Evaluates `op_resurrection` eligibility before starting or offering a revive.
+#[inline]
+pub const fn evaluate_resurrection_cond(
+    target_is_dead: bool,
+    target_is_playable_or_pet: bool,
+    is_pet_target: bool,
+    requires_pet: bool,
+    in_active_olympiad: bool,
+    has_better_or_equal_offer: bool,
+) -> Result<(), &'static str> {
+    if in_active_olympiad {
+        return Err("Resurrection cannot be used during a Grand Olympiad match.");
+    }
+    if !target_is_playable_or_pet || (is_pet_target != requires_pet) || !target_is_dead {
+        return Err("Invalid target.");
+    }
+    if has_better_or_equal_offer {
+        return Err("Resurrection has already been proposed.");
+    }
+    Ok(())
+}
+
+/// Returns the required character sex (`0` male, `1` female) for `check_sex`
+/// cosmetic potions (`2134`/`2135` hair styles 5 & 6 are female-only).
+#[inline]
+pub const fn required_sex_for_skill(skill_id: i32) -> Option<i32> {
+    match skill_id {
+        2134 | 2135 => Some(1),
+        _ => None,
+    }
+}
+
+/// Evaluates `check_sex` against a character's sex code (`0` male, `1` female).
+#[inline]
+pub const fn check_sex_satisfied(required_sex: i32, actual_sex: i32) -> bool {
+    required_sex == actual_sex
+}
+
+/// Evaluates `target_my_pledge`: both actors must belong to the same non-zero clan.
+#[inline]
+pub const fn same_pledge_satisfied(caster_clan_id: i64, target_clan_id: i64) -> bool {
+    caster_clan_id > 0 && caster_clan_id == target_clan_id
+}
+
+/// Maximum number of NPC instances that a single `i_summon_npc` execution may spawn.
+pub const MAX_SUMMON_NPC_COUNT: u32 = 64;
+
+/// Maximum concurrent active `i_summon_npc` instances owned by a single player.
+pub const MAX_SUMMON_NPCS_PER_PLAYER: usize = 16;
+
+/// Maximum concurrent active `i_summon_npc` instances server-wide.
+pub const MAX_SUMMON_NPCS_GLOBAL: usize = 512;
+
+/// Returns the exact `(item_id, count)` required to learn `skill_id` at `level`
+/// for skills that consume multi-copy reagents on every level (and must never be
+/// granted for free by `auto_learn_skills`).
+#[inline]
+pub const fn skill_learn_item_override(skill_id: u32, level: i32) -> Option<(u32, i64)> {
+    match (skill_id, level) {
+        (1368, 1) => Some((7609, 2_000)),
+        (1368, 2) => Some((7609, 4_000)),
+        (1368, 3) => Some((7609, 6_000)),
+        (1368, 4 | 5 | 6) => Some((7609, 10_000)),
+        (1368, 7 | 8) => Some((7609, 20_000)),
+        _ => None,
+    }
+}
+
+/// Returns `true` when an NPC template `kind` represents a C4 unlockable treasure
+/// chest or box (`Mimic`, `Treasure Box`, `Invader Box`), excluding regular mobs and bosses.
+#[inline]
+pub fn is_unlockable_chest_kind(kind: &str) -> bool {
+    kind.eq_ignore_ascii_case("Chest")
+}
+
+/// Returns the NPC contribution amount added by `i_give_contribution` skills
+/// (`27` Unlock, `2065` Box Key, `2229` Treasure Chest Key).
+#[inline]
+pub const fn skill_contribution_amount(skill_id: u32) -> Option<f64> {
+    match skill_id {
+        27 | 2065 | 2229 => Some(10.0),
+        _ => None,
+    }
+}
+
+/// Returns `(npc_template_id, count, despawn_delay_ms)` for canonical C4
+/// `i_summon_npc` skills (`2003`/`2004` gourds, `2137`/`2138` Christmas trees).
+#[inline]
+pub const fn summon_npc_spec(skill_id: u32) -> Option<(u32, u32, u64)> {
+    match skill_id {
+        2003 => Some((12_774, 1, 120_000)),
+        2004 => Some((12_777, 1, 120_000)),
+        2137 => Some((12_619, 1, 3_600_000)),
+        2138 => Some((12_620, 1, 3_600_000)),
+        _ => None,
+    }
+}
+
+/// Returns `true` when `skill_id` carries `i_save_position` (`4108` Antharas
+/// Fear, `4689` Valakas Fear), saving the caster's position on the affected
+/// target so flee direction stays anchored to the origin of the fear.
+#[inline]
+pub const fn is_save_position_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 4108 | 4689)
+}
+
+/// Returns `true` when `skill_id` applies `i_fly_away` knockback displacement
+/// (`4107` Shock, `4688` Valakas/boss shock). Decoupled from `stack_family` so
+/// these skills still stack under `"Stun"`.
+#[inline]
+pub const fn is_fly_away_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 4107 | 4688)
+}
+
+/// Computes the knockback destination for `i_fly_away` skills (`4107`/`4688`),
+/// pushing the target away from the caster along the 2D unit direction vector.
+pub fn compute_fly_away_destination(
+    caster_x: f64,
+    caster_y: f64,
+    target_x: f64,
+    target_y: f64,
+    target_z: f64,
+    distance: f64,
+) -> Option<(i32, i32, i32)> {
+    if !caster_x.is_finite()
+        || !caster_y.is_finite()
+        || !target_x.is_finite()
+        || !target_y.is_finite()
+        || !target_z.is_finite()
+        || !distance.is_finite()
+        || distance <= 0.0
+    {
+        return None;
+    }
+    let dx = target_x - caster_x;
+    let dy = target_y - caster_y;
+    let len = (dx * dx + dy * dy).sqrt();
+    let (ux, uy) = if len > 1e-6 {
+        (dx / len, dy / len)
+    } else {
+        (1.0, 0.0)
+    };
+    let dest_x = (target_x + ux * distance).round();
+    let dest_y = (target_y + uy * distance).round();
+    let dest_z = target_z.round();
+    if !dest_x.is_finite() || !dest_y.is_finite() || !dest_z.is_finite() {
+        return None;
+    }
+    Some((
+        dest_x.clamp(i32::MIN as f64, i32::MAX as f64) as i32,
+        dest_y.clamp(i32::MIN as f64, i32::MAX as f64) as i32,
+        dest_z.clamp(i32::MIN as f64, i32::MAX as f64) as i32,
+    ))
+}
+
 /// `C4Spec.SkillTargets.aggroHate`: `floor(150 * points / (npc_level + 7))`,
 /// clamped to `[0, i64::MAX]`.
 #[inline]
@@ -681,7 +1201,11 @@ pub fn elemental_seeds_satisfied(
         if need == 0 {
             continue;
         }
-        if elem.eq_ignore_ascii_case("various") {
+        if elem.eq_ignore_ascii_case("any") {
+            if live.len() < need {
+                return false;
+            }
+        } else if elem.eq_ignore_ascii_case("various") {
             let mut distinct: Vec<&str> = Vec::new();
             for s in &live {
                 if !distinct.iter().any(|d| d.eq_ignore_ascii_case(s)) {
@@ -716,7 +1240,10 @@ pub fn consume_elemental_seeds(
         if need == 0 {
             continue;
         }
-        if elem.eq_ignore_ascii_case("various") {
+        if elem.eq_ignore_ascii_case("any") {
+            let drop_n = need.min(seeds.len());
+            seeds.drain(0..drop_n);
+        } else if elem.eq_ignore_ascii_case("various") {
             let mut seen: Vec<String> = Vec::new();
             let mut kept: Vec<(String, u64)> = Vec::with_capacity(seeds.len());
             for (name, exp) in seeds.drain(..) {
@@ -846,6 +1373,66 @@ pub fn unlock_door_succeeds(chance_pct: f64, roll_0_100: f64) -> bool {
         return true;
     }
     roll_0_100.is_finite() && roll_0_100 >= 0.0 && roll_0_100 < chance_pct
+}
+
+/// Returns `true` when `skill_id` is the Soul Crystal absorption skill (`2096`).
+#[inline]
+pub const fn is_drain_soul_skill(skill_id: u32) -> bool {
+    skill_id == 2096
+}
+
+/// Returns `true` when `skill_id` is a Beast Farm spice feeding skill (`2188` Golden, `2189` Crystal).
+#[inline]
+pub const fn is_beast_feed_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 2188 | 2189)
+}
+
+/// Returns `true` when `skill_id` carries `i_target_me` forced-retarget semantics.
+#[inline]
+pub const fn is_target_me_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 368 | 4383 | 4663 | 4705 | 4706)
+}
+
+/// Returns `true` when `skill_id` instills an elemental seed (`i_transmit_m_power`).
+#[inline]
+pub const fn is_transmit_m_power_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 1285..=1287)
+}
+
+/// Returns `true` when `skill_id` consumes elemental seeds (`i_remove_m_power`).
+#[inline]
+pub const fn is_remove_m_power_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 1288..=1294 | 1326 | 1327)
+}
+
+/// Returns `true` when `skill_id` charges a pet/summon soulshot (`i_summon_soul_shot`).
+#[inline]
+pub const fn is_summon_soul_shot_skill(skill_id: u32) -> bool {
+    skill_id == 2033
+}
+
+/// Returns `true` when `skill_id` charges a pet/summon spiritshot (`i_summon_spirit_shot`).
+#[inline]
+pub const fn is_summon_spirit_shot_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 2008 | 2009)
+}
+
+/// Returns `true` when `skill_id` feeds a summoned pet (`i_food_for_pet`).
+#[inline]
+pub const fn is_food_for_pet_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 2048 | 2063 | 2101 | 2102 | 2180)
+}
+
+/// Returns `true` when `skill_id` summons a pet from its control item (`i_summon_pet`).
+#[inline]
+pub const fn is_summon_pet_skill(skill_id: u32) -> bool {
+    skill_id == 2046
+}
+
+/// Returns the maximum fish level allowed for `expertise_level` (`0` when Fishing Expertise is unlearned).
+#[inline]
+pub fn fishing_mastery_level_cap(expertise_level: i32) -> i32 {
+    expertise_level.max(0).saturating_mul(3).saturating_add(10)
 }
 
 #[cfg(test)]
@@ -1045,14 +1632,14 @@ mod tests {
         ];
 
         // Not landed keeps everything with zero attempts.
-        let missed = select_cancel_effects_with_prob(&list, 0, &[0.0, 0.0, 0.0], false, 100.0);
+        let missed = select_cancel_effects_with_vuln(&list, 0, &[0.0, 0.0, 0.0], false, 100.0, 1.0);
         assert!(missed.removed.is_empty());
         assert!(missed.attempts.is_empty());
         assert_eq!(missed.kept.len(), 5);
 
         // base_prob < 100 skips debuff, non-dispellable, and magic_level == -1.
         // b1 hits (0.49 * 100 < 50), b2 misses at exact boundary (0.5 * 100 == 50).
-        let res = select_cancel_effects_with_prob(&list, 0, &[0.49, 0.50], true, 99.0);
+        let res = select_cancel_effects_with_vuln(&list, 0, &[0.49, 0.50], true, 99.0, 1.0);
         assert_eq!(res.removed, vec!["b1"]);
         assert_eq!(res.kept, vec!["debuff", "locked", "immune", "b2"]);
         assert_eq!(res.attempts.len(), 2);
@@ -1060,29 +1647,29 @@ mod tests {
         assert!(!res.attempts[1].hit);
 
         // Non-finite roll misses; roll_idx increments across candidates.
-        let nan_roll = select_cancel_effects_with_prob(&list, 0, &[f64::NAN, 0.1], true, 0.0);
+        let nan_roll = select_cancel_effects_with_vuln(&list, 0, &[f64::NAN, 0.1], true, 0.0, 1.0);
         assert_eq!(nan_roll.removed, vec!["b2"]);
         assert_eq!(nan_roll.attempts.len(), 2);
 
         // Missing rolls default to 1.0 (miss).
-        let short_rolls = select_cancel_effects_with_prob(&list, 0, &[], true, 0.0);
+        let short_rolls = select_cancel_effects_with_vuln(&list, 0, &[], true, 0.0, 1.0);
         assert!(short_rolls.removed.is_empty());
         assert_eq!(short_rolls.attempts.len(), 2);
 
         // base_prob >= 100 overrides magic_level == -1 with rate 100; max_cancelled=1 stops early.
-        let cap1 = select_cancel_effects_with_prob(&list, 1, &[0.99, 0.0], true, 100.0);
+        let cap1 = select_cancel_effects_with_vuln(&list, 1, &[0.99, 0.0], true, 100.0, 1.0);
         assert_eq!(cap1.removed, vec!["immune"]);
         assert_eq!(cap1.attempts.len(), 1);
         assert_eq!(cap1.attempts[0].rate, 100.0);
         assert_eq!(cap1.kept, vec!["debuff", "locked", "b1", "b2"]);
 
         // Non-finite base_prob does NOT override immunity.
-        let inf_prob = select_cancel_effects_with_prob(&list, 0, &[0.0, 0.0], true, f64::INFINITY);
+        let inf_prob = select_cancel_effects_with_vuln(&list, 0, &[0.0, 0.0], true, f64::INFINITY, 1.0);
         assert_eq!(inf_prob.removed, vec!["b1", "b2"]);
         assert!(inf_prob.kept.contains(&"immune"));
 
         // max_cancelled=2 stops after 2 removals.
-        let cap2 = select_cancel_effects_with_prob(&list, 2, &[0.0, 0.0, 0.0], true, 100.0);
+        let cap2 = select_cancel_effects_with_vuln(&list, 2, &[0.0, 0.0, 0.0], true, 100.0, 1.0);
         assert_eq!(cap2.removed, vec!["immune", "b1"]);
         assert_eq!(cap2.kept, vec!["debuff", "locked", "b2"]);
         assert_eq!(cap2.attempts.len(), 2);
@@ -1142,10 +1729,303 @@ mod tests {
         assert_eq!(count_elemental_seeds(["seed_of_fire", "seed_of_fire"]), 1);
         assert_eq!(count_elemental_seeds(["seed_of_fire", "seed_of_water"]), 2);
         assert_eq!(count_elemental_seeds(["seed_of_fire", "seed_of_water", "seed_of_wind"]), 3);
+        let mut any_seeds = vec![
+            ("fire".to_string(), 1000),
+            ("fire".to_string(), 5000),
+            ("water".to_string(), 5000),
+            ("wind".to_string(), 5000),
+        ];
+        assert!(!elemental_seeds_satisfied(&any_seeds, 2000, &[("any", 4)]));
+        any_seeds.push(("fire".to_string(), 5000));
+        assert!(elemental_seeds_satisfied(&any_seeds, 2000, &[("any", 4)]));
+        assert!(!elemental_seeds_satisfied(&any_seeds, 2000, &[("any", 8)]));
+        consume_elemental_seeds(&mut any_seeds, 2000, &[("any", 4)]);
+        assert!(any_seeds.is_empty());
         assert!(unlock_door_succeeds(100.0, 99.9));
         assert!(unlock_door_succeeds(30.0, 29.9));
         assert!(!unlock_door_succeeds(30.0, 30.0));
         assert!(!unlock_door_succeeds(0.0, 0.0));
         assert!(should_consume_skill_items("unlock"));
+    }
+
+    #[test]
+    fn escape_not_territory_polygons_and_requirement_gate() {
+        // Inside each of the three canonical C4 escape-restricted territories.
+        assert!(is_in_escape_restricted_territory(-114500, -249900, -2950));
+        assert!(is_in_escape_restricted_territory(-116000, -251100, -2950));
+        assert!(is_in_escape_restricted_territory(-113050, -251100, -2950));
+        // Outside XY or outside inclusive Z bounds.
+        assert!(!is_in_escape_restricted_territory(-114500, -249900, -3051));
+        assert!(!is_in_escape_restricted_territory(-114500, -249900, -2849));
+        assert!(!is_in_escape_restricted_territory(-116350, -251100, -2950));
+        assert!(!is_in_escape_restricted_territory(-112700, -251100, -2950));
+        assert!(!is_in_escape_restricted_territory(82698, 148638, -3473));
+
+        // Skill membership matches the 12 canonical recall/escape skills (not NPC recall 4235).
+        for sid in [1050, 1255, 2013, 2036, 2040, 2041, 2099, 2100, 2177, 2178, 2213, 2214] {
+            assert!(has_escape_not_territory_cond(sid), "skill {sid}");
+        }
+        assert!(!has_escape_not_territory_cond(4235));
+        assert!(!has_escape_not_territory_cond(1013));
+
+        let restricted_state = SkillRequirementState {
+            hp: 100.0,
+            max_hp: 100.0,
+            in_restricted_territory: true,
+            ..SkillRequirementState::default()
+        };
+        let req = SkillRequirementInput {
+            not_territory: true,
+            ..SkillRequirementInput::default()
+        };
+        assert_eq!(
+            evaluate_active_skill_requirements(&restricted_state, &req).map(|f| f.reason),
+            Some("not_territory")
+        );
+        let free_state = SkillRequirementState {
+            in_restricted_territory: false,
+            ..restricted_state
+        };
+        assert_eq!(evaluate_active_skill_requirements(&free_state, &req), None);
+    }
+
+    #[test]
+    fn extended_operate_cond_helpers_and_controls() {
+        // can_summon_siege_golem
+        assert!(is_siege_golem_summon_skill(13));
+        assert!(is_siege_golem_summon_skill(299));
+        assert!(!is_siege_golem_summon_skill(1128));
+
+        // consume_body
+        assert!(validate_consume_body_target(true, true, false));
+        assert!(!validate_consume_body_target(true, false, false));
+        assert!(!validate_consume_body_target(false, true, false));
+        assert!(!validate_consume_body_target(true, true, true));
+
+        // op_alignment
+        assert_eq!(alignment_requirement_for_skill(2213), Some(false));
+        assert_eq!(alignment_requirement_for_skill(1050), None);
+        assert!(alignment_satisfied(false, 0));
+        assert!(!alignment_satisfied(false, 500));
+        assert!(alignment_satisfied(true, 1));
+        assert!(!alignment_satisfied(true, 0));
+
+        // op_home
+        assert_eq!(home_requirement_for_skill(2177), Some(HomeRequirement::ClanHall));
+        assert_eq!(home_requirement_for_skill(2178), Some(HomeRequirement::Castle));
+        assert_eq!(home_requirement_for_skill(1050), None);
+    }
+
+    #[test]
+    fn secondary_skill_op_helpers_and_fishing_mastery_match_c4() {
+        assert!(is_drain_soul_skill(2096));
+        assert!(!is_drain_soul_skill(2097));
+        assert!(is_beast_feed_skill(2188) && is_beast_feed_skill(2189));
+        assert!(!is_beast_feed_skill(2096));
+        assert!(is_target_me_skill(368) && is_target_me_skill(4663));
+        assert!(!is_target_me_skill(28));
+        assert!(is_transmit_m_power_skill(1285) && is_transmit_m_power_skill(1287));
+        assert!(!is_transmit_m_power_skill(1288));
+        assert!(is_remove_m_power_skill(1288) && is_remove_m_power_skill(1327));
+        assert!(!is_remove_m_power_skill(1285));
+        assert!(is_summon_soul_shot_skill(2033));
+        assert!(is_summon_spirit_shot_skill(2008) && is_summon_spirit_shot_skill(2009));
+        assert!(is_food_for_pet_skill(2048) && is_food_for_pet_skill(2180));
+        assert!(is_summon_pet_skill(2046));
+        assert_eq!(fishing_mastery_level_cap(0), 10);
+        assert_eq!(fishing_mastery_level_cap(5), 25);
+        assert!(home_requirement_satisfied(HomeRequirement::ClanHall, false, true));
+        assert!(!home_requirement_satisfied(HomeRequirement::ClanHall, true, false));
+        assert!(home_requirement_satisfied(HomeRequirement::Castle, true, false));
+        assert!(!home_requirement_satisfied(HomeRequirement::Castle, false, true));
+        assert!(home_requirement_satisfied(HomeRequirement::Homeless, false, false));
+        assert!(!home_requirement_satisfied(HomeRequirement::Homeless, false, true));
+
+        // op_wyvern, check_level, op_use_firecracker
+        assert!(requires_wyvern_mount(4289));
+        assert!(!requires_wyvern_mount(327));
+        assert_eq!(check_level_range_for_skill(2168, 1), Some((1, 19)));
+        assert_eq!(check_level_range_for_skill(2168, 5), Some((61, 75)));
+        assert_eq!(check_level_range_for_skill(2168, 6), Some((76, 80)));
+        assert_eq!(check_level_range_for_skill(2168, 7), None);
+        assert!(target_level_range_holds(19, 1, 19));
+        assert!(!target_level_range_holds(20, 1, 19));
+        assert_eq!(firecracker_clearance_for_skill(2025), Some(300));
+        assert_eq!(firecracker_clearance_for_skill(1050), None);
+        assert!(firecracker_clearance_ok(Some(false)));
+        assert!(!firecracker_clearance_ok(Some(true)));
+        assert!(firecracker_clearance_ok(None));
+
+        // Integrated evaluator checks (positive and negative controls).
+        let base = SkillRequirementState { hp: 100.0, max_hp: 100.0, ..SkillRequirementState::default() };
+        assert_eq!(
+            evaluate_active_skill_requirements(&base, &SkillRequirementInput { require_wyvern: true, ..SkillRequirementInput::default() }).map(|f| f.reason),
+            Some("wyvern")
+        );
+        assert_eq!(
+            evaluate_active_skill_requirements(&SkillRequirementState { on_wyvern: true, ..base }, &SkillRequirementInput { require_wyvern: true, ..SkillRequirementInput::default() }),
+            None
+        );
+        assert_eq!(
+            evaluate_active_skill_requirements(&SkillRequirementState { actor_karma: 100, ..base }, &SkillRequirementInput { alignment_chaotic: Some(false), ..SkillRequirementInput::default() }).map(|f| f.reason),
+            Some("alignment")
+        );
+        assert_eq!(
+            evaluate_active_skill_requirements(&base, &SkillRequirementInput { alignment_chaotic: Some(false), ..SkillRequirementInput::default() }),
+            None
+        );
+        assert_eq!(
+            evaluate_active_skill_requirements(&base, &SkillRequirementInput { home: Some(HomeRequirement::ClanHall), ..SkillRequirementInput::default() }).map(|f| f.reason),
+            Some("home")
+        );
+        assert_eq!(
+            evaluate_active_skill_requirements(&SkillRequirementState { has_clan_hall: true, ..base }, &SkillRequirementInput { home: Some(HomeRequirement::ClanHall), ..SkillRequirementInput::default() }),
+            None
+        );
+        assert_eq!(
+            evaluate_active_skill_requirements(&base, &SkillRequirementInput { level_range: Some((1, 19)), ..SkillRequirementInput::default() }).map(|f| f.reason),
+            Some("level_range")
+        );
+        assert_eq!(
+            evaluate_active_skill_requirements(&SkillRequirementState { target_level: 15, ..base }, &SkillRequirementInput { level_range: Some((1, 19)), ..SkillRequirementInput::default() }),
+            None
+        );
+        assert_eq!(
+            evaluate_active_skill_requirements(&base, &SkillRequirementInput { firecracker_clearance: true, ..SkillRequirementInput::default() }).map(|f| f.reason),
+            Some("firecracker")
+        );
+        assert_eq!(
+            evaluate_active_skill_requirements(&SkillRequirementState { firecracker_open_sky: true, ..base }, &SkillRequirementInput { firecracker_clearance: true, ..SkillRequirementInput::default() }),
+            None
+        );
+    }
+
+    #[test]
+    fn c4_dispel_all_chance_handles_immunity_and_level_floor() {
+        assert_eq!(c4_dispel_all_chance(70, -1), 0.0);
+        assert_eq!(c4_dispel_all_chance(70, 70), 75.0);
+        assert_eq!(c4_dispel_all_chance(75, 70), 85.0);
+        assert_eq!(c4_dispel_all_chance(99, 10), 100.0);
+        assert_eq!(c4_dispel_all_chance(10, 70), 20.0);
+        assert_eq!(c4_dispel_all_chance(50, 70), 35.0);
+    }
+
+    #[test]
+    fn restore_by_level_self_scales_by_caster_minus_target_level() {
+        assert_eq!(restore_by_level_self(260.0, 50, 50), 260.0);
+        assert_eq!(restore_by_level_self(260.0, 45, 50), 260.0);
+        assert_eq!(restore_by_level_self(260.0, 53, 50), 182.0);
+        assert_eq!(restore_by_level_self(260.0, 55, 50), 130.0);
+        assert_eq!(restore_by_level_self(260.0, 60, 50), 0.0);
+        assert_eq!(restore_by_level_self(260.0, 75, 50), 0.0);
+        assert_eq!(restore_by_level_self(15.0, 62, 60), 12.0);
+        assert_eq!(restore_by_level_self(0.0, 50, 50), 0.0);
+        assert_eq!(restore_by_level_self(-10.0, 50, 50), 0.0);
+        assert_eq!(restore_by_level_self(f64::NAN, 50, 50), 0.0);
+    }
+
+    #[test]
+    fn remaining_operate_conds_and_fly_away_controls() {
+        // target_race
+        assert_eq!(required_target_race(true, None), Some("undead"));
+        assert_eq!(required_target_race(false, None), None);
+        assert_eq!(required_target_race(false, Some("race_animal")), Some("race_animal"));
+        assert!(target_race_satisfied("race_undead", "humanoid", true));
+        assert!(!target_race_satisfied("race_undead", "humanoid", false));
+        assert!(target_race_satisfied("insect", "bug", false));
+        assert!(target_race_satisfied("demon", "demonic", false));
+        assert!(!target_race_satisfied("dragon", "animal", false));
+        assert!(!target_race_satisfied("dragon", "", false));
+
+        // op_companion
+        assert_eq!(companion_requirement_for_skill(2179), Some(CompanionKind::Pet));
+        assert_eq!(companion_requirement_for_skill(1016), None);
+        assert!(companion_requirement_satisfied(CompanionKind::Pet, true, true));
+        assert!(!companion_requirement_satisfied(CompanionKind::Pet, true, false));
+        assert!(!companion_requirement_satisfied(CompanionKind::Pet, false, true));
+        assert!(companion_requirement_satisfied(CompanionKind::Servitor, true, false));
+        assert!(companion_requirement_satisfied(CompanionKind::Any, true, false));
+
+        // op_unlock
+        assert!(validate_unlock_target(true, false, false));
+        assert!(!validate_unlock_target(false, false, false));
+        assert!(!validate_unlock_target(true, true, false));
+        assert!(!validate_unlock_target(true, false, true));
+
+        // op_siege_hammer
+        assert!(is_siege_hammer_skill(325));
+        assert!(!is_siege_hammer_skill(1));
+        assert!(validate_siege_hammer_target(true, true, false, false).is_ok());
+        assert!(validate_siege_hammer_target(false, true, false, false).is_err());
+        assert!(validate_siege_hammer_target(true, false, false, false).is_err());
+        assert!(validate_siege_hammer_target(true, true, true, false).is_err());
+        assert!(validate_siege_hammer_target(true, true, false, true).is_err());
+
+        // op_resurrection
+        assert!(evaluate_resurrection_cond(true, true, false, false, false, false).is_ok());
+        assert!(evaluate_resurrection_cond(false, true, false, false, false, false).is_err());
+        assert!(evaluate_resurrection_cond(true, false, false, false, false, false).is_err());
+        assert!(evaluate_resurrection_cond(true, true, false, true, false, false).is_err());
+        assert!(evaluate_resurrection_cond(true, true, false, false, true, false).is_err());
+        assert!(evaluate_resurrection_cond(true, true, false, false, false, true).is_err());
+
+        // check_sex
+        assert_eq!(required_sex_for_skill(2134), Some(1));
+        assert_eq!(required_sex_for_skill(2135), Some(1));
+        assert_eq!(required_sex_for_skill(2133), None);
+        assert!(check_sex_satisfied(1, 1));
+        assert!(!check_sex_satisfied(1, 0));
+
+        // target_my_pledge
+        assert!(same_pledge_satisfied(42, 42));
+        assert!(!same_pledge_satisfied(0, 0));
+        assert!(!same_pledge_satisfied(42, 43));
+
+        // i_fly_away
+        assert_eq!(
+            compute_fly_away_destination(0.0, 0.0, 100.0, 0.0, -300.0, 250.0),
+            Some((350, 0, -300))
+        );
+        assert_eq!(
+            compute_fly_away_destination(10.0, 10.0, 10.0, 10.0, 50.0, 100.0),
+            Some((110, 10, 50))
+        );
+        assert_eq!(compute_fly_away_destination(0.0, 0.0, 100.0, 0.0, 0.0, 0.0), None);
+        assert_eq!(compute_fly_away_destination(f64::NAN, 0.0, 100.0, 0.0, 0.0, 100.0), None);
+
+        // i_give_contribution
+        assert_eq!(skill_contribution_amount(27), Some(10.0));
+        assert_eq!(skill_contribution_amount(2065), Some(10.0));
+        assert_eq!(skill_contribution_amount(2229), Some(10.0));
+        assert_eq!(skill_contribution_amount(1), None);
+
+        // i_summon_npc
+        assert_eq!(summon_npc_spec(2003), Some((12_774, 1, 120_000)));
+        assert_eq!(summon_npc_spec(2004), Some((12_777, 1, 120_000)));
+        assert_eq!(summon_npc_spec(2137), Some((12_619, 1, 3_600_000)));
+        assert_eq!(summon_npc_spec(2138), Some((12_620, 1, 3_600_000)));
+        assert_eq!(summon_npc_spec(1), None);
+
+        // i_save_position
+        assert!(is_save_position_skill(4108));
+        assert!(is_save_position_skill(4689));
+        assert!(!is_save_position_skill(1092));
+
+        // Unlockable chest kind & Expand Dwarven Craft per-level ticket counts
+        assert!(is_unlockable_chest_kind("Chest"));
+        assert!(is_unlockable_chest_kind("chest"));
+        assert!(!is_unlockable_chest_kind("Monster"));
+        assert!(!is_unlockable_chest_kind("Boss"));
+        assert!(!is_unlockable_chest_kind("Guard"));
+        assert_eq!(skill_learn_item_override(1368, 1), Some((7609, 2_000)));
+        assert_eq!(skill_learn_item_override(1368, 2), Some((7609, 4_000)));
+        assert_eq!(skill_learn_item_override(1368, 3), Some((7609, 6_000)));
+        assert_eq!(skill_learn_item_override(1368, 4), Some((7609, 10_000)));
+        assert_eq!(skill_learn_item_override(1368, 5), Some((7609, 10_000)));
+        assert_eq!(skill_learn_item_override(1368, 6), Some((7609, 10_000)));
+        assert_eq!(skill_learn_item_override(1368, 7), Some((7609, 20_000)));
+        assert_eq!(skill_learn_item_override(1368, 8), Some((7609, 20_000)));
+        assert_eq!(skill_learn_item_override(1368, 9), None);
+        assert_eq!(skill_learn_item_override(3, 1), None);
     }
 }

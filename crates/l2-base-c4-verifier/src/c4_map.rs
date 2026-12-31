@@ -1480,7 +1480,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d4.boats_vehicles",
         domain: DomainId::Domain4,
-        title: "Boats & Vehicles (0x5c/0x5d)",
+        title: "Boats & Vehicles (0x42/0x43/0x5c/0x5d)",
         status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::boats_vehicles"],
         gap_reason: "",

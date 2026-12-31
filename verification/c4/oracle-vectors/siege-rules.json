@@ -1616,7 +1616,7 @@
         "attacker": true,
         "leader": true,
         "level": 4,
-        "distance": 100,
+        "distance": 85,
         "lineOfSight": true,
         "outerDoorOpen": true,
         "requiredInnerOpen": true,
@@ -1641,7 +1641,7 @@
         "attacker": false,
         "leader": true,
         "level": 4,
-        "distance": 100,
+        "distance": 80,
         "lineOfSight": true,
         "outerDoorOpen": true,
         "requiredInnerOpen": true,
@@ -1666,7 +1666,7 @@
         "attacker": true,
         "leader": false,
         "level": 4,
-        "distance": 100,
+        "distance": 80,
         "lineOfSight": true,
         "outerDoorOpen": true,
         "requiredInnerOpen": true,
@@ -1691,7 +1691,32 @@
         "attacker": true,
         "leader": true,
         "level": 3,
-        "distance": 100,
+        "distance": 80,
+        "lineOfSight": true,
+        "outerDoorOpen": true,
+        "requiredInnerOpen": true,
+        "alreadyOwnSeal": false
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "seal-distance-86",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "distance": 86,
         "lineOfSight": true,
         "outerDoorOpen": true,
         "requiredInnerOpen": true,
@@ -1741,7 +1766,7 @@
         "attacker": true,
         "leader": true,
         "level": 4,
-        "distance": 100,
+        "distance": 80,
         "lineOfSight": false,
         "outerDoorOpen": true,
         "requiredInnerOpen": true,
@@ -1766,7 +1791,7 @@
         "attacker": true,
         "leader": true,
         "level": 4,
-        "distance": 100,
+        "distance": 80,
         "lineOfSight": true,
         "outerDoorOpen": false,
         "requiredInnerOpen": true,
@@ -1791,7 +1816,7 @@
         "attacker": true,
         "leader": true,
         "level": 4,
-        "distance": 100,
+        "distance": 80,
         "lineOfSight": true,
         "outerDoorOpen": true,
         "requiredInnerOpen": false,
@@ -1816,7 +1841,7 @@
         "attacker": true,
         "leader": true,
         "level": 4,
-        "distance": 100,
+        "distance": 80,
         "lineOfSight": true,
         "outerDoorOpen": true,
         "requiredInnerOpen": true,
@@ -2300,8 +2325,8 @@
       "arithmetic": "data_census",
       "inputs": {
         "samples": {
-          "gludioServiceDoor": 316500,
-          "gludioOuterDoor": 633000,
+          "gludioServiceDoor": 126600,
+          "gludioOuterDoor": 253200,
           "nonGludioServiceDoorsFrom158250": 0
         },
         "counts": {
@@ -2317,8 +2342,8 @@
       "expected": {
         "doorHpMatches": true,
         "countsMatch": true,
-        "gludioServiceDoor": 316500,
-        "gludioOuterDoor": 633000
+        "gludioServiceDoor": 126600,
+        "gludioOuterDoor": 253200
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -2342,7 +2367,7 @@
           },
           {
             "group": "service",
-            "hp": 316500,
+            "hp": 126600,
             "open": false
           }
         ],

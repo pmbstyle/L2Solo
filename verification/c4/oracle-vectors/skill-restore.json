@@ -1966,13 +1966,13 @@
         "level": 1
       },
       "expected": {
-        "count": 7,
-        "intervalMs": 2000,
-        "amount": 16,
+        "count": 5,
+        "intervalMs": 3000,
+        "amount": 8,
         "amountByLevel": [
           0
         ],
-        "amountAtLevel": 16
+        "amountAtLevel": 8
       },
       "provenance": {
         "method": "data_scan",
@@ -2001,13 +2001,13 @@
         "level": 1
       },
       "expected": {
-        "count": 7,
-        "intervalMs": 2000,
-        "amount": 48,
+        "count": 5,
+        "intervalMs": 3000,
+        "amount": 24,
         "amountByLevel": [
           0
         ],
-        "amountAtLevel": 48
+        "amountAtLevel": 24
       },
       "provenance": {
         "method": "data_scan",
@@ -2036,13 +2036,13 @@
         "level": 1
       },
       "expected": {
-        "count": 7,
-        "intervalMs": 2000,
-        "amount": 100,
+        "count": 5,
+        "intervalMs": 3000,
+        "amount": 50,
         "amountByLevel": [
           0
         ],
-        "amountAtLevel": 100
+        "amountAtLevel": 50
       },
       "provenance": {
         "method": "data_scan",
@@ -2292,6 +2292,52 @@
       }
     },
     {
+      "id": "hot-tick-4787",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 4787,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 15,
+        "intervalMs": 1000,
+        "amount": null,
+        "amountByLevel": [
+          50,
+          86,
+          136,
+          200,
+          282,
+          352,
+          388,
+          405,
+          413,
+          417,
+          416,
+          414
+        ],
+        "amountAtLevel": 50
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
       "id": "hot-tick-4788",
       "ruleId": "skill.hot_mana_hot",
       "arithmetic": "integer+f64",
@@ -2319,41 +2365,6 @@
           388
         ],
         "amountAtLevel": 47
-      },
-      "provenance": {
-        "method": "data_scan",
-        "citationIds": [
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-formulas",
-          "l2solo-js-active-skills-data",
-          "l2solo-js-skill-rules-data",
-          "l2solo-js-toggle-skills",
-          "l2solo-js-effect-ticker",
-          "l2solo-js-backpack",
-          "l2solo-js-item-skills-data",
-          "l2solo-js-charge-lifecycle",
-          "l2solo-js-hit-rules",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "manahot-tick-2003",
-      "ruleId": "skill.hot_mana_hot",
-      "arithmetic": "integer+f64",
-      "inputs": {
-        "skillId": 2003,
-        "kind": "MANA_HOT",
-        "level": 1
-      },
-      "expected": {
-        "count": 4,
-        "intervalMs": 5000,
-        "amount": 1.5,
-        "amountByLevel": [
-          0
-        ],
-        "amountAtLevel": 1.5
       },
       "provenance": {
         "method": "data_scan",
@@ -2558,87 +2569,15 @@
       }
     },
     {
-      "id": "item-skill-65",
+      "id": "item-skill-729",
       "ruleId": "skill.item_skill_use",
       "arithmetic": "integer+boolean",
       "inputs": {
-        "selfId": 65
+        "selfId": 729
       },
       "expected": {
-        "selfId": 65,
-        "skillId": 2001,
-        "level": 1,
-        "consume": true,
-        "handler": null,
-        "foodFor": [],
-        "teleport": null,
-        "npcId": null,
-        "summonType": null,
-        "grade": null
-      },
-      "provenance": {
-        "method": "data_scan",
-        "citationIds": [
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-formulas",
-          "l2solo-js-active-skills-data",
-          "l2solo-js-skill-rules-data",
-          "l2solo-js-toggle-skills",
-          "l2solo-js-effect-ticker",
-          "l2solo-js-backpack",
-          "l2solo-js-item-skills-data",
-          "l2solo-js-charge-lifecycle",
-          "l2solo-js-hit-rules",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "item-skill-725",
-      "ruleId": "skill.item_skill_use",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "selfId": 725
-      },
-      "expected": {
-        "selfId": 725,
-        "skillId": 2002,
-        "level": 1,
-        "consume": true,
-        "handler": null,
-        "foodFor": [],
-        "teleport": null,
-        "npcId": null,
-        "summonType": null,
-        "grade": null
-      },
-      "provenance": {
-        "method": "data_scan",
-        "citationIds": [
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-formulas",
-          "l2solo-js-active-skills-data",
-          "l2solo-js-skill-rules-data",
-          "l2solo-js-toggle-skills",
-          "l2solo-js-effect-ticker",
-          "l2solo-js-backpack",
-          "l2solo-js-item-skills-data",
-          "l2solo-js-charge-lifecycle",
-          "l2solo-js-hit-rules",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "item-skill-726",
-      "ruleId": "skill.item_skill_use",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "selfId": 726
-      },
-      "expected": {
-        "selfId": 726,
-        "skillId": 2003,
+        "selfId": 729,
+        "skillId": 2006,
         "level": 1,
         "consume": true,
         "handler": null,
@@ -2783,42 +2722,6 @@
       "expected": {
         "selfId": 1061,
         "skillId": 2032,
-        "level": 1,
-        "consume": true,
-        "handler": null,
-        "foodFor": [],
-        "teleport": null,
-        "npcId": null,
-        "summonType": null,
-        "grade": null
-      },
-      "provenance": {
-        "method": "data_scan",
-        "citationIds": [
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-formulas",
-          "l2solo-js-active-skills-data",
-          "l2solo-js-skill-rules-data",
-          "l2solo-js-toggle-skills",
-          "l2solo-js-effect-ticker",
-          "l2solo-js-backpack",
-          "l2solo-js-item-skills-data",
-          "l2solo-js-charge-lifecycle",
-          "l2solo-js-hit-rules",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "item-skill-1062",
-      "ruleId": "skill.item_skill_use",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "selfId": 1062
-      },
-      "expected": {
-        "selfId": 1062,
-        "skillId": 2033,
         "level": 1,
         "consume": true,
         "handler": null,
@@ -2997,10 +2900,10 @@
         "audit": "item-skills"
       },
       "expected": {
-        "totalEntries": 431,
+        "totalEntries": 728,
         "sampleFirst": {
-          "selfId": 65,
-          "skillId": 2001,
+          "selfId": 729,
+          "skillId": 2006,
           "level": 1,
           "consume": true,
           "handler": null,
@@ -3011,13 +2914,13 @@
           "grade": null
         },
         "sampleLast": {
-          "selfId": 7619,
-          "skillId": 2213,
-          "level": 21,
+          "selfId": 7806,
+          "skillId": 2228,
+          "level": 9,
           "consume": true,
           "handler": null,
           "foodFor": [],
-          "teleport": "skillCoords",
+          "teleport": null,
           "npcId": null,
           "summonType": null,
           "grade": null
@@ -3047,13 +2950,13 @@
       "inputs": {
         "itemId": 1060,
         "skillId": 2031,
-        "hotTicks": 7
+        "hotTicks": 5
       },
       "expected": {
         "consumed": 1,
-        "hotTickCount": 7,
-        "intervalMs": 2000,
-        "healTotal": 112
+        "hotTickCount": 5,
+        "intervalMs": 3000,
+        "healTotal": 40
       },
       "provenance": {
         "method": "data_scan",

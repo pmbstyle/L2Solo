@@ -64,22 +64,22 @@ def pickupRefusal (slots : Nat) (load : Rat) (limit : Nat) (maxLoad : Rat)
     none
 
 /-- C4 Weight Penalty grade 0..4 on integer load/max_load using the
-cross-multiplied thresholds 50% / 2:3 / 80% / 100%. A zero load or a zero
-(absent) max load yields grade 0. -/
+cross-multiplied thresholds 50% / 333:500 (66.6%) / 80% / 100%. A zero load or
+a zero (absent) max load yields grade 0. -/
 def weightPenaltyGrade (load maxLoad : Nat) : Nat :=
   if maxLoad = 0 ∨ load = 0 then 0
   else if maxLoad ≤ load then 4
   else if 4 * maxLoad ≤ 5 * load then 3
-  else if 2 * maxLoad ≤ 3 * load then 2
+  else if 333 * maxLoad ≤ 500 * load then 2
   else if maxLoad ≤ 2 * load then 1
   else 0
 
-/-- Weight-penalty regeneration multiplier percentage (100/50/50/10/10). -/
+/-- Weight-penalty regeneration multiplier percentage (100/50/50/50/10). -/
 def weightPenaltyRegenPct (grade : Nat) : Nat :=
   match grade with
   | 1 => 50
   | 2 => 50
-  | 3 => 10
+  | 3 => 50
   | 4 => 10
   | _ => 100
 

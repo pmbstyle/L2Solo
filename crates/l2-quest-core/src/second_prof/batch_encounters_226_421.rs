@@ -16,6 +16,13 @@ pub const IDS: &[i32] = &[226, 227, 230, 233, 420, 421];
 // Public Dispatchers
 // =========================================================================
 
+pub fn reward_items(id: i32) -> Vec<i32> {
+    match id {
+        420 => vec![3499, 3912, 4038],
+        _ => Vec::new(),
+    }
+}
+
 pub fn meta(id: i32) -> Option<SecondProfMeta> {
     match id {
         226 => Some(Q226_META),

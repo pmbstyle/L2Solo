@@ -29,6 +29,8 @@ fn step(
         variables,
         preserve_live_vars: false,
         pk: None,
+        promote_class_to: None,
+        grant_noblesse: false,
     }
 }
 
@@ -896,7 +898,7 @@ mod q333 {
         start_npcs: &[SOPHIA],
         kill_npcs: &[
             157, 160, 171, 197, 198, 200, 201, 202, 207, 208, 209, 210, 211, 230, 232, 234, 251,
-            252, 253, 781,
+            252, 253, 781, 5151, 5152,
         ],
         quest_items: &[],
         quest_spawns: &[],
@@ -1513,6 +1515,27 @@ mod q333 {
     ) -> MidQuestOutcome {
         if !ctx.is_started() {
             return MidQuestOutcome::none();
+        }
+        // Special quest champions: Delu Lizardman Headhunter (5151) grants 4 proofs for part 3;
+        // Marsh Stakato Marquess (5152) grants 8 proofs for part 4.
+        if let Some((part, proof_item, qty)) = match npc_id {
+            5151 => Some((3, 3850, 4)),
+            5152 => Some((4, 3851, 8)),
+            _ => None,
+        } {
+            if ctx.get_int("part") != part {
+                return MidQuestOutcome::none();
+            }
+            let mut out = MidQuestOutcome::none();
+            out.apply_step(step(
+                Vec::new(),
+                vec![(proof_item, qty)],
+                0,
+                QuestStatus::Started,
+                ctx.variables.clone(),
+            ));
+            out.sound(SOUND_ITEMGET);
+            return out;
         }
         let Some((wanted, allow, proof_chance, box_chance, proof_item)) = droplist(npc_id) else {
             return MidQuestOutcome::none();

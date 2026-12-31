@@ -341,6 +341,7 @@ fn remove_swept_corpse(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<O
 /// Rolls the NPC's C4 spoil groups with the configured spoil rate and Deep
 /// Blue context, awards the rolls directly to the sweeper's inventory with
 /// pickup ConsoleText + UserInfo/ItemsList refreshes, and removes the corpse.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn land_sweep(
     world_data: &LoadedWorldData,
@@ -349,6 +350,20 @@ pub(super) fn land_sweep(
     conn_id: u64,
     player_id: u32,
     target_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    land_sweep_with_level(world_data, store, state, conn_id, player_id, target_id, 1, outbound);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn land_sweep_with_level(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    target_id: u32,
+    skill_level: i32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     if !validate_sweep_cast_target(state, player_id, target_id) {
@@ -412,6 +427,7 @@ pub(super) fn land_sweep(
             }
         }
         remove_swept_corpse(state, target_id, outbound);
+        apply_sweeper_mp_restore(state, conn_id, player_id, skill_level, npc_level as i32, outbound);
         return;
     }
 
@@ -554,6 +570,70 @@ pub(super) fn land_sweep(
         }
     }
     remove_swept_corpse(state, target_id, outbound);
+    apply_sweeper_mp_restore(state, conn_id, player_id, skill_level, npc_level as i32, outbound);
+}
+
+/// Applies enchanted Sweeper (`42:141..=170`) `i_mp_by_level_self` MP restore
+/// scaled by `caster_level - target_level` via `restore_by_level_self`.
+fn apply_sweeper_mp_restore(
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    skill_level: i32,
+    target_level: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !(141..=170).contains(&skill_level) {
+        return;
+    }
+    let now_ms = state.wall_clock.now_ms();
+    let Some((caster_level, allow_mp)) = state.sessions.get(&conn_id).and_then(|s| {
+        let actor = s.actor.as_ref()?;
+        let imp = super::effects::player_impairments(s, now_ms);
+        Some((actor.level, l2_hot_combat_core::can_change_mp(&imp)))
+    }) else {
+        return;
+    };
+    if !allow_mp {
+        return;
+    }
+    let mp_gain = l2_skills_core::lifecycle::restore_by_level_self(
+        f64::from(skill_level - 140),
+        caster_level,
+        target_level,
+    );
+    if mp_gain <= 0.0 {
+        return;
+    }
+    let Some(snap) = state.hot_world.get_entity(player_id) else {
+        return;
+    };
+    if (snap.flags & FLAG_ALIVE) == 0 {
+        return;
+    }
+    let new_mp = (f64::from(snap.mp) + mp_gain).min(f64::from(snap.max_mp)) as f32;
+    if new_mp <= snap.mp {
+        return;
+    }
+    let _ = state.hot_world.set_vitals(
+        player_id,
+        snap.hp,
+        snap.max_hp,
+        new_mp,
+        snap.max_mp,
+        snap.cp,
+        snap.max_cp,
+    );
+    let status = build_vitals_status_update(
+        player_id as i32,
+        f64::from(snap.hp),
+        f64::from(snap.max_hp),
+        f64::from(new_mp),
+        f64::from(snap.max_mp),
+        f64::from(snap.cp),
+        f64::from(snap.max_cp),
+    );
+    queue_send(&mut state.sessions, conn_id, &status, outbound);
 }
 
 #[cfg(test)]
@@ -676,6 +756,7 @@ mod tests {
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
+            passive_abnormal_mods: Default::default(),
         }
     }
 
@@ -1727,5 +1808,102 @@ mod tests {
                 "pending already-held stackable must not consume an extra slot at 79/80"
             );
         }
+    }
+
+    #[test]
+    fn enchanted_sweeper_restores_mp_scaled_by_level_gap() {
+        let mut f = spoil_fixture(1, 100.0, false);
+        let p1 = f.player_id;
+        let p1_id = i64::from(p1);
+        let mob = f.mob_id;
+        let insert_corpse = |state: &mut WorldState, mob_id: u32, level: i32| {
+            let mut template = test_mob(MOB_SELF_ID, level, 100.0);
+            template.self_id = MOB_SELF_ID;
+            let template = Arc::new(template);
+            state.npc_world.npcs.insert(
+                mob_id,
+                super::super::npc_world::NpcInstance {
+                    id: mob_id,
+                    template: Arc::clone(&template),
+                    blueprint: Some(Arc::new(super::super::npc_world::SpawnBlueprint {
+                        template,
+                        fixed_coord: None,
+                        bounds: Arc::from([]),
+                        respawn_sec: 10,
+                        bias_sec: 0,
+                        period: SpawnPeriod::Always,
+                        aggro_radius: 0.0,
+                        clan_name: Arc::from(""),
+                        help_radius: 0.0,
+                        has_spoils: true,
+                    })),
+                    head: 0,
+                    dead: true,
+                    state_run: false,
+                    state_attack: false,
+                    show_summon_animation: false,
+                    combat: None,
+                    spoil: Some(NpcSpoilState {
+                        spoiled: true,
+                        swept: false,
+                        spoiler_id: p1_id,
+                        spoiled_at_ms: state.wall_clock.now_ms(),
+                    }),
+                    sown: None,
+                    home_x: MOB_X,
+                    home_y: PLAYER_Y as i32,
+                    home_z: PLAYER_Z as i32,
+                },
+            );
+            let _ = state.hot_world.upsert_entity(EntitySpec {
+                entity_id: mob_id,
+                flags: 0,
+                hp: 0.0,
+                max_hp: 100.0,
+                mp: 0.0,
+                max_mp: 44.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: MOB_X as f32,
+                y: PLAYER_Y,
+                z: PLAYER_Z,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            });
+        };
+        // Set persisted caster level to 50 so stat refresh keeps a high max_mp cap,
+        // and verify enchanted Sweeper (42:155) grants +15 MP at level diff 0.
+        f.store.lock().unwrap().record_experience(p1_id, 50, 0, 0, true).unwrap();
+        f.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 50;
+        let _ = f.state.hot_world.set_vitals(p1, 500.0, 500.0, 100.0, 500.0, 0.0, 0.0);
+        insert_corpse(&mut f.state, mob, 50);
+        let mut out = Vec::new();
+        land_sweep_with_level(&f.world_data, &f.store, &mut f.state, 1, p1, mob, 155, &mut out);
+        let mp_after_full = f.state.hot_world.get_entity(p1).unwrap().mp;
+        assert_eq!(mp_after_full, 115.0);
+
+        // Negative control: unenchanted sweep (level 1) and out-of-range level (171) grant 0 MP.
+        let mob2 = 999_200;
+        insert_corpse(&mut f.state, mob2, 50);
+        land_sweep_with_level(&f.world_data, &f.store, &mut f.state, 1, p1, mob2, 1, &mut out);
+        assert_eq!(f.state.hot_world.get_entity(p1).unwrap().mp, 115.0);
+        let mob_hi = 999_202;
+        insert_corpse(&mut f.state, mob_hi, 50);
+        land_sweep_with_level(&f.world_data, &f.store, &mut f.state, 1, p1, mob_hi, 171, &mut out);
+        assert_eq!(f.state.hot_world.get_entity(p1).unwrap().mp, 115.0);
+
+        // Level-gap attenuation: caster 55 vs target 50 -> 50% of 15 => floor(7.5) = 7 MP.
+        let mob3 = 999_201;
+        f.store.lock().unwrap().record_experience(p1_id, 55, 0, 0, true).unwrap();
+        f.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 55;
+        let _ = f.state.hot_world.set_vitals(p1, 500.0, 500.0, 115.0, 500.0, 0.0, 0.0);
+        insert_corpse(&mut f.state, mob3, 50);
+        land_sweep_with_level(&f.world_data, &f.store, &mut f.state, 1, p1, mob3, 155, &mut out);
+        assert_eq!(f.state.hot_world.get_entity(p1).unwrap().mp, 122.0);
     }
 }

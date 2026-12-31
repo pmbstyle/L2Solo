@@ -5,21 +5,26 @@
 //! - ZERO SQL `INSERT`/`UPDATE`/`DELETE` writes (read-only via `open_db_readonly`)
 //! - Bounds-checked decoders and explicit error propagation (zero panics)
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::oracles::{
     open_db_readonly, oracle_base_ini_content, oracle_env, oracle_env_with_geodata, OracleConfig,
     OracleCtx,
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
-use crate::smokes::{dist_2d, select_target, wait_for_mob};
+use crate::smokes::{dist_2d, select_target};
 use crate::wire_client::{
-    decode_items_list, decode_npc_html_message, decode_npc_info_header, decode_purchase_list,
-    decode_status_update, decode_teleport_to_location, decode_user_info, C4WireClient,
-    ItemListEntry, NpcInfoHeader, UserInfoPacket,
+    decode_die, decode_items_list, decode_npc_html_message, decode_npc_info,
+    decode_npc_info_header, decode_purchase_list, decode_speak, decode_status_update,
+    decode_teleport_to_location, decode_user_info, C4WireClient, ItemListEntry, NpcInfoHeader,
+    NpcInfoPacket, UserInfoPacket,
 };
+
+pub(crate) const FISHING_AMBUSH_MSG: &str =
+    "You have reeled in a monster instead of a peaceful catch!";
+pub(crate) const FISHING_AMBUSH_MAX_ATTEMPTS: usize = 5;
 
 pub(crate) const TRACKING_ISSUE: &str = "TON14/L2Solo#492";
 pub(crate) const ATTR_CUR_HP: i32 = 9;
@@ -184,6 +189,31 @@ pub(crate) fn admin_full_buff(client: &mut C4WireClient, timeout: Duration) -> R
     Ok(())
 }
 
+/// Restores the current character's MP to `max_mp` via `.admin` (`admin-restore-mp`).
+/// Test-fixture setup only; never substitutes for or weakens the skill under test.
+pub(crate) fn admin_restore_mp(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    timeout: Duration,
+) -> Result<u32, String> {
+    open_admin_panel(client, timeout)?;
+    let seq = client.next_seq();
+    client.bypass("admin-restore-mp")?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x0e)
+                && crate::wire_client::decode_status_update(&p.body)
+                    .is_ok_and(|su| su.object_id == actor_id && su.attrs.iter().any(|&(a, _)| a == 0x0b))
+        })
+        .map_err(|e| format!("admin-restore-mp wait StatusUpdate: {e}"))?;
+    let su = crate::wire_client::decode_status_update(&pkt.body)
+        .map_err(|e| format!("decode StatusUpdate: {e}"))?;
+    su.attrs
+        .iter()
+        .find_map(|&(a, v)| (a == 0x0b).then_some(v))
+        .ok_or_else(|| "admin-restore-mp StatusUpdate missing MP attr 0x0b".to_string())
+}
+
 /// Spawns a real NPC template via `.admin` panel (`admin-spawn`) and waits for its `NpcInfo (0x16)`.
 pub(crate) fn admin_spawn_npc(
     client: &mut C4WireClient,
@@ -225,7 +255,18 @@ pub(crate) fn admin_teleport_and_appear(
             p.opcode == Some(0x28)
                 && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == actor_id)
         })
-        .map_err(|e| format!("admin-teleport ({x},{y},{z}) wait 0x28: {e}"))?;
+        .map_err(|e| {
+            let ops: Vec<String> = client
+                .packets_from(seq)
+                .filter_map(|p| p.opcode.map(|op| format!("0x{op:02x}")))
+                .collect();
+            let died = client.packet_log().iter().rev().any(|p| {
+                p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == actor_id
+            });
+            format!("admin-teleport ({x},{y},{z}) wait 0x28: {e} (actor_id={actor_id} died={died} observed_ops={ops:?})")
+        })?;
     let tp = decode_teleport_to_location(&tp_pkt.body)
         .map_err(|e| format!("decode TeleportToLocation: {e}"))?;
     if dist_2d(tp.x, tp.y, x, y) > 100.0 {
@@ -291,10 +332,44 @@ pub(crate) fn talk_to_npc_at(
     spot: (i32, i32, i32),
     timeout: Duration,
 ) -> Result<(i32, String), String> {
-    let _since_tp = admin_teleport_and_appear(client, spot.0, spot.1, spot.2, timeout)?;
-    let empty = HashSet::new();
-    let npc = wait_for_mob(client, template_id, false, &empty, 2500.0, timeout)
-        .map_err(|e| format!("wait for NPC {template_id} at {spot:?}: {e}"))?;
+    let since_tp = admin_teleport_and_appear(client, spot.0, spot.1, spot.2, timeout)?;
+    let deadline = Instant::now() + timeout;
+    let npc = loop {
+        let dead: HashSet<i32> = client
+            .packets_from(since_tp)
+            .filter_map(|p| {
+                (p.opcode == Some(0x06) && p.body.len() >= 5)
+                    .then(|| i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]))
+            })
+            .collect();
+        let (ax, ay, _) = client.actor_loc();
+        let mut seen: HashMap<i32, (NpcInfoHeader, f64)> = HashMap::new();
+        for pkt in client.packets_from(since_tp) {
+            if pkt.opcode == Some(0x16)
+                && let Ok(info) = decode_npc_info_header(&pkt.body)
+                && info.template_id == template_id
+                && !dead.contains(&info.object_id)
+            {
+                let d = dist_2d(info.x, info.y, ax, ay);
+                if d <= 2500.0 {
+                    seen.insert(info.object_id, (info, d));
+                }
+            }
+        }
+        if let Some((best, _)) = seen
+            .into_values()
+            .min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.object_id.cmp(&b.0.object_id)))
+        {
+            break best;
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "wait for NPC {template_id} at {spot:?}: no fresh NpcInfo(0x16) within 2500 units of {:?}",
+                client.actor_loc()
+            ));
+        }
+        let _ = client.poll_packet(Duration::from_millis(120));
+    };
     select_target(client, npc.object_id, npc.x, npc.y, npc.z, timeout)
         .map_err(|e| format!("select NPC {template_id}: {e}"))?;
     let seq = client.next_seq();
@@ -631,5 +706,170 @@ pub(crate) fn finalize_harness(ctx: &mut OracleCtx, mut harness: ServerHarness) 
     let status = harness.stop_keep_db();
     if !status.clean {
         ctx.server_log_tail = Some(status.log_full);
+    }
+}
+
+/// Returns `true` when `(npc_id, dead)` identifies a live C4 fishing ambush monster (`13245..=13252`).
+pub(crate) fn is_live_fishing_ambush_npc(npc_id: i32, dead: bool) -> bool {
+    let base_id = if npc_id >= 1_000_000 {
+        npc_id - 1_000_000
+    } else {
+        npc_id
+    };
+    !dead && (13_245..=13_252).contains(&base_id)
+}
+
+/// Verifies that a fishing `win=false` after `fish_hp == 0` was caused by the intentional 5% C4
+/// fishing monster ambush since `since_seq`: exact Speak message, live `13245..=13252` NpcInfo,
+/// and unchanged extractable fish count.
+pub(crate) fn verify_fishing_ambush_since(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    fish_before: i64,
+    fish_after: i64,
+) -> Result<NpcInfoPacket, String> {
+    client.pump(Duration::from_millis(300));
+    let saw_ambush_msg = client.packets_from(since_seq).any(|p| {
+        p.opcode == Some(0x4a) && decode_speak(&p.body).is_ok_and(|s| s.text == FISHING_AMBUSH_MSG)
+    });
+    let ambush_mob = client
+        .packets_from(since_seq)
+        .filter(|p| p.opcode == Some(0x16))
+        .filter_map(|p| decode_npc_info(&p.body).ok())
+        .find(|n| is_live_fishing_ambush_npc(n.npc_id, n.dead));
+    if !saw_ambush_msg || fish_after != fish_before {
+        return Err(format!(
+            "fishing catch returned win=false without verified monster ambush: ambush_msg={saw_ambush_msg} ambush_mob={ambush_mob:?} fish={fish_before}->{fish_after}"
+        ));
+    }
+    ambush_mob.ok_or_else(|| {
+        format!(
+            "fishing catch returned win=false without live ambush monster (13245..=13252) in NpcInfo(0x16): ambush_msg={saw_ambush_msg} fish={fish_before}->{fish_after}"
+        )
+    })
+}
+
+/// Picks a non-rod weapon object ID from `items` to clear a fishing ambush monster, preferring
+/// starter weapon `1` before falling back to any right-hand or two-hand non-rod weapon.
+pub(crate) fn find_non_rod_weapon_oid(items: &[ItemListEntry]) -> Option<i32> {
+    items
+        .iter()
+        .find(|i| i.item_id == 1)
+        .or_else(|| {
+            items.iter().find(|i| {
+                (i.body_part == (1u32 << 7) || i.body_part == (1u32 << 14))
+                    && !(6529..=6534).contains(&i.item_id)
+            })
+        })
+        .map(|i| i.object_id)
+}
+
+/// Kills a fishing ambush monster WITHOUT picking up drops, then re-equips `rod_oid` and verifies
+/// it in `ItemsList (0x1b)`.
+pub(crate) fn clear_fishing_ambush_monster(
+    client: &mut C4WireClient,
+    mob: &NpcInfoPacket,
+    combat_weapon_oid: i32,
+    rod_oid: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    if combat_weapon_oid == rod_oid {
+        return Err(format!(
+            "refusing to clear fishing ambush monster with rod object_id={rod_oid} as combat weapon"
+        ));
+    }
+    let seq_eq_wpn = client.next_seq();
+    client.use_item(combat_weapon_oid)?;
+    let wpn_pkt = client
+        .wait_packet(seq_eq_wpn, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("equip combat weapon ({combat_weapon_oid}) for ambush cleanup missing 0x1b: {e}"))?;
+    let wpn_inv = decode_items_list(&wpn_pkt.body)
+        .map_err(|e| format!("decode ItemsList after ambush weapon equip: {e}"))?;
+    if !wpn_inv
+        .items
+        .iter()
+        .any(|i| i.object_id == combat_weapon_oid && i.equipped)
+    {
+        return Err(format!(
+            "combat weapon ({combat_weapon_oid}) did not equip for ambush cleanup"
+        ));
+    }
+
+    let seq = client.next_seq();
+    let my_id = client.actor_id().unwrap_or(0);
+    select_target(client, mob.object_id, mob.x, mob.y, mob.z, Duration::from_secs(5))?;
+    let mut died = false;
+    let mut actor_died = false;
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let mut sends = 0usize;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < deadline {
+        if last_send.elapsed() >= Duration::from_millis(1100) {
+            client.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
+            last_send = Instant::now();
+            sends += 1;
+        }
+        let _ = client.poll_packet(Duration::from_millis(150));
+        if client
+            .packets_from(seq)
+            .any(|p| p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == mob.object_id))
+        {
+            died = true;
+            break;
+        }
+        if my_id != 0
+            && client
+                .packets_from(seq)
+                .any(|p| p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == my_id))
+        {
+            actor_died = true;
+            break;
+        }
+    }
+    if !died {
+        let reason = if actor_died {
+            "actor died before fishing ambush monster"
+        } else {
+            "fishing ambush monster did not die before timeout"
+        };
+        return Err(format!(
+            "{reason}: mob={} npc_id={} @({},{},{}) my_id={my_id} sends={sends}",
+            mob.object_id, mob.npc_id, mob.x, mob.y, mob.z
+        ));
+    }
+    // Intentionally leave all ambush drops on the ground so looted shots/lures never skew assertions.
+    client.pump(Duration::from_millis(350));
+
+    let seq_rerod = client.next_seq();
+    client.use_item(rod_oid)?;
+    let rerod_pkt = client
+        .wait_packet(seq_rerod, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("re-equip fishing rod ({rod_oid}) after ambush missing 0x1b: {e}"))?;
+    let rerod_inv = decode_items_list(&rerod_pkt.body)
+        .map_err(|e| format!("decode ItemsList after ambush rod re-equip: {e}"))?;
+    if !rerod_inv.items.iter().any(|i| i.object_id == rod_oid && i.equipped) {
+        return Err(format!(
+            "fishing rod ({rod_oid}) was not re-equipped after ambush cleanup"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_live_fishing_ambush_npc;
+
+    #[test]
+    fn fishing_ambush_npc_filter_matches_live_c4_range_only() {
+        assert!(is_live_fishing_ambush_npc(13_245, false));
+        assert!(is_live_fishing_ambush_npc(13_252, false));
+        assert!(is_live_fishing_ambush_npc(1_013_245, false));
+        assert!(is_live_fishing_ambush_npc(1_013_252, false));
+        assert!(!is_live_fishing_ambush_npc(13_244, false));
+        assert!(!is_live_fishing_ambush_npc(13_253, false));
+        assert!(!is_live_fishing_ambush_npc(1_013_244, false));
+        assert!(!is_live_fishing_ambush_npc(1_013_253, false));
+        assert!(!is_live_fishing_ambush_npc(13_245, true));
+        assert!(!is_live_fishing_ambush_npc(1_013_246, true));
     }
 }

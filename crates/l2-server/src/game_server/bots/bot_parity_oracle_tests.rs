@@ -116,6 +116,7 @@ fn seed_bot_with_stats(
         character_name: name,
         level: 40,
         class_id: 56,
+        pvp: 0,
         exp: 15_422_851,
         sp: 100_000,
         adena: 50_000,

@@ -248,6 +248,16 @@ fn finite_or_zero(value: f64) -> f64 {
 /// JS `+Infinity` would be a non-integer `Infinity` result). The cooldown is
 /// still set.
 pub fn evaluate_fall(input: &FallInput) -> FallOutcome {
+    evaluate_fall_with_area_damage(input, 1.0, 0.0)
+}
+
+/// Evaluates C4 fall damage with separate `p_area_damage` modifiers (`mul`, `diff`)
+/// applied after `fall_add`/`fall_mul`: `floor(max(0, base_with_fall * mul + diff))`.
+pub fn evaluate_fall_with_area_damage(
+    input: &FallInput,
+    area_damage_mul: f64,
+    area_damage_diff: f64,
+) -> FallOutcome {
     if input.dead || input.flying {
         return FallOutcome::Inactive;
     }
@@ -265,7 +275,10 @@ pub fn evaluate_fall(input: &FallInput) -> FallOutcome {
     // positive damage and no SystemMessage, while the 10 s cooldown still
     // starts on the qualifying drop.
     let scaled = if input.fall_add.is_finite() && input.fall_mul.is_finite() {
-        (base_damage + input.fall_add).max(0.0) * input.fall_mul
+        let with_fall = (base_damage + input.fall_add).max(0.0) * input.fall_mul;
+        let mul = if area_damage_mul.is_finite() { area_damage_mul } else { 1.0 };
+        let diff = if area_damage_diff.is_finite() { area_damage_diff } else { 0.0 };
+        (with_fall * mul + diff).max(0.0)
     } else {
         f64::NAN
     };
@@ -744,6 +757,43 @@ mod tests {
                 hp_after: 0.0,
                 system_message_296: true,
                 cooldown_until_ms: 11_000,
+            }
+        );
+    }
+
+    #[test]
+    fn evaluate_fall_with_area_damage_applies_mul_before_diff() {
+        // Drop of 500 on 200 max_hp -> base_damage = 100.0.
+        // p_area_damage: 100.0 * 0.6 - 30.0 = 30.0 (NOT (100 - 30) * 0.6 = 42.0).
+        let input = FallInput {
+            previous_z: 0,
+            next_z: -500,
+            max_hp: 200.0,
+            current_hp: 200.0,
+            fall_add: 0.0,
+            fall_mul: 1.0,
+            has_geodata: true,
+            dead: false,
+            flying: false,
+            falling_until_ms: 0,
+            now_ms: 1_000,
+        };
+        assert_eq!(
+            evaluate_fall_with_area_damage(&input, 0.6, -30.0),
+            FallOutcome::Fall {
+                damage: 30,
+                hp_after: 170.0,
+                system_message_296: true,
+                cooldown_until_ms: 1_000 + FALLING_VALIDATION_DELAY_MS,
+            }
+        );
+        assert_eq!(
+            evaluate_fall_with_area_damage(&input, f64::NAN, f64::INFINITY),
+            FallOutcome::Fall {
+                damage: 100,
+                hp_after: 100.0,
+                system_message_296: true,
+                cooldown_until_ms: 1_000 + FALLING_VALIDATION_DELAY_MS,
             }
         );
     }

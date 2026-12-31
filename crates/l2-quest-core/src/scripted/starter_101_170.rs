@@ -56,6 +56,22 @@ fn give_echo_crystals(out: &mut ScriptedOutcome) {
     }
 }
 
+pub fn reward_items(id: i32) -> Vec<i32> {
+    let mut items: Vec<i32> = match id {
+        101 => vec![738, 1060],
+        102 => vec![743, 744, 1060, 1835, 2509],
+        103 => vec![975, 1060, 1835, 2509],
+        104 => vec![747, 1060, 1835, 2509],
+        105 => vec![754, 981, 1060, 1835, 2509],
+        106 => vec![989, 1060, 1835, 2509],
+        107 => vec![57, 1060, 1510],
+        108 => vec![1060, 1511],
+        _ => return Vec::new(),
+    };
+    items.extend_from_slice(&ECHO_CRYSTALS);
+    items
+}
+
 pub fn meta(id: i32) -> Option<ScriptedMeta> {
     match id {
         101 => Some(ScriptedMeta {
@@ -920,7 +936,7 @@ fn q103_step(ctx: &ScriptedContext, step: &Q103Step) -> ScriptedOutcome {
 }
 
 fn q103_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
-    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 2 || ctx.level < 11 {
+    if event != "start" || ctx.is_started() || ctx.is_completed() || ctx.race != 2 || ctx.level < 10 {
         return ScriptedOutcome::none();
     }
     let mut out = ScriptedOutcome::none();
@@ -936,14 +952,14 @@ fn q103_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         return already_completed();
     }
     if !ctx.is_started() {
-        return ScriptedOutcome::html_only(if npc_id == 7307 && ctx.race == 2 && ctx.level >= 11 {
+        return ScriptedOutcome::html_only(if npc_id == 7307 && ctx.race == 2 && ctx.level >= 10 {
             page(
                 "Karrod",
                 "Will you aid the craftsman?",
                 &link(103, "start", "Accept."),
             )
         } else {
-            page("Karrod", "Only level 11 dark elves may help.", "")
+            page("Karrod", "Only level 10 dark elves may help.", "")
         });
     }
     match (npc_id, ctx.cond()) {
@@ -1204,7 +1220,9 @@ fn q105_on_talk(ctx: &ScriptedContext, rng: &mut impl FnMut() -> f64) -> Scripte
             out.take_all(z);
         }
         let mage = is_spellcaster(ctx.class_id);
-        out.give(if mage { 754 } else { 981 }, 1);
+        out.give(if mage { 754 } else { 981 }, 1)
+            .give(1060, 100)
+            .give(if mage { 2509 } else { 1835 }, if mage { 500 } else { 1000 });
         give_echo_crystals(&mut out);
         // Note: `ActorModel` does not define `isNewbie()`, so `a.isNewbie?.()` is always falsy.
         out.sound(SOUND_FINISH).exit(false);
@@ -1381,20 +1399,24 @@ fn q107_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
         return out.with_html(page("Parugon", "Find Baranka's messenger.", ""));
     }
     if npc_id == 7568 && (c == 3 || c == 5) {
-        let (letter, old_order, new_order, label) = if c == 3 {
-            (1557, 1553, 1554, "Letter to Human")
+        let (letter, old_order, new_order, adena, label) = if c == 3 {
+            (1557, 1553, 1554, 100, "Letter to Human")
         } else {
-            (1556, 1554, 1555, "Letter to Dark Elf")
+            (1556, 1554, 1555, 200, "Letter to Dark Elf")
         };
-        out.take_qty_or_html(
-            letter,
-            -1,
-            page("Hatos", &format!("You do not have the {label}."), ""),
-        )
-        .take_all(old_order)
-        .give(new_order, 1)
-        .set_cond(c.saturating_add(1))
-        .sound(SOUND_MIDDLE);
+        if !ctx.has(letter) {
+            return ScriptedOutcome::html_only(page(
+                "Hatos",
+                &format!("You do not have the {label}."),
+                "",
+            ));
+        }
+        out.take_all(letter)
+            .take_all(old_order)
+            .reward_adena(adena)
+            .give(new_order, 1)
+            .set_cond(c.saturating_add(1))
+            .sound(SOUND_MIDDLE);
         return out.with_html(page("Hatos", "The next target awaits.", ""));
     }
     if npc_id == 7568 && c == 7 {
@@ -2936,4 +2958,76 @@ fn q170_on_kill(ctx: &ScriptedContext) -> ScriptedOutcome {
         out.give(1046, 1).set_cond(2).sound(SOUND_MIDDLE);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scripted::{QuestAction, TakeFail};
+
+    fn give_qty(out: &ScriptedOutcome, item_id: i32) -> i64 {
+        out.actions
+            .iter()
+            .filter_map(|a| match a {
+                QuestAction::GiveItem {
+                    item_id: id,
+                    amount,
+                } if *id == item_id => Some(*amount),
+                _ => None,
+            })
+            .sum()
+    }
+
+    #[test]
+    fn q105_reward_grants_potions_and_shots_by_archetype() {
+        let mut rng = || 0.0;
+        let mut fighter = ScriptedContext {
+            status: QuestStatus::Started,
+            class_id: 18, // Elven Fighter
+            ..Default::default()
+        };
+        fighter.variables.insert("cond".to_owned(), 4);
+        fighter.item_counts.insert(1845, 1);
+
+        let f_out = q105_on_talk(&fighter, &mut rng);
+        assert_eq!(give_qty(&f_out, 981), 1);
+        assert_eq!(give_qty(&f_out, 1060), 100);
+        assert_eq!(give_qty(&f_out, 1835), 1000);
+        assert_eq!(give_qty(&f_out, 2509), 0);
+        for echo in ECHO_CRYSTALS {
+            assert_eq!(give_qty(&f_out, echo), 10);
+        }
+
+        let mut mage = fighter.clone();
+        mage.class_id = 25; // Elven Mystic
+        let m_out = q105_on_talk(&mage, &mut rng);
+        assert_eq!(give_qty(&m_out, 754), 1);
+        assert_eq!(give_qty(&m_out, 1060), 100);
+        assert_eq!(give_qty(&m_out, 2509), 500);
+        assert_eq!(give_qty(&m_out, 1835), 0);
+        for echo in ECHO_CRYSTALS {
+            assert_eq!(give_qty(&m_out, echo), 10);
+        }
+
+        // Negative control: cond != 4 does not emit completion rewards.
+        let mut early = fighter;
+        early.variables.insert("cond".to_owned(), 3);
+        let bad = q105_on_talk(&early, &mut rng);
+        assert!(bad.actions.is_empty());
+        assert_eq!(give_qty(&bad, 1060), 0);
+
+        // Negative control: cond == 4 guards 1845 with AbortHtml before granting rewards.
+        let mut missing_torque = early;
+        missing_torque.variables.insert("cond".to_owned(), 4);
+        missing_torque.item_counts.clear();
+        let guarded = q105_on_talk(&missing_torque, &mut rng);
+        assert!(matches!(
+            guarded.actions.first(),
+            Some(QuestAction::TakeItem {
+                item_id: 1845,
+                on_fail: TakeFail::AbortHtml(_),
+                ..
+            })
+        ));
+    }
 }

@@ -42,7 +42,7 @@
       "expected": {
         "award": 240,
         "minKarma": 240,
-        "maxKarma": 10000
+        "maxKarma": 14400
       },
       "provenance": {
         "method": "reference_formula",
@@ -73,9 +73,9 @@
         "victimLevel": 10
       },
       "expected": {
-        "award": 240,
+        "award": 360,
         "minKarma": 240,
-        "maxKarma": 10000
+        "maxKarma": 14400
       },
       "provenance": {
         "method": "reference_formula",
@@ -106,9 +106,9 @@
         "victimLevel": 10
       },
       "expected": {
-        "award": 240,
+        "award": 480,
         "minKarma": 240,
-        "maxKarma": 10000
+        "maxKarma": 14400
       },
       "provenance": {
         "method": "reference_formula",
@@ -139,9 +139,9 @@
         "victimLevel": 10
       },
       "expected": {
-        "award": 480,
+        "award": 720,
         "minKarma": 240,
-        "maxKarma": 10000
+        "maxKarma": 14400
       },
       "provenance": {
         "method": "reference_formula",
@@ -172,9 +172,9 @@
         "victimLevel": 10
       },
       "expected": {
-        "award": 1200,
+        "award": 240,
         "minKarma": 240,
-        "maxKarma": 10000
+        "maxKarma": 14400
       },
       "provenance": {
         "method": "reference_formula",
@@ -207,7 +207,7 @@
       "expected": {
         "award": 240,
         "minKarma": 240,
-        "maxKarma": 10000
+        "maxKarma": 14400
       },
       "provenance": {
         "method": "reference_formula",
@@ -238,9 +238,9 @@
         "victimLevel": 1
       },
       "expected": {
-        "award": 10000,
+        "award": 12060,
         "minKarma": 240,
-        "maxKarma": 10000
+        "maxKarma": 14400
       },
       "provenance": {
         "method": "reference_formula",
@@ -273,7 +273,7 @@
       "expected": {
         "award": 240,
         "minKarma": 240,
-        "maxKarma": 10000
+        "maxKarma": 14400
       },
       "provenance": {
         "method": "reference_formula",
@@ -568,7 +568,7 @@
       },
       "expected": {
         "after": 20000,
-        "perAwardCap": 10000,
+        "perAwardCap": 14400,
         "deathKeeps": 10000
       },
       "provenance": {
@@ -601,7 +601,7 @@
       },
       "expected": {
         "after": 2147483647,
-        "perAwardCap": 10000,
+        "perAwardCap": 14400,
         "deathKeeps": 2147483646
       },
       "provenance": {
@@ -634,7 +634,7 @@
       },
       "expected": {
         "after": 480,
-        "perAwardCap": 10000,
+        "perAwardCap": 14400,
         "deathKeeps": 240
       },
       "provenance": {
@@ -667,7 +667,7 @@
       },
       "expected": {
         "after": 500,
-        "perAwardCap": 10000,
+        "perAwardCap": 14400,
         "deathKeeps": 500
       },
       "provenance": {

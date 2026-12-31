@@ -92,7 +92,10 @@ theorem weightPenaltyGrade_known_values :
     weightPenaltyGrade 0 100 = 0 ∧
       weightPenaltyGrade 49 100 = 0 ∧
       weightPenaltyGrade 50 100 = 1 ∧
-      weightPenaltyGrade 66 100 = 1 ∧
+      weightPenaltyGrade 665 1000 = 1 ∧
+      weightPenaltyGrade 666 1000 = 2 ∧
+      weightPenaltyGrade 45953 69000 = 1 ∧
+      weightPenaltyGrade 45954 69000 = 2 ∧
       weightPenaltyGrade 67 100 = 2 ∧
       weightPenaltyGrade 79 100 = 2 ∧
       weightPenaltyGrade 80 100 = 3 ∧
@@ -118,7 +121,7 @@ theorem weightPenaltyRegenPct_known_values :
     weightPenaltyRegenPct 0 = 100 ∧
       weightPenaltyRegenPct 1 = 50 ∧
       weightPenaltyRegenPct 2 = 50 ∧
-      weightPenaltyRegenPct 3 = 10 ∧
+      weightPenaltyRegenPct 3 = 50 ∧
       weightPenaltyRegenPct 4 = 10 := by decide
 
 theorem weightPenaltyRegenPct_le_hundred (grade : Nat) :

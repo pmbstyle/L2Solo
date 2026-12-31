@@ -65,7 +65,9 @@ fn build_definitions() -> Vec<DeclarativeQuestDef> {
                     DropDef::simple(93, Some(1085), 0.5),
                     DropDef::simple(96, Some(1085), 0.5),
                     DropDef::simple(98, Some(1085), 0.5),
+                    DropDef::simple(132, Some(1086), 0.5),
                     DropDef::simple(342, Some(1086), 0.2),
+                    DropDef::simple(343, Some(1086), 0.4),
                 ];
                 st
             }],

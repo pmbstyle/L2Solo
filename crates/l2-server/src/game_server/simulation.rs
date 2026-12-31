@@ -157,8 +157,12 @@ pub(super) struct WorldSim {
     pub parties: super::party::PartyRegistry,
     /// Active Dimensional Rift room registry (runtime-only).
     pub rift: super::rift::RiftState,
+    /// Active Four Sepulchers wing run registry (runtime-only).
+    pub sepulchers: super::sepulchers::SepulcherState,
     /// Scheduled C4 boats & ferries (Layer 1, runtime-only).
     pub vehicles: super::vehicles::VehicleManager,
+    /// Scheduled C4 Monster Derby Track state (Layer 1, runtime-only).
+    pub monrace: super::monrace::MonRaceManager,
     /// Active persisted player clan wars `(attacker_clan_id, defender_clan_id)`.
     pub player_clan_wars: std::collections::HashSet<(i64, i64)>,
     pub next_clan_hall_tick_ms: i64,
@@ -206,7 +210,9 @@ impl WorldSim {
             epoch_origin_ms,
             parties: Default::default(),
             rift: Default::default(),
+            sepulchers: Default::default(),
             vehicles: Default::default(),
+            monrace: Default::default(),
             player_clan_wars: std::collections::HashSet::new(),
             next_clan_hall_tick_ms: 0,
             clan_hall_regen_zones: std::collections::HashMap::new(),

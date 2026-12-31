@@ -70,17 +70,22 @@ pub fn calc_dex_mod(dex: f64) -> f64 {
     base_stat_mod_f64(STAT_DEX, rounded)
 }
 
-/// Exact `ColdCombatProfile.expectedHitChance(accuracy, evasion)` (`Formulas.hitChance`).
+/// Expected C4 neutral-context hit probability in `[0.30, 0.98]`
+/// (front facing, flat elevation; non-finite inputs yield `1.0`).
 #[inline]
 pub fn expected_hit_chance(accuracy: f64, evasion: f64) -> f64 {
     if !accuracy.is_finite() || !evasion.is_finite() {
         return 1.0;
     }
-    let chance = (80.0 + 2.0 * (accuracy - evasion)) * 10.0;
-    if chance >= 0.0 && chance <= (u64::MAX as f64) && chance.fract() == 0.0 {
-        return (clamp_hit_chance_permille(chance as u64) as f64) / 1000.0;
+    let d = ((evasion - 23.595812471552115 - accuracy) * -26811.9).max(0.0);
+    let raw_permille = (d.cbrt() + 5.0) * 10.0;
+    if raw_permille <= 0.0 || raw_permille.is_nan() {
+        return (clamp_hit_chance_permille(0) as f64) / 1000.0;
     }
-    js_max(200.0, js_min(980.0, chance)) / 1000.0
+    if raw_permille <= (u64::MAX as f64) && raw_permille.fract() == 0.0 {
+        return (clamp_hit_chance_permille(raw_permille as u64) as f64) / 1000.0;
+    }
+    js_max(300.0, js_min(980.0, raw_permille)) / 1000.0
 }
 
 /// Exact `Formulas.calcMagicSuccessRate`, returning percent in `[1, 99]`.
@@ -2176,9 +2181,19 @@ mod tests {
         assert!((calc_dex_mod(20.0) - 1.01).abs() < 1e-12);
         assert!((calc_dex_mod(21.0) - 1.01).abs() < 1e-12);
         assert!((calc_dex_mod(30.0) - 1.10).abs() < 1e-12);
-        assert_eq!(expected_hit_chance(100.0, 100.0), 0.8);
+        assert!((expected_hit_chance(100.0, 100.0) - 0.9084615384615383).abs() < 1e-12);
+        assert!((expected_hit_chance(80.0, 100.0) - 0.5085375171909481).abs() < 1e-12);
         assert_eq!(expected_hit_chance(500.0, 100.0), 0.98);
-        assert_eq!(expected_hit_chance(10.0, 500.0), 0.2);
+        assert_eq!(expected_hit_chance(10.0, 500.0), 0.30);
+        // Continuity across negative, zero, and fractional inputs near the 0.30 floor.
+        assert_eq!(expected_hit_chance(0.0, 23.595812471552115), 0.30);
+        assert_eq!(expected_hit_chance(-10.0, 13.5), 0.30);
+        assert_eq!(expected_hit_chance(0.0, 23.02), 0.30);
+        let just_above = expected_hit_chance(0.0, 23.01);
+        assert!(just_above > 0.30 && just_above < 0.301);
+        assert!((expected_hit_chance(0.0, 23.013) - expected_hit_chance(0.0, 23.014)).abs() < 0.001);
+        assert_eq!(expected_hit_chance(1e308, -1e308), 0.98);
+        assert_eq!(expected_hit_chance(-1e308, 1e308), 0.30);
         assert_eq!(expected_hit_chance(f64::NAN, 100.0), 1.0);
     }
 

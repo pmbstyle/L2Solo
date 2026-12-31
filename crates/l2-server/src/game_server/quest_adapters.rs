@@ -23,11 +23,13 @@ use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::LoadedWorldData;
 use crate::persistence::{
-    AddItemSpec, CharacterQuestRecord, PetDataRecord, QuestStepExtras, WorldStore,
+    AddItemSpec, CharacterQuestRecord, NoblesseGrantSpec, PetDataRecord, QuestStepExtras,
+    WorldStore,
 };
 
 use super::admin::{refresh_character_class_skills, TEMPLE_PRIEST_IDS};
 use super::npc_world::{clear_quest_spawns_for_owner, spawn_quest_npc};
+use super::olympiad;
 use super::quests::{
     apply_step_and_notify, apply_step_with_extras_and_notify, build_actor_context,
     effective_quest_adena_rate, quest_cond, quest_record, QuestHandler, WorldNameLookup,
@@ -747,6 +749,20 @@ impl QuestHandler for ScriptedQuestHandler {
     fn kill_npcs(&self) -> &[i32] {
         self.meta.kill_npcs
     }
+    fn client_condition_override(
+        &self,
+        _ctx: &ActorContext,
+        row: &CharacterQuestRecord,
+    ) -> Option<i32> {
+        let cond = quest_cond(row);
+        match self.id {
+            408 => Some(1),
+            _ => {
+                let _ = cond;
+                None
+            }
+        }
+    }
     fn can_talk(&self, ctx: &ActorContext, _npc_id: i32) -> bool {
         let sctx = ScriptedContext {
             status: ctx.status,
@@ -921,7 +937,7 @@ impl QuestHandler for ScriptedQuestHandler {
 }
 
 // =========================================================================
-// 2. MidQuestHandler (17 active quests)
+// 2. MidQuestHandler (145 active quests)
 // =========================================================================
 
 struct MidQuestHandler {
@@ -979,21 +995,45 @@ impl MidQuestHandler {
         } else {
             Vec::new()
         };
+        let is_subclass = store
+            .lock()
+            .map(|st| st.active_subclass_index(char_id) != 0)
+            .unwrap_or_else(|e| {
+                eprintln!("l2-server: warning: store mutex poisoned reading subclass index for char {char_id}: {e}");
+                false
+            });
+        let is_night = super::stat_sources::is_game_night_for(state.npc_world.last_is_night);
+        let completed_quests = state
+            .sessions
+            .get(&conn_id)
+            .map(|s| {
+                s.quest_states
+                    .iter()
+                    .filter(|r| r.state == "completed")
+                    .map(|r| r.quest_id)
+                    .collect()
+            })
+            .unwrap_or_default();
         Some(MidQuestContext {
             status: base.status,
             variables: base.variables,
             level: base.level,
             race: base.race,
             class_id: base.class_id,
+            is_subclass,
             pk_count,
             sin_eater_level,
             sin_eater_summoned,
             active_quest_count,
             active_npc_talk_id,
             kill_npc_level,
+            target_hp_pct: None,
             quest_adena_rate: base.quest_adena_rate,
+            is_night,
+            completed_quests,
             owned_spawns,
             item_counts: base.item_counts,
+            unequipped_item_counts: base.unequipped_item_counts,
         })
     }
 
@@ -1005,11 +1045,19 @@ impl MidQuestHandler {
         state: &mut WorldState,
         conn_id: u64,
         char_id: i64,
+        target_npc_object_id: Option<u32>,
         outcome: mid_quest::MidQuestOutcome,
         outbound: &mut Vec<OutboundCmd>,
     ) -> Option<String> {
         self.execute_outcome_with_status(
-            world_data, store, state, conn_id, char_id, outcome, outbound,
+            world_data,
+            store,
+            state,
+            conn_id,
+            char_id,
+            target_npc_object_id,
+            outcome,
+            outbound,
         )
         .1
     }
@@ -1022,6 +1070,7 @@ impl MidQuestHandler {
         state: &mut WorldState,
         conn_id: u64,
         char_id: i64,
+        target_npc_object_id: Option<u32>,
         outcome: mid_quest::MidQuestOutcome,
         outbound: &mut Vec<OutboundCmd>,
     ) -> (bool, Option<String>) {
@@ -1040,6 +1089,14 @@ impl MidQuestHandler {
         let mut pending_dirty = false;
         let mut pending_takes: Vec<(i32, i64)> = Vec::new();
         let mut pending_gives: Vec<(i32, i64)> = Vec::new();
+        let mut spawned_this_outcome: Vec<u32> = Vec::new();
+        let rollback_spawns = |state: &mut WorldState,
+                               spawned: &mut Vec<u32>,
+                               outbound: &mut Vec<OutboundCmd>| {
+            for nid in spawned.drain(..) {
+                super::npc_world::despawn_quest_npc(state, nid, outbound);
+            }
+        };
 
         let flush_pending = |live_row: &mut Option<CharacterQuestRecord>,
                              live_status: &mut QuestStatus,
@@ -1104,6 +1161,7 @@ impl MidQuestHandler {
                         state,
                         outbound,
                     ) {
+                        rollback_spawns(state, &mut spawned_this_outcome, outbound);
                         return (false, None);
                     }
                     let next_vars = if spec.preserve_live_vars {
@@ -1119,11 +1177,48 @@ impl MidQuestHandler {
                         spec.exp,
                         spec.sp,
                     );
+                    let grant_noblesse = if spec.grant_noblesse {
+                        let ch_snap = match store.lock() {
+                            Ok(st) => st.character_by_id(char_id).map(|ch| {
+                                (ch.class_id, ch.name.clone(), ch.level, st.active_subclass_index(char_id) != 0)
+                            }),
+                            Err(e) => {
+                                eprintln!("l2-server: Q{} noblesse store lock poisoned for char {}: {}", self.id, char_id, e);
+                                rollback_spawns(state, &mut spawned_this_outcome, outbound);
+                                return (false, None);
+                            }
+                        };
+                        let Some((class_id, char_name, level, is_sub)) = ch_snap else {
+                            eprintln!("l2-server: Q{} missing character {} for noblesse grant", self.id, char_id);
+                            rollback_spawns(state, &mut spawned_this_outcome, outbound);
+                            return (false, None);
+                        };
+                        if !is_sub {
+                            eprintln!("l2-server: Q{} refused noblesse grant on main class for char {}", self.id, char_id);
+                            rollback_spawns(state, &mut spawned_this_outcome, outbound);
+                            return (false, None);
+                        }
+                        Some(NoblesseGrantSpec {
+                            params: state.sim.olympiad.noblesse_params,
+                            class_id,
+                            char_name,
+                            subclass_level: i64::from(level),
+                            third_class: third_profession::by_third_class(class_id).is_some(),
+                            path_quest_done: true,
+                            skills_to_grant: olympiad::build_noblesse_skill_specs(world_data),
+                            now_ms: state.epoch_now_ms(),
+                        })
+                    } else {
+                        None
+                    };
+                    let noblesse_requested = grant_noblesse.is_some();
                     let extras = QuestStepExtras {
                         pk_cas: spec.pk,
+                        promote_class_to: spec.promote_class_to,
+                        grant_noblesse,
                         ..Default::default()
                     };
-                    if apply_step_with_extras_and_notify(
+                    if let Err(err) = apply_step_with_extras_and_notify(
                         world_data,
                         store,
                         state,
@@ -1135,10 +1230,18 @@ impl MidQuestHandler {
                         &extras,
                         None,
                         outbound,
-                    )
-                    .is_err()
-                    {
+                    ) {
+                        eprintln!(
+                            "l2-server: Q{} apply_step failed for char {}: {}",
+                            self.id, char_id, err
+                        );
+                        rollback_spawns(state, &mut spawned_this_outcome, outbound);
                         return (false, None);
+                    }
+                    if noblesse_requested {
+                        olympiad::notify_noblesse_granted(
+                            world_data, store, state, conn_id, char_id, outbound,
+                        );
                     }
                     live_row = state
                         .sessions
@@ -1374,14 +1477,17 @@ impl MidQuestHandler {
                     ) {
                         return (false, None);
                     }
-                    let coords = find_nearby_talk_npc_coords(state, conn_id, char_id);
+                    let coords = target_npc_object_id
+                        .and_then(|oid| state.hot_world.get_entity(oid))
+                        .map(|snap| [snap.x as i32, snap.y as i32, snap.z as i32])
+                        .unwrap_or_else(|| find_nearby_talk_npc_coords(state, conn_id, char_id));
                     if let Ok(uid) = u32::try_from(npc_id) {
                         let delay = if despawn_delay > 0 {
                             despawn_delay as u64
                         } else {
                             DEFAULT_QUEST_SPAWN_DESPAWN_MS
                         };
-                        let _ = spawn_quest_npc(
+                        match spawn_quest_npc(
                             world_data,
                             state,
                             char_id,
@@ -1392,7 +1498,20 @@ impl MidQuestHandler {
                             coords[2],
                             delay,
                             outbound,
-                        );
+                        ) {
+                            Some(nid) => spawned_this_outcome.push(nid),
+                            None => {
+                                eprintln!(
+                                    "l2-server: warning: Q{} failed to spawn quest NPC {} for char {}",
+                                    self.id, uid, char_id
+                                );
+                                rollback_spawns(state, &mut spawned_this_outcome, outbound);
+                                return (
+                                    false,
+                                    Some("<html><body>Unable to summon the quest creature right now.</body></html>".to_owned()),
+                                );
+                            }
+                        }
                     }
                 }
                 MidQuestAction::SpawnAtActor {
@@ -1418,7 +1537,7 @@ impl MidQuestHandler {
                         } else {
                             DEFAULT_QUEST_SPAWN_DESPAWN_MS
                         };
-                        let _ = spawn_quest_npc(
+                        match spawn_quest_npc(
                             world_data,
                             state,
                             char_id,
@@ -1429,7 +1548,20 @@ impl MidQuestHandler {
                             coords[2],
                             delay,
                             outbound,
-                        );
+                        ) {
+                            Some(nid) => spawned_this_outcome.push(nid),
+                            None => {
+                                eprintln!(
+                                    "l2-server: warning: Q{} failed to spawn quest NPC {} at actor for char {}",
+                                    self.id, uid, char_id
+                                );
+                                rollback_spawns(state, &mut spawned_this_outcome, outbound);
+                                return (
+                                    false,
+                                    Some("<html><body>Unable to summon the quest creature right now.</body></html>".to_owned()),
+                                );
+                            }
+                        }
                     }
                 }
                 MidQuestAction::DespawnOwned(npc_id) => {
@@ -1464,9 +1596,19 @@ impl MidQuestHandler {
                     }
                     let aoi_radius = state.npc_world.aoi_radius;
                     let show_level = state.npc_world.show_monster_level;
-                    let _ = teleport_to_with_deps(
+                    if !teleport_to_with_deps(
                         world_data, store, state, conn_id, x, y, z, 0, false, aoi_radius, show_level, outbound,
-                    );
+                    ) {
+                        eprintln!(
+                            "l2-server: warning: Q{} teleport failed for char {} to ({}, {}, {})",
+                            self.id, char_id, x, y, z
+                        );
+                        rollback_spawns(state, &mut spawned_this_outcome, outbound);
+                        return (
+                            false,
+                            Some("<html><body>Unable to teleport right now.</body></html>".to_owned()),
+                        );
+                    }
                 }
             }
         }
@@ -1502,15 +1644,77 @@ impl QuestHandler for MidQuestHandler {
     fn kill_npcs(&self) -> &[i32] {
         self.meta.kill_npcs
     }
-    fn can_talk(&self, ctx: &ActorContext, _npc_id: i32) -> bool {
+    fn client_journal(&self) -> bool {
+        // Keep internal tutorial and Seven Signs oracle-return quest state in
+        // runtime/DB while omitting NA/EN C4 656 client-absent IDs from QuestList (0x80).
+        !matches!(self.id, 201..=208 | 255 | 507)
+    }
+    fn client_condition_override(
+        &self,
+        _ctx: &ActorContext,
+        row: &CharacterQuestRecord,
+    ) -> Option<i32> {
+        let cond = quest_cond(row);
+        match self.id {
+            // Map internal quest step numbers onto valid NA C4 656 quest journal progress IDs.
+            171 => Some(match cond {
+                12 => 10,
+                13 => 11,
+                c => c.clamp(1, 11),
+            }),
+            344 => Some(if cond <= 1 { 1 } else { 2 }),
+            345 => {
+                let spirit = row
+                    .variables
+                    .get("spirit")
+                    .and_then(|s| s.trim().parse::<i32>().ok())
+                    .unwrap_or(0);
+                Some(match cond {
+                    1..=3 | 6 | 7 => cond,
+                    4 | 5 => 3,
+                    8 => {
+                        if spirit == 3 {
+                            7
+                        } else {
+                            6
+                        }
+                    }
+                    _ => 1,
+                })
+            }
+            504 => Some(1),
+            _ => None,
+        }
+    }
+    fn attack_npcs(&self) -> &[i32] {
+        mid_quest::attack_npcs(self.id)
+    }
+    fn can_talk(&self, ctx: &ActorContext, npc_id: i32) -> bool {
+        self.can_talk_with_subclass(ctx, npc_id, &[], false)
+    }
+    fn can_talk_with_subclass(
+        &self,
+        ctx: &ActorContext,
+        _npc_id: i32,
+        quest_states: &[CharacterQuestRecord],
+        is_subclass: bool,
+    ) -> bool {
+        let completed_quests = quest_states
+            .iter()
+            .filter(|r| r.state == "completed")
+            .map(|r| r.quest_id)
+            .collect();
         let mctx = MidQuestContext {
             status: ctx.status,
             variables: ctx.variables.clone(),
             level: ctx.level,
             race: ctx.race,
             class_id: ctx.class_id,
+            is_subclass,
             quest_adena_rate: ctx.quest_adena_rate,
+            completed_quests,
             item_counts: ctx.item_counts.clone(),
+            unequipped_item_counts: ctx.unequipped_item_counts.clone(),
             ..Default::default()
         };
         mid_quest::can_talk(self.id, &mctx)
@@ -1568,7 +1772,7 @@ impl QuestHandler for MidQuestHandler {
         let mctx = self.build_context(store, state, conn_id, char_id, row.as_ref(), 0)?;
         let mut rng = || state.npc_world.rng.next_f64();
         let outcome = mid_quest::on_talk(self.id, &mctx, npc_id, &mut rng);
-        Some(self.execute_outcome(world_data, store, state, conn_id, char_id, outcome, outbound))
+        Some(self.execute_outcome(world_data, store, state, conn_id, char_id, None, outcome, outbound))
     }
     fn run_event(
         &self,
@@ -1593,6 +1797,7 @@ impl QuestHandler for MidQuestHandler {
             state,
             conn_id,
             char_id,
+            None,
             outcome,
             outbound,
         ))
@@ -1625,7 +1830,67 @@ impl QuestHandler for MidQuestHandler {
         if let Some(mctx) = self.build_context(store, state, conn_id, char_id, row.as_ref(), kill_lvl) {
             let mut rng = || state.npc_world.rng.next_f64();
             let outcome = mid_quest::on_kill(self.id, &mctx, npc_id, &mut rng);
-            let _ = self.execute_outcome(world_data, store, state, conn_id, char_id, outcome, outbound);
+            let (ok, _) = self.execute_outcome_with_status(
+                world_data,
+                store,
+                state,
+                conn_id,
+                char_id,
+                hook.npc_object_id,
+                outcome,
+                outbound,
+            );
+            if !ok {
+                eprintln!(
+                    "l2-server: warning: Q{} run_kill outcome failed for char {} npc {}",
+                    self.id, char_id, npc_id
+                );
+            }
+        }
+        true
+    }
+    fn run_attack(
+        &self,
+        world_data: &LoadedWorldData,
+        store: &Arc<Mutex<WorldStore>>,
+        state: &mut WorldState,
+        conn_id: u64,
+        char_id: i64,
+        npc_id: i32,
+        hook: QuestHookTarget,
+        outbound: &mut Vec<OutboundCmd>,
+    ) -> bool {
+        if mid_quest::attack_npcs(self.id).is_empty() {
+            return false;
+        }
+        let target_hp_pct = hook
+            .npc_object_id
+            .and_then(|oid| state.hot_world.get_entity(oid))
+            .and_then(|snap| (snap.max_hp > 0.0).then_some(f64::from(snap.hp / snap.max_hp)));
+        let row = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| quest_record(&s.quest_states, self.id).cloned());
+        if let Some(mut mctx) = self.build_context(store, state, conn_id, char_id, row.as_ref(), 0) {
+            mctx.target_hp_pct = target_hp_pct;
+            let mut rng = || state.npc_world.rng.next_f64();
+            let outcome = mid_quest::on_attack(self.id, &mctx, npc_id, hook.damage, &mut rng);
+            let (ok, _) = self.execute_outcome_with_status(
+                world_data,
+                store,
+                state,
+                conn_id,
+                char_id,
+                hook.npc_object_id,
+                outcome,
+                outbound,
+            );
+            if !ok {
+                eprintln!(
+                    "l2-server: warning: Q{} run_attack outcome failed for char {} npc {}",
+                    self.id, char_id, npc_id
+                );
+            }
         }
         true
     }
@@ -1675,9 +1940,30 @@ impl QuestHandler for MidQuestHandler {
             return Some(ok);
         }
         let (ok, _) =
-            self.execute_outcome_with_status(world_data, store, state, conn_id, char_id, outcome, outbound);
+            self.execute_outcome_with_status(world_data, store, state, conn_id, char_id, None, outcome, outbound);
         Some(ok)
     }
+}
+
+/// Executes a `MidQuestOutcome` produced by an incoming-NPC-skill hook (e.g. Q367 Catherok shock).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn run_mid_quest_outcome(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    quest_id: i32,
+    outcome: mid_quest::MidQuestOutcome,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(handler) = MidQuestHandler::new(quest_id) else {
+        return false;
+    };
+    let (ok, _) = handler.execute_outcome_with_status(
+        world_data, store, state, conn_id, char_id, None, outcome, outbound,
+    );
+    ok
 }
 
 // =========================================================================
@@ -2858,6 +3144,9 @@ impl QuestHandler for RecipeContractHandler {
     }
     fn kill_npcs(&self) -> &[i32] {
         &self.kill_npcs
+    }
+    fn client_journal(&self) -> bool {
+        false
     }
     fn can_talk(&self, ctx: &ActorContext, _npc_id: i32) -> bool {
         let cctx = self.build_context(None, ctx.level, &[]);

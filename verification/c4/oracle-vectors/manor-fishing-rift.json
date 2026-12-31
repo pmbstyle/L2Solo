@@ -884,16 +884,16 @@
           8100,
           9000
         ],
-        "amount": 50001,
-        "quantity": 50001,
-        "price": 100,
+        "amount": 2147483648,
+        "quantity": 2147483648,
+        "price": 1,
         "rewardType": 0,
-        "maxAdena": 2147483647,
+        "maxAdena": 2147483648,
         "treasury": 500
       },
       "expected": {
         "ok": false,
-        "cost": 5000100,
+        "cost": 2147483648,
         "rewardType": null,
         "rewardCount": null,
         "treasuryDelta": 0,
@@ -908,7 +908,7 @@
           "c4-patch-notes-manor-system"
         ]
       },
-      "notes": "Amount over the 50,000 trade bound: rejected, treasury unchanged."
+      "notes": "Amount over i32::MAX (2,147,483,647) with cost <= maxAdena isolates MANOR_MAX_AMOUNT rejection; treasury unchanged."
     },
     {
       "id": "trade-price-over-1000000",
@@ -1066,9 +1066,9 @@
         "cost": 1000,
         "rewardType": "primary",
         "rewardCount": 10,
-        "treasuryDelta": -1050,
+        "treasuryDelta": -1000,
         "commission": 50,
-        "treasuryAfter": 3950
+        "treasuryAfter": 4000
       },
       "provenance": {
         "method": "reference_formula",
@@ -1078,7 +1078,7 @@
           "c4-patch-notes-manor-system"
         ]
       },
-      "notes": "Cross-territory crop sale: 5% commission = 50; treasury debited 1050."
+      "notes": "Cross-territory crop sale: 5% commission = 50 debited from seller Adena; castle treasury debited cost 1000."
     },
     {
       "id": "trade-crop-fee-floor-rounding",
@@ -1109,9 +1109,9 @@
         "cost": 101,
         "rewardType": "primary",
         "rewardCount": 1,
-        "treasuryDelta": -106,
+        "treasuryDelta": -101,
         "commission": 5,
-        "treasuryAfter": 894
+        "treasuryAfter": 899
       },
       "provenance": {
         "method": "reference_formula",
@@ -1121,10 +1121,10 @@
           "c4-patch-notes-manor-system"
         ]
       },
-      "notes": "Fee floor rounding: cost 101 -> floor(101 * 5 / 100) = 5; treasury debited 106."
+      "notes": "Fee floor rounding: cost 101 -> floor(101 * 5 / 100) = 5 debited from seller Adena; castle treasury debited cost 101."
     },
     {
-      "id": "trade-crop-insufficient-treasury",
+      "id": "trade-crop-treasury-covers-cost-without-fee",
       "ruleId": "manor.order_and_trade",
       "arithmetic": "integer+state",
       "inputs": {
@@ -1148,13 +1148,13 @@
         "rewardItemPrice": 100
       },
       "expected": {
-        "ok": false,
+        "ok": true,
         "cost": 1000,
         "rewardType": "primary",
         "rewardCount": 10,
-        "treasuryDelta": 0,
+        "treasuryDelta": -1000,
         "commission": 50,
-        "treasuryAfter": 1049
+        "treasuryAfter": 49
       },
       "provenance": {
         "method": "reference_formula",
@@ -1164,7 +1164,50 @@
           "c4-patch-notes-manor-system"
         ]
       },
-      "notes": "Insufficient treasury: cost 1000 <= treasury 1049 but debit 1050 > treasury; rejected with no treasury movement (cost/commission show the rejected quote)."
+      "notes": "Cross-territory commission 50 is paid by the seller in Adena, so castle treasury 1049 covers cost 1000 with 49 remaining."
+    },
+    {
+      "id": "trade-crop-insufficient-treasury",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 10,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "maxAdena": 2147483647,
+        "treasury": 999,
+        "crossTerritory": true,
+        "rewardItemPrice": 100
+      },
+      "expected": {
+        "ok": false,
+        "cost": 1000,
+        "rewardType": "primary",
+        "rewardCount": 10,
+        "treasuryDelta": 0,
+        "commission": 50,
+        "treasuryAfter": 999
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Insufficient treasury: cost 1000 > treasury 999; rejected with no treasury movement (seller pays 5% commission separately)."
     },
     {
       "id": "trade-crop-amount-over-50000",
@@ -1181,8 +1224,8 @@
           8100,
           9000
         ],
-        "amount": 50001,
-        "quantity": 50001,
+        "amount": 2147483648,
+        "quantity": 2147483648,
         "price": 100,
         "rewardType": 1,
         "maxAdena": 2147483647,
@@ -1192,9 +1235,9 @@
       },
       "expected": {
         "ok": false,
-        "cost": 5000100,
+        "cost": 214748364800,
         "rewardType": "primary",
-        "rewardCount": 50001,
+        "rewardCount": 2147483648,
         "treasuryDelta": 0,
         "commission": 0,
         "treasuryAfter": 10000000
@@ -1207,7 +1250,7 @@
           "c4-patch-notes-manor-system"
         ]
       },
-      "notes": "Sell amount over the 50,000 trade bound: rejected, treasury unchanged."
+      "notes": "Sell amount over i32::MAX (2,147,483,647) rejected; treasury unchanged."
     },
     {
       "id": "trade-crop-over-stock",
@@ -3428,7 +3471,7 @@
             "postNpcId": 8488,
             "minLevel": 20,
             "maxLevel": 39,
-            "fragmentCost": 18,
+            "fragmentCost": 21,
             "bossNpcId": 10333
           },
           {
@@ -3436,7 +3479,7 @@
             "postNpcId": 8489,
             "minLevel": 30,
             "maxLevel": 49,
-            "fragmentCost": 21,
+            "fragmentCost": 24,
             "bossNpcId": 10334
           },
           {
@@ -3444,7 +3487,7 @@
             "postNpcId": 8490,
             "minLevel": 40,
             "maxLevel": 59,
-            "fragmentCost": 24,
+            "fragmentCost": 27,
             "bossNpcId": 10335
           },
           {
@@ -3452,7 +3495,7 @@
             "postNpcId": 8491,
             "minLevel": 50,
             "maxLevel": 69,
-            "fragmentCost": 27,
+            "fragmentCost": 30,
             "bossNpcId": 10336
           },
           {
@@ -3460,7 +3503,7 @@
             "postNpcId": 8492,
             "minLevel": 60,
             "maxLevel": 79,
-            "fragmentCost": 30,
+            "fragmentCost": 33,
             "bossNpcId": 10337
           },
           {
@@ -3468,7 +3511,7 @@
             "postNpcId": 8493,
             "minLevel": 70,
             "maxLevel": 80,
-            "fragmentCost": 33,
+            "fragmentCost": 36,
             "bossNpcId": 10338
           }
         ],
@@ -3558,11 +3601,11 @@
           30
         ],
         "allAlive": true,
-        "fragmentsHeld": 18
+        "fragmentsHeld": 21
       },
       "expected": {
         "ok": true,
-        "cost": 18,
+        "cost": 21,
         "error": null
       },
       "provenance": {
@@ -3587,7 +3630,7 @@
           30
         ],
         "allAlive": true,
-        "fragmentsHeld": 18
+        "fragmentsHeld": 21
       },
       "expected": {
         "ok": false,
@@ -3615,7 +3658,7 @@
           25
         ],
         "allAlive": true,
-        "fragmentsHeld": 18
+        "fragmentsHeld": 21
       },
       "expected": {
         "ok": false,
@@ -3644,7 +3687,7 @@
           30
         ],
         "allAlive": true,
-        "fragmentsHeld": 18
+        "fragmentsHeld": 21
       },
       "expected": {
         "ok": false,
@@ -3673,7 +3716,7 @@
           30
         ],
         "allAlive": true,
-        "fragmentsHeld": 18
+        "fragmentsHeld": 21
       },
       "expected": {
         "ok": false,
@@ -3702,7 +3745,7 @@
           30
         ],
         "allAlive": false,
-        "fragmentsHeld": 18
+        "fragmentsHeld": 21
       },
       "expected": {
         "ok": false,
@@ -3731,7 +3774,7 @@
           45
         ],
         "allAlive": true,
-        "fragmentsHeld": 18
+        "fragmentsHeld": 21
       },
       "expected": {
         "ok": false,
@@ -3760,7 +3803,7 @@
           78
         ],
         "allAlive": true,
-        "fragmentsHeld": 32
+        "fragmentsHeld": 35
       },
       "expected": {
         "ok": false,
@@ -3791,6 +3834,127 @@
         "initialRoom": 0,
         "firstChangeIsBoss": true,
         "firstChangeRoom": 8,
+        "secondChangeRejected": true,
+        "rotationsBeforeExpiry": 4,
+        "expiredOnFifthTick": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "entry-member-insufficient",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean+integer+state",
+      "inputs": {
+        "bracket": "recruit",
+        "isInParty": true,
+        "isLeader": true,
+        "alreadyInRift": false,
+        "memberLevels": [
+          25,
+          30
+        ],
+        "allAlive": true,
+        "fragmentsHeld": 21,
+        "memberFragments": [
+          21,
+          20
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "cost": null,
+        "error": "insufficient_fragments"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "entry-all-rooms-occupied",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "boolean+integer+state",
+      "inputs": {
+        "bracket": "recruit",
+        "isInParty": true,
+        "isLeader": true,
+        "alreadyInRift": false,
+        "memberLevels": [
+          25,
+          30
+        ],
+        "allAlive": true,
+        "fragmentsHeld": 21,
+        "occupiedMask": 255
+      },
+      "expected": {
+        "ok": false,
+        "cost": null,
+        "error": "all_rooms_occupied"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "gatekeeper-ids",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "data_census+boolean",
+      "inputs": {
+        "ids": [
+          12900,
+          12901,
+          12909,
+          12954,
+          12955
+        ]
+      },
+      "expected": {
+        "gatekeeperMatch": [
+          false,
+          true,
+          true,
+          true,
+          false
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "room-jump-boss-chance-boundary",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "integer+boolean+state",
+      "inputs": {
+        "bracket": "commander",
+        "partyId": 8,
+        "nowMs": 1000,
+        "initialRng": 0,
+        "bossRng": 0.2,
+        "normalRng": 0.5
+      },
+      "expected": {
+        "initialRoom": 0,
+        "firstChangeIsBoss": false,
+        "firstChangeRoom": 4,
         "secondChangeRejected": true,
         "rotationsBeforeExpiry": 4,
         "expiredOnFifthTick": true

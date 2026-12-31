@@ -9163,8 +9163,8 @@
       "reuseTime": 0
     },
     "clan": {
-      "clanName": "",
-      "helpRadius": 0
+      "clanName": "timiniel_clan",
+      "helpRadius": 300
     },
     "rewards": {
       "exp": 549.419961734694,

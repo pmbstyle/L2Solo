@@ -34,6 +34,10 @@ pub const WAREHOUSE_MAX_SLOTS_NO_DWARF: u32 = 148;
 pub const WAREHOUSE_MAX_SLOTS_DWARF: u32 = 168;
 /// C4 dwarf race id (`Race.DWARF`).
 pub const DWARF_RACE: i32 = 4;
+/// C4 Extra Inventory skill id (`p_enlarge_storage;inventory_normal;1`).
+pub const EXTRA_INVENTORY_SKILL_ID: i32 = 332;
+/// C4 Extra Sales Slot skill id (`p_enlarge_storage;trade_sell/buy;1`).
+pub const EXTRA_SALES_SLOT_SKILL_ID: i32 = 333;
 /// C4 Expand Trade (private sell/buy store limit) skill id.
 pub const EXPAND_TRADE_SKILL_ID: i32 = 1370;
 /// C4 Expand Storage (personal warehouse `whLimit`) skill id.
@@ -58,6 +62,20 @@ pub const LEGACY_PLAYER_WAREHOUSE_SLOTS_MAX: u16 = 1000;
 #[inline]
 fn clamp_expand_level(level: i32) -> u32 {
     level.clamp(0, EXPAND_STORAGE_MAX_LEVEL as i32) as u32
+}
+
+/// Effective `inventory_normal` enlarge level across Expand Inventory (`1372`)
+/// and Extra Inventory (`332`). Both set the same storage slot parameter in C4.
+#[inline]
+pub fn effective_expand_inventory_level(expand_1372_level: i32, extra_332_level: i32) -> i32 {
+    expand_1372_level.max(extra_332_level).clamp(0, EXPAND_STORAGE_MAX_LEVEL as i32)
+}
+
+/// Effective `trade_sell`/`trade_buy` enlarge level across Expand Trade (`1370`)
+/// and Extra Sales Slot (`333`). Both set the same trade-slot parameters in C4.
+#[inline]
+pub fn effective_expand_trade_level(expand_1370_level: i32, extra_333_level: i32) -> i32 {
+    expand_1370_level.max(extra_333_level).clamp(0, EXPAND_STORAGE_MAX_LEVEL as i32)
 }
 
 /// C4 personal warehouse capacity from race and Expand Storage (1371) level:
@@ -301,5 +319,21 @@ mod tests {
         assert!(inventory_withdraw_fits(80, 120, 0));
         assert!(!inventory_withdraw_fits(148, 147, 2));
         assert!(inventory_withdraw_fits(148, 146, 2));
+    }
+
+    #[test]
+    fn extra_inventory_332_and_extra_sales_slot_333_integrate_with_expand_skills() {
+        assert_eq!(EXTRA_INVENTORY_SKILL_ID, 332);
+        assert_eq!(EXTRA_SALES_SLOT_SKILL_ID, 333);
+        assert_eq!(effective_expand_inventory_level(0, 1), 1);
+        assert_eq!(effective_expand_inventory_level(4, 1), 4);
+        assert_eq!(effective_expand_inventory_level(0, 0), 0);
+        assert_eq!(inventory_capacity(0, effective_expand_inventory_level(0, 1)), 86);
+        assert_eq!(inventory_capacity(4, effective_expand_inventory_level(0, 1)), 106);
+        assert_eq!(effective_expand_trade_level(0, 1), 1);
+        assert_eq!(effective_expand_trade_level(5, 1), 5);
+        assert_eq!(private_sell_limit(0, effective_expand_trade_level(0, 1)), 4);
+        assert_eq!(private_buy_limit(0, effective_expand_trade_level(0, 1)), 5);
+        assert_eq!(effective_expand_inventory_level(99, 1), 8);
     }
 }

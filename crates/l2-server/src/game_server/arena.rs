@@ -1206,8 +1206,10 @@ fn default_opponent_combat_stats() -> l2_hot_combat_core::PlayerCombatStats {
         hit_main_target: false,
         skill_mastery: 0.0,
         skill_mastery_mul: 1.0,
+        buff_vuln_mul: 1.0,
         debuff_vuln_mul: 1.0,
         cancel_vuln_mul: 1.0,
+        cancel_debuff_vuln_mul: 1.0,
         atk_reuse_mul: 1.0,
     }
 }
@@ -1331,7 +1333,7 @@ fn teleport_player(
     conn_id: u64,
     player_id: u32,
     dest: (i32, i32, i32),
-    head: i32,
+    _head: i32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let _ = state.hot_world.stop_movement(player_id);
@@ -1348,7 +1350,7 @@ fn teleport_player(
         session.pickup_approach = None;
         session.combat.reset();
     }
-    let tp_pkt = encode_teleport_to_location(player_id as i32, dest.0, dest.1, dest.2, head);
+    let tp_pkt = encode_teleport_to_location(player_id as i32, dest.0, dest.1, dest.2, false);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
     refresh_all_aoi(
         state,

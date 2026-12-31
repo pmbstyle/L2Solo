@@ -141,13 +141,15 @@ fn issue_157_clanhall_doors_and_dwarf_starter_match_c4() {
     };
     let dwarf = class_items(53);
     let ids: Vec<i64> = dwarf.iter().map(|&(id, _)| id).collect();
-    assert_eq!(ids, vec![10, 1146, 1147, 2370], "Dwarf starter set");
+    assert_eq!(ids, vec![10, 1146, 1147, 2370, 5588], "Dwarf starter set");
     assert_eq!(dwarf[0], (10, false));
     assert_eq!(dwarf[3], (2370, true));
-    // Positive control: Human Fighter keeps Squire's Sword (2369) and Dagger (10).
+    assert_eq!(dwarf[4], (5588, false));
+    // Positive control: Human Fighter keeps Squire's Sword (2369), Dagger (10), and Tutorial Guide (5588).
     let human = class_items(0);
     assert!(human.contains(&(2369, true)));
     assert!(human.contains(&(10, false)));
+    assert!(human.contains(&(5588, false)));
 }
 
 fn minion_counts(file: &str, boss_id: i64) -> HashMap<i64, (i64, i64)> {
@@ -169,7 +171,7 @@ fn minion_counts(file: &str, boss_id: i64) -> HashMap<i64, (i64, i64)> {
 #[test]
 fn issue_161_group_leader_minion_counts_match_c4() {
     let expected: &[MinionSuite] = &[
-        (1434, &[(1435, 1, 1), (1436, 4, 4), (1823, 2, 2), (1437, 1, 1)]),
+        (1434, &[(1435, 1, 1), (1436, 4, 4), (1823, 2, 2)]),
         (947, &[(945, 2, 2), (946, 1, 1)]),
         (950, &[(948, 1, 1), (949, 2, 2)]),
         (953, &[(951, 2, 2), (952, 1, 1)]),
@@ -197,14 +199,43 @@ fn issue_178_gludio_door_hp_and_manor_seed_6734() {
     };
     let gludio = expected_doors(GLUDIO_DEF.doors);
     for id in [19210007_u32, 19210008, 19210009] {
-        assert_eq!(gludio.get(&id), Some(&316_500_i64), "Gludio service door {id} HP");
+        assert_eq!(gludio.get(&id), Some(&126_600_i64), "Gludio service door {id} HP");
     }
-    // Positive control: outer Gludio doors already used the 2.5x C4 castle policy (253200 * 2.5).
-    assert_eq!(gludio.get(&19210001), Some(&633_000_i64));
-    // Every non-Gludio castle service door also uses 316500.
+    // Positive control: Gludio outer doors use canonical C4 HP (253200, without legacy 2.5x scaling).
+    assert_eq!(gludio.get(&19210001), Some(&253_200_i64));
+    // Non-Gludio castle service doors must not retain legacy 1.25x, 2.5x, or 15x multipliers.
     for castle in CASTLE_DEFS {
         for door in castle.doors.iter().filter(|door| door.group == "service") {
-            assert_ne!(door.hp, 158_250, "castle {} door {} still half HP", castle.id, door.id);
+            assert_ne!(door.hp, 158_250, "castle {} door {} still 1.25x HP", castle.id, door.id);
+            assert_ne!(door.hp, 316_500, "castle {} door {} still 2.5x HP", castle.id, door.id);
+            assert_ne!(door.hp, 8_146_080, "castle {} door {} still 15x HP", castle.id, door.id);
+        }
+    }
+    let aden = expected_doors(CASTLE_DEFS.iter().find(|c| c.id == 5).expect("Aden").doors);
+    for id in [24180018_u32, 24180019, 24180020, 24180021] {
+        assert_eq!(aden.get(&id), Some(&543_072_i64), "Aden side door {id} HP");
+    }
+    for id in [24180007_u32, 24180008, 24180009, 24180010, 24180012, 24180013, 24180014, 24180015, 24180016] {
+        assert_eq!(aden.get(&id), Some(&90_521_i64), "Aden service door {id} exact C4 HP");
+    }
+    // World/dungeon doors must match vanilla C4 HP (no legacy 1.25x scaling).
+    for (file, expected_len, expected_hp) in [
+        ("World/garden_of_eva_doors.json", 24usize, 150_000_i64),
+        ("World/colosseum_doors.json", 4, 550_000),
+        ("World/sepulcher_doors.json", 24, 126_600),
+        ("World/valakas_doors.json", 3, 126_600),
+        ("World/cruma_doors.json", 3, 150_000),
+    ] {
+        let json = read_json(file);
+        let doors = array(&json, "doors");
+        assert_eq!(doors.len(), expected_len, "{file} door count");
+        for door in doors {
+            assert_eq!(
+                door.get("maxHp").and_then(Value::as_i64),
+                Some(expected_hp),
+                "{file} door {:?}",
+                door.get("id")
+            );
         }
     }
     let seed = manor::seed_by_id(6734).expect("Goddard Lv70 seed 6734 must exist");
@@ -690,7 +721,7 @@ fn full_c4_7849_item_catalog_loads_cleanly_with_explicit_stackable() {
         (6364, 7),      // Forgotten Blade (backfilled in c4_s_grade.json)
         (6841, 16),     // The Lord's Crown (backfilled in c4_castle_services.json)
         (4903, 14),     // Dasparion's Staff (imported in c4_missing_weapons.json)
-        (6408, 15),     // Formal Wear (imported in c4_missing_armors.json)
+        (6408, 17),     // Formal Wear (alldress in c4_missing_armors.json)
         (7849, 16),     // pccafe daisy hairpin (imported four-build-only in c4_missing_armors.json)
     ] {
         let tmpl = world.static_world.get_item(id).unwrap();
@@ -700,4 +731,665 @@ fn full_c4_7849_item_catalog_loads_cleanly_with_explicit_stackable() {
         assert!(!wire.stackable, "equipment item {id} wire meta must not be stackable");
         assert_eq!(wire.slot, expected_slot, "equipment item {id} paperdoll slot");
     }
+}
+
+#[test]
+fn c4_skills_exclude_non_c4_leaks_and_match_canonical_params() {
+    use l2_skills_core::skill_rules::resolve_rule;
+    use l2_skills_core::skill_rules_data::RULES;
+
+    let world = load_world();
+
+    // Negative controls: dead passive 167 and post-C4 Hero skills 395/396/1374/1375/1376
+    // must be absent from loaded skill templates and rule metadata.
+    for absent_id in [167_u32, 395, 396, 1374, 1375, 1376] {
+        assert!(
+            !world.skill_defs.contains_key(&absent_id),
+            "non-C4/dead skill {absent_id} must not be loaded"
+        );
+        assert!(
+            RULES.binary_search_by_key(&(absent_id as i32), |r| r.skill_id).is_err(),
+            "non-C4/dead skill {absent_id} must not remain in SKILL_RULES"
+        );
+        // Positive control on items: removing skill IDs must never drop item IDs.
+        assert!(
+            world.item_wire.contains_key(&absent_id),
+            "item {absent_id} must remain intact in loaded item catalog"
+        );
+    }
+
+    let castle_services = read_json("World/c4_castle_services.json");
+    let castle_raw = castle_services.to_string();
+    for item_id in ["167", "1374", "1375"] {
+        assert!(
+            castle_raw.contains(item_id),
+            "c4_castle_services.json must retain item/row id {item_id}"
+        );
+    }
+
+    // Positive controls for corrected C4 skill parameters (cast_range, mp_consume, hit_time).
+    let def_of = |id: u32| world.skill_defs.get(&id).unwrap_or_else(|| panic!("missing skill {id}"));
+    let mp_of = |id: u32, lv: i32| {
+        def_of(id)
+            .level_defs
+            .iter()
+            .find(|l| l.level == lv)
+            .unwrap_or_else(|| panic!("missing skill {id} lv {lv}"))
+            .mp
+    };
+    let sem_of = |id: u32, lv: i32| {
+        let def = def_of(id);
+        let power = def.level_defs.iter().find(|l| l.level == lv).unwrap().power;
+        resolve_rule(
+            id as i32,
+            lv,
+            &def.name,
+            power,
+            f64::from(def.buff.max(0)),
+            def.spell,
+            f64::from(def.distance),
+        )
+    };
+
+    assert_eq!((def_of(3).distance, def_of(3).hit_time), (40, 1080));
+    assert_eq!(mp_of(4025, 8), 138.0);
+    assert_eq!(mp_of(4178, 6), 89.0);
+    assert_eq!(mp_of(4236, 1), 0.0);
+    assert_eq!((mp_of(4237, 1), def_of(4237).hit_time), (0.0, 4000));
+    for lv in 1..=12 {
+        let expected_range = match lv {
+            1 => 600.0,
+            2..=3 => 750.0,
+            _ => 900.0,
+        };
+        assert_eq!(sem_of(4261, lv).cast_range, Some(expected_range), "4261 lv {lv} cast_range");
+        assert_eq!(sem_of(4261, lv).effect_range, Some(1100.0), "4261 lv {lv} effect_range");
+    }
+    let mp_4315 = [17.0, 29.0, 39.0, 53.0, 67.0, 83.0, 97.0, 103.0, 108.0, 112.0, 115.0, 116.0];
+    for (idx, exp) in mp_4315.into_iter().enumerate() {
+        assert_eq!(mp_of(4315, (idx + 1) as i32), exp, "4315 lv {}", idx + 1);
+    }
+    for sid in [4320_u32, 4586] {
+        assert_eq!(mp_of(sid, 10), 83.0, "{sid} lv 10");
+        assert_eq!(mp_of(sid, 11), 77.0, "{sid} lv 11");
+        assert_eq!(mp_of(sid, 12), 78.0, "{sid} lv 12");
+    }
+    let mp_4353 = [0.0, 200.0, 0.0, 0.0, 0.0, 400.0];
+    for (idx, exp) in mp_4353.into_iter().enumerate() {
+        assert_eq!(mp_of(4353, (idx + 1) as i32), exp, "4353 lv {}", idx + 1);
+    }
+    assert_eq!((def_of(4567).distance, def_of(4567).hit_time), (1000, 2500));
+    assert_eq!(sem_of(4567, 1).cast_range, Some(1000.0));
+    assert_eq!(sem_of(4567, 1).effect_range, Some(1500.0));
+    assert_eq!((def_of(4604).distance, def_of(4604).hit_time), (1000, 2000));
+    assert_eq!(sem_of(4604, 1).cast_range, Some(1000.0));
+    assert_eq!(sem_of(4604, 1).effect_range, Some(1500.0));
+    assert_eq!((mp_of(4607, 1), def_of(4607).hit_time), (0.0, 1500));
+    let mp_4623 = [18.0, 29.0, 40.0, 53.0, 68.0, 83.0, 98.0, 104.0, 109.0, 113.0, 115.0, 117.0];
+    for (idx, exp) in mp_4623.into_iter().enumerate() {
+        assert_eq!(mp_of(4623, (idx + 1) as i32), exp, "4623 lv {}", idx + 1);
+    }
+    for sid in 4657_u32..=4662 {
+        assert_eq!(mp_of(sid, 3), 53.0, "{sid} lv 3");
+    }
+    assert_eq!(mp_of(7006, 13), 239.0);
+}
+
+#[test]
+fn c4_npc_con_scaled_max_hp_for_guards_summons_and_half_hp_mobs() {
+    // Runtime maxHp stores CON-scaled C4 values (CON 43 => +58%) because
+    // NpcTemplate::effective_max_hp only applies strong_type_max_hp_mul.
+    let world = load_world();
+    let expected: &[(u32, &str, f64)] = &[
+        (7039, "Gilbert", 4551.0),
+        (12006, "Cat The Cat A", 978.0),
+        (12411, "Cat The Cat J", 4887.0),
+        (12438, "Unicorn Boxer J", 4887.0),
+        (12184, "Dark Panther A", 1826.0),
+        (12192, "Reanimated Man A", 2915.0),
+        (12194, "Corrupted Man A", 2490.0),
+        (7732, "Ol Mahum Pilgrim", 1279.0),
+        // Positive controls: unchanged CON-scaled guard and monster templates.
+        (8292, "Andrei", 4551.0),
+        (122, "Aracne", 2245.18),
+    ];
+    for &(id, name, expected_hp) in expected {
+        let tmpl = world
+            .npc_templates
+            .get(&id)
+            .unwrap_or_else(|| panic!("missing NPC template {id}"));
+        assert_eq!(tmpl.name, name, "npc {id} name");
+        assert_eq!(tmpl.base_con, 43, "npc {id} base_con");
+        assert_eq!(tmpl.strong_type_max_hp_mul, 1.0, "npc {id} strong_type_max_hp_mul");
+        assert_eq!(tmpl.max_hp, expected_hp, "npc {id} max_hp");
+        assert_eq!(
+            tmpl.effective_max_hp(),
+            expected_hp.round(),
+            "npc {id} effective_max_hp"
+        );
+    }
+    // Both town guard Gilbert (7039) and Goddard guard Andrei (8292) share level 80 C4 guard HP.
+    assert_eq!(
+        world.npc_templates[&7039].effective_max_hp(),
+        world.npc_templates[&8292].effective_max_hp()
+    );
+    // 922 carries C4 Strong Type 0.5x (skill 4311) with pre-0.5x stored maxHp so effective HP is 385.
+    let liz = world.npc_templates.get(&922).expect("missing NPC template 922");
+    assert_eq!(liz.name, "Maille Lizardman Warrior");
+    assert_eq!(liz.base_con, 43);
+    assert_eq!(liz.strong_type_max_hp_mul, 0.5);
+    assert_eq!(liz.max_hp, 770.0);
+    assert_eq!(liz.effective_max_hp(), 385.0);
+}
+
+#[test]
+fn c4_world_doors_and_environmental_zones_load_with_vanilla_stats_and_guards() {
+    use std::collections::HashSet;
+
+    let world = load_world();
+    let env = &world.env_zones;
+    assert_eq!(env.poison.len(), 156, "poison zone count");
+    assert_eq!(env.damage.len(), 50, "damage zone count");
+    assert_eq!(env.swamp.len(), 22, "swamp zone count");
+    assert_eq!(env.mother_tree.len(), 16, "mother tree zone count");
+
+    let check_poly = |label: &str, name: &str, s: &l2_world_data::zones::PolygonZone| {
+        assert!(!name.is_empty(), "{label}: empty zone name");
+        assert!(s.outline.len() >= 3, "{label} ({name}): < 3 outline points");
+        assert!(
+            s.min_x.is_finite()
+                && s.max_x.is_finite()
+                && s.min_y.is_finite()
+                && s.max_y.is_finite()
+                && s.min_z.is_finite()
+                && s.max_z.is_finite(),
+            "{label} ({name}): non-finite bounds"
+        );
+        assert!(s.min_z <= s.max_z, "{label} ({name}): inverted z bounds");
+        assert!(
+            s.min_x <= s.max_x && s.min_y <= s.max_y,
+            "{label} ({name}): inverted xy bounds"
+        );
+    };
+    let centroid = |s: &l2_world_data::zones::PolygonZone| {
+        let n = s.outline.len() as f64;
+        let x = s.outline.iter().map(|p| f64::from(p.x)).sum::<f64>() / n;
+        let y = s.outline.iter().map(|p| f64::from(p.y)).sum::<f64>() / n;
+        (x, y, (s.min_z + s.max_z) * 0.5)
+    };
+
+    let mut seen_ids = HashSet::new();
+    let mut seen_names = HashSet::new();
+    for z in &env.poison {
+        assert!(seen_ids.insert(z.id), "duplicate poison id {}", z.id);
+        assert!(seen_names.insert(z.name.as_str()), "duplicate poison name {}", z.name);
+        check_poly("poison", &z.name, &z.shape);
+    }
+    seen_ids.clear();
+    seen_names.clear();
+    for z in &env.damage {
+        assert!(seen_ids.insert(z.id), "duplicate damage id {}", z.id);
+        assert!(seen_names.insert(z.name.as_str()), "duplicate damage name {}", z.name);
+        check_poly("damage", &z.name, &z.shape);
+    }
+    seen_ids.clear();
+    seen_names.clear();
+    for z in &env.swamp {
+        assert!(seen_ids.insert(z.id), "duplicate swamp id {}", z.id);
+        assert!(seen_names.insert(z.name.as_str()), "duplicate swamp name {}", z.name);
+        check_poly("swamp", &z.name, &z.shape);
+    }
+    seen_ids.clear();
+    seen_names.clear();
+    for z in &env.mother_tree {
+        assert!(seen_ids.insert(z.id), "duplicate mother_tree id {}", z.id);
+        assert!(
+            seen_names.insert(z.name.as_str()),
+            "duplicate mother_tree name {}",
+            z.name
+        );
+        check_poly("mother_tree", &z.name, &z.shape);
+    }
+
+    // Positive controls for newly added active zones.
+    let lava = env.poison.iter().find(|z| z.name == "balakas_lava_1").expect("balakas_lava_1");
+    assert!(lava.default_enabled && lava.skill_id == 4150 && lava.skill_level == 7);
+    let (lx, ly, lz) = centroid(&lava.shape);
+    assert!(env.active_poison_zones_at(lx, ly, lz).any(|z| z.name == "balakas_lava_1"));
+
+    let swamp_pc = env.poison.iter().find(|z| z.name == "godad_swamp_pc1").expect("godad_swamp_pc1");
+    assert!(swamp_pc.default_enabled && swamp_pc.skill_id == 4148 && swamp_pc.skill_level == 7);
+    assert_eq!(swamp_pc.extra_skills.len(), 1, "godad_swamp_pc1 serial pd_down extra skill");
+    assert_eq!(swamp_pc.extra_skills[0].skill_id, 4146);
+    assert_eq!(swamp_pc.extra_skills[0].skill_level, 3);
+    assert_eq!(swamp_pc.extra_skills[0].p_def_mul, Some(0.77));
+    assert_eq!(swamp_pc.extra_skills[0].abnormal.as_deref(), Some("pd_down"));
+    let serial_swamp_count = env
+        .poison
+        .iter()
+        .filter(|z| z.name.starts_with("godad_swamp_pc"))
+        .inspect(|z| {
+            assert_eq!(z.extra_skills.len(), 1, "{} missing extraSkills", z.name);
+            assert_eq!(z.extra_skills[0].skill_id, 4146);
+        })
+        .count();
+    assert_eq!(serial_swamp_count, 26, "all 26 godad_swamp_pc* zones carry 4146:3");
+
+    let spa11 = env.poison.iter().find(|z| z.name == "spa_11").expect("spa_11");
+    assert!(spa11.default_enabled && spa11.skill_id == 4559 && spa11.chance_pct == 100);
+
+    let spore_swamp = env
+        .swamp
+        .iter()
+        .find(|z| z.name == "spore_boss_swamp_zone")
+        .expect("spore_boss_swamp_zone");
+    assert!(spore_swamp.default_enabled && spore_swamp.move_bonus == 0.5);
+    let (bsx, bsy, bsz) = centroid(&spore_swamp.shape);
+    assert_eq!(env.swamp_move_mul_at(bsx, bsy, bsz), 0.5);
+
+    let ssq_mt = env
+        .mother_tree
+        .iter()
+        .find(|z| z.name == "ssq_main_event_17_20_01")
+        .expect("ssq_main_event_17_20_01");
+    let (mx, my, mz) = centroid(&ssq_mt.shape);
+    assert_eq!(ssq_mt.affected_race, None);
+    assert_eq!(ssq_mt.hp_regen_bonus, 0.0);
+    assert_eq!(ssq_mt.mp_regen_bonus, 2.0);
+    assert!(env.mother_tree_at(mx, my, mz, 0).is_some());
+    assert!(env.mother_tree_at(mx, my, mz, 1).is_some());
+
+    // Negative controls: inactive castle traps, NPC-only poison zones, and damage-backed fire zones stay off.
+    let aden_dmg = env.damage.iter().find(|z| z.name == "aden_damage_1").expect("aden_damage_1");
+    assert!(!aden_dmg.default_enabled && aden_dmg.dmg_hp_per_sec == 200.0);
+    let (dx, dy, dz) = centroid(&aden_dmg.shape);
+    assert!(env.active_damage_zones_at(dx, dy, dz).all(|z| z.name != "aden_damage_1"));
+
+    let aden_slow = env.swamp.iter().find(|z| z.name == "aden_slow_1").expect("aden_slow_1");
+    assert!(!aden_slow.default_enabled && aden_slow.move_bonus == 0.2);
+    let (sx, sy, sz) = centroid(&aden_slow.shape);
+    assert_eq!(env.swamp_move_mul_at(sx, sy, sz), 1.0);
+
+    for name in [
+        "godad_swamp_monster1",
+        "fire_pot_god_hp_regen1",
+        "fireswamp_1",
+        "godad_fire_zone3",
+        "conquerors_weakness",
+    ] {
+        let z = env.poison.iter().find(|z| z.name == name).unwrap_or_else(|| panic!("missing {name}"));
+        assert!(!z.default_enabled, "poison zone {name} must remain disabled for PC ticks");
+    }
+
+    // World doors: 34 existing + 38 newly added = 72; timed Garden of Eva stays exactly 24.
+    assert_eq!(world.world_doors.len(), 72, "total loaded world doors");
+    assert_eq!(world.garden_of_eva_doors.len(), 24, "timed GoE door count");
+
+    let extra_json = read_json("World/world_doors.json");
+    let extra_doors = array(&extra_json, "doors");
+    assert_eq!(extra_doors.len(), 38, "World/world_doors.json count");
+    let goe_ids: HashSet<u32> = world.garden_of_eva_doors.iter().map(|d| d.id).collect();
+    let loaded_world_ids: HashSet<u32> = world.world_doors.iter().map(|d| d.id).collect();
+    for raw in extra_doors {
+        let id = raw.get("id").and_then(Value::as_u64).expect("door id") as u32;
+        let max_hp = raw.get("maxHp").and_then(Value::as_i64).expect("maxHp");
+        let p_def = raw.get("pDef").and_then(Value::as_i64).expect("pDef");
+        let m_def = raw.get("mDef").and_then(Value::as_i64).expect("mDef");
+        let b = raw.get("bounds").and_then(Value::as_object).expect("bounds");
+        assert!(loaded_world_ids.contains(&id), "door {id} not loaded via load_world_doors");
+        assert!(!goe_ids.contains(&id), "door {id} must not collide with timed GoE doors");
+        assert!(matches!(max_hp, 126_600 | 150_000), "door {id} unexpected HP {max_hp}");
+        assert!(p_def > 0 && m_def > 0, "door {id} missing positive defenses");
+        assert!(b["minX"].as_i64().unwrap() <= b["maxX"].as_i64().unwrap());
+        assert!(b["minY"].as_i64().unwrap() <= b["maxY"].as_i64().unwrap());
+        assert!(b["minZ"].as_i64().unwrap() <= b["maxZ"].as_i64().unwrap());
+    }
+    for eva_secret in 22_250_025_u32..=22_250_028 {
+        assert!(loaded_world_ids.contains(&eva_secret), "Eva secret door {eva_secret} missing");
+        assert!(!goe_ids.contains(&eva_secret), "Eva secret door {eva_secret} must not be timed");
+    }
+}
+
+#[test]
+fn c4_special_zones_and_town_peace_subpolygons_load_with_guards() {
+    use std::collections::HashSet;
+
+    let world = load_world();
+    assert_eq!(world.zones.towns.len(), 16, "town count stays 16");
+    assert_eq!(world.zones.peace_zones.len(), 107, "61 base + 46 town peace sub-polygons");
+    // Floran Village stays non-peace despite being a town zone.
+    assert!(world.zones.is_in_town_zone(16579.0, 170398.0, Some(-3600)));
+    assert!(!world.zones.is_in_peace_zone(16579.0, 170398.0, Some(-3600)));
+    // Heine north expansion covered by heiness_peace1 (beyond legacy Lisvus outline).
+    assert!(world.zones.is_in_peace_zone(111_000.0, 227_500.0, Some(-3600)));
+    // Giran Arena remains non-peace inside combat bounds.
+    assert!(!world.zones.is_in_peace_zone(73_000.0, 142_760.0, Some(-3700)));
+
+    let sp = &world.special_zones;
+    assert_eq!(sp.no_restart.len(), 47, "no_restart zone count");
+    assert_eq!(sp.ssq.len(), 41, "ssq_zone count");
+    assert_eq!(sp.instant_skill.len(), 10, "instant_skill zone count");
+
+    let mut seen_names = HashSet::new();
+    for z in &sp.no_restart {
+        assert!(!z.name.is_empty() && seen_names.insert(z.name.as_str()));
+        assert!(z.shape.outline.len() >= 3 && z.shape.min_z <= z.shape.max_z);
+    }
+    seen_names.clear();
+    for z in &sp.ssq {
+        assert!(!z.name.is_empty() && seen_names.insert(z.name.as_str()));
+        assert!(z.shape.outline.len() >= 3 && z.shape.min_z <= z.shape.max_z);
+        assert!(!z.item_drop, "ssq_zone {} should disable item drop", z.name);
+        assert!(matches!(z.exp_penalty_pct, 25 | 100));
+    }
+    seen_names.clear();
+    for z in &sp.instant_skill {
+        assert!(!z.name.is_empty() && seen_names.insert(z.name.as_str()));
+        assert!(z.shape.outline.len() >= 3 && z.shape.min_z <= z.shape.max_z);
+        assert!(matches!(z.skill_id, 4556..=4558));
+        assert_eq!(z.dispel_skill_ids.len(), 2);
+        assert!(z.default_enabled);
+    }
+
+    // Positive & negative controls for lair vs active no_restart zones.
+    let zaken = sp.no_restart.iter().find(|z| z.name == "zaken_no_restart").expect("zaken_no_restart");
+    assert_eq!(zaken.restart_time_sec, 1800);
+    assert_eq!(zaken.restart_allowed_time_sec, 1800);
+    assert!(!zaken.default_enabled);
+    assert!(sp.no_restart_lair_at(54_000.0, 217_000.0, -3000.0).is_some());
+    assert!(sp.active_no_restart_at(54_000.0, 217_000.0, -3000.0).is_none());
+
+    let rift = sp
+        .no_restart
+        .iter()
+        .find(|z| z.name == "space_of_dimension_no_restart1")
+        .expect("space_of_dimension_no_restart1");
+    assert!(rift.default_enabled);
+    let rx = rift.shape.outline.iter().map(|p| f64::from(p.x)).sum::<f64>() / rift.shape.outline.len() as f64;
+    let ry = rift.shape.outline.iter().map(|p| f64::from(p.y)).sum::<f64>() / rift.shape.outline.len() as f64;
+    let rz = (rift.shape.min_z + rift.shape.max_z) * 0.5;
+    assert_eq!(sp.active_no_restart_at(rx, ry, rz).map(|z| z.name.as_str()), Some("space_of_dimension_no_restart1"));
+
+    // Positive control for spa_12 (100% dispel chance for 4552/4554).
+    let spa12 = sp.instant_skill.iter().find(|z| z.name == "spa_12").expect("spa_12");
+    assert_eq!(spa12.skill_id, 4557);
+    assert_eq!(spa12.skill_prob, 100);
+    assert_eq!(spa12.dispel_skill_ids, vec![4552, 4554]);
+    let sx = spa12.shape.outline.iter().map(|p| f64::from(p.x)).sum::<f64>() / spa12.shape.outline.len() as f64;
+    let sy = spa12.shape.outline.iter().map(|p| f64::from(p.y)).sum::<f64>() / spa12.shape.outline.len() as f64;
+    let sz = (spa12.shape.min_z + spa12.shape.max_z) * 0.5;
+    assert!(sp.active_instant_skill_zones_at(sx, sy, sz).any(|z| z.name == "spa_12"));
+
+    // Positive control for ssq_main_pvp_1720_01 (25% EXP penalty) vs space_of_dimension_ssq1 (100%).
+    let ssq_pvp = sp.ssq.iter().find(|z| z.name == "ssq_main_pvp_1720_01").expect("ssq_main_pvp_1720_01");
+    assert_eq!(ssq_pvp.exp_penalty_pct, 25);
+    let ssq_dim = sp.ssq.iter().find(|z| z.name == "space_of_dimension_ssq1").expect("space_of_dimension_ssq1");
+    assert_eq!(ssq_dim.exp_penalty_pct, 100);
+}
+
+#[test]
+fn c4_itemdata_bulk_sync_regressions() {
+    use l2_items_core::equipment_skills;
+    use l2_items_core::item_skills;
+
+    let world = load_world();
+
+    // 1. Stackable flags: quest/trade loot stackable, compressed shot packages and starter village scrolls non-stackable.
+    for id in [3444_u32, 3445, 4438, 4439, 4666, 4673] {
+        let item = world
+            .static_world
+            .get_item(id)
+            .unwrap_or_else(|| panic!("missing item {id}"));
+        assert!(item.is_stackable(), "item {id} must be stackable");
+    }
+    for id in [990_u32, 1000, 5134, 5140, 5146, 5250, 5256, 5262, 7554, 7555, 7556, 7557, 7558] {
+        let item = world
+            .static_world
+            .get_item(id)
+            .unwrap_or_else(|| panic!("missing item {id}"));
+        assert!(!item.is_stackable(), "item {id} must not be stackable");
+    }
+    assert_eq!(world.static_world.get_item(990).unwrap().price, 37.0);
+    assert_eq!(world.static_world.get_item(990).unwrap().mass, 60.0);
+
+    // 2. Fist/pet/event weapons and fishing rods consume 0 soulshots/spiritshots; 6717 consumes 2.
+    for id in [244_u32, 248, 252, 749, 2505, 4027, 4202, 5176, 5191, 6529, 7560] {
+        let item = world
+            .static_world
+            .get_item(id)
+            .unwrap_or_else(|| panic!("missing weapon {id}"));
+        assert_eq!((item.soulshots, item.spiritshots), (0, 0), "weapon {id} shots");
+    }
+    let w6717 = world.static_world.get_item(6717).expect("weapon 6717");
+    assert_eq!((w6717.soulshots, w6717.spiritshots), (2, 2));
+    // Positive control: standard Short Sword (1) still consumes 1/1 shots.
+    let w1 = world.static_world.get_item(1).expect("weapon 1");
+    assert_eq!((w1.soulshots, w1.spiritshots), (1, 1));
+
+    // 3. Crystal grades on arrows, crystals, shots, and fishing shots.
+    for (id, grade) in [
+        (1341_u32, l2_world_data::ITEM_RANK_D),
+        (1345, l2_world_data::ITEM_RANK_S),
+        (1458, l2_world_data::ITEM_RANK_D),
+        (1462, l2_world_data::ITEM_RANK_S),
+        (1463, l2_world_data::ITEM_RANK_D),
+        (1467, l2_world_data::ITEM_RANK_S),
+        (1468, l2_world_data::ITEM_RANK_S),
+        (2510, l2_world_data::ITEM_RANK_D),
+        (3952, l2_world_data::ITEM_RANK_S),
+        (6536, l2_world_data::ITEM_RANK_D),
+        (6540, l2_world_data::ITEM_RANK_S),
+    ] {
+        let item = world
+            .static_world
+            .get_item(id)
+            .unwrap_or_else(|| panic!("missing item {id}"));
+        assert_eq!(item.rank_code, grade, "item {id} crystal grade");
+    }
+
+    // 4. Armor/shield defense and weapon damage/accuracy/speed/mp stats.
+    assert_eq!(world.static_world.get_item(1308).unwrap().p_def, 51.0);
+    assert_eq!(world.static_world.get_item(1308).unwrap().rank_code, l2_world_data::ITEM_RANK_NONE);
+    assert_eq!(world.static_world.get_item(1328).unwrap().p_def, 71.0);
+    assert_eq!(world.static_world.get_item(4234).unwrap().m_def, 50.0);
+    assert_eq!(world.static_world.get_item(5299).unwrap().p_def, 45.0);
+    assert_eq!(world.static_world.get_item(5321).unwrap().p_def, 48.0);
+    assert_eq!(world.static_world.get_item(5799).unwrap().p_def, 142.0);
+    assert_eq!(world.static_world.get_item(7014).unwrap().p_def, 230.0);
+    assert_eq!(world.static_world.get_item(4237).unwrap().p_atk, 24.0);
+    assert_eq!(world.static_world.get_item(5129).unwrap().p_atk, 200.0);
+    assert_eq!(world.static_world.get_item(5133).unwrap().atk_spd, 325.0);
+    assert_eq!(world.static_world.get_item(5794).unwrap().p_atk, 156.0);
+    assert_eq!(world.static_world.get_item(6529).unwrap().accur, -3.75);
+    assert_eq!(world.static_world.get_item(5133).unwrap().accur, 4.75);
+    assert_eq!(world.static_world.get_item(7823).unwrap().bow_mp, 4.0);
+    assert_eq!(world.static_world.get_item(7827).unwrap().crit, 80.0);
+
+    // 5. Passive SA skill IDs (equipment_skills_data.rs + weapon_sa.json) preserve runtime stats.
+    for (wid, expected_sk) in [
+        (4689_i32, 3036_i32),
+        (4755, 3036),
+        (4787, 3019),
+        (5817, 3599),
+        (6307, 3007),
+        (6310, 3076),
+        (6356, 3033),
+        (6357, 3033),
+        (6601, 3601),
+        (6605, 3564),
+    ] {
+        let eq = equipment_skills::resolve_item(wid)
+            .unwrap_or_else(|| panic!("equipment skill {wid}"));
+        assert_eq!(eq.skill_id, expected_sk, "equipment skill {wid}");
+    }
+    let haste_3036 =
+        equipment_skills::stats_for(3036, 2, equipment_skills::EvalContext::default())
+            .expect("3036 lv 2 stats");
+    assert!(
+        haste_3036.stats.iter().any(|&(k, v)| k == "pAtkSpdMul" && (v - 1.07).abs() < 1e-6),
+        "3036 lv 2 must retain pAtkSpdMul=1.07"
+    );
+    for (lv, expected_matk) in [
+        (1, 20.36_f64),
+        (2, 22.51),
+        (3, 24.59),
+        (4, 26.53),
+        (5, 28.27),
+        (6, 29.7),
+    ] {
+        let emp = equipment_skills::stats_for(3076, lv, equipment_skills::EvalContext::default())
+            .expect("3076 stats");
+        assert!(
+            emp.stats.iter().any(|&(k, v)| k == "mAtkAdd" && (v - expected_matk).abs() < 1e-6),
+            "3076 lv {lv} mAtkAdd must be {expected_matk}"
+        );
+    }
+    let wsa = read_json("Items/weapon_sa.json");
+    assert_eq!(wsa["weapons"]["4689"]["passive"]["skillId"].as_i64(), Some(3036));
+    assert_eq!(wsa["weapons"]["5627"]["passive"]["level"].as_i64(), Some(2));
+    assert_eq!(wsa["weapons"]["6307"]["passive"]["level"].as_i64(), Some(3));
+    assert_eq!(wsa["weapons"]["6310"]["passive"]["level"].as_i64(), Some(3));
+    assert_eq!(wsa["weapons"]["6348"]["passive"]["level"].as_i64(), Some(4));
+    assert_eq!(wsa["weapons"]["6356"]["passive"]["level"].as_i64(), Some(1));
+    assert_eq!(wsa["weapons"]["6601"]["passive"]["level"].as_i64(), Some(9));
+    assert_eq!(wsa["weapons"]["6605"]["passive"]["level"].as_i64(), Some(1));
+    assert_eq!(wsa["weapons"]["7704"]["passive"]["level"].as_i64(), Some(3));
+    assert_eq!(wsa["weapons"]["4759"]["oncrit"]["skillId"].as_i64(), Some(3020));
+    assert_eq!(wsa["weapons"]["4760"]["oncrit"]["skillId"].as_i64(), Some(3041));
+    assert_eq!(wsa["weapons"]["4789"]["oncrit"]["skillId"].as_i64(), Some(3039));
+    assert_eq!(wsa["weapons"]["4790"]["oncrit"]["skillId"].as_i64(), Some(3040));
+    assert_eq!(wsa["weapons"]["4835"]["oncrit"]["skillId"].as_i64(), Some(3016));
+    assert_eq!(wsa["weapons"]["4865"]["oncast"]["chance"].as_i64(), Some(50));
+    assert_eq!(wsa["weapons"]["4866"]["oncast"]["skillId"].as_i64(), Some(1201));
+    assert_eq!(wsa["weapons"]["5616"]["oncrit"]["skillId"].as_i64(), Some(3054));
+    assert_eq!(wsa["weapons"]["6589"]["oncast"]["chance"].as_i64(), Some(20));
+    assert_eq!(wsa["weapons"]["6604"]["oncrit"]["skillId"].as_i64(), Some(3571));
+    assert_eq!(wsa["weapons"]["7812"]["oncast"]["skillId"].as_i64(), Some(3074));
+    assert_eq!(wsa["procs"]["3074-2"]["buffTime"].as_i64(), Some(120_000));
+    assert_eq!(wsa["procs"]["3074-2"]["semantic"]["magicLevel"].as_i64(), Some(67));
+    assert_eq!(wsa["procs"]["3016-1"]["semantic"]["baseLandRate"].as_i64(), Some(34));
+    assert_eq!(wsa["procs"]["3016-1"]["semantic"]["magicLevel"].as_i64(), Some(46));
+    assert_eq!(wsa["procs"]["1201-1"]["semantic"]["baseLandRate"].as_i64(), Some(80));
+    assert_eq!(wsa["procs"]["1201-1"]["semantic"]["magicLevel"].as_i64(), Some(23));
+    // Every weapon oncrit/oncast binding must resolve to a proc entry in weapon_sa.json.
+    let procs = wsa["procs"].as_object().expect("procs object");
+    for (wid, entry) in wsa["weapons"].as_object().expect("weapons object") {
+        for slot in ["oncrit", "oncast"] {
+            if let Some(trig) = entry.get(slot).and_then(Value::as_object) {
+                let key = format!(
+                    "{}-{}",
+                    trig["skillId"].as_i64().unwrap(),
+                    trig["level"].as_i64().unwrap()
+                );
+                assert!(procs.contains_key(&key), "weapon {wid} {slot} proc {key} missing");
+            }
+        }
+    }
+
+    // 6. Consumable/package/seed/soul-crystal item_skills entries stay sorted and omit colliding gourd IDs.
+    for pair in item_skills::ITEM_SKILLS.windows(2) {
+        assert!(pair[0].self_id < pair[1].self_id, "ITEM_SKILLS unsorted");
+    }
+    for (item_id, skill_id, level) in [
+        (5134_i32, 2078_i32, 1_i32),
+        (5135, 2079, 1),
+        (5250, 2104, 1),
+        (5251, 2105, 1),
+        (5906, 2096, 1),
+        (5967, 2176, 2),
+        (5968, 2176, 3),
+        (5969, 2176, 4),
+        (6008, 2174, 2),
+        (6009, 2174, 3),
+        (6409, 2166, 2),
+        (6410, 2038, 1),
+        (6411, 2190, 1),
+        (7630, 2217, 2),
+        (7631, 2217, 3),
+        (7632, 2217, 4),
+        (7633, 2217, 5),
+        (7635, 2219, 2),
+        (7637, 2218, 2),
+        (7725, 2218, 3),
+    ] {
+        let def = item_skills::resolve(item_id).unwrap_or_else(|| panic!("item_skills {item_id}"));
+        assert_eq!((def.skill_id, def.level), (skill_id, level), "item_skills {item_id}");
+    }
+    for (item_id, skill_id, level) in [
+        (4677_i32, 2074_i32, 1_i32),
+        (6389, 2003, 1),
+        (6390, 2004, 1),
+        (6391, 2005, 1),
+        (6569, 2027, 1),
+        (6571, 2028, 1),
+        (6573, 2029, 1),
+        (6575, 2030, 1),
+        (6577, 2026, 1),
+        (6645, 2033, 1),
+        (6646, 2008, 1),
+        (6647, 2009, 1),
+    ] {
+        let def = item_skills::resolve(item_id).unwrap_or_else(|| panic!("aligned item_skills {item_id}"));
+        assert_eq!((def.skill_id, def.level), (skill_id, level), "aligned item_skills {item_id}");
+    }
+    for unlinked_item in [65_i32, 725, 726, 727, 728, 1062] {
+        assert!(
+            item_skills::resolve(unlinked_item).is_none(),
+            "colliding/unlinked item {unlinked_item} must stay unlinked"
+        );
+    }
+}
+
+#[test]
+fn c4_water_zone_surfaces_and_shaft_bounds_match_c4() {
+    use l2_world_data::zones::{point_in_water_zones, WaterZoneShape};
+    let world = load_world();
+    assert_eq!(world.water_zones.len(), 189);
+    let npoly_count = world
+        .water_zones
+        .iter()
+        .filter(|z| z.shape == WaterZoneShape::NPoly)
+        .count();
+    let cuboid_count = world
+        .water_zones
+        .iter()
+        .filter(|z| z.shape == WaterZoneShape::Cuboid)
+        .count();
+    assert_eq!((npoly_count, cuboid_count), (161, 28));
+
+    // Open ocean surface (zone 15000): C4 surface is -3780 (was shifted -30u to -3810).
+    let z15000 = world.water_zones.iter().find(|z| z.id == 15000).expect("zone 15000");
+    assert_eq!((z15000.min_z, z15000.max_z), (-4780, -3780));
+    assert!(point_in_water_zones(&world.water_zones, -110_000, 110_000, -4780));
+    assert!(!point_in_water_zones(&world.water_zones, -110_000, 110_000, -4781));
+    assert!(point_in_water_zones(&world.water_zones, -110_000, 110_000, -3780));
+    assert!(!point_in_water_zones(&world.water_zones, -110_000, 110_000, -3779));
+
+    // Catacomb entrance water shaft (zone 15024): submerged pool at -3088, dry rim at -3008.
+    let z15024 = world.water_zones.iter().find(|z| z.id == 15024).expect("zone 15024");
+    assert_eq!((z15024.min_z, z15024.max_z), (-5408, -3088));
+    assert!(point_in_water_zones(&world.water_zones, -55_600, 79_100, -5408));
+    assert!(!point_in_water_zones(&world.water_zones, -55_600, 79_100, -5409));
+    assert!(point_in_water_zones(&world.water_zones, -55_600, 79_100, -3088));
+    assert!(!point_in_water_zones(&world.water_zones, -55_600, 79_100, -3087));
+    assert!(!point_in_water_zones(&world.water_zones, -55_600, 79_100, -3008));
+
+    // Catacomb entrance water shaft (zone 15079): submerged pool at -3728, dry rim at -3648.
+    let z15079 = world.water_zones.iter().find(|z| z.id == 15079).expect("zone 15079");
+    assert_eq!((z15079.min_z, z15079.max_z), (-6048, -3728));
+    assert!(point_in_water_zones(&world.water_zones, 39_600, 143_900, -6048));
+    assert!(!point_in_water_zones(&world.water_zones, 39_600, 143_900, -6049));
+    assert!(point_in_water_zones(&world.water_zones, 39_600, 143_900, -3728));
+    assert!(!point_in_water_zones(&world.water_zones, 39_600, 143_900, -3727));
+    assert!(!point_in_water_zones(&world.water_zones, 39_600, 143_900, -3648));
+
+    // Deep shaft floor (zone 15040): covers geodata floor -5664 (old -5660 clipped 4u short).
+    let z15040 = world.water_zones.iter().find(|z| z.id == 15040).expect("zone 15040");
+    assert_eq!((z15040.min_z, z15040.max_z), (-5754, -3434));
+    assert!(point_in_water_zones(&world.water_zones, -41_500, 206_300, -5754));
+    assert!(!point_in_water_zones(&world.water_zones, -41_500, 206_300, -5755));
+    assert!(point_in_water_zones(&world.water_zones, -41_500, 206_300, -5664));
+    assert!(point_in_water_zones(&world.water_zones, -41_500, 206_300, -3434));
+    assert!(!point_in_water_zones(&world.water_zones, -41_500, 206_300, -3433));
+    assert!(!point_in_water_zones(&world.water_zones, -41_500, 206_300, -3400));
 }

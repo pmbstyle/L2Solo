@@ -7300,7 +7300,7 @@
     "template": {
       "displayId": 8735,
       "kind": "Adventurer",
-      "name": "Adventure Guild Member",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -7358,7 +7358,7 @@
     "template": {
       "displayId": 8729,
       "kind": "Adventurer",
-      "name": "Adventure Guild Member",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -7416,7 +7416,7 @@
     "template": {
       "displayId": 8733,
       "kind": "Adventurer",
-      "name": "Adventure Guild Member",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -7474,7 +7474,7 @@
     "template": {
       "displayId": 8730,
       "kind": "Adventurer",
-      "name": "Adventure Guild Member",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -7532,7 +7532,7 @@
     "template": {
       "displayId": 8731,
       "kind": "Adventurer",
-      "name": "Adventure Guild Member",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -7590,7 +7590,7 @@
     "template": {
       "displayId": 8738,
       "kind": "Adventurer",
-      "name": "Adventure Guild Member",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -7648,7 +7648,7 @@
     "template": {
       "displayId": 8730,
       "kind": "Adventurer",
-      "name": "Adventure Guild Member",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -7706,7 +7706,7 @@
     "template": {
       "displayId": 8732,
       "kind": "Adventurer",
-      "name": "Adventure Guild Member",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false
@@ -7764,7 +7764,7 @@
     "template": {
       "displayId": 8734,
       "kind": "Adventurer",
-      "name": "Adventure Guild Member",
+      "name": "Adventurer Guildsman",
       "title": "",
       "level": 70,
       "hostile": false

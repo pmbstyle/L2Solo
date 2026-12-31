@@ -250,7 +250,7 @@
       "name": "Splinter Stakato Drone",
       "title": "",
       "level": 70,
-      "hostile": false
+      "hostile": true
     },
     "base": {
       "str": 40,
@@ -555,7 +555,7 @@
       "name": "Needle Stakato Drone",
       "title": "",
       "level": 74,
-      "hostile": false
+      "hostile": true
     },
     "base": {
       "str": 40,

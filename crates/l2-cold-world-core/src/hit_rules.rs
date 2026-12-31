@@ -125,13 +125,14 @@ pub fn calc_skill_hit_time(
     }
 }
 
-/// Exact `Formulas.hitChance(accuracy, evasion)` (cold context: neutral elevation/facing/day).
+/// Neutral-context C4 hit probability in `[0.30, 0.98]` (front facing, flat elevation).
 #[inline]
 pub fn hit_chance(accuracy: f64, evasion: f64) -> f64 {
     let acc = if accuracy.is_finite() { accuracy } else { 0.0 };
     let eva = if evasion.is_finite() { evasion } else { 0.0 };
-    let chance = (80.0 + 2.0 * (acc - eva)) * 10.0;
-    chance.clamp(200.0, 980.0) / 1000.0
+    let d = ((eva - 23.595812471552115 - acc) * -26811.9).max(0.0);
+    let pct = d.cbrt() + 5.0;
+    pct.clamp(30.0, 98.0) / 100.0
 }
 
 /// Expected hit chance for planning (`ColdCombatProfile.expectedHitChance`):
@@ -594,13 +595,20 @@ pub fn physical_skill_crit_rate(base_crit_rate: f64, str_val: f64) -> f64 {
     base * 10.0 * base_stat_mod(STAT_STR, s)
 }
 
-/// Melee reflection (`HitRules.meleeReflection`).
+/// Chronicle 4 additive melee Damage Shield reflection (bow attacks never reflect).
+/// Target takes full `damage`; attacker receives `floor(damage * clamp(percent, 0, 100) / 100)` capped at `max_hp`.
 #[inline]
 pub fn melee_reflection(damage: f64, percent: f64, max_hp: f64, bow: bool) -> ReflectionOutcome {
-    let redirected = if bow || !(percent > 0.0) || !(damage > 0.0) {
+    let reflected_raw = if bow
+        || !damage.is_finite()
+        || !(damage > 0.0)
+        || !percent.is_finite()
+        || !(percent > 0.0)
+    {
         0.0
     } else {
-        damage.min((damage * percent / 100.0).floor())
+        let pct = percent.clamp(0.0, 100.0);
+        (damage * pct / 100.0).floor()
     };
     let cap = if max_hp.is_finite() {
         max_hp.max(0.0)
@@ -608,8 +616,8 @@ pub fn melee_reflection(damage: f64, percent: f64, max_hp: f64, bow: bool) -> Re
         0.0
     };
     ReflectionOutcome {
-        damage: damage - redirected,
-        reflected: redirected.min(cap),
+        damage,
+        reflected: reflected_raw.min(cap),
     }
 }
 
@@ -1030,5 +1038,23 @@ mod lethal_tests {
         assert!(blow_lands(0, 20.0, 1.0, false, true, &mut r_unc));
         let mut r_nan = FixedRng(f64::NAN);
         assert!(!blow_lands(COND_CRIT, 30.0, 1.0, true, false, &mut r_nan));
+    }
+
+    #[test]
+    fn melee_reflection_is_additive_and_excludes_bows() {
+        let out = melee_reflection(50.0, 10.0, 500.0, false);
+        assert_eq!((out.damage, out.reflected), (50.0, 5.0));
+        let capped_pct = melee_reflection(100.0, 150.0, 500.0, false);
+        assert_eq!((capped_pct.damage, capped_pct.reflected), (100.0, 100.0));
+        let capped_hp = melee_reflection(1000.0, 50.0, 150.0, false);
+        assert_eq!((capped_hp.damage, capped_hp.reflected), (1000.0, 150.0));
+        let bow = melee_reflection(100.0, 50.0, 500.0, true);
+        assert_eq!((bow.damage, bow.reflected), (100.0, 0.0));
+        let neg = melee_reflection(100.0, -10.0, 500.0, false);
+        assert_eq!((neg.damage, neg.reflected), (100.0, 0.0));
+        let nan_pct = melee_reflection(100.0, f64::NAN, 500.0, false);
+        assert_eq!((nan_pct.damage, nan_pct.reflected), (100.0, 0.0));
+        let zero_dmg = melee_reflection(0.0, 20.0, 500.0, false);
+        assert_eq!((zero_dmg.damage, zero_dmg.reflected), (0.0, 0.0));
     }
 }

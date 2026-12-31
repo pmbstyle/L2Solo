@@ -51,7 +51,7 @@
       "c4SpecModules": 61,
       "c4SpecProofModules": 61,
       "c4SpecAudits": 5452,
-      "ruleTheoremClaims": 5161,
+      "ruleTheoremClaims": 5166,
       "leanLayerGaps": 0,
       "leanLayerStatuses": {
         "none": 0,
@@ -59,7 +59,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7446
+      "oracleVectorCount": 7532
     },
     "bridgeCoverage": {
       "totalRules": 316,
@@ -463,7 +463,7 @@
     "c4SpecAudits": 5452,
     "c4RefinementAudits": 105,
     "refinementModules": 15,
-    "ruleTheoremClaims": 5161,
+    "ruleTheoremClaims": 5166,
     "pureLeanGapsRemaining": 0,
     "p3Closed": 3,
     "fakeBridges": 0,
@@ -540,7 +540,7 @@
         "c4SpecModules": 61,
         "c4SpecProofModules": 61,
         "c4SpecAudits": 5452,
-        "ruleTheoremClaims": 5161,
+        "ruleTheoremClaims": 5166,
         "leanLayerGaps": 0,
         "leanLayerStatuses": {
           "none": 0,
@@ -548,7 +548,7 @@
           "unsupported": 0
         },
         "oracleVectorFiles": 103,
-        "oracleVectorCount": 7446
+        "oracleVectorCount": 7532
       },
       "bridgeCoverage": {
         "totalRules": 316,
@@ -952,7 +952,7 @@
       "c4SpecAudits": 5452,
       "c4RefinementAudits": 105,
       "refinementModules": 15,
-      "ruleTheoremClaims": 5161,
+      "ruleTheoremClaims": 5166,
       "pureLeanGapsRemaining": 0,
       "p3Closed": 3,
       "fakeBridges": 0,
@@ -1101,7 +1101,7 @@
         "public_reference_repo": 134
       },
       "oracleVectorFiles": 103,
-      "oracleVectors": 7467,
+      "oracleVectors": 7532,
       "coverageRows": 377,
       "coverageOutOfScopeRows": 12,
       "depth": {
@@ -1129,9 +1129,9 @@
         "notExecuted": 0
       },
       "adapter": {
-        "handled": 7394,
-        "supported": 7394,
-        "pass": 7394,
+        "handled": 7459,
+        "supported": 7459,
+        "pass": 7459,
         "fail": 0,
         "unsupported": 0,
         "rulesWithAdapter": 313,
@@ -1140,13 +1140,13 @@
       },
       "existingOracle": {
         "executed": 549,
-        "fileLevel": 626,
-        "unionLower": 7445,
-        "unionUpper": 7445,
-        "unionTotal": 7467,
+        "fileLevel": 638,
+        "unionLower": 7510,
+        "unionUpper": 7510,
+        "unionTotal": 7532,
         "unionPct": 99.71,
-        "adapterSupportedPct": 99.02,
-        "adapterHandledPct": 99.02
+        "adapterSupportedPct": 99.03,
+        "adapterHandledPct": 99.03
       },
       "existingTests": {
         "binaries": 6,
@@ -1190,7 +1190,7 @@
         "bridgedProven": 25,
         "bridgedRuntimeEquivalence": 2,
         "refinedRules": 9,
-        "ruleTheoremClaims": 5161
+        "ruleTheoremClaims": 5166
       },
       "matrix": {
         "byTargetClass": {
@@ -1243,7 +1243,7 @@
         "c4SpecAudits": 5452,
         "c4RefinementAudits": 105,
         "refinementModules": 15,
-        "ruleTheoremClaims": 5161
+        "ruleTheoremClaims": 5166
       },
       "runtimeOnly": {
         "mismatch": {
@@ -1256,9 +1256,9 @@
           "pass": 316
         },
         "adapter": {
-          "handled": 7394,
-          "supported": 7394,
-          "pass": 7394,
+          "handled": 7459,
+          "supported": 7459,
+          "pass": 7459,
           "fail": 0,
           "unsupported": 0,
           "rulesWithAdapter": 313,
@@ -1280,13 +1280,13 @@
         },
         "existingOracle": {
           "executed": 549,
-          "fileLevel": 626,
-          "unionLower": 7445,
-          "unionUpper": 7445,
-          "unionTotal": 7467,
+          "fileLevel": 638,
+          "unionLower": 7510,
+          "unionUpper": 7510,
+          "unionTotal": 7532,
           "unionPct": 99.71,
-          "adapterSupportedPct": 99.02,
-          "adapterHandledPct": 99.02
+          "adapterSupportedPct": 99.03,
+          "adapterHandledPct": 99.03
         }
       },
       "signOff": {
@@ -1349,7 +1349,7 @@
         "rulesWithDecision": 41
       },
       "oracleVectorFiles": 103,
-      "oracleVectors": 7467,
+      "oracleVectors": 7532,
       "ruleRows": 316,
       "ruleRowsWithAuthority": 316,
       "semanticItems": 11,
@@ -1810,7 +1810,7 @@
     },
     "oracleVectors": {
       "files": 103,
-      "vectors": 7467,
+      "vectors": 7532,
       "note": "Oracle vectors encode the canonical outcome; mismatches are documented in reference-divergences/conformance."
     },
     "unlabelled": {
@@ -5747,7 +5747,7 @@
       "c4SpecAudits": 5452,
       "c4RefinementAudits": 105,
       "refinementModules": 15,
-      "ruleTheoremClaims": 5161
+      "ruleTheoremClaims": 5166
     },
     "bridgedRuleIds": [
       "adena.wire_cap",
@@ -5797,7 +5797,7 @@
       "c4SpecAudits": 5452,
       "c4RefinementAudits": 105,
       "refinementModules": 15,
-      "ruleTheoremClaims": 5161
+      "ruleTheoremClaims": 5166
     },
     "semanticBlockers": [],
     "fakeBridgeAudit": {
@@ -5832,9 +5832,9 @@
         "notExecuted": 0
       },
       "adapter": {
-        "handled": 7394,
-        "supported": 7394,
-        "pass": 7394,
+        "handled": 7459,
+        "supported": 7459,
+        "pass": 7459,
         "fail": 0,
         "unsupported": 0,
         "rulesWithAdapter": 313,
@@ -5856,13 +5856,13 @@
       },
       "existingOracle": {
         "executed": 549,
-        "fileLevel": 626,
-        "unionLower": 7445,
-        "unionUpper": 7445,
-        "unionTotal": 7467,
+        "fileLevel": 638,
+        "unionLower": 7510,
+        "unionUpper": 7510,
+        "unionTotal": 7532,
         "unionPct": 99.71,
-        "adapterSupportedPct": 99.02,
-        "adapterHandledPct": 99.02
+        "adapterSupportedPct": 99.03,
+        "adapterHandledPct": 99.03
       },
       "classes": {
         "vector-executable": 316
@@ -7445,7 +7445,7 @@
         "oracleVectors": [
           "oracle-vectors/pk-item-drop.json"
         ],
-        "oracleVectorCount": 52,
+        "oracleVectorCount": 57,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "partial",
@@ -8327,7 +8327,7 @@
         "oracleVectors": [
           "oracle-vectors/karma-exp-wash.json"
         ],
-        "oracleVectorCount": 16,
+        "oracleVectorCount": 23,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "partial",
@@ -10337,7 +10337,7 @@
         "oracleVectors": [
           "oracle-vectors/enchant-rules.json"
         ],
-        "oracleVectorCount": 19,
+        "oracleVectorCount": 44,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "partial",
@@ -10382,7 +10382,7 @@
         "oracleVectors": [
           "oracle-vectors/enchant-rules.json"
         ],
-        "oracleVectorCount": 85,
+        "oracleVectorCount": 91,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "closed",
@@ -12751,7 +12751,7 @@
         "oracleVectors": [
           "oracle-vectors/hit-land.json"
         ],
-        "oracleVectorCount": 12,
+        "oracleVectorCount": 17,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "open",
@@ -12946,7 +12946,7 @@
         "oracleVectors": [
           "oracle-vectors/hit-land.json"
         ],
-        "oracleVectorCount": 14,
+        "oracleVectorCount": 18,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "partial",
@@ -14151,7 +14151,7 @@
         "oracleVectors": [
           "oracle-vectors/skill-restore.json"
         ],
-        "oracleVectorCount": 16,
+        "oracleVectorCount": 13,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "open",
@@ -15196,10 +15196,10 @@
     {
       "ruleId": "aggro.spawn_grace",
       "domain": "D4",
-      "title": "10-second spawn aggro grace for attackable NPCs",
+      "title": "Discrete 3-to-7-second spawn aggro grace for attackable NPCs",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
-      "canonicalRuleOrDefault": "10-second spawn aggro grace for attackable NPCs — eligible(now) = spawnAt + 10000 <= now; respawn re-arms spawnAt = respawnTime; boot uses spawnAt = 0",
+      "canonicalRuleOrDefault": "Discrete 3-to-7-second spawn aggro grace for attackable NPCs — delayMs(roll) = 3000 + (roll % 5) * 1000; eligible(now) = spawnAt + delayMs(roll) <= now; respawn re-arms spawnAt = respawnTime; boot uses spawnAt = 0",
       "evidenceConfidence": "high",
       "publicDivergence": {
         "status": "none-recorded",
@@ -15217,13 +15217,13 @@
         "oracleVectors": [
           "oracle-vectors/aggro-detection.json"
         ],
-        "oracleVectorCount": 4,
+        "oracleVectorCount": 14,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: no target change required; keep existing runtime behavior aligned to the final reference target (10-second spawn aggro grace for attackable NPCs) and keep oracle/vector parity.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: no target change required; keep existing runtime behavior aligned to the final reference target (Discrete 3-to-7-second spawn aggro grace for attackable NPCs) and keep oracle/vector parity.",
       "handoffIssue": null,
       "openIssue": null,
       "issueRefs": [],
@@ -18950,7 +18950,7 @@
         "oracleVectors": [
           "oracle-vectors/manor-fishing-rift.json"
         ],
-        "oracleVectorCount": 38,
+        "oracleVectorCount": 39,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "open",
@@ -19278,7 +19278,7 @@
         "oracleVectors": [
           "oracle-vectors/manor-fishing-rift.json"
         ],
-        "oracleVectorCount": 13,
+        "oracleVectorCount": 17,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "open",
@@ -19876,7 +19876,7 @@
         "oracleVectors": [
           "oracle-vectors/siege-rules.json"
         ],
-        "oracleVectorCount": 15,
+        "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "open",

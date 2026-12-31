@@ -387,6 +387,19 @@ pub fn meta(id: i32) -> Option<ScriptedMeta> {
     first_prof_410_418::meta(id)
 }
 
+pub fn reward_items(id: i32) -> Vec<i32> {
+    let mut items = if starter_001_039::IDS.contains(&id) {
+        starter_001_039::reward_items(id)
+    } else if starter_101_170::IDS.contains(&id) {
+        starter_101_170::reward_items(id)
+    } else {
+        Vec::new()
+    };
+    items.sort_unstable();
+    items.dedup();
+    items
+}
+
 pub fn event_npc(id: i32, event: &str) -> Option<i32> {
     if starter_001_039::IDS.contains(&id) {
         return starter_001_039::event_npc(id, event);
@@ -632,7 +645,7 @@ mod tests {
             (39, 7334, 0, 20),
             (101, 7008, 0, 9),
             (102, 7284, 1, 12),
-            (103, 7307, 2, 11),
+            (103, 7307, 2, 10),
             (104, 7017, 0, 10),
             (105, 7218, 1, 10),
             (106, 7137, 2, 10),
@@ -719,6 +732,12 @@ mod tests {
                 "Q{qid} on_talk offered Accept below min_level {level}: {html_low}"
             );
         }
+        let low_103 = on_talk(103, &ScriptedContext { race: 2, level: 9, ..Default::default() }, 7307, &mut zero_rng);
+        assert!(low_103.html.is_some_and(|h| !h.contains("Accept")));
+        let ok_103 = on_talk(103, &ScriptedContext { race: 2, level: 10, ..Default::default() }, 7307, &mut zero_rng);
+        assert!(ok_103.html.is_some_and(|h| h.contains("Accept")));
+        assert!(on_event(103, &ScriptedContext { race: 2, level: 9, ..Default::default() }, "start", &mut zero_rng).actions.is_empty());
+        assert!(!on_event(103, &ScriptedContext { race: 2, level: 10, ..Default::default() }, "start", &mut zero_rng).actions.is_empty());
     }
 
     #[test]
@@ -774,5 +793,82 @@ mod tests {
                 "Q{qid} failed to start at C4 min_level {min_level}"
             );
         }
+    }
+
+    #[test]
+    fn q2_and_q107_grant_expected_c4_rewards() {
+        let mut zero_rng = || 0.0;
+
+        let mut q2 = ScriptedContext {
+            status: QuestStatus::Started,
+            race: 0,
+            level: 5,
+            ..ScriptedContext::default()
+        };
+        q2.variables.insert("cond".to_owned(), 5);
+        q2.item_counts.insert(693, 1);
+        let q2_done = on_talk(2, &q2, 7223, &mut zero_rng);
+        assert!(q2_done.actions.iter().any(|a| matches!(
+            a,
+            QuestAction::GiveItem {
+                item_id: 113,
+                amount: 1
+            }
+        )));
+        assert!(!q2_done.actions.iter().any(|a| matches!(
+            a,
+            QuestAction::GiveItem { item_id: 1073, .. }
+        )));
+
+        let mut q107_c3 = ScriptedContext {
+            status: QuestStatus::Started,
+            race: 3,
+            level: 12,
+            ..ScriptedContext::default()
+        };
+        q107_c3.variables.insert("cond".to_owned(), 3);
+        q107_c3.item_counts.insert(1553, 1);
+        q107_c3.item_counts.insert(1557, 1);
+        let step3 = on_talk(107, &q107_c3, 7568, &mut zero_rng);
+        assert!(step3.actions.iter().any(|a| matches!(a, QuestAction::RewardAdena(100))));
+        assert!(step3.actions.iter().any(|a| matches!(
+            a,
+            QuestAction::GiveItem {
+                item_id: 1554,
+                amount: 1
+            }
+        )));
+
+        let mut q107_c5 = ScriptedContext {
+            status: QuestStatus::Started,
+            race: 3,
+            level: 12,
+            ..ScriptedContext::default()
+        };
+        q107_c5.variables.insert("cond".to_owned(), 5);
+        q107_c5.item_counts.insert(1554, 1);
+        q107_c5.item_counts.insert(1556, 1);
+        let step5 = on_talk(107, &q107_c5, 7568, &mut zero_rng);
+        assert!(step5.actions.iter().any(|a| matches!(a, QuestAction::RewardAdena(200))));
+        assert!(step5.actions.iter().any(|a| matches!(
+            a,
+            QuestAction::GiveItem {
+                item_id: 1555,
+                amount: 1
+            }
+        )));
+
+        // Negative controls: 0 letters held must never award Adena, next order, or advance cond.
+        let mut q107_c3_empty = q107_c3;
+        q107_c3_empty.item_counts.remove(&1557);
+        let empty3 = on_talk(107, &q107_c3_empty, 7568, &mut zero_rng);
+        assert!(empty3.actions.is_empty(), "cond 3 without 1557 must not mutate state");
+        assert!(empty3.html.unwrap_or_default().contains("Letter to Human"));
+
+        let mut q107_c5_empty = q107_c5;
+        q107_c5_empty.item_counts.remove(&1556);
+        let empty5 = on_talk(107, &q107_c5_empty, 7568, &mut zero_rng);
+        assert!(empty5.actions.is_empty(), "cond 5 without 1556 must not mutate state");
+        assert!(empty5.html.unwrap_or_default().contains("Letter to Dark Elf"));
     }
 }

@@ -408,7 +408,7 @@
       },
       "expected": {
         "grade": 3,
-        "regenPct": 10,
+        "regenPct": 50,
         "wireRunSpdPct": 50,
         "c4RunSpdPct": 50,
         "blocksCombat": true,
@@ -434,7 +434,7 @@
       },
       "expected": {
         "grade": 3,
-        "regenPct": 10,
+        "regenPct": 50,
         "wireRunSpdPct": 50,
         "c4RunSpdPct": 50,
         "blocksCombat": true,
@@ -475,7 +475,7 @@
           "l2hub-c4-skill-4270-weight-penalty"
         ]
       },
-      "notes": "Lv4: C4 movement block (run_spd_pct 0) is enforced as immobility while the wire run-speed multiplier stays 0.5 (pre-cutover C4WeightPenalty.effect); combat is muted at Lv3+ and regen is 10%."
+      "notes": "Lv4: C4 movement block (run_spd_pct 0) is enforced as immobility while the wire run-speed multiplier stays 0.5 (pre-cutover C4WeightPenalty.effect); combat is muted at Lv3+ and regen is 50% at Lv1-3, 10% at Lv4."
     },
     {
       "id": "weight-150-100",
@@ -632,7 +632,7 @@
           "l2hub-c4-skill-4270-weight-penalty"
         ]
       },
-      "notes": "Fractional boundary: 66.5% is below 2/3 (grade 1), 66.7% is at/above it (grade 2)."
+      "notes": "Fractional boundary: 66.5% is below 333/500 (grade 1), 66.7% is at/above it (grade 2)."
     },
     {
       "id": "weight-66.7-100",
@@ -659,7 +659,7 @@
           "l2hub-c4-skill-4270-weight-penalty"
         ]
       },
-      "notes": "Fractional boundary: 66.5% is below 2/3 (grade 1), 66.7% is at/above it (grade 2)."
+      "notes": "Fractional boundary: 66.5% is below 333/500 (grade 1), 66.7% is at/above it (grade 2)."
     },
     {
       "id": "pickup-normal-new-stack",

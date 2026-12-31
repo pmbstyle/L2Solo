@@ -625,6 +625,28 @@ pub fn meta(id: i32) -> Option<SecondProfMeta> {
         .or_else(|| batch_encounters_226_421::meta(id))
 }
 
+pub fn reward_items(id: i32) -> Vec<i32> {
+    let mut items = if batch_journey_213_228::IDS.contains(&id) {
+        batch_journey_213_228::reward_items(id)
+    } else if batch_spawns_211_231::IDS.contains(&id) {
+        batch_spawns_211_231::reward_items(id)
+    } else if batch_encounters_226_421::IDS.contains(&id) {
+        batch_encounters_226_421::reward_items(id)
+    } else {
+        Vec::new()
+    };
+    items.sort_unstable();
+    items.dedup();
+    items
+}
+
+pub fn awards_exp_sp(id: i32) -> Option<bool> {
+    match id {
+        211 | 216 | 221 => Some(true),
+        _ => None,
+    }
+}
+
 pub fn event_npcs(id: i32, event: &str) -> MidEventNpcs {
     if batch_journey_213_228::IDS.contains(&id) {
         batch_journey_213_228::event_npcs(id, event)

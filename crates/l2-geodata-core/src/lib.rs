@@ -9,7 +9,7 @@
 //! and line-of-sight vertical clearance.
 
 use std::cmp::{Ordering, Reverse};
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
 
@@ -145,6 +145,22 @@ pub fn garden_of_eva_zero_width_walls(doors: &[[f64; 6]]) -> usize {
 pub const MAX_OBSTACLES_PER_REGION: usize = 4096;
 pub const MAX_POLYGON_POINTS: usize = 256;
 pub const MAX_ASTAR_NODES_CAP: u32 = 2_000_000;
+/// Continuous Euclidean step size (world units) for floating/swimming raycasts.
+pub const FLOATING_STEP_SIZE: f64 = 16.0;
+/// Sub-step factor (`0.125 * 16 = 2.0u`) near the end of a floating straight walk.
+pub const FLOATING_SUB_STEP_FACTOR: f64 = 0.125;
+/// Maximum upward step climb (world units) permitted along floating/water transitions.
+pub const FLOATING_MAX_CLIMB: f64 = 32.0;
+/// Number of random flat-cell probes performed by `GeodataWorld::get_test_pos`.
+pub const TEST_POS_MAX_TRIES: usize = 11;
+/// Strict Z-delta threshold (`|dz| < 16`) across all 8 neighbors for `get_test_pos`.
+pub const TEST_POS_MAX_DZ: i32 = 16;
+/// Static field type tag storing water `(min_z, max_z)` bounds.
+pub const STATIC_FIELD_WATER: u8 = 0;
+/// Static field type tag checking `cell_z <= max_z`.
+pub const STATIC_FIELD_CEIL_CHECK: u8 = 3;
+/// Safety cell cap per `set_static_field` call to prevent oversized bounding-box OOM.
+pub const MAX_STATIC_FIELD_CELLS: usize = 262_144;
 
 /// Selects the nearest multilayer geodata Z layer (tie goes to the earlier index).
 pub fn select_nearest_layer(layers: &[i32], query_z: i32) -> Option<(usize, i32)> {
@@ -222,6 +238,20 @@ impl Hasher for FxHasher {
 }
 
 type FxHashMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
+type FxHashSet<K> = HashSet<K, BuildHasherDefault<FxHasher>>;
+
+#[inline]
+fn world_coord_to_i32(v: f64) -> i32 {
+    if !v.is_finite() {
+        return 0;
+    }
+    v.floor().clamp(i32::MIN as f64, i32::MAX as f64) as i32
+}
+
+#[inline]
+fn world_coord_to_cell(v: f64) -> i32 {
+    world_coord_to_i32(v) >> 4
+}
 
 #[inline]
 fn js_to_i32(v: f64) -> i32 {
@@ -234,6 +264,7 @@ fn js_to_i32(v: f64) -> i32 {
     rem as i32
 }
 
+#[cfg(test)]
 #[inline]
 fn js_round_i32(v: f64) -> i32 {
     // Exact ECMAScript Math.round semantics (including 0.5 - 2^-54 -> 0 and -0.5 -> 0).
@@ -847,16 +878,46 @@ struct AstarSession {
     target_idx: Option<u32>,
 }
 
+/// Exact axis-aligned inclusive water volume stamped onto a geodata cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct StaticWaterBox {
+    min_x: i32,
+    max_x: i32,
+    min_y: i32,
+    max_y: i32,
+    min_z: i16,
+    max_z: i16,
+}
+
+impl StaticWaterBox {
+    #[inline]
+    const fn contains_xy(&self, x: i32, y: i32) -> bool {
+        x >= self.min_x && x <= self.max_x && y >= self.min_y && y <= self.max_y
+    }
+
+    #[inline]
+    const fn contains(&self, x: i32, y: i32, z: i32) -> bool {
+        self.contains_xy(x, y) && z >= (self.min_z as i32) && z <= (self.max_z as i32)
+    }
+}
+
 /// Data-owning geodata & barrier world with reusable A* scratch buffers.
 pub struct GeodataWorld {
     region_slots: Vec<Arc<RegionData>>,
     region_map: FxHashMap<u64, usize>,
+    /// Regions explicitly confirmed missing on disk; stored outside `region_slots`
+    /// so empty world cells never consume the `MAX_REGIONS` loaded-region budget
+    /// or allocate `Arc<RegionData>`.
+    missing_regions: FxHashSet<u64>,
     obstacles_by_region: FxHashMap<u64, Vec<ObstacleShape>>,
     siege_castles: Vec<CastleBarriers>,
     clan_hall_barriers: Vec<CastleBarriers>,
     goe_has_bounds: bool,
     goe_bounds: [f64; 6],
     goe_doors: Vec<[f64; 6]>,
+    fail_closed_missing_regions: bool,
+    static_fields: FxHashMap<(i32, i32), u8>,
+    static_water_bounds: FxHashMap<(i32, i32), Vec<StaticWaterBox>>,
     // Reusable A* scratch arena (avoids per-call allocations).
     nodes: Vec<AStarNode>,
     best_costs: FxHashMap<(i32, i32, u64), i32>,
@@ -875,17 +936,40 @@ impl GeodataWorld {
         Self {
             region_slots: Vec::new(),
             region_map: FxHashMap::default(),
+            missing_regions: FxHashSet::default(),
             obstacles_by_region: FxHashMap::default(),
             siege_castles: Vec::new(),
             clan_hall_barriers: Vec::new(),
             goe_has_bounds: false,
             goe_bounds: [0.0; 6],
             goe_doors: Vec::new(),
+            fail_closed_missing_regions: false,
+            static_fields: FxHashMap::default(),
+            static_water_bounds: FxHashMap::default(),
             nodes: Vec::with_capacity(4096),
             best_costs: FxHashMap::default(),
             open: BinaryHeap::with_capacity(4096),
             active_search: None,
         }
+    }
+
+    /// Configures whether registered empty/missing regions and missing layers
+    /// inside loaded regions fail closed (blocking movement/LOS) instead of
+    /// failing open. Defaults to `false` so deployments without full `.l2j`
+    /// terrain remain playable.
+    #[inline]
+    pub fn set_fail_closed_missing_regions(&mut self, fail_closed: bool) {
+        self.fail_closed_missing_regions = fail_closed;
+    }
+
+    #[inline]
+    pub const fn fail_closed_missing_regions(&self) -> bool {
+        self.fail_closed_missing_regions
+    }
+
+    pub fn clear_static_fields(&mut self) {
+        self.static_fields.clear();
+        self.static_water_bounds.clear();
     }
 
     fn shrink_search_buffers(&mut self) {
@@ -915,6 +999,7 @@ impl GeodataWorld {
         self.shrink_search_buffers();
         self.region_slots.clear();
         self.region_map.clear();
+        self.missing_regions.clear();
     }
 
     pub fn register_shared_region(
@@ -926,6 +1011,7 @@ impl GeodataWorld {
         let key = pack_region_key(rx, ry);
         if let Some(&slot) = self.region_map.get(&key) {
             self.region_slots[slot] = region;
+            self.missing_regions.remove(&key);
             return Ok(());
         }
         if self.region_slots.len() >= MAX_REGIONS {
@@ -934,6 +1020,7 @@ impl GeodataWorld {
         let slot = self.region_slots.len();
         self.region_slots.push(region);
         self.region_map.insert(key, slot);
+        self.missing_regions.remove(&key);
         Ok(())
     }
 
@@ -949,12 +1036,15 @@ impl GeodataWorld {
     }
 
     pub fn register_missing_region(&mut self, rx: i32, ry: i32) -> Result<(), &'static str> {
-        let region = Arc::new(RegionData::missing_region());
-        self.register_shared_region(rx, ry, region)
+        let key = pack_region_key(rx, ry);
+        self.region_map.remove(&key);
+        self.missing_regions.insert(key);
+        Ok(())
     }
 
     pub fn has_region_entry(&self, rx: i32, ry: i32) -> bool {
-        self.region_map.contains_key(&pack_region_key(rx, ry))
+        let key = pack_region_key(rx, ry);
+        self.region_map.contains_key(&key) || self.missing_regions.contains(&key)
     }
 
     /// Returns `true` iff the geodata region covering world `(x, y)` is
@@ -984,6 +1074,43 @@ impl GeodataWorld {
         let mut slot = CellSlot::new();
         Self::decode_cell_from_region(region, local_x, local_y, &mut slot);
         slot.nearest_layer(f64::from(z)).map(|l| slot.z[l])
+    }
+
+    /// Returns `Some(true)` if any geodata layer at world `(x, y)` lies
+    /// strictly above `z` and at or below `z + clearance` (inclusive),
+    /// `Some(false)` when the region is loaded and the vertical column is
+    /// clear, or `None` when the region is unloaded or marked missing.
+    pub fn has_ceiling_within(&self, x: i32, y: i32, z: i32, clearance: i32) -> Option<bool> {
+        let rx = region_x_of(x);
+        let ry = region_y_of(y);
+        let mut memo = (u64::MAX, usize::MAX);
+        let r_idx = self.resolve_region(rx, ry, &mut memo).ok()?;
+        let region = &self.region_slots[r_idx];
+        if region.missing {
+            return None;
+        }
+        let local_x = x - ((rx - REGION_OFFSET_X) << 15);
+        let local_y = y - ((ry - REGION_OFFSET_Y) << 15);
+        let mut slot = CellSlot::new();
+        Self::decode_cell_from_region(region, local_x, local_y, &mut slot);
+        if slot.n <= 1 {
+            return Some(false);
+        }
+        let upper = z.saturating_add(clearance.max(0));
+        let floor_idx = slot
+            .nearest_layer(f64::from(z))
+            .filter(|&l| slot.z[l].abs_diff(z) <= 64);
+        let blocked = (0..slot.n).any(|i| {
+            if Some(i) == floor_idx {
+                return false;
+            }
+            let lz = slot.z[i];
+            match floor_idx {
+                Some(fi) => lz > slot.z[fi] && lz <= upper,
+                None => lz > z && lz <= upper,
+            }
+        });
+        Some(blocked)
     }
 
     /// Returns `true` when world `(x, y)` lies inside any virtual obstacle
@@ -1385,6 +1512,9 @@ impl GeodataWorld {
         let rx = region_x_of(x);
         let ry = region_y_of(y);
         let key = pack_region_key(rx, ry);
+        if self.missing_regions.contains(&key) {
+            return false;
+        }
         match self.region_map.get(&key) {
             Some(&slot) => !self.region_slots[slot].missing,
             None => unloaded_hint,
@@ -1408,17 +1538,20 @@ impl GeodataWorld {
         if self.check_virtual_obstacles(x as f64, y as f64, rkey) {
             return Ok((z, fallback_cell(0, true).1));
         }
+        if self.missing_regions.contains(&rkey) {
+            return Ok((z, fallback_cell(0, self.fail_closed_missing_regions).1));
+        }
         let r_idx = self.resolve_region(rx, ry, memo)?;
         let region = &self.region_slots[r_idx];
         if region.missing {
-            return Ok((z, fallback_cell(0, false).1));
+            return Ok((z, fallback_cell(0, self.fail_closed_missing_regions).1));
         }
         let local_x = x - ((rx - REGION_OFFSET_X) << 15);
         let local_y = y - ((ry - REGION_OFFSET_Y) << 15);
         Self::decode_cell_from_region(region, local_x, local_y, slot_buf);
         match slot_buf.nearest_layer(z) {
             Some(l) => Ok((slot_buf.z[l] as f64, slot_buf.nswe[l])),
-            None => Ok((z, fallback_cell(0, false).1)),
+            None => Ok((z, fallback_cell(0, self.fail_closed_missing_regions).1)),
         }
     }
 
@@ -1435,16 +1568,28 @@ impl GeodataWorld {
         let rx = region_x_of(x);
         let ry = region_y_of(y);
         let rkey = pack_region_key(rx, ry);
+        if self.missing_regions.contains(&rkey) {
+            slot.closed = self.check_virtual_obstacles(x as f64, y as f64, rkey)
+                || self.fail_closed_missing_regions;
+            slot.n = 0;
+            return Ok(());
+        }
         let r_idx = self.resolve_region(rx, ry, memo)?;
         slot.closed = self.check_virtual_obstacles(x as f64, y as f64, rkey);
         slot.n = 0;
         let region = &self.region_slots[r_idx];
         if region.missing {
+            if self.fail_closed_missing_regions {
+                slot.closed = true;
+            }
             return Ok(());
         }
         let local_x = x - ((rx - REGION_OFFSET_X) << 15);
         let local_y = y - ((ry - REGION_OFFSET_Y) << 15);
         Self::decode_cell_from_region(region, local_x, local_y, slot);
+        if self.fail_closed_missing_regions && slot.n == 0 {
+            slot.closed = true;
+        }
         Ok(())
     }
 
@@ -1528,10 +1673,10 @@ impl GeodataWorld {
         slot_buf: &mut CellSlot,
     ) -> WalkStraightOutcome {
         let mut memo = (u64::MAX, usize::MAX);
-        let fx_i = js_to_i32(from_x);
-        let fy_i = js_to_i32(from_y);
-        let tx_i = js_to_i32(to_x);
-        let ty_i = js_to_i32(to_y);
+        let fx_i = world_coord_to_i32(from_x);
+        let fy_i = world_coord_to_i32(from_y);
+        let tx_i = world_coord_to_i32(to_x);
+        let ty_i = world_coord_to_i32(to_y);
 
         if self.garden_blocks(barriers.garden_closed, from_x, from_y, from_z, to_x, to_y, to_z)
             || self.siege_blocks(
@@ -1606,108 +1751,152 @@ impl GeodataWorld {
         let (mut cz, mut c_nswe) = start_cell;
 
         if cx == target_cx && cy == target_cy {
+            let reached = if self.fail_closed_missing_regions && (!has_layer_data || start_cell.1 == 0) {
+                false
+            } else {
+                !has_layer_data || start_cell.0 == target_cell.0
+            };
             return WalkStraightOutcome::Result {
-                reached: !has_layer_data || start_cell.0 == target_cell.0,
+                reached,
                 stop_cx: cx,
                 stop_cy: cy,
                 stop_cz: cz,
             };
         }
 
-        let dx = target_cx - cx;
-        let dy = target_cy - cy;
-        let steps = dx.abs().max(dy.abs());
-        let x_inc = (dx as f64) / (steps as f64);
-        let y_inc = (dy as f64) / (steps as f64);
+        let dx = to_x - from_x;
+        let dy = to_y - from_y;
+        let total_dist = dx.hypot(dy);
+        if !total_dist.is_finite() {
+            return WalkStraightOutcome::Result {
+                reached: false,
+                stop_cx: cx,
+                stop_cy: cy,
+                stop_cz: cz,
+            };
+        }
 
-        let mut float_cx = cx as f64;
-        let mut float_cy = cy as f64;
-        let mut blocked = false;
-
-        for _ in 0..steps {
-            let next_cx = js_round_i32(float_cx + x_inc);
-            let next_cy = js_round_i32(float_cy + y_inc);
-            let x_exit = if next_cx > cx { EAST } else { WEST };
-            let y_exit = if next_cy > cy { SOUTH } else { NORTH };
-
-            let next = if next_cx != cx && next_cy != cy {
-                let side = match self.step_to_f64(
-                    cz,
-                    c_nswe,
-                    next_cx,
-                    cy,
-                    x_exit,
-                    &mut memo,
-                    slot_buf,
-                ) {
-                    Ok(v) => v,
-                    Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
-                };
+        // Canonical C4 Euclidean 16u/2u stepping (dropping to 2u / 0.125x sub-steps
+        // inside the final 16u) with strict diagonal AND corner checks.
+        let step_one_cell = |from_cx: i32,
+                             from_cy: i32,
+                             cur_z: f64,
+                             cur_nswe: u8,
+                             next_cx: i32,
+                             next_cy: i32,
+                             memo_s: &mut (u64, usize),
+                             slot_s: &mut CellSlot|
+         -> Result<Option<(f64, u8)>, (i32, i32)> {
+            let x_exit = if next_cx > from_cx { EAST } else { WEST };
+            let y_exit = if next_cy > from_cy { SOUTH } else { NORTH };
+            if next_cx != from_cx && next_cy != from_cy {
+                let side = self.step_to_f64(cur_z, cur_nswe, next_cx, from_cy, x_exit, memo_s, slot_s)?;
+                // Strict C4 diagonal rule: require ALL 4 cardinal steps (`via_x AND via_y`)
+                // so movement cannot clip diagonally through blocked wall corners.
                 let via_x = match side {
-                    Some((sz, sn)) => match self.step_to_f64(
-                        sz,
-                        sn,
-                        next_cx,
-                        next_cy,
-                        y_exit,
-                        &mut memo,
-                        slot_buf,
-                    ) {
-                        Ok(v) => v,
-                        Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
-                    },
+                    Some((sz, sn)) => self.step_to_f64(sz, sn, next_cx, next_cy, y_exit, memo_s, slot_s)?,
                     None => None,
                 };
-                if via_x.is_some() {
-                    via_x
-                } else {
-                    let other = match self.step_to_f64(
-                        cz,
-                        c_nswe,
-                        cx,
-                        next_cy,
-                        y_exit,
-                        &mut memo,
-                        slot_buf,
-                    ) {
-                        Ok(v) => v,
-                        Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
-                    };
-                    match other {
-                        Some((oz, on)) => match self.step_to_f64(
-                            oz,
-                            on,
-                            next_cx,
-                            next_cy,
-                            x_exit,
-                            &mut memo,
-                            slot_buf,
-                        ) {
-                            Ok(v) => v,
-                            Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
-                        },
-                        None => None,
-                    }
+                if via_x.is_none() {
+                    return Ok(None);
                 }
+                let other = self.step_to_f64(cur_z, cur_nswe, from_cx, next_cy, y_exit, memo_s, slot_s)?;
+                let via_y = match other {
+                    Some((oz, on)) => self.step_to_f64(oz, on, next_cx, next_cy, x_exit, memo_s, slot_s)?,
+                    None => None,
+                };
+                Ok(if via_y.is_some() { via_x } else { None })
             } else {
-                let exit = if next_cx != cx { x_exit } else { y_exit };
-                match self.step_to_f64(cz, c_nswe, next_cx, next_cy, exit, &mut memo, slot_buf)
-                {
-                    Ok(v) => v,
-                    Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
-                }
-            };
+                let exit = if next_cx != from_cx { x_exit } else { y_exit };
+                self.step_to_f64(cur_z, cur_nswe, next_cx, next_cy, exit, memo_s, slot_s)
+            }
+        };
 
-            let Some((nz, nn)) = next else {
+        let unit_x = if total_dist > 0.0 {
+            (dx / total_dist) * FLOATING_STEP_SIZE
+        } else {
+            0.0
+        };
+        let unit_y = if total_dist > 0.0 {
+            (dy / total_dist) * FLOATING_STEP_SIZE
+        } else {
+            0.0
+        };
+        let mut step_x = unit_x;
+        let mut step_y = unit_y;
+        let mut step_len = FLOATING_STEP_SIZE;
+        let mut fine = false;
+        let mut traveled = 0.0_f64;
+        let mut px = from_x;
+        let mut py = from_y;
+        let mut blocked = false;
+        let mut guard = 0u32;
+
+        loop {
+            if traveled >= total_dist && cx == target_cx && cy == target_cy {
+                break;
+            }
+            guard = guard.saturating_add(1);
+            if guard > 65_536 {
                 blocked = true;
                 break;
+            }
+            let remaining = (total_dist - traveled).max(0.0);
+            let mut final_short_step = false;
+            if !fine && remaining < FLOATING_STEP_SIZE {
+                step_x = unit_x * FLOATING_SUB_STEP_FACTOR;
+                step_y = unit_y * FLOATING_SUB_STEP_FACTOR;
+                step_len = FLOATING_STEP_SIZE * FLOATING_SUB_STEP_FACTOR;
+                if step_len < 0.5 || remaining <= step_len {
+                    final_short_step = true;
+                }
+                fine = true;
+            }
+            let (nx, ny, step_advance) = if final_short_step || remaining <= step_len {
+                final_short_step = true;
+                (to_x, to_y, remaining)
+            } else {
+                (px + step_x, py + step_y, step_len)
             };
-            cz = nz;
-            c_nswe = nn;
-            cx = next_cx;
-            cy = next_cy;
-            float_cx += x_inc;
-            float_cy += y_inc;
+            let ncx = world_coord_to_cell(nx);
+            let ncy = world_coord_to_cell(ny);
+
+            while cx != ncx || cy != ncy {
+                guard = guard.saturating_add(1);
+                if guard > 65_536 {
+                    blocked = true;
+                    break;
+                }
+                let dcx = i64::from(ncx) - i64::from(cx);
+                let dcy = i64::from(ncy) - i64::from(cy);
+                if dcx.abs() > 2 || dcy.abs() > 2 {
+                    blocked = true;
+                    break;
+                }
+                let next_cx = cx + dcx.signum() as i32;
+                let next_cy = cy + dcy.signum() as i32;
+                let next = match step_one_cell(cx, cy, cz, c_nswe, next_cx, next_cy, &mut memo, slot_buf) {
+                    Ok(v) => v,
+                    Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
+                };
+                let Some((nz, nn)) = next else {
+                    blocked = true;
+                    break;
+                };
+                cz = nz;
+                c_nswe = nn;
+                cx = next_cx;
+                cy = next_cy;
+            }
+            if blocked {
+                break;
+            }
+            px = nx;
+            py = ny;
+            traveled += step_advance;
+            if final_short_step {
+                break;
+            }
         }
 
         let reached = !blocked && (!has_layer_data || (cz - target_cell.0).abs() <= (MAX_LAYER_STEP as f64));
@@ -1717,6 +1906,505 @@ impl GeodataWorld {
             stop_cy: cy,
             stop_cz: cz,
         }
+    }
+
+    /// Floating / swimming straight-line geodata trace using continuous `16u`
+    /// Euclidean stepping (dropping to `2u` / `0.125x` sub-steps near the end),
+    /// strict `AND` diagonal corner checks, `+32u` floating ceiling/climb cap,
+    /// and optional water `surface_height` clamping. Respects
+    /// `fail_closed_missing_regions` and dynamic door barriers.
+    #[allow(clippy::too_many_arguments)]
+    pub fn walk_straight_floating(
+        &self,
+        from_x: f64,
+        from_y: f64,
+        from_z: f64,
+        to_x: f64,
+        to_y: f64,
+        to_z: f64,
+        surface_height: Option<f64>,
+        barriers: DynamicBarriers<'_>,
+    ) -> WalkStraightOutcome {
+        let mut memo = (u64::MAX, usize::MAX);
+        let mut slot_buf = CellSlot::new();
+        let clamp_surface = |z: f64| match surface_height {
+            Some(sh) if sh.is_finite() => z.min(sh),
+            _ => z,
+        };
+        if self.garden_blocks(barriers.garden_closed, from_x, from_y, from_z, to_x, to_y, to_z)
+            || self.siege_blocks(
+                barriers.siege_masks,
+                from_x,
+                from_y,
+                from_z,
+                to_x,
+                to_y,
+                to_z,
+                false,
+            )
+            || self.clan_hall_blocks(
+                barriers.clan_hall_closed_mask,
+                from_x,
+                from_y,
+                from_z,
+                to_x,
+                to_y,
+                to_z,
+            )
+        {
+            return WalkStraightOutcome::Result {
+                reached: false,
+                stop_cx: world_coord_to_cell(from_x),
+                stop_cy: world_coord_to_cell(from_y),
+                stop_cz: clamp_surface(from_z),
+            };
+        }
+
+        let start_z = clamp_surface(from_z);
+        let end_z = clamp_surface(to_z);
+        let dx = to_x - from_x;
+        let dy = to_y - from_y;
+        let dz = end_z - start_z;
+        let total_dist = (dx * dx + dy * dy + dz * dz).sqrt();
+        if !total_dist.is_finite() || (dx * dx + dy * dy) < 1e-6 {
+            return WalkStraightOutcome::Result {
+                reached: total_dist.is_finite(),
+                stop_cx: world_coord_to_cell(from_x),
+                stop_cy: world_coord_to_cell(from_y),
+                stop_cz: start_z,
+            };
+        }
+
+        let mut cx = world_coord_to_cell(from_x);
+        let mut cy = world_coord_to_cell(from_y);
+        let (start_seabed_z, mut c_nswe) = match self.get_cell_data_f64(
+            (cx << 4) + 8,
+            (cy << 4) + 8,
+            start_z,
+            &mut memo,
+            &mut slot_buf,
+        ) {
+            Ok(v) => v,
+            Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
+        };
+        let mut cz = start_seabed_z;
+        let mid_water = start_z > start_seabed_z;
+        if c_nswe == 0 {
+            let stop_cz = if mid_water {
+                clamp_surface(start_z.max(cz))
+            } else {
+                cz
+            };
+            return WalkStraightOutcome::Result {
+                reached: false,
+                stop_cx: cx,
+                stop_cy: cy,
+                stop_cz,
+            };
+        }
+        // Check a single cardinal transition: always require the exit bit, cap climb
+        // at `FLOATING_MAX_CLIMB` (32u) when floating/swimming below a surface (and
+        // reject upward climb when `surface_height` is absent), measuring against the
+        // swimmer's elevation baseline `from_z_s.max(swimmer_z)` so mid-water swimmers
+        // clear underwater shelves below them while seabed starts still enforce +32u/+33u.
+        let step_floating = |from_z_s: f64,
+                             swimmer_z: f64,
+                             below_pz: Option<f64>,
+                             from_nswe_s: u8,
+                             ncx: i32,
+                             ncy: i32,
+                             exit: u8,
+                             memo_s: &mut (u64, usize),
+                             slot_s: &mut CellSlot|
+         -> Result<Option<(f64, u8)>, (i32, i32)> {
+            if (from_nswe_s & exit) == 0 {
+                return Ok(None);
+            }
+            let (nz, nn) =
+                self.get_cell_data_f64((ncx << 4) + 8, (ncy << 4) + 8, from_z_s, memo_s, slot_s)?;
+            if nn == 0 {
+                return Ok(None);
+            }
+            let clamped_nz = clamp_surface(nz);
+            let max_climb = if surface_height.is_some() {
+                FLOATING_MAX_CLIMB
+            } else {
+                0.0
+            };
+            let effective_from_z = from_z_s.max(swimmer_z);
+            if clamped_nz <= effective_from_z + max_climb
+                || below_pz.is_some_and(|ray_z| nz < ray_z)
+            {
+                Ok(Some((clamped_nz, nn)))
+            } else {
+                Ok(None)
+            }
+        };
+
+        let unit_x = (dx / total_dist) * FLOATING_STEP_SIZE;
+        let unit_y = (dy / total_dist) * FLOATING_STEP_SIZE;
+        let unit_z = (dz / total_dist) * FLOATING_STEP_SIZE;
+        let mut step_x = unit_x;
+        let mut step_y = unit_y;
+        let mut step_z = unit_z;
+        let mut fine = false;
+        let mut crossed_any_cell = false;
+        let mut traveled = 0.0_f64;
+        let mut px = from_x;
+        let mut py = from_y;
+        let mut pz = start_z;
+        let mut guard = 0u32;
+
+        while traveled < total_dist {
+            guard = guard.saturating_add(1);
+            if guard > 65_536 {
+                let stop_cz = if mid_water {
+                    clamp_surface(pz.max(cz))
+                } else {
+                    cz
+                };
+                return WalkStraightOutcome::Result {
+                    reached: false,
+                    stop_cx: cx,
+                    stop_cy: cy,
+                    stop_cz,
+                };
+            }
+            let remaining = total_dist - traveled;
+            let mut final_short_step = false;
+            if !fine && remaining < FLOATING_STEP_SIZE {
+                step_x = unit_x * FLOATING_SUB_STEP_FACTOR;
+                step_y = unit_y * FLOATING_SUB_STEP_FACTOR;
+                step_z = unit_z * FLOATING_SUB_STEP_FACTOR;
+                if step_x * step_x + step_y * step_y < 0.5 {
+                    final_short_step = true;
+                }
+                fine = true;
+            }
+            let (nx, ny, nz, step_advance) = if final_short_step {
+                (to_x, to_y, end_z, remaining)
+            } else {
+                let step_len = (step_x * step_x + step_y * step_y + step_z * step_z).sqrt();
+                let ratio = if step_len > remaining {
+                    remaining / step_len.max(1e-9)
+                } else {
+                    1.0
+                };
+                (
+                    px + step_x * ratio,
+                    py + step_y * ratio,
+                    clamp_surface(pz + step_z * ratio),
+                    step_len * ratio,
+                )
+            };
+            let ncx = world_coord_to_cell(nx);
+            let ncy = world_coord_to_cell(ny);
+
+            if ncx != cx || ncy != cy {
+                // Keep the step-1 baseline clamped at `start_z` so an ascending ray
+                // starting on or just above the seabed cannot launder extra climb budget
+                // before crossing its first cell boundary; on subsequent cells also allow
+                // clearing underwater ridges strictly below the current ray Z (`pz`).
+                let swimmer_z = pz.min(start_z);
+                let below_pz = crossed_any_cell.then_some(pz);
+                let x_exit = if ncx > cx { EAST } else { WEST };
+                let y_exit = if ncy > cy { SOUTH } else { NORTH };
+                let next_cell = if ncx != cx && ncy != cy {
+                    // Strict C4 diagonal rule: require ALL 4 cardinal steps (`via_x AND via_y`).
+                    let via_x_mid = match step_floating(cz, swimmer_z, below_pz, c_nswe, ncx, cy, x_exit, &mut memo, &mut slot_buf) {
+                        Ok(v) => v,
+                        Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
+                    };
+                    let via_x = match via_x_mid {
+                        Some((sz, sn)) => match step_floating(sz, swimmer_z, below_pz, sn, ncx, ncy, y_exit, &mut memo, &mut slot_buf) {
+                            Ok(v) => v,
+                            Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
+                        },
+                        None => None,
+                    };
+                    let via_y_mid = match step_floating(cz, swimmer_z, below_pz, c_nswe, cx, ncy, y_exit, &mut memo, &mut slot_buf) {
+                        Ok(v) => v,
+                        Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
+                    };
+                    let via_y = match via_y_mid {
+                        Some((oz, on)) => match step_floating(oz, swimmer_z, below_pz, on, ncx, ncy, x_exit, &mut memo, &mut slot_buf) {
+                            Ok(v) => v,
+                            Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
+                        },
+                        None => None,
+                    };
+                    if via_x.is_some() && via_y.is_some() {
+                        via_x
+                    } else {
+                        None
+                    }
+                } else {
+                    let exit = if ncx != cx { x_exit } else { y_exit };
+                    match step_floating(cz, swimmer_z, below_pz, c_nswe, ncx, ncy, exit, &mut memo, &mut slot_buf) {
+                        Ok(v) => v,
+                        Err((rx, ry)) => return WalkStraightOutcome::NeedRegion(rx, ry),
+                    }
+                };
+                let Some((next_z, next_nswe)) = next_cell else {
+                    let stop_cz = if mid_water {
+                        clamp_surface(pz.max(cz))
+                    } else {
+                        cz
+                    };
+                    return WalkStraightOutcome::Result {
+                        reached: false,
+                        stop_cx: cx,
+                        stop_cy: cy,
+                        stop_cz,
+                    };
+                };
+                cz = next_z;
+                c_nswe = next_nswe;
+                cx = ncx;
+                cy = ncy;
+                crossed_any_cell = true;
+            }
+            px = nx;
+            py = ny;
+            pz = nz;
+            traveled += step_advance;
+            if final_short_step {
+                break;
+            }
+        }
+
+        WalkStraightOutcome::Result {
+            reached: true,
+            stop_cx: cx,
+            stop_cy: cy,
+            stop_cz: cz,
+        }
+    }
+
+    /// Checks whether world `(x, y, query_z)` is flat within `< 16u` across all
+    /// 8 surrounding `±16u` neighbor cell centers (`GetTestPos` flatness rule).
+    /// Returns `None` if the origin or any neighbor region is unloaded/missing.
+    pub fn is_flat_cell_16u(&self, x: i32, y: i32, query_z: i32) -> Option<bool> {
+        let cx = (x & !15) + 8;
+        let cy = (y & !15) + 8;
+        let center_z = self.floor_z(cx, cy, query_z)?;
+        const OFFSETS: [(i32, i32); 8] = [
+            (-16, -16),
+            (0, -16),
+            (16, -16),
+            (-16, 0),
+            (16, 0),
+            (-16, 16),
+            (0, 16),
+            (16, 16),
+        ];
+        for (dx, dy) in OFFSETS {
+            let nz = self.floor_z(cx + dx, cy + dy, center_z)?;
+            if (center_z - nz).abs() >= TEST_POS_MAX_DZ {
+                return Some(false);
+            }
+        }
+        Some(true)
+    }
+
+    /// Probes up to `TEST_POS_MAX_TRIES` (11) random cells inside region `(rx, ry)`
+    /// for a flat `±16u` position matching `GetTestPos`.
+    pub fn get_test_pos<R: FnMut() -> u32>(
+        &self,
+        rx: i32,
+        ry: i32,
+        fallback_z: i32,
+        mut next_roll: R,
+    ) -> Option<(i32, i32, i32)> {
+        let key = pack_region_key(rx, ry);
+        let &slot = self.region_map.get(&key)?;
+        if self.region_slots[slot].missing {
+            return None;
+        }
+        let origin_x = (rx - REGION_OFFSET_X) << 15;
+        let origin_y = (ry - REGION_OFFSET_Y) << 15;
+        for _ in 0..TEST_POS_MAX_TRIES {
+            let lx = ((next_roll() % 32_192) as i32 + 288) & !15;
+            let ly = ((next_roll() % 32_192) as i32 + 288) & !15;
+            let wx = origin_x + lx + 8;
+            let wy = origin_y + ly + 8;
+            if self.is_flat_cell_16u(wx, wy, 16_375) == Some(true) {
+                let wz = self.floor_z(wx, wy, fallback_z).unwrap_or(fallback_z);
+                return Some((wx, wy, wz));
+            }
+        }
+        None
+    }
+
+    /// Marks cells inside `[min_x..=max_x] x [min_y..=max_y]` with a static
+    /// field bitmask (`SetStaticField`). Non-water fields pad by `±15u` to match
+    /// cell neighborhoods; `STATIC_FIELD_WATER` delegates to
+    /// [`Self::set_static_water_box`] with exact unpadded inclusive bounds so
+    /// dry shoreline cells are never marked wet.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_static_field(
+        &mut self,
+        min_x: i32,
+        min_y: i32,
+        max_x: i32,
+        max_y: i32,
+        min_z: i32,
+        max_z: i32,
+        field_type: u8,
+        field_bit: u8,
+    ) -> usize {
+        if field_type == STATIC_FIELD_WATER {
+            return self.set_static_water_box(
+                min_x, min_y, max_x, max_y, min_z, max_z, true, field_bit,
+            );
+        }
+        let (min_z, max_z) = (min_z.min(max_z), min_z.max(max_z));
+        let sx = min_x.min(max_x).saturating_sub(15) >> 4;
+        let ex = min_x.max(max_x).saturating_add(15) >> 4;
+        let sy = min_y.min(max_y).saturating_sub(15) >> 4;
+        let ey = min_y.max(max_y).saturating_add(15) >> 4;
+        let mut marked = 0usize;
+        let mut visited = 0usize;
+        for cx in sx..=ex {
+            for cy in sy..=ey {
+                if visited >= MAX_STATIC_FIELD_CELLS {
+                    return marked;
+                }
+                visited += 1;
+                let wx = (cx << 4) + 8;
+                let wy = (cy << 4) + 8;
+                let Some(cell_z) = self.floor_z(wx, wy, max_z) else {
+                    continue;
+                };
+                let hit = if field_type == STATIC_FIELD_CEIL_CHECK {
+                    cell_z <= max_z
+                } else {
+                    min_z <= cell_z
+                };
+                if hit {
+                    *self.static_fields.entry((cx, cy)).or_insert(0) |= field_bit;
+                    marked += 1;
+                }
+            }
+        }
+        marked
+    }
+
+    /// Stamps exact unpadded water volume bounds onto intersecting cells whose
+    /// floor Z lies within `[min_z, max_z]`. Multiple overlapping water zones
+    /// accumulate per cell instead of overwriting one another.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_static_water_box(
+        &mut self,
+        min_x: i32,
+        min_y: i32,
+        max_x: i32,
+        max_y: i32,
+        min_z: i32,
+        max_z: i32,
+        inclusive_max_xy: bool,
+        field_bit: u8,
+    ) -> usize {
+        let (min_x, raw_max_x) = (min_x.min(max_x), min_x.max(max_x));
+        let (min_y, raw_max_y) = (min_y.min(max_y), min_y.max(max_y));
+        let (max_x, max_y) = if inclusive_max_xy {
+            (raw_max_x, raw_max_y)
+        } else {
+            if raw_max_x == i32::MIN || raw_max_y == i32::MIN {
+                return 0;
+            }
+            (raw_max_x - 1, raw_max_y - 1)
+        };
+        if max_x < min_x || max_y < min_y {
+            return 0;
+        }
+        let (min_z, max_z) = (min_z.min(max_z), min_z.max(max_z));
+        let min_zs = min_z.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+        let max_zs = max_z.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+        let entry_box = StaticWaterBox {
+            min_x,
+            max_x,
+            min_y,
+            max_y,
+            min_z: min_zs,
+            max_z: max_zs,
+        };
+        let sx = min_x >> 4;
+        let ex = max_x >> 4;
+        let sy = min_y >> 4;
+        let ey = max_y >> 4;
+        let mut memo = (u64::MAX, usize::MAX);
+        let mut slot = CellSlot::new();
+        let mut marked = 0usize;
+        let mut visited = 0usize;
+        for cx in sx..=ex {
+            for cy in sy..=ey {
+                if visited >= MAX_STATIC_FIELD_CELLS {
+                    return marked;
+                }
+                visited += 1;
+                let wx = (cx << 4) + 8;
+                let wy = (cy << 4) + 8;
+                let rx = region_x_of(wx);
+                let ry = region_y_of(wy);
+                let Ok(r_idx) = self.resolve_region(rx, ry, &mut memo) else {
+                    continue;
+                };
+                let region = &self.region_slots[r_idx];
+                if region.missing {
+                    continue;
+                }
+                let local_x = wx - ((rx - REGION_OFFSET_X) << 15);
+                let local_y = wy - ((ry - REGION_OFFSET_Y) << 15);
+                Self::decode_cell_from_region(region, local_x, local_y, &mut slot);
+                if (0..slot.n).any(|l| {
+                    let lz = slot.z[l];
+                    min_z <= lz && lz <= max_z
+                }) {
+                    *self.static_fields.entry((cx, cy)).or_insert(0) |= field_bit;
+                    let boxes = self.static_water_bounds.entry((cx, cy)).or_default();
+                    if !boxes.contains(&entry_box) {
+                        boxes.push(entry_box);
+                    }
+                    marked += 1;
+                }
+            }
+        }
+        marked
+    }
+
+    #[inline]
+    pub fn static_field_mask_at(&self, x: i32, y: i32) -> u8 {
+        self.static_fields
+            .get(&(x >> 4, y >> 4))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Returns static water Z bounds `(min_z, max_z)` for the exact water box
+    /// covering `(x, y)`, if any (never matches dry pixels outside exact edges).
+    #[inline]
+    pub fn static_water_bounds_at(&self, x: i32, y: i32) -> Option<(i16, i16)> {
+        let boxes = self.static_water_bounds.get(&(x >> 4, y >> 4))?;
+        let mut out: Option<(i16, i16)> = None;
+        for b in boxes {
+            if b.contains_xy(x, y) {
+                out = Some(match out {
+                    None => (b.min_z, b.max_z),
+                    Some((lo, hi)) => (lo.min(b.min_z), hi.max(b.max_z)),
+                });
+            }
+        }
+        out
+    }
+
+    /// Returns `true` when `(x, y, z)` lies strictly inside any stamped water
+    /// box on its geodata cell without bridging Z gaps between overlapping zones.
+    #[inline]
+    pub fn is_in_static_water(&self, x: i32, y: i32, z: i32) -> bool {
+        self.static_water_bounds
+            .get(&(x >> 4, y >> 4))
+            .is_some_and(|boxes| boxes.iter().any(|b| b.contains(x, y, z)))
     }
 
     /// Exact mirror of `GeodataEngine.hasLineOfSight`.
@@ -2497,7 +3185,14 @@ impl GeodataWorld {
             let mut current_idx = 0usize;
             while current_idx + 1 < raw_points.len() {
                 let mut check_idx = raw_points.len() - 1;
-                let start_pt = raw_points[current_idx];
+                // Anchor the first string-pull leg at the caller's actual sub-cell position
+                // rather than the start cell center so strict diagonal corner checks match
+                // what `walk_straight(from, path[1])` executes immediately after pathing.
+                let start_pt = if current_idx == 0 {
+                    (session.start_x, session.start_y, raw_points[0].2)
+                } else {
+                    raw_points[current_idx]
+                };
                 while check_idx > current_idx + 1 {
                     let end_pt = raw_points[check_idx];
                     match self.walk_straight_with(
@@ -2979,7 +3674,8 @@ mod tests {
             siege_masks: &[],
             clan_hall_closed_mask: 0,
         };
-        // Step i=5 has floatCx + xInc == 0.49999999999999994 -> must round to 0, avoiding closed cell (1,6).
+        // Step i=5 has floatCx + xInc == 0.49999999999999994 -> must round to 0, reaching (0,6)
+        // before strict diagonal AND blocks (0,6) -> (1,7) at closed corner cell (1,6).
         match world.walk_straight(8.0, 8.0, 0.0, 24.0, 200.0, 0.0, empty_b) {
             WalkStraightOutcome::Result {
                 reached,
@@ -2987,8 +3683,11 @@ mod tests {
                 stop_cy,
                 stop_cz,
             } => {
-                assert!(reached, "walk must pass through (0,6) and avoid closed (1,6)");
-                assert_eq!((stop_cx, stop_cy, stop_cz), (1, 12, 0.0));
+                assert!(
+                    !reached,
+                    "strict diagonal AND must block (0,6) -> (1,7) across closed corner (1,6)"
+                );
+                assert_eq!((stop_cx, stop_cy, stop_cz), (0, 6, 0.0));
             }
             other => panic!("unexpected {other:?}"),
         }
@@ -3129,6 +3828,50 @@ mod tests {
         world.register_region(19, 17, nidx, nbytes).unwrap();
         assert!(world.has_loaded_region(-1, -1));
         assert_eq!(world.floor_z(-1, -1, 100), Some(150));
+    }
+
+    #[test]
+    fn has_ceiling_within_checks_exact_layer_range_not_nearest_layer() {
+        let mut world = GeodataWorld::new();
+        assert_eq!(world.has_ceiling_within(100, 100, -300, 300), None);
+        world.register_missing_region(20, 18).unwrap();
+        assert_eq!(world.has_ceiling_within(100, 100, -300, 300), None);
+
+        // Single floor layer at z = -300 (even queried 1u below floor): open sky.
+        let (idx, bytes) = flat_region(-300);
+        world.register_region(20, 18, idx, bytes).unwrap();
+        assert_eq!(world.has_ceiling_within(100, 100, -300, 300), Some(false));
+        assert_eq!(world.has_ceiling_within(100, 100, -301, 300), Some(false));
+
+        // Multilayer cell with distant high ceiling: [-304, 1000] queried at z = -305 excludes own floor layer.
+        let cell_far = multilayer_cell_bytes(&[(-304, 15), (1000, 15)]);
+        let idx_far = vec![0i32; 65536];
+        let mut bytes_far = vec![2u8];
+        bytes_far.extend_from_slice(&cell_far);
+        let single_far = multilayer_cell_bytes(&[(-304, 15)]);
+        for _ in 1..64 {
+            bytes_far.extend_from_slice(&single_far);
+        }
+        world.register_region(20, 18, idx_far, bytes_far).unwrap();
+        assert_eq!(world.has_ceiling_within(0, 0, -305, 300), Some(false));
+
+        // Multilayer cell: Z values quantized to multiples of 8 (-304 and 0 -> delta 304).
+        let cell_two = multilayer_cell_bytes(&[(-304, 15), (0, 15)]);
+        let idx2 = vec![0i32; 65536];
+        let mut bytes2 = Vec::new();
+        bytes2.push(2u8); // TYPE_MULTILAYER
+        bytes2.extend_from_slice(&cell_two);
+        let single = multilayer_cell_bytes(&[(-304, 15)]);
+        for _ in 1..64 {
+            bytes2.extend_from_slice(&single);
+        }
+        world.register_region(20, 18, idx2, bytes2).unwrap();
+        assert_eq!(world.has_ceiling_within(0, 0, -304, 304), Some(true));
+        assert_eq!(world.has_ceiling_within(0, 0, -304, 303), Some(false));
+        assert_eq!(world.has_ceiling_within(0, 0, -305, 305), Some(true));
+        assert_eq!(world.has_ceiling_within(0, 0, -504, 300), Some(true));
+        assert_eq!(world.has_ceiling_within(0, 0, -504, 199), Some(false));
+        assert_eq!(world.has_ceiling_within(0, 0, 0, 300), Some(false));
     }
 
     #[test]
@@ -3280,5 +4023,658 @@ mod tests {
             [10.0, 20.0, -5.0, 30.0, 25.0, 5.0],
         ];
         assert_eq!(garden_of_eva_zero_width_walls(&walls), 1);
+    }
+
+    #[test]
+    fn fail_closed_missing_region_blocks_los_walk_and_floating() {
+        let mut world = GeodataWorld::new();
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+            clan_hall_closed_mask: 0,
+        };
+        let rx = region_x_of(83_400);
+        let ry = region_y_of(147_943);
+        world.register_missing_region(rx, ry).unwrap();
+        // Default fail-open preserves compatibility.
+        assert!(!world.fail_closed_missing_regions());
+        assert_eq!(
+            world.has_line_of_sight(83_400.0, 147_943.0, -3_400.0, 83_600.0, 147_943.0, -3_400.0, barriers),
+            LosOutcome::Result(true)
+        );
+        // Fail-closed blocks LOS, walk_straight, and walk_straight_floating.
+        world.set_fail_closed_missing_regions(true);
+        assert!(world.fail_closed_missing_regions());
+        assert_eq!(
+            world.has_line_of_sight(83_400.0, 147_943.0, -3_400.0, 83_600.0, 147_943.0, -3_400.0, barriers),
+            LosOutcome::Result(false)
+        );
+        assert!(matches!(
+            world.walk_straight(83_400.0, 147_943.0, -3_400.0, 83_600.0, 147_943.0, -3_400.0, barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight_floating(83_400.0, 147_943.0, -3_400.0, 83_600.0, 147_943.0, -3_400.0, Some(-3_200.0), barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+    }
+
+    #[test]
+    fn registering_600_missing_regions_does_not_exhaust_region_slots() {
+        let mut world = GeodataWorld::new();
+        for i in 0..600i32 {
+            let rx = i % 40;
+            let ry = i / 40;
+            world.register_missing_region(rx, ry).expect("missing region must not consume slots");
+            assert!(world.has_region_entry(rx, ry));
+        }
+        assert!(!world.has_loaded_region(100, 100));
+        assert_eq!(world.floor_z(100, 100, -3_000), None);
+        // Real region (20, 18) overrides its prior missing mark and loads normally.
+        let zb = (-3_000i16).to_le_bytes();
+        world
+            .register_region(20, 18, vec![0i32; 65_536], vec![0u8, zb[0], zb[1]])
+            .expect("real region must still fit after 600 missing regions");
+        assert!(world.has_loaded_region(100, 100));
+        assert_eq!(world.floor_z(100, 100, -3_000), Some(-3_000));
+        // Overwriting a loaded region with missing removes it from loaded queries.
+        world.register_missing_region(20, 18).unwrap();
+        assert!(world.has_region_entry(20, 18));
+        assert!(!world.has_loaded_region(100, 100));
+        assert_eq!(world.floor_z(100, 100, -3_000), None);
+        // Missing middle region between loaded (19, 18) and (21, 18) honors fail_closed_missing_regions.
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+            clan_hall_closed_mask: 0,
+        };
+        let mut mid = GeodataWorld::new();
+        let flat = || (vec![0i32; 65_536], vec![0u8, zb[0], zb[1]]);
+        let (idx_a, bytes_a) = flat();
+        let (idx_b, bytes_b) = flat();
+        mid.register_region(19, 18, idx_a, bytes_a).unwrap();
+        mid.register_missing_region(20, 18).unwrap();
+        mid.register_region(21, 18, idx_b, bytes_b).unwrap();
+        // Boundary: x=-16 is in region 19, x=16 is in missing region 20 (mid-Y to avoid ry=17/19).
+        let fx = -16.0;
+        let tx = 16.0;
+        let my = 16_384.0;
+        assert_eq!(mid.has_line_of_sight(fx, my, -3_000.0, tx, my, -3_000.0, barriers), LosOutcome::Result(true));
+        assert!(matches!(mid.walk_straight(fx, my, -3_000.0, tx, my, -3_000.0, barriers), WalkStraightOutcome::Result { reached: true, .. }));
+        assert!(matches!(mid.walk_straight_floating(fx, my, -3_000.0, tx, my, -3_000.0, Some(-2_800.0), barriers), WalkStraightOutcome::Result { reached: true, .. }));
+        let opts = FindPathOptions {
+            max_nodes: 64,
+            goal_radius: 16.0,
+            goal_z_tolerance: 64.0,
+            heuristic_weight: 1.0,
+            preserve_turns: false,
+        };
+        assert!(matches!(mid.find_path(fx, my, -3_000.0, tx, my, -3_000.0, opts, barriers), FindPathOutcome::Found { .. }));
+        mid.set_fail_closed_missing_regions(true);
+        assert_eq!(mid.has_line_of_sight(fx, my, -3_000.0, tx, my, -3_000.0, barriers), LosOutcome::Result(false));
+        assert!(matches!(mid.walk_straight(fx, my, -3_000.0, tx, my, -3_000.0, barriers), WalkStraightOutcome::Result { reached: false, .. }));
+        assert!(matches!(mid.walk_straight_floating(fx, my, -3_000.0, tx, my, -3_000.0, Some(-2_800.0), barriers), WalkStraightOutcome::Result { reached: false, .. }));
+        let closed_path = mid.find_path(fx, my, -3_000.0, tx, my, -3_000.0, opts, barriers);
+        assert!(matches!(closed_path, FindPathOutcome::NotFound { .. }), "closed_path={closed_path:?}");
+    }
+
+    #[test]
+    fn walk_straight_diagonal_requires_both_corners() {
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+            clan_hall_closed_mask: 0,
+        };
+        let make_world = |blocked_cell: Option<(usize, usize)>| {
+            let mut index = vec![0i32; 65_536];
+            index[0] = 0;
+            let z_open = (((-100i16 / 8) << 4) as u16 & 0xFFF0) | 0x0F;
+            let z_closed = (((-100i16 / 8) << 4) as u16) & 0xFFF0;
+            let mut bytes = vec![1u8];
+            for cx in 0..8 {
+                for cy in 0..8 {
+                    let raw = if blocked_cell == Some((cx, cy)) {
+                        z_closed
+                    } else {
+                        z_open
+                    };
+                    bytes.extend_from_slice(&raw.to_le_bytes());
+                }
+            }
+            let mut world = GeodataWorld::new();
+            world.register_region(20, 18, index, bytes).unwrap();
+            world
+        };
+
+        // Positive control: both intermediate corner cells open -> diagonal allowed.
+        let open_world = make_world(None);
+        assert!(matches!(
+            open_world.walk_straight(8.0, 8.0, -100.0, 24.0, 24.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+        // Negative controls: blocking either (1,0) or (0,1) blocks (0,0)->(1,1).
+        let block_x = make_world(Some((1, 0)));
+        assert!(matches!(
+            block_x.walk_straight(8.0, 8.0, -100.0, 24.0, 24.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: false, stop_cx: 0, stop_cy: 0, .. }
+        ));
+        let block_y = make_world(Some((0, 1)));
+        assert!(matches!(
+            block_y.walk_straight(8.0, 8.0, -100.0, 24.0, 24.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: false, stop_cx: 0, stop_cy: 0, .. }
+        ));
+    }
+
+    #[test]
+    fn walk_straight_uses_euclidean_16u_2u_stepping() {
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+            clan_hall_closed_mask: 0,
+        };
+        let mut index = vec![0i32; 65_536];
+        let z_open = (((-100i16 / 8) << 4) as u16 & 0xFFF0) | 0x0F;
+        let z_closed = (((-100i16 / 8) << 4) as u16) & 0xFFF0;
+        let mut bytes = vec![1u8];
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let raw = if cx == 0 && cy == 1 { z_closed } else { z_open };
+                bytes.extend_from_slice(&raw.to_le_bytes());
+            }
+        }
+        let flat_off = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-100i16).to_le_bytes());
+        for (i, slot) in index.iter_mut().enumerate() {
+            *slot = if i == 0 { 0 } else { flat_off };
+        }
+        let mut world = GeodataWorld::new();
+        world.register_region(20, 18, index, bytes).unwrap();
+
+        // With (0, 1) closed and (1, 0) open, a sub-16u Euclidean ray grazing from
+        // (15.0, 14.0) to (24.0, 20.0) steps via 2u sub-steps through (1, 0) -> (1, 1)
+        // (unlike cell-center DDA which would jump diagonally (0, 0) -> (1, 1) and fail).
+        assert!(matches!(
+            world.walk_straight(15.0, 14.0, -100.0, 24.0, 20.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: 1, stop_cy: 1, .. }
+        ));
+        // Negative control: center-to-center diagonal (8, 8) -> (24, 24) still hits closed (0, 1).
+        assert!(matches!(
+            world.walk_straight(8.0, 8.0, -100.0, 24.0, 24.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: false, stop_cx: 0, stop_cy: 0, .. }
+        ));
+        // Positive control across multiple 16u steps (120u = 7.5 steps -> 16u + 2u tail).
+        assert!(matches!(
+            world.walk_straight(8.0, 72.0, -100.0, 128.0, 72.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: 8, stop_cy: 4, .. }
+        ));
+    }
+
+    #[test]
+    fn find_path_string_pulls_from_actual_start_subcell() {
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+            clan_hall_closed_mask: 0,
+        };
+        let opts = FindPathOptions {
+            max_nodes: 2000,
+            goal_radius: 0.0,
+            goal_z_tolerance: 0.0,
+            heuristic_weight: 1.0,
+            preserve_turns: false,
+        };
+        let mut index = vec![0i32; 65_536];
+        let z_open = (((-96i16 / 8) << 4) as u16 & 0xFFF0) | 0x0F;
+        let z_no_south = (((-96i16 / 8) << 4) as u16 & 0xFFF0) | 0x0B;
+        let mut bytes = vec![1u8];
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let raw = if cx == 0 && cy == 0 {
+                    z_no_south
+                } else {
+                    z_open
+                };
+                bytes.extend_from_slice(&raw.to_le_bytes());
+            }
+        }
+        let flat_off = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-96i16).to_le_bytes());
+        for (i, slot) in index.iter_mut().enumerate() {
+            *slot = if i == 257 { 0 } else { flat_off };
+        }
+        let mut world = GeodataWorld::new();
+        world.register_region(20, 18, index, bytes).unwrap();
+
+        // Block (1, 1) spans x=[128,255], y=[128,255]; cell (8, 8) is center (136, 136).
+        // Cell-center (136, 136) -> (168, 152) passes through (9, 8) on step 1, while off-center
+        // (143, 137) -> (168, 152) jumps diagonally (8, 8) -> (9, 9) and hits (8, 8)'s blocked S bit.
+        assert!(matches!(
+            world.walk_straight(136.0, 136.0, -96.0, 168.0, 152.0, -96.0, barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight(143.0, 137.0, -96.0, 168.0, 152.0, -96.0, barriers),
+            WalkStraightOutcome::Result { reached: false, stop_cx: 8, stop_cy: 8, .. }
+        ));
+        match world.find_path(143.0, 137.0, -96.0, 168.0, 152.0, -96.0, opts, barriers) {
+            FindPathOutcome::Found { points, .. } => {
+                assert!(points.len() >= 3, "expected corner waypoint, got {points:?}");
+                assert_eq!(points[1], (152.0, 136.0, -96.0));
+                assert!(matches!(
+                    world.walk_straight(
+                        143.0,
+                        137.0,
+                        -96.0,
+                        points[1].0,
+                        points[1].1,
+                        points[1].2,
+                        barriers
+                    ),
+                    WalkStraightOutcome::Result { reached: true, .. }
+                ));
+            }
+            other => panic!("expected Found, got {other:?}"),
+        }
+        // Positive control: starting at cell center (136, 136) still string-pulls straight to target.
+        match world.find_path(136.0, 136.0, -96.0, 168.0, 152.0, -96.0, opts, barriers) {
+            FindPathOutcome::Found { points, .. } => {
+                assert_eq!(points.len(), 2, "center start should string-pull directly: {points:?}");
+            }
+            other => panic!("expected Found, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn walk_straight_floating_diagonal_and_surface_clamp() {
+        let mut world = GeodataWorld::new();
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+            clan_hall_closed_mask: 0,
+        };
+        let (rx, ry) = (20, 18);
+        // Build a 1x1 block region with flat z=-100 except cell (1,0) closed (`nswe=0`) to test strict diagonal AND.
+        let mut index = vec![0i32; 65_536];
+        let z_raw = (((-100i16 / 8) << 4) as u16 & 0xFFF0) | 0x0F;
+        let z_closed = (((-100i16 / 8) << 4) as u16) & 0xFFF0;
+        let mut bytes = vec![1u8]; // complex block at offset 0
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let raw = if cx == 1 && cy == 0 { z_closed } else { z_raw };
+                bytes.extend_from_slice(&raw.to_le_bytes());
+            }
+        }
+        // Flat block bytes for all other blocks at offset bytes.len()
+        let flat_off = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-100i16).to_le_bytes());
+        for (i, slot) in index.iter_mut().enumerate() {
+            *slot = if i == 0 { 0 } else { flat_off };
+        }
+        world.register_region(rx, ry, index, bytes).unwrap();
+
+        // Cardinal open swim path passes (with surface clamp above floor).
+        assert!(matches!(
+            world.walk_straight_floating(8.0, 40.0, -100.0, 72.0, 40.0, -100.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+        // Diagonal across (0,0) -> (1,1) MUST fail under strict AND because (1,0) is closed even though (0,1) is open.
+        assert!(matches!(
+            world.walk_straight_floating(8.0, 8.0, -100.0, 24.0, 24.0, -100.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+        // Diagonal across open cells (0,2) -> (1,3) succeeds.
+        assert!(matches!(
+            world.walk_straight_floating(8.0, 40.0, -100.0, 24.0, 56.0, -100.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+        // Short sub-16u movement uses 2u fine step and succeeds.
+        assert!(matches!(
+            world.walk_straight_floating(8.0, 40.0, -100.0, 18.0, 40.0, -100.0, None, barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+
+        // Directional wall check with surface_height.is_some(): block EAST exit on (0,4)
+        // while leaving destination (1,4) open (`nswe=0x0F`). Must fail even below surface.
+        let mut dir_world = GeodataWorld::new();
+        let mut d_index = vec![0i32; 65_536];
+        let z200_open = (((-200i16 / 8) << 4) as u16 & 0xFFF0) | 0x0F;
+        let z200_no_east = (((-200i16 / 8) << 4) as u16 & 0xFFF0) | u16::from(0x0F & !EAST);
+        let z200_closed = (((-200i16 / 8) << 4) as u16) & 0xFFF0;
+        let mut d_bytes = vec![1u8];
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let raw = if cx == 0 && cy == 4 {
+                    z200_no_east
+                } else if cx == 1 && cy == 0 {
+                    z200_closed
+                } else {
+                    z200_open
+                };
+                d_bytes.extend_from_slice(&raw.to_le_bytes());
+            }
+        }
+        // Flat blocks at exact 1u heights for +32u (-168) and +33u (-167) climb cap checks.
+        let flat_200 = d_bytes.len() as i32;
+        d_bytes.push(0u8);
+        d_bytes.extend_from_slice(&(-200i16).to_le_bytes());
+        let flat_168 = d_bytes.len() as i32;
+        d_bytes.push(0u8);
+        d_bytes.extend_from_slice(&(-168i16).to_le_bytes());
+        let flat_167 = d_bytes.len() as i32;
+        d_bytes.push(0u8);
+        d_bytes.extend_from_slice(&(-167i16).to_le_bytes());
+        for (i, slot) in d_index.iter_mut().enumerate() {
+            *slot = match i {
+                0 => 0,
+                // Block (1,0) at x=128..255 (+32u), block (2,0) at x=256..383 (+33u)
+                256 => flat_168,
+                512 => flat_167,
+                _ => flat_200,
+            };
+        }
+        dir_world.register_region(rx, ry, d_index, d_bytes).unwrap();
+        // Closed EAST exit blocks even with surface_height.is_some().
+        assert!(matches!(
+            dir_world.walk_straight_floating(8.0, 72.0, -200.0, 24.0, 72.0, -200.0, Some(-100.0), barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+        // Steep vertical < 16u final step crossing from (15.5, 8.0) into blocked (1,0) (17.5, 8.0).
+        assert!(matches!(
+            dir_world.walk_straight_floating(15.5, 8.0, -200.0, 17.5, 8.0, -186.0, Some(-100.0), barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+        // +32u climb (-200 -> -168) passes when surface_height.is_some(), fails when None.
+        assert!(matches!(
+            dir_world.walk_straight_floating(120.0, 40.0, -200.0, 136.0, 40.0, -168.0, Some(-100.0), barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+        assert!(matches!(
+            dir_world.walk_straight_floating(120.0, 40.0, -200.0, 136.0, 40.0, -168.0, None, barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+        // +33u climb (-200 -> -167) fails even with surface_height.is_some().
+        let mut c33 = GeodataWorld::new();
+        let mut c33_idx = vec![0i32; 65_536];
+        let mut c33_bytes = vec![0u8];
+        c33_bytes.extend_from_slice(&(-200i16).to_le_bytes());
+        let off_167 = c33_bytes.len() as i32;
+        c33_bytes.push(0u8);
+        c33_bytes.extend_from_slice(&(-167i16).to_le_bytes());
+        c33_idx[256] = off_167;
+        c33.register_region(rx, ry, c33_idx, c33_bytes).unwrap();
+        assert!(matches!(
+            c33.walk_straight_floating(120.0, 8.0, -200.0, 136.0, 8.0, -167.0, Some(-100.0), barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+        // Mid-water swim (z=-120 over seabed -200) clears a +40u shelf (-160) cleanly.
+        let mut shelf = GeodataWorld::new();
+        let mut sh_idx = vec![0i32; 65_536];
+        let mut sh_bytes = vec![0u8];
+        sh_bytes.extend_from_slice(&(-200i16).to_le_bytes());
+        let off_160 = sh_bytes.len() as i32;
+        sh_bytes.push(0u8);
+        sh_bytes.extend_from_slice(&(-160i16).to_le_bytes());
+        sh_idx[256] = off_160;
+        shelf.register_region(rx, ry, sh_idx, sh_bytes).unwrap();
+        assert!(matches!(
+            shelf.walk_straight_floating(120.0, 8.0, -120.0, 136.0, 8.0, -120.0, Some(-100.0), barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+        // Mid-water swim (z=-120 over seabed -200) blocked by closed wall keeps stop_cz at -120
+        // instead of plunging to seabed -200.
+        assert!(matches!(
+            dir_world.walk_straight_floating(8.0, 72.0, -120.0, 24.0, 72.0, -120.0, Some(-100.0), barriers),
+            WalkStraightOutcome::Result { reached: false, stop_cz, .. }
+                if (stop_cz - (-120.0)).abs() < 1e-6
+        ));
+        // 1u above seabed climbing +33u (-199 -> -166) still fails (cannot launder ray Z).
+        let mut c33_hi = GeodataWorld::new();
+        let mut c33_hi_idx = vec![0i32; 65_536];
+        let mut c33_hi_bytes = vec![0u8];
+        c33_hi_bytes.extend_from_slice(&(-200i16).to_le_bytes());
+        let off_166 = c33_hi_bytes.len() as i32;
+        c33_hi_bytes.push(0u8);
+        c33_hi_bytes.extend_from_slice(&(-166i16).to_le_bytes());
+        c33_hi_idx[256] = off_166;
+        c33_hi.register_region(rx, ry, c33_hi_idx, c33_hi_bytes).unwrap();
+        assert!(matches!(
+            c33_hi.walk_straight_floating(120.0, 8.0, -199.0, 136.0, 8.0, -166.0, Some(-100.0), barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+    }
+
+    #[test]
+    fn get_test_pos_flat_16u_and_static_field_rules() {
+        let mut world = GeodataWorld::new();
+        let (rx, ry) = (20, 18);
+        let (mut index, mut bytes) = flat_region(-200);
+        // Place a 16u step cliff in block (1,1) (cell origin 128,128).
+        let cliff_off = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-184i16).to_le_bytes()); // +16u from -200
+        index[(1 << 8) + 1] = cliff_off;
+        world.register_region(rx, ry, index, bytes).unwrap();
+
+        // Center of flat region is flat within < 16u.
+        assert_eq!(world.is_flat_cell_16u(400, 400, -200), Some(true));
+        // Boundary cell adjacent to +16u cliff fails strict `< 16u`.
+        assert_eq!(world.is_flat_cell_16u(120, 136, -200), Some(false));
+        let mut rolls = [100u32, 200u32].into_iter();
+        let pos = world.get_test_pos(rx, ry, -200, || rolls.next().unwrap_or(0));
+        assert!(pos.is_some());
+        let (tx, ty, tz) = pos.unwrap();
+        assert_eq!(tz, -200);
+        assert_eq!(world.is_flat_cell_16u(tx, ty, tz), Some(true));
+
+        // Static field: water stamps exact unpadded cells [400..=432] -> cells 25..=27 (3x3 = 9 cells).
+        assert_eq!(world.set_static_field(400, 400, 432, 432, -250, -100, STATIC_FIELD_WATER, 0x01), 9);
+        assert_eq!(world.static_field_mask_at(408, 408), 0x01);
+        assert_eq!(world.static_water_bounds_at(408, 408), Some((-250, -100)));
+        assert!(world.is_in_static_water(432, 408, -200));
+        assert!(!world.is_in_static_water(433, 408, -200));
+        assert_eq!(world.static_water_bounds_at(433, 408), None);
+        assert_eq!(world.static_water_bounds_at(399, 408), None);
+        // Overlapping water zone on same cell accumulates without clobbering.
+        assert_eq!(world.set_static_water_box(400, 400, 415, 415, -220, -150, false, 0x01), 1);
+        assert_eq!(world.set_static_water_box(400, 400, 415, 415, -280, -190, false, 0x01), 1);
+        assert!(!world.is_in_static_water(415, 408, -270));
+        assert!(world.is_in_static_water(408, 408, -270));
+        assert!(world.is_in_static_water(408, 408, -120));
+        assert!(!world.is_in_static_water(408, 408, -290));
+        // Multi-layer gap check: block (2, 0) (x in [256..383], y in [0..127]) has layers at -450 and -200.
+        let mut ml_index = vec![0i32; 65_536];
+        let mut ml_bytes = Vec::new();
+        ml_bytes.push(0u8);
+        ml_bytes.extend_from_slice(&(-200i16).to_le_bytes());
+        let ml_off = ml_bytes.len() as i32;
+        ml_bytes.push(2u8); // multilayer block
+        for _ in 0..64 {
+            ml_bytes.push(2u8); // 2 layers
+            ml_bytes.extend_from_slice(&(((((-200i16) / 8) as u16) << 4) | 0x0f).to_le_bytes());
+            ml_bytes.extend_from_slice(&(((((-450i16) / 8) as u16) << 4) | 0x0f).to_le_bytes());
+        }
+        ml_index[2 << 8] = ml_off;
+        let mut ml_world = GeodataWorld::new();
+        ml_world.register_region(20, 18, ml_index, ml_bytes).unwrap();
+        assert_eq!(ml_world.set_static_water_box(260, 4, 270, 12, -250, -100, true, 0x01), 1);
+        assert_eq!(ml_world.set_static_water_box(260, 4, 270, 12, -500, -400, true, 0x01), 1);
+        assert!(ml_world.is_in_static_water(264, 8, -200));
+        assert!(ml_world.is_in_static_water(264, 8, -450));
+        assert!(!ml_world.is_in_static_water(264, 8, -300));
+        // Negative control: min_z > cell_z marks 0 cells.
+        assert_eq!(world.set_static_field(800, 800, 832, 832, -100, 0, STATIC_FIELD_WATER, 0x02), 0);
+        assert_eq!(world.static_field_mask_at(808, 808), 0);
+        // Type 3 checks cell_z <= max_z (keeps ±15u neighborhood padding -> 4x4 = 16 cells).
+        assert_eq!(world.set_static_field(800, 800, 832, 832, -500, -150, STATIC_FIELD_CEIL_CHECK, 0x04), 16);
+        assert_eq!(world.static_field_mask_at(808, 808), 0x04);
+        // Reversed (min_z > max_z) arguments are normalized cleanly ([1000..=1032] -> cells 62..=64, 3x3 = 9 cells).
+        assert_eq!(world.set_static_field(1000, 1000, 1032, 1032, -100, -250, STATIC_FIELD_WATER, 0x08), 9);
+        assert_eq!(world.static_water_bounds_at(1008, 1008), Some((-250, -100)));
+    }
+
+    #[test]
+    fn set_static_water_box_matches_riverbed_under_bridge() {
+        let mut index = vec![0i32; 65_536];
+        let mut bytes = Vec::new();
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-392i16).to_le_bytes());
+        let ml_off = bytes.len() as i32;
+        bytes.push(2u8);
+        for _ in 0..64 {
+            bytes.push(2u8);
+            // Upper bridge at -392 (closer to max_z = -400) and riverbed at -456.
+            bytes.extend_from_slice(&(((((-392i16) / 8) as u16) << 4) | 0x0f).to_le_bytes());
+            bytes.extend_from_slice(&(((((-456i16) / 8) as u16) << 4) | 0x0f).to_le_bytes());
+        }
+        index[2 << 8] = ml_off;
+        let mut world = GeodataWorld::new();
+        world.register_region(20, 18, index, bytes).unwrap();
+
+        assert_eq!(world.set_static_water_box(260, 4, 270, 12, -460, -400, true, 0x02), 1);
+        assert!(world.is_in_static_water(264, 8, -456));
+        assert!(!world.is_in_static_water(264, 8, -392));
+        // Negative control: water box missing both layers marks 0 cells.
+        assert_eq!(world.set_static_water_box(260, 4, 270, 12, -380, -300, true, 0x04), 0);
+    }
+
+    #[test]
+    fn walk_straight_same_cell_honors_fail_closed_and_negative_coords() {
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+            clan_hall_closed_mask: 0,
+        };
+        // Region 19 (x < 0): flat open at -100.
+        let (idx_neg, bytes_neg) = flat_region(-100);
+        // Region 20 (x >= 0): block 0 complex at -200 (distinct Z from cell -1 at -100) with cell (0,0) closed (`nswe = 0`).
+        let mut idx_pos = vec![0i32; 65_536];
+        let z_open = (((-200i16 / 8) << 4) as u16 & 0xFFF0) | 0x0F;
+        let z_closed = (((-200i16 / 8) << 4) as u16) & 0xFFF0;
+        let mut bytes_pos = vec![1u8];
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let raw = if cx == 0 && cy == 0 { z_closed } else { z_open };
+                bytes_pos.extend_from_slice(&raw.to_le_bytes());
+            }
+        }
+        let flat_off = bytes_pos.len() as i32;
+        bytes_pos.push(0u8);
+        bytes_pos.extend_from_slice(&(-200i16).to_le_bytes());
+        for (i, slot) in idx_pos.iter_mut().enumerate() {
+            *slot = if i == 0 { 0 } else { flat_off };
+        }
+        let mut world = GeodataWorld::new();
+        world.register_region(19, 18, idx_neg, bytes_neg).unwrap();
+        world.register_region(20, 18, idx_pos, bytes_pos).unwrap();
+        world.register_missing_region(21, 18).unwrap();
+
+        // Fail-open default allows same-cell traversal in missing or closed cells.
+        assert!(matches!(
+            world.walk_straight(32_776.0, 8.0, -100.0, 32_780.0, 8.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight(8.0, 8.0, -200.0, 12.0, 8.0, -200.0, barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+        // Fail-closed rejects same-cell in missing region and closed loaded cell; open loaded cell passes.
+        world.set_fail_closed_missing_regions(true);
+        assert!(matches!(
+            world.walk_straight(32_776.0, 8.0, -100.0, 32_780.0, 8.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight(8.0, 8.0, -200.0, 12.0, 8.0, -200.0, barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight(24.0, 8.0, -200.0, 28.0, 8.0, -200.0, barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+
+        // Negative-coordinate floor boundary around nx = -0.5 stays in cell -1 in both directions
+        // without clipping into closed/cliff cell 0 (distinct Z = -200).
+        assert!(matches!(
+            world.walk_straight(-15.5, 8.0, -100.0, -0.5, 8.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: -1, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight(-0.5, 8.0, -100.0, -15.5, 8.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: -1, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight_floating(-15.5, 8.0, -100.0, -0.5, 8.0, -100.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: -1, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight_floating(-0.5, 8.0, -100.0, -15.5, 8.0, -100.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: -1, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight(-16.5, 8.0, -100.0, -17.5, 8.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: -2, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight_floating(-16.5, 8.0, -100.0, -17.5, 8.0, -100.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: true, stop_cx: -2, .. }
+        ));
+        // Negative control: crossing into x = 0.5 enters closed cell 0 and is blocked.
+        assert!(matches!(
+            world.walk_straight(-15.5, 8.0, -100.0, 0.5, 8.0, -100.0, barriers),
+            WalkStraightOutcome::Result { reached: false, stop_cx: -1, .. }
+        ));
+        assert!(matches!(
+            world.walk_straight_floating(-15.5, 8.0, -100.0, 0.5, 8.0, -100.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: false, stop_cx: -1, .. }
+        ));
+    }
+
+    #[test]
+    fn walk_straight_floating_ascending_mid_water_clears_ridge_below_pz() {
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+            clan_hall_closed_mask: 0,
+        };
+        let mut idx = vec![0i32; 65_536];
+        let mut bytes = vec![0u8];
+        bytes.extend_from_slice(&(-200i16).to_le_bytes());
+        let off_ridge = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-140i16).to_le_bytes());
+        let off_dry = bytes.len() as i32;
+        bytes.push(0u8);
+        bytes.extend_from_slice(&(-40i16).to_le_bytes());
+        idx[512] = off_ridge; // block (2, 0): x = 256..383, +40u above start_z = -180
+        let mut world = GeodataWorld::new();
+        world.register_region(20, 18, idx.clone(), bytes.clone()).unwrap();
+
+        // Multi-cell ascending mid-water swim: crosses block (1,0) first, reaches ridge at x=256 with pz ~= -121.7 > -140.
+        assert!(matches!(
+            world.walk_straight_floating(120.0, 8.0, -180.0, 400.0, 8.0, -60.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        ));
+
+        // Negative control 1: step-1 seabed wall at block (1,0) (+40u above start_z = -180) still blocks.
+        let mut wall_idx = vec![0i32; 65_536];
+        wall_idx[256] = off_ridge;
+        let mut wall_world = GeodataWorld::new();
+        wall_world.register_region(20, 18, wall_idx, bytes.clone()).unwrap();
+        assert!(matches!(
+            wall_world.walk_straight_floating(120.0, 8.0, -180.0, 136.0, 8.0, -60.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
+
+        // Negative control 2: dry cliff (-40) above water surface (-50) blocks even after crossing prior cells.
+        idx[512] = off_dry;
+        let mut dry_world = GeodataWorld::new();
+        dry_world.register_region(20, 18, idx, bytes).unwrap();
+        assert!(matches!(
+            dry_world.walk_straight_floating(120.0, 8.0, -180.0, 400.0, 8.0, -60.0, Some(-50.0), barriers),
+            WalkStraightOutcome::Result { reached: false, .. }
+        ));
     }
 }

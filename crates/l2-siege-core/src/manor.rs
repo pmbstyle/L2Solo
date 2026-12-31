@@ -61,7 +61,7 @@ pub fn harvest_items(seed_id: i32, target_level: i32, skill_ids: &[i32]) -> Opti
     }
     Some(HarvestItem {
         self_id: seed.crop_id,
-        amount: count,
+        amount: count.max(1),
     })
 }
 
@@ -128,6 +128,41 @@ mod tests {
         });
         assert!(seed_ok.ok && seed_ok.cost == 1000 && seed_ok.treasury_after == 1500);
 
+        let seed_over_i32 = evaluate_manor_trade(&ManorTradeInput {
+            is_crop: false,
+            amount: 65_536,
+            quantity: 65_536,
+            price: 32_768,
+            reward_type: 0,
+            max_adena: 2_147_483_648,
+            treasury: 500,
+            cross_territory: false,
+            reward_item_price: 0,
+        });
+        assert!(
+            !seed_over_i32.ok
+                && seed_over_i32.cost == 2_147_483_648
+                && seed_over_i32.treasury_delta == 0
+                && seed_over_i32.treasury_after == 500
+        );
+        let seed_at_i32 = evaluate_manor_trade(&ManorTradeInput {
+            is_crop: false,
+            amount: 2_147_483_647,
+            quantity: 2_147_483_647,
+            price: 1,
+            reward_type: 0,
+            max_adena: 2_147_483_648,
+            treasury: 500,
+            cross_territory: false,
+            reward_item_price: 0,
+        });
+        assert!(
+            seed_at_i32.ok
+                && seed_at_i32.cost == 2_147_483_647
+                && seed_at_i32.treasury_delta == 2_147_483_647
+                && seed_at_i32.treasury_after == 2_147_484_147
+        );
+
         let crop_fee = evaluate_manor_trade(&ManorTradeInput {
             is_crop: true,
             amount: 1,
@@ -139,7 +174,49 @@ mod tests {
             cross_territory: true,
             reward_item_price: 101,
         });
-        assert!(crop_fee.ok && crop_fee.commission == 5 && crop_fee.treasury_delta == -106);
+        // Cross-territory 5% commission is charged to the seller, not the castle treasury.
+        assert!(
+            crop_fee.ok
+                && crop_fee.commission == 5
+                && crop_fee.treasury_delta == -101
+                && crop_fee.treasury_after == 899
+        );
+        // Exact treasury == cost succeeds even when cost + commission > treasury.
+        let exact_treasury = evaluate_manor_trade(&ManorTradeInput {
+            is_crop: true,
+            amount: 10,
+            quantity: 10,
+            price: 100,
+            reward_type: 1,
+            max_adena: 2_147_483_647,
+            treasury: 1000,
+            cross_territory: true,
+            reward_item_price: 100,
+        });
+        assert!(
+            exact_treasury.ok
+                && exact_treasury.commission == 50
+                && exact_treasury.treasury_delta == -1000
+                && exact_treasury.treasury_after == 0
+        );
+        // Negative control: treasury < cost rejects cleanly.
+        let short_cost = evaluate_manor_trade(&ManorTradeInput {
+            is_crop: true,
+            amount: 10,
+            quantity: 10,
+            price: 100,
+            reward_type: 1,
+            max_adena: 2_147_483_647,
+            treasury: 999,
+            cross_territory: true,
+            reward_item_price: 100,
+        });
+        assert!(
+            !short_cost.ok
+                && short_cost.commission == 50
+                && short_cost.treasury_delta == 0
+                && short_cost.treasury_after == 999
+        );
 
         assert_eq!(evaluate_manor_tick(1000, 1001, 10), (false, false, true));
         assert_eq!(evaluate_manor_tick(1001, 1001, 0), (false, true, false));
@@ -157,20 +234,25 @@ mod tests {
         assert!(!is_manor_config_window_open(71_940_000));
         assert!(is_manor_config_window_open(21_540_000));
         assert!(!is_manor_config_window_open(21_600_000));
-        assert_eq!(evaluate_manor_turnover(72_001_000, 86_400_000, 72_360_000), (-86_400_000, 0));
-        assert_eq!(evaluate_manor_turnover(72_360_000, 86_400_000, 72_360_000), (0, 86_400_000));
-        assert_eq!(evaluate_manor_settlement(1000, 0, 0, 1).1, 0);
-        assert_eq!(evaluate_manor_settlement(1000, 0, 0, 1).2, 1);
+        assert_eq!(evaluate_manor_turnover(72_001_000, 86_400_000, 72_300_000), (-86_400_000, 0));
+        assert_eq!(evaluate_manor_turnover(72_300_000, 86_400_000, 72_300_000), (0, 86_400_000));
+        assert_eq!(evaluate_manor_settlement(1000, 0, 0, 1).1, 1);
+        assert_eq!(evaluate_manor_settlement(1000, 0, 0, 1).2, 0);
         assert_eq!(evaluate_manor_settlement(1000, 0, 0, 2).1, 1);
         assert_eq!(evaluate_manor_settlement(1000, 0, 0, 0).1, 0);
         assert_eq!(evaluate_manor_settlement(1000, 0, 0, 101).1, 90);
+        // 10-minute lockout windows: [19:55:00, 20:05:00) and [05:55:00, 06:05:00) UTC.
+        assert!(!is_manor_lockout_window(71_699_999));
+        assert!(is_manor_lockout_window(71_700_000));
         assert!(is_manor_lockout_window(72_000_000));
-        assert!(is_manor_lockout_window(72_359_999));
-        assert!(!is_manor_lockout_window(72_360_000));
+        assert!(is_manor_lockout_window(72_299_999));
+        assert!(!is_manor_lockout_window(72_300_000));
+        assert!(!is_manor_lockout_window(21_299_999));
+        assert!(is_manor_lockout_window(21_300_000));
         assert!(is_manor_lockout_window(21_600_000));
-        assert!(is_manor_lockout_window(21_959_999));
-        assert!(!is_manor_lockout_window(21_960_000));
-        assert!(!is_manor_lockout_window(21_599_999));
+        assert!(is_manor_lockout_window(21_899_999));
+        assert!(!is_manor_lockout_window(21_900_000));
+        assert_eq!(MANOR_MAX_AMOUNT, i32::MAX as i64);
         assert_eq!(manor_price_bounds(5), (3, 50));
         assert_eq!(manor_price_bounds(50), (30, 500));
         assert_eq!(manor_price_bounds(101), (61, 1010));
@@ -183,19 +265,34 @@ mod tests {
     }
 }
 
-pub const MANOR_MAX_AMOUNT: i64 = 50_000;
+pub const MANOR_MAX_AMOUNT: i64 = i32::MAX as i64;
 pub const MANOR_MAX_PRICE: i64 = 1_000_000;
 pub const MANOR_CROSS_TERRITORY_FEE_PCT: i64 = 5;
 pub const MANOR_MATURE_TRANSFER_PCT: i64 = 90;
 pub const MANOR_DAY_MS: i64 = 86_400_000;
 pub const MANOR_WINDOW_START_MS: i64 = 72_000_000;
 pub const MANOR_WINDOW_END_MS: i64 = 21_600_000;
-/// 6-minute maintenance / transition lockout duration anchored at `20:00` and `06:00` UTC.
-pub const MANOR_LOCKOUT_DURATION_MS: i64 = 6 * 60_000;
+/// 10-minute maintenance / transition lockout duration centered on `20:00` and `06:00` UTC
+/// (`19:55:00..20:04:59` and `05:55:00..06:04:59`).
+pub const MANOR_LOCKOUT_DURATION_MS: i64 = 10 * 60_000;
+/// Half-width before the anchor timestamp (`5` minutes).
+pub const MANOR_LOCKOUT_BEFORE_MS: i64 = 5 * 60_000;
 /// C4 minimum manor price multiplier in percent (`0.6x`).
 pub const MANOR_PRICE_MIN_PCT: i64 = 60;
 /// C4 maximum manor price multiplier (`10x`).
 pub const MANOR_PRICE_MAX_MUL: i64 = 10;
+
+/// Returns whether `now_ms` falls inside a 10-minute manor lockout window
+/// (`[19:55, 20:05)` or `[05:55, 06:05)` UTC).
+#[inline]
+pub fn is_manor_lockout_window(now_ms: i64) -> bool {
+    let tod = now_ms.rem_euclid(MANOR_DAY_MS);
+    let after_ms = MANOR_LOCKOUT_DURATION_MS - MANOR_LOCKOUT_BEFORE_MS;
+    (tod >= MANOR_WINDOW_START_MS - MANOR_LOCKOUT_BEFORE_MS
+        && tod < MANOR_WINDOW_START_MS + after_ms)
+        || (tod >= MANOR_WINDOW_END_MS - MANOR_LOCKOUT_BEFORE_MS
+            && tod < MANOR_WINDOW_END_MS + after_ms)
+}
 
 /// Returns `(min_price, max_price)` enforcing C4 `0.6x..=10x` bounds around `base_price`
 /// using exact integer arithmetic clamped to `1..=MANOR_MAX_PRICE`.
@@ -220,14 +317,6 @@ pub fn manor_price_within_bounds(price: i64, base_price: i64) -> bool {
     }
     let (min_p, max_p) = manor_price_bounds(base_price);
     price >= min_p && price <= max_p
-}
-
-/// Whether `now_ms` falls inside a 6-minute manor lockout window (`[20:00, 20:06)` or `[06:00, 06:06)` UTC).
-#[inline]
-pub fn is_manor_lockout_window(now_ms: i64) -> bool {
-    let tod = now_ms.rem_euclid(MANOR_DAY_MS);
-    (tod >= MANOR_WINDOW_START_MS && tod < MANOR_WINDOW_START_MS + MANOR_LOCKOUT_DURATION_MS)
-        || (tod >= MANOR_WINDOW_END_MS && tod < MANOR_WINDOW_END_MS + MANOR_LOCKOUT_DURATION_MS)
 }
 
 /// Inputs for one manor seed buy or crop sell settlement (`manor.order_and_trade`).
@@ -266,7 +355,7 @@ pub fn evaluate_manor_trade(input: &ManorTradeInput) -> ManorTradeOutcome {
         && input.price <= MANOR_MAX_PRICE
         && input.amount <= input.quantity;
     if !input.is_crop {
-        let ok = base_ok && cost <= input.max_adena;
+        let ok = base_ok && cost <= i32::MAX as i64 && cost <= input.max_adena;
         let delta = if ok { cost } else { 0 };
         return ManorTradeOutcome {
             ok,
@@ -289,19 +378,19 @@ pub fn evaluate_manor_trade(input: &ManorTradeInput) -> ManorTradeOutcome {
     } else {
         0
     };
-    let commission = if input.cross_territory {
-        cost.saturating_mul(MANOR_CROSS_TERRITORY_FEE_PCT) / 100
+    let commission = if input.cross_territory && cost > 0 {
+        ((i128::from(cost) * i128::from(MANOR_CROSS_TERRITORY_FEE_PCT)) / 100) as i64
     } else {
         0
     };
-    let total_debit = cost.saturating_add(commission);
+    // Cross-territory 5% commission is paid by the seller in Adena, not debited
+    // from the castle treasury; the treasury only covers `cost`.
     let ok = base_ok
         && reward_type_valid
         && reward_count > 0
         && cost <= i32::MAX as i64
-        && total_debit <= i32::MAX as i64
-        && total_debit <= input.treasury;
-    let delta = if ok { -total_debit } else { 0 };
+        && cost <= input.treasury;
+    let delta = if ok { -cost } else { 0 };
     ManorTradeOutcome {
         ok,
         cost,
@@ -356,7 +445,11 @@ pub fn evaluate_manor_settlement(
 ) -> (i64, i64, i64, i64, i64) {
     let refund = reserved.max(0).saturating_sub(spent.max(0)).max(0);
     let harvest = mature_harvest.max(0);
-    let transferred = ((harvest as i128) * (MANOR_MATURE_TRANSFER_PCT as i128) / 100) as i64;
+    let transferred = if harvest > 0 {
+        (((harvest as i128) * (MANOR_MATURE_TRANSFER_PCT as i128)) / 100).max(1) as i64
+    } else {
+        0
+    };
     let retained = harvest.saturating_sub(transferred);
     (
         treasury.saturating_add(refund),
@@ -395,7 +488,7 @@ pub fn manor_configure_allowed_at(
     window_ok && qty_ok && price_ok && reward_ok
 }
 
-/// Evaluates daily manor turnover offsets relative to `boundary_ms` (`20:06`).
+/// Evaluates daily manor turnover offsets relative to `boundary_ms` (`20:05`).
 #[inline]
 pub fn evaluate_manor_turnover(now_ms: i64, day_ms: i64, boundary_ms: i64) -> (i64, i64) {
     if day_ms <= 0 {

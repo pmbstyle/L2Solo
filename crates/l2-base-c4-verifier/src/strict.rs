@@ -14,7 +14,8 @@ use serde::Serialize;
 
 use crate::c4_map::{build_completeness_map_summary, CompletenessMapSummary};
 use crate::checker::{
-    run_build_and_tree, run_formal_checks, run_pillar1, BuildCheckResult, FormalChecksResult,
+    run_build_and_tree, run_formal_checks_with_jobs, run_pillar1, BuildCheckResult,
+    FormalChecksResult, DEFAULT_FORMAL_JOBS,
     Pillar1Result, AENEAS_PROMOTED_KEYS, BOT_CRATES,
 };
 use crate::oracles::{
@@ -541,6 +542,11 @@ pub fn evaluate_strict_outcome(
 ///
 /// Always builds `l2-server --no-default-features --locked` directly from the workspace
 /// so Pillar 0 genuinely proves `0/13` bot crates in the tested binary.
+///
+/// When both formal and live oracle suites are enabled with `jobs > 1`, overlaps the
+/// CPU-bound formal suite (bounded to `<= 4` permits) with the I/O-bound live TCP oracle
+/// suite, then runs `live_perf` exclusively after both finish so tick latency is always
+/// measured on an uncontended host.
 pub fn run_strict(
     repo_root: &Path,
     data_dir_override: Option<&Path>,
@@ -550,39 +556,32 @@ pub fn run_strict(
     skip_live: bool,
 ) -> StrictReport {
     let build = run_build_and_tree(repo_root, true);
-    let pillar1 = run_pillar1(repo_root, skip_formal);
-    let rule_coverage = check_rule_coverage_with_root(&pillar1.conformance, repo_root);
-    let unwired_rules_core = scan_unwired_rules_core(repo_root);
-    let completeness_map = build_completeness_map_summary(repo_root);
-    let formal = run_formal_checks(repo_root, skip_formal);
-    let subsystems = base_c4_subsystems();
-    let registry_validation = validate_subsystem_registry(&subsystems, repo_root);
-
     let data_dir = data_dir_override
         .map(Path::to_path_buf)
         .unwrap_or_else(|| repo_root.join("data"));
     let bin_path = Path::new(&build.binary_path);
+    let can_run_live = !skip_live && build.build_ok && build.status == "PASS" && bin_path.is_file();
+    let (formal_jobs, live_jobs) = if can_run_live && !skip_formal && jobs > 1 {
+        let fj = (jobs / 2).clamp(1, DEFAULT_FORMAL_JOBS);
+        let lj = (jobs - fj).max(1);
+        (fj, lj)
+    } else if jobs <= 1 {
+        (1, 1)
+    } else {
+        (jobs.clamp(2, DEFAULT_FORMAL_JOBS), jobs)
+    };
 
-    let (oracles, live_perf) =
-        if skip_live || !build.build_ok || build.status != "PASS" || !bin_path.is_file() {
-            let reason = if skip_live {
-                "Skipped via --skip-live"
-            } else if !build.build_ok || build.status != "PASS" {
-                "Skipped because --no-default-features build or bot-crate exclusion failed (refusing stale binary)"
-            } else {
-                "Skipped because built base-game binary was missing on disk"
-            };
-            (
-                None,
-                LivePerfResult {
-                    status: "SKIPPED/UNAVAILABLE".to_string(),
-                    reason: Some(reason.to_string()),
-                    errors: Vec::new(),
-                    metrics: None,
-                    observe_ms: None,
-                },
-            )
-        } else {
+    let mut formal_panic_reason: Option<String> = None;
+    let (
+        pillar1,
+        rule_coverage,
+        unwired_rules_core,
+        completeness_map,
+        formal,
+        subsystems,
+        registry_validation,
+        oracles,
+    ) = if can_run_live && !skip_formal && jobs > 1 {
         let cfg = OracleConfig {
             repo_root: repo_root.to_path_buf(),
             binary_path: bin_path.to_path_buf(),
@@ -590,22 +589,202 @@ pub fn run_strict(
             timeout: Duration::from_millis(timeout_ms),
             check_filter: None,
             progress: false,
-            server_slots: ServerSlotGate::new(jobs),
+            server_slots: ServerSlotGate::new(live_jobs),
             external_endpoints: None,
         };
-        let oracle_suite = run_all_oracles(&cfg);
+        let (formal_join, oracle_suite) = std::thread::scope(|s| {
+            let h_formal = s.spawn(|| {
+                let pillar1 = run_pillar1(repo_root, skip_formal);
+                let rule_coverage = check_rule_coverage_with_root(&pillar1.conformance, repo_root);
+                let unwired_rules_core = scan_unwired_rules_core(repo_root);
+                let completeness_map = build_completeness_map_summary(repo_root);
+                let formal = run_formal_checks_with_jobs(repo_root, skip_formal, formal_jobs);
+                let subsystems = base_c4_subsystems();
+                let registry_validation = validate_subsystem_registry(&subsystems, repo_root);
+                (
+                    pillar1,
+                    rule_coverage,
+                    unwired_rules_core,
+                    completeness_map,
+                    formal,
+                    subsystems,
+                    registry_validation,
+                )
+            });
+            let oracle_suite = run_all_oracles(&cfg);
+            (h_formal.join(), oracle_suite)
+        });
+        match formal_join {
+            Ok((
+                pillar1,
+                rule_coverage,
+                unwired_rules_core,
+                completeness_map,
+                formal,
+                subsystems,
+                registry_validation,
+            )) => (
+                pillar1,
+                rule_coverage,
+                unwired_rules_core,
+                completeness_map,
+                formal,
+                subsystems,
+                registry_validation,
+                Some(oracle_suite),
+            ),
+            Err(payload) => {
+                let msg = payload
+                    .downcast_ref::<&str>()
+                    .copied()
+                    .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+                    .unwrap_or("non-string panic payload");
+                let reason = format!("strict formal verification track panicked: {msg}");
+                formal_panic_reason = Some(reason.clone());
+                let fail_check = |name: &str| crate::checker::FormalCheckResult {
+                    name: name.to_string(),
+                    status: "FAIL".to_string(),
+                    reason: reason.clone(),
+                    summary: None,
+                    exit_code: None,
+                };
+                let pillar1 = Pillar1Result {
+                    status: "FAIL".to_string(),
+                    conformance: crate::checker::ConformanceReportResult {
+                        ok: false,
+                        errors: vec![reason.clone()],
+                        ..Default::default()
+                    },
+                    lean: fail_check("c4-spec"),
+                    refinement: fail_check("c4-refinement"),
+                    aeneas: Vec::new(),
+                };
+                let rule_coverage = RuleCoverageAuditResult {
+                    ok: false,
+                    total_non_pass: 0,
+                    covered: 0,
+                    uncovered_rules: Vec::new(),
+                    duplicate_matrix_entries: Vec::new(),
+                    stale_matrix_entries: Vec::new(),
+                    promoted_matrix_entries: Vec::new(),
+                    failed_matrix_entries: Vec::new(),
+                    missing_lean_targets: Vec::new(),
+                    by_pillar: std::collections::BTreeMap::new(),
+                };
+                let unwired_rules_core = UnwiredRulesScanResult {
+                    ok: false,
+                    total_pub_fns: 0,
+                    wired_count: 0,
+                    oracle_refs_checked: 0,
+                    oracle_refs_wired: 0,
+                    unwired: Vec::new(),
+                    verification_note: reason.clone(),
+                    error: Some(reason.clone()),
+                };
+                let completeness_map = CompletenessMapSummary {
+                    total_contracts: 0,
+                    verified_e2e_green: 0,
+                    oracle_ready_red: 0,
+                    stub_bypassable: 0,
+                    smoke_only: 0,
+                    blind: 0,
+                    harness_infra_checks: 0,
+                    mapped_oracle_checks: 0,
+                    e2e_readiness_pct: 0.0,
+                    c4_parity_complete: false,
+                    remaining_js_scripts_count: 0,
+                    remaining_js_scripts: Vec::new(),
+                    js_scan_error: Some(reason.clone()),
+                    domains: Vec::new(),
+                };
+                let formal = FormalChecksResult {
+                    status: "FAIL".to_string(),
+                    runner_configured: false,
+                    discovered: crate::checker::FormalDiscovered::default(),
+                    kani: Vec::new(),
+                    tla: Vec::new(),
+                };
+                let registry_validation = RegistryValidation {
+                    ok: false,
+                    errors: vec![reason],
+                    counts: crate::registry::RegistryCounts::default(),
+                };
+                (
+                    pillar1,
+                    rule_coverage,
+                    unwired_rules_core,
+                    completeness_map,
+                    formal,
+                    Vec::new(),
+                    registry_validation,
+                    Some(oracle_suite),
+                )
+            }
+        }
+    } else {
+        let pillar1 = run_pillar1(repo_root, skip_formal);
+        let rule_coverage = check_rule_coverage_with_root(&pillar1.conformance, repo_root);
+        let unwired_rules_core = scan_unwired_rules_core(repo_root);
+        let completeness_map = build_completeness_map_summary(repo_root);
+        let formal = run_formal_checks_with_jobs(repo_root, skip_formal, formal_jobs);
+        let subsystems = base_c4_subsystems();
+        let registry_validation = validate_subsystem_registry(&subsystems, repo_root);
+        let oracles = if can_run_live {
+            let cfg = OracleConfig {
+                repo_root: repo_root.to_path_buf(),
+                binary_path: bin_path.to_path_buf(),
+                data_dir: data_dir.clone(),
+                timeout: Duration::from_millis(timeout_ms),
+                check_filter: None,
+                progress: false,
+                server_slots: ServerSlotGate::new(live_jobs),
+                external_endpoints: None,
+            };
+            Some(run_all_oracles(&cfg))
+        } else {
+            None
+        };
+        (
+            pillar1,
+            rule_coverage,
+            unwired_rules_core,
+            completeness_map,
+            formal,
+            subsystems,
+            registry_validation,
+            oracles,
+        )
+    };
+
+    // Always measure live tick latency after all formal/oracle threads have joined so CPU load
+    // from parallel verification cannot skew the 25ms p95 tick budget check.
+    let live_perf = if !can_run_live {
+        let reason = if skip_live {
+            "Skipped via --skip-live"
+        } else if !build.build_ok || build.status != "PASS" {
+            "Skipped because --no-default-features build or bot-crate exclusion failed (refusing stale binary)"
+        } else {
+            "Skipped because built base-game binary was missing on disk"
+        };
+        LivePerfResult {
+            status: "SKIPPED/UNAVAILABLE".to_string(),
+            reason: Some(reason.to_string()),
+            errors: Vec::new(),
+            metrics: None,
+            observe_ms: None,
+        }
+    } else {
         let perf_env = oracle_env();
-        let perf = run_isolated_perf_probe_with_options(
+        run_isolated_perf_probe_with_options(
             repo_root,
             bin_path,
             Some(&data_dir),
             3500,
             &perf_env,
-        );
-        (Some(oracle_suite), perf)
+        )
     };
 
-    let (overall_status, exit_code, red_bugs) = evaluate_strict_outcome(
+    let (mut overall_status, mut exit_code, mut red_bugs) = evaluate_strict_outcome(
         &build,
         &pillar1,
         &rule_coverage,
@@ -615,6 +794,22 @@ pub fn run_strict(
         &live_perf,
         &registry_validation,
     );
+    if let Some(reason) = formal_panic_reason {
+        red_bugs.push(RedBugEntry {
+            id: "formal::thread_panic".to_string(),
+            group: "formal_aggregate".to_string(),
+            pillar: "pillar1_formal".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: reason,
+            evidence: None,
+        });
+        red_bugs.sort_by(|a, b| a.group.cmp(&b.group).then_with(|| a.id.cmp(&b.id)));
+        overall_status = "FAIL";
+        exit_code = 1;
+    }
 
     StrictReport {
         schema_version: 1,

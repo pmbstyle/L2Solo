@@ -29,7 +29,7 @@ use crate::persistence::{CharacterRecord, ItemRecord};
 use super::effects::{ActiveEffect, EffectConditionalRequires};
 use super::f64_to_i32;
 
-use l2_c4_rules_core::{grade_rank_index as rank_index, EXPERTISE_SKILL_ID, GRADE_PENALTY_RATE};
+use l2_c4_rules_core::{grade_rank_index as rank_index, EXPERTISE_SKILL_ID};
 
 /// What a passive/armor-set/item-skill rule may inspect about the actor
 /// (`SkillRequirements.js` gear + situation).
@@ -279,7 +279,11 @@ fn apply_weight_penalty(
     // l2-c4-conformance (`C4Spec.Stats.weightGrade`, 333/500 = 66.6%):
     // grades 1-3 use 50% regen, grade 4 uses 10%; grades 2-3 use 50% speed, grade 4 uses 0%.
     let (grade, run_spd_pct, regen_pct, _, _) =
-        l2_c4_rules_core::canonical_weight_penalty_effects(load, max_load);
+        l2_c4_rules_core::canonical_weight_penalty_effects_with_bonus(
+            load,
+            max_load,
+            mods.weight_penalty_bonus,
+        );
     if grade == 0 {
         return 0;
     }
@@ -391,34 +395,62 @@ fn non_hp_passive_condition_met(condition: Option<&ConditionDef>, situation: &St
     let Some(condition) = condition else {
         return true;
     };
+    let mut flags = 0u32;
     if let Some(night) = condition.night {
-        if situation.night != night {
-            return false;
-        }
+        flags |= if night {
+            l2_c4_rules_core::COND_NIGHT
+        } else {
+            l2_c4_rules_core::COND_NOT_NIGHT
+        };
     }
-    true
+    l2_c4_rules_core::condition_flags_hold(
+        flags,
+        situation.seated,
+        situation.night,
+        situation.moving,
+        situation.walking,
+        situation.hp,
+        situation.max_hp,
+        None,
+    )
 }
 
 fn non_hp_cond_stat_condition_met(
     condition: &CondStatConditionDef,
     situation: &StatSituation,
 ) -> bool {
+    let mut flags = 0u32;
     if let Some(moving) = condition.moving {
-        if situation.moving != moving {
-            return false;
-        }
+        flags |= if moving {
+            l2_c4_rules_core::COND_MOVING
+        } else {
+            l2_c4_rules_core::COND_NOT_MOVING
+        };
     }
     if let Some(walking) = condition.walking {
-        if situation.walking != walking {
-            return false;
-        }
+        flags |= if walking {
+            l2_c4_rules_core::COND_WALKING
+        } else {
+            l2_c4_rules_core::COND_NOT_WALKING
+        };
     }
     if let Some(seated) = condition.seated {
-        if situation.seated != seated {
-            return false;
-        }
+        flags |= if seated {
+            l2_c4_rules_core::COND_SEATED
+        } else {
+            l2_c4_rules_core::COND_NOT_SEATED
+        };
     }
-    true
+    l2_c4_rules_core::condition_flags_hold(
+        flags,
+        situation.seated,
+        situation.night,
+        situation.moving,
+        situation.walking,
+        situation.hp,
+        situation.max_hp,
+        None,
+    )
 }
 
 fn push_threshold(out: &mut Vec<f64>, threshold: f64) {
@@ -1230,19 +1262,18 @@ pub(super) fn expertise_penalty_grade(world_data: &LoadedWorldData, ch: &Charact
         .iter()
         .find(|&&(skill_id, _)| skill_id == EXPERTISE_SKILL_ID)
         .map_or(0, |&(_, level)| level.max(0));
-    let equipped_rank = ch
-        .items
-        .iter()
-        .filter(|item| item.equipped)
-        .map(|item| {
-            world_data
-                .static_world
-                .get_item_meta(item.self_id)
-                .map_or(0, |meta| rank_index(&meta.rank))
-        })
-        .max()
-        .unwrap_or(0);
-    (equipped_rank - expertise).max(0)
+    let mut best_rank = 0;
+    let mut best_grade: &str = "";
+    for item in ch.items.iter().filter(|item| item.equipped) {
+        if let Some(meta) = world_data.static_world.get_item_meta(item.self_id) {
+            let r = rank_index(&meta.rank);
+            if r > best_rank {
+                best_rank = r;
+                best_grade = meta.rank.as_str();
+            }
+        }
+    }
+    l2_c4_rules_core::expertise_penalty_level(best_grade, expertise)
 }
 
 /// `C4GradePenalty.sync`: wearing an item above the learned Expertise level
@@ -1252,7 +1283,9 @@ fn apply_grade_penalty(
     world_data: &LoadedWorldData,
     ch: &CharacterRecord,
 ) {
-    if expertise_penalty_grade(world_data, ch) > 0 {
+    let penalty_level = expertise_penalty_grade(world_data, ch);
+    if penalty_level > 0 {
+        let rate = l2_c4_rules_core::grade_penalty_multiplier(penalty_level);
         for key in [
             "pAtkSpdMul",
             "castSpdMul",
@@ -1263,7 +1296,7 @@ fn apply_grade_penalty(
             "regMp",
             "regCp",
         ] {
-            mods.apply_stat(key, GRADE_PENALTY_RATE);
+            mods.apply_stat(key, rate);
         }
     }
 }
@@ -1576,7 +1609,7 @@ mod source_tests {
 
     #[test]
     fn armor_set_conditional_bow_bonus_uses_weapon_kind() {
-        // Majestic Light Set (3539): maxMpAdd 240, maxLoad 5759, DEX +1, CON -1;
+        // Majestic Light Set (3539): maxMpAdd 240, weightPenaltyBonus 5759, DEX +1, CON -1;
         // the pAtkMul 1.08 block requires a Bow/Crossbow.
         let pieces = vec![
             gear(1, 2395, 15, 0),
@@ -1593,7 +1626,8 @@ mod source_tests {
         let bow = add(&character(bow_items, vec![])).mods;
         let sword = add(&character(sword_items, vec![])).mods;
         close(bow.max_mp_add, 240.0);
-        close(bow.max_load_add, 5759.0);
+        close(bow.max_load_add, 0.0);
+        close(bow.weight_penalty_bonus, 5759.0);
         close(bow.dex_add, 1.0);
         close(bow.con_add, -1.0);
         close(bow.p_atk_mul, 1.08);
@@ -1641,6 +1675,31 @@ mod source_tests {
         let rsk = character(vec![gear(1, 4808, 14, 0)], vec![]);
         close(add_with(&rsk, &situation(61.0, 100.0)).mods.p_evasion_rate_add, 0.0);
         close(add_with(&rsk, &situation(60.0, 100.0)).mods.p_evasion_rate_add, 5.87);
+
+        // SA passive 3028/3031/3069 (p_avoid_rate_by_hp2) and 3032/3033/3034/3056
+        // (p_attack_speed_by_hp2) apply strictly when HP <= 60%, with no double-count on 7705.
+        for (weapon_id, slot, want_evas) in [
+            (4721, 7, 7.63), // 3028 lv1
+            (4686, 7, 7.29), // 3028 lv2
+            (4867, 14, 7.63), // 3031 lv1
+            (5623, 14, 6.8), // 3069 lv1
+            (7705, 7, 6.95), // 3030 lv3 (must not double-count inline +7)
+        ] {
+            let ch = character(vec![gear(1, weapon_id, slot, 0)], vec![(239, 5)]);
+            close(add_with(&ch, &situation(61.0, 100.0)).mods.p_evasion_rate_add, 0.0);
+            close(add_with(&ch, &situation(60.0, 100.0)).mods.p_evasion_rate_add, want_evas);
+        }
+        for (weapon_id, slot, want_spd) in [
+            (4722, 7, 1.12), // 3032 lv2
+            (4701, 7, 1.12), // 3032 lv3
+            (4761, 7, 1.13), // 3033 lv1
+            (4791, 14, 1.13), // 3034 lv1
+            (5601, 7, 1.11), // 3056 lv1
+        ] {
+            let ch = character(vec![gear(1, weapon_id, slot, 0)], vec![(239, 5)]);
+            close(add_with(&ch, &situation(61.0, 100.0)).mods.p_atk_spd_mul, 1.0);
+            close(add_with(&ch, &situation(60.0, 100.0)).mods.p_atk_spd_mul, want_spd);
+        }
 
         // Dual-sword SA conditional: 2558 grants maxHpMul 1.25 only at +4.
         close(add(&character(vec![gear(1, 2558, 14, 3)], vec![])).mods.max_hp_mul, 1.0);
@@ -1963,6 +2022,69 @@ mod source_tests {
         assert!(!weight_penalty_blocks_move(3));
         assert!(weight_penalty_blocks_move(4));
         assert!(!weight_penalty_blocks_combat(0));
+
+        // Decrease Weight (1257, p_weight_penalty;3000) shifts penalty cutoffs by +3000
+        // without changing UserInfo max_load.
+        let mut dw_mods = EffectStatModifiers::default();
+        dw_mods.apply_stat("weightPenaltyBonus", 3000.0);
+        let base_load = real_world().max_load_for_con(43);
+        let (grade_under, _, _, _, _) = l2_c4_rules_core::canonical_weight_penalty_effects_with_bonus(
+            base_load * 0.5 + 2999.0,
+            base_load,
+            dw_mods.weight_penalty_bonus,
+        );
+        let (grade_at, _, _, _, _) = l2_c4_rules_core::canonical_weight_penalty_effects_with_bonus(
+            base_load * 0.5 + 3000.0,
+            base_load,
+            dw_mods.weight_penalty_bonus,
+        );
+        assert_eq!(grade_under, 0);
+        assert_eq!(grade_at, 1);
+        assert_eq!(dw_mods.max_load_add, 0.0);
+        let wd = real_world();
+        let base_load = wd.max_load_for_con(43);
+        let arrow_w = total_item_load(
+            wd,
+            &character(
+                vec![crate::persistence::ItemRecord {
+                    id: 1,
+                    self_id: 17,
+                    name: "Wooden Arrow".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    equipped: false,
+                    class1: 0,
+                    class2: 0,
+                }],
+                vec![],
+            ),
+        )
+        .max(1.0);
+        let ch_at = |target_load: f64| -> CharacterRecord {
+            character(
+                vec![crate::persistence::ItemRecord {
+                    id: 1,
+                    self_id: 17,
+                    name: "Wooden Arrow".to_string(),
+                    amount: (target_load / arrow_w).round() as i64,
+                    enchant: 0,
+                    slot: 0,
+                    equipped: false,
+                    class1: 0,
+                    class2: 0,
+                }],
+                vec![],
+            )
+        };
+        let mut no_buff = EffectStatModifiers::default();
+        let mut with_buff = dw_mods.clone();
+        let ch_under = ch_at(base_load * 0.5 + 2996.0);
+        assert_eq!(apply_weight_penalty(&mut no_buff, wd, &ch_under), 1);
+        assert_eq!(apply_weight_penalty(&mut with_buff, wd, &ch_under), 0);
+        assert_eq!(with_buff.max_load_add, 0.0);
+        let ch_over = ch_at(base_load * 0.5 + 3004.0);
+        assert_eq!(apply_weight_penalty(&mut with_buff, wd, &ch_over), 1);
         assert!(!weight_penalty_blocks_move(0));
     }
 
@@ -2083,5 +2205,20 @@ mod source_tests {
             ..eff_ok
         };
         assert!(!effect_cond_stat_requires_met(Some(&eff_excl), &gear));
+    }
+
+    #[test]
+    fn agile_movement_319_grants_accuracy_only_with_light_armor() {
+        // Real data items: 21 = Shirt (Armor.Leather, slot 10), 25 = Piece Bone Breastplate
+        // (Armor.Chain, slot 10), 425 = Apprentice's Tunic (Armor.Fabric, slot 10).
+        let light = character(vec![gear(1, 21, 10, 0)], vec![(319, 1)]);
+        let heavy = character(vec![gear(1, 25, 10, 0)], vec![(319, 1)]);
+        let robe = character(vec![gear(1, 425, 10, 0)], vec![(319, 1)]);
+        let unarmored = character(vec![], vec![(319, 1)]);
+        close(add(&light).mods.p_accuracy_combat_add, 2.0);
+        close(add(&light).mods.run_spd_add, 5.0);
+        close(add(&heavy).mods.p_accuracy_combat_add, 0.0);
+        close(add(&robe).mods.p_accuracy_combat_add, 0.0);
+        close(add(&unarmored).mods.p_accuracy_combat_add, 0.0);
     }
 }

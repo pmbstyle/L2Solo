@@ -8,7 +8,7 @@
       "locX": 190918,
       "locY": -115529,
       "locZ": -1529,
-      "maxHp": 158250,
+      "maxHp": 126600,
       "openByDefault": false,
       "bounds": {
         "maxX": 190944,
@@ -25,7 +25,7 @@
       "locX": 189480,
       "locY": -108511,
       "locZ": -964,
-      "maxHp": 158250,
+      "maxHp": 126600,
       "openByDefault": false,
       "bounds": {
         "maxX": 189579,
@@ -42,7 +42,7 @@
       "locX": 191458,
       "locY": -108107,
       "locZ": -962,
-      "maxHp": 158250,
+      "maxHp": 126600,
       "openByDefault": false,
       "bounds": {
         "maxX": 191557,

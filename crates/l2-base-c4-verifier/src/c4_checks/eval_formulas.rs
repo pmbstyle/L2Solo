@@ -24,14 +24,15 @@ use l2_c4_rules_core::skills_buffs::{
 };
 use l2_c4_rules_core::{
     armor_enchant_def_bonus, base_stat_bonus_pct, base_stat_mod, calc_magic_success_rate,
-    calc_resurrect_restore_pct, calc_skill_effect_success_rate, canonical_weight_penalty_effects,
+    calc_resurrect_restore_pct, calc_skill_effect_success_rate,
+    canonical_weight_penalty_effects_with_bonus,
     canonical_weight_penalty_grade_f64, clamp_cast_spd, clamp_crit_rate, clamp_patk_spd,
-    clamp_run_spd, debuff_resist_stat_code, debuff_stat_resist_multiplier,
+    clamp_run_spd, debuff_resist_stat_code,
     default_weapon_enchant_chance_pct, enchant_stat_bonus, evaluate_kill_reward_eligibility,
     expertise_penalty_level, grade_penalty_multiplier, grade_rank_index, is_magic_weapon,
     magic_resist_outcome, plan_npc_death_drop, resolve_effect_level_depend, weapon_enchant_class,
     weapon_enchant_matk_bonus, weapon_enchant_patk_bonus, weight_penalty_blocks_combat,
-    weight_penalty_blocks_move, weight_penalty_grade_f64, weight_penalty_regen_pct,
+    weight_penalty_blocks_move, weight_penalty_regen_pct,
     weight_penalty_run_spd_pct, KillRewardCandidate, NpcDeathDropCandidate, NpcDeathDropInput,
     DEFAULT_PLAYER_DROP_LIMIT, DEFAULT_PLAYER_RATE_DROP_PCT, GRADE_A, GRADE_B, GRADE_C, GRADE_D,
     GRADE_NONE, GRADE_S, MAGIC_OUTCOME_FULL, MAGIC_OUTCOME_HALF, MAX_CAST_SPD, MAX_CRIT_RATE,
@@ -52,12 +53,13 @@ use l2_cold_world_core::karma::{
     PK_KILL_MIN_KARMA,
 };
 use l2_cold_world_core::pk_drop::{
-    pk_death_drop_allowed, pk_drop_configured_chance, pk_drop_enabled, pk_drop_item_chance,
-    roll_pk_drop_plan, PkDeathDropContext, PkDropCandidate, PK_DROP_DEFAULT_CHANCE,
-    PK_DROP_MAX_DROPS, PK_DROP_MIN_PK,
+    c4_pk_drop_configured_chance, pk_death_drop_allowed, pk_drop_enabled,
+    pk_drop_karma_item_chance, roll_pk_drop_plan_for_karma, PkDeathDropContext, PkDropCandidate,
+    C4_PK_DROP_DEFAULT_CHANCE, PK_DROP_MAX_DROPS, PK_DROP_MIN_PK,
 };
 use l2_cold_world_core::resurrect::{
-    clamp_resurrection_percent, pet_resurrect_recovery_percent, resurrect_recovery_percent,
+    c4_resurrect_recovery_percent, pet_resurrect_recovery_percent,
+    PET_RESURRECT_2179_EFFECT_POWER,
 };
 use l2_cold_world_core::rewards::{
     c4_resolve_overhit, capture_overhit, mob_experience_rewards, resolve_overhit,
@@ -69,8 +71,8 @@ use l2_geodata_core::{
     WalkStraightOutcome,
 };
 use l2_hot_combat_core::effects::{
-    check_effect_displacement, included_in_buff_count, select_slot_evictions, EffectKind,
-    EffectStackMeta, BUFF_LIMIT, DEBUFF_RESERVED_SLOTS,
+    check_effect_displacement, included_in_buff_count, incoming_blocked_by_debuff_cap,
+    select_slot_evictions, EffectKind, EffectStackMeta, BUFF_LIMIT, DEBUFF_RESERVED_SLOTS,
 };
 use l2_hot_combat_core::shots::{magic_m_atk_multiplier, melee_p_atk_multiplier};
 use l2_hot_combat_core::{
@@ -94,19 +96,20 @@ use l2_party_core::shares::{
 };
 use l2_siege_core::rules::evaluate_castle_regen;
 use l2_siege_core::tax::{
-    display_price, effective_tax_pct, purchase_charge, tax_limit_pct, tax_quote,
+    display_price_at_rate, effective_tax_pct, purchase_charge, tax_limit_pct, tax_quote,
 };
 use l2_skills_core::lifecycle::{
     bane_rate, c4_dispel_effect_chance, cancel_rate, select_bane_effects,
     select_cancel_effects_with_vuln, select_negate_effects, CleanEffectEntry,
 };
 use l2_skills_core::skill_enchant::{
-    enchant_scaling, enchant_step_learn_level, skill_enchant_exp_cost, skill_enchant_sp_cost,
-    skill_enchant_success_rate_pct, SkillEnchantRoute, MIN_SKILL_ENCHANT_PLAYER_LEVEL,
-    SECRET_BOOK_OF_GIANTS_ITEM_ID, SKILL_ENCHANT_MAX_STEP,
+    enchant_scaling, enchant_step_learn_level, skill_enchant_cost_entry, skill_enchant_exp_cost,
+    skill_enchant_sp_cost, skill_enchant_success_rate_pct, supports_enchant_route,
+    SkillEnchantRoute, MIN_SKILL_ENCHANT_PLAYER_LEVEL, SECRET_BOOK_OF_GIANTS_ITEM_ID,
+    SKILL_ENCHANT_MAX_STEP,
 };
 use l2_stat_core::{
-    player_regen_tick_amounts, regen_state_multiplier, ClassVitals, EffectBlockSlice,
+    player_regen_tick_amounts, regen_posture_multiplier, ClassVitals, EffectBlockSlice,
     GearSituation, NumbersPassInput, RuleGuard, StatCatalog, NUMBERS_PASS_OUT_LEN,
     REGEN_TICK_SECONDS, STAT_CAST_SPD_MUL, STAT_CRIT_ADD, STAT_CRIT_MUL, STAT_MATK_ADD,
     STAT_MATK_MUL, STAT_MDEF_ADD, STAT_MDEF_MUL, STAT_PATK_ADD, STAT_PATK_MUL, STAT_PATK_SPD_MUL,
@@ -170,7 +173,7 @@ fn default_killer_kind() -> String {
     "npc".to_string()
 }
 fn default_pk_chance() -> f64 {
-    PK_DROP_DEFAULT_CHANCE
+    C4_PK_DROP_DEFAULT_CHANCE
 }
 fn default_player_rate_drop_pct() -> f64 {
     DEFAULT_PLAYER_RATE_DROP_PCT
@@ -183,9 +186,6 @@ fn default_buff_kind() -> String {
 }
 fn default_adena_id() -> u32 {
     ADENA_ITEM_ID
-}
-fn default_route() -> String {
-    "power".to_string()
 }
 fn default_half_f64() -> f64 {
     0.5
@@ -385,6 +385,8 @@ pub enum FormulaQuery {
         is_crit: bool,
         #[serde(default)]
         is_magic: bool,
+        #[serde(default = "default_one_f64")]
+        cancel_mul: f64,
         #[serde(default)]
         cancel_add: f64,
         #[serde(default = "default_base_stat")]
@@ -593,8 +595,12 @@ pub enum FormulaQuery {
     SkillEnchantProb {
         player_level: i32,
         enchant_level: i32,
-        #[serde(default = "default_route")]
-        route: String,
+        #[serde(default)]
+        route: Option<String>,
+        #[serde(default)]
+        skill_id: Option<u32>,
+        #[serde(default)]
+        route_id: Option<i32>,
     },
     GeodataQuery {
         op: GeodataOp,
@@ -1374,14 +1380,16 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             target_max_hp,
             target_level,
             attacker_level,
-            is_crit,
-            is_magic,
+            is_crit: _,
+            is_magic: _,
+            cancel_mul,
             cancel_add,
             men,
             roll,
         } => {
             require_finite("damage", *damage)?;
             require_finite("target_max_hp", *target_max_hp)?;
+            require_finite("cancel_mul", *cancel_mul)?;
             require_finite("cancel_add", *cancel_add)?;
             if let Some(r) = *roll {
                 require_finite("roll", r)?;
@@ -1391,11 +1399,19 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                 *target_max_hp,
                 *target_level,
                 *attacker_level,
-                *is_crit,
-                *is_magic,
+                *men,
+                *cancel_mul,
                 *cancel_add,
             );
-            let hot_chance_pct = cast_break_chance_pct(*damage, *men, *cancel_add);
+            let hot_chance_pct = cast_break_chance_pct(
+                *damage,
+                *target_max_hp,
+                *target_level,
+                *attacker_level,
+                *men,
+                *cancel_mul,
+                *cancel_add,
+            );
             require_finite("c4_chance_pct", c4_chance_pct)?;
             require_finite("hot_chance_pct", hot_chance_pct)?;
             // `roll` is standardized in unit [0.0, 1.0); c4_cast_break_rolls expects [0.0, 100.0).
@@ -1405,13 +1421,24 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                     *target_max_hp,
                     *target_level,
                     *attacker_level,
-                    *is_crit,
-                    *is_magic,
+                    *men,
+                    *cancel_mul,
                     *cancel_add,
                     r * 100.0,
                 )
             });
-            let hot_rolls = roll.map(|r| cast_break_rolls(*damage, *men, *cancel_add, r));
+            let hot_rolls = roll.map(|r| {
+                cast_break_rolls(
+                    *damage,
+                    *target_max_hp,
+                    *target_level,
+                    *attacker_level,
+                    *men,
+                    *cancel_mul,
+                    *cancel_add,
+                    r,
+                )
+            });
             Ok(serde_json::json!({
                 "c4_chance_pct": c4_chance_pct,
                 "hot_chance_pct": hot_chance_pct,
@@ -1454,7 +1481,7 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                     clan_war_either_direction: *mutual_clan_war,
                 },
             );
-            let eff_pk_chance = pk_drop_configured_chance(*pk_drop_chance);
+            let eff_pk_chance = c4_pk_drop_configured_chance(*pk_drop_chance);
             let eligible_meta: Vec<(usize, i64, PkDropCandidate)> = candidates
                 .iter()
                 .enumerate()
@@ -1473,7 +1500,13 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             let pk_cands: Vec<PkDropCandidate> = eligible_meta.iter().map(|(_, _, c)| *c).collect();
             let (pk_dropped_indices, pk_dropped_item_ids) = if pk_allowed && !pk_cands.is_empty() {
                 let mut rng = SliceRng::new(rolls, 0.0);
-                let picked = roll_pk_drop_plan(&pk_cands, eff_pk_chance, &mut rng);
+                let picked = roll_pk_drop_plan_for_karma(
+                    &pk_cands,
+                    *karma,
+                    *siege_or_arena,
+                    eff_pk_chance,
+                    &mut rng,
+                );
                 let mut orig_indices = Vec::with_capacity(picked.len());
                 let mut item_ids = Vec::with_capacity(picked.len());
                 for ei in picked {
@@ -1524,9 +1557,9 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                 "pk_max_drops": PK_DROP_MAX_DROPS,
                 "pk_effective_chance": eff_pk_chance,
                 "pk_item_chances": {
-                    "bag": pk_drop_item_chance(false, false),
-                    "equipped_armor": pk_drop_item_chance(true, false),
-                    "equipped_weapon": pk_drop_item_chance(true, true),
+                    "bag": pk_drop_karma_item_chance(*karma, false, false, *siege_or_arena),
+                    "equipped_armor": pk_drop_karma_item_chance(*karma, true, false, *siege_or_arena),
+                    "equipped_weapon": pk_drop_karma_item_chance(*karma, true, true, *siege_or_arena),
                 },
                 "pk_dropped_indices": pk_dropped_indices,
                 "pk_dropped_item_ids": pk_dropped_item_ids,
@@ -1548,7 +1581,6 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             skill_level,
         } => {
             require_finite("base_restore_pct", *base_restore_pct)?;
-            const PET_RESURRECT_2179_EFFECT_POWER: f64 = 200.0;
             let wit_scaled_pct = calc_resurrect_restore_pct(*base_restore_pct, *wit);
             let pet_wit_scaled_pct = pet_resurrect_recovery_percent(*base_restore_pct, *wit);
             let skill_recovery_pct = match *skill_id {
@@ -1557,7 +1589,7 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                     *wit,
                 )),
                 Some(sid) => {
-                    let resolved = resurrect_recovery_percent(sid, *skill_level, *wit).ok_or_else(
+                    let resolved = c4_resurrect_recovery_percent(sid, *skill_level, *wit).ok_or_else(
                         || format!("unknown resurrect skill_id={sid} level={skill_level}"),
                     )?;
                     Some(resolved)
@@ -1567,7 +1599,7 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             let restore_pct = if let Some(pct) = skill_recovery_pct {
                 pct
             } else if *is_scroll {
-                clamp_resurrection_percent(*base_restore_pct)
+                wit_scaled_pct
             } else if *is_pet {
                 pet_wit_scaled_pct
             } else {
@@ -1639,8 +1671,13 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                 resolve_effect_level_depend(*level_depend, effect, effect_trait, trait_name);
             let resolved_trait_mod = trait_mod
                 .unwrap_or_else(|| trait_resist_modifier(*trait_resist_pct, *trait_vuln));
-            let stat_resist_multiplier =
-                debuff_stat_resist_multiplier(resist_stat_code, *target_base_stat);
+            let stat_resist_multiplier = match resist_stat_code {
+                STAT_CON | STAT_MEN | STAT_WIT => {
+                    let bonus = base_stat_mod(resist_stat_code, *target_base_stat).max(0.0);
+                    l2_c4_rules_core::stat_resist_multiplier(bonus)
+                }
+                _ => 1.0,
+            };
             let land_rate_pct = calc_skill_effect_success_rate(
                 *base_rate,
                 *is_magic,
@@ -1742,16 +1779,21 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                         incoming_blocked = true;
                     }
                     Some(disp) => {
-                        displaced_indices = disp;
-                        let disp_set: HashSet<usize> = displaced_indices.iter().copied().collect();
-                        let mut filtered = Vec::with_capacity(owned.len() + 1);
-                        for (idx, item) in owned.into_iter().enumerate() {
-                            if !disp_set.contains(&idx) {
-                                filtered.push(item);
+                        if incoming_blocked_by_debuff_cap(&existing_metas, &disp, &inc_meta) {
+                            incoming_blocked = true;
+                        } else {
+                            displaced_indices = disp;
+                            let disp_set: HashSet<usize> =
+                                displaced_indices.iter().copied().collect();
+                            let mut filtered = Vec::with_capacity(owned.len() + 1);
+                            for (idx, item) in owned.into_iter().enumerate() {
+                                if !disp_set.contains(&idx) {
+                                    filtered.push(item);
+                                }
                             }
+                            filtered.push(inc_slot);
+                            owned = filtered;
                         }
-                        filtered.push(inc_slot);
-                        owned = filtered;
                     }
                 }
             }
@@ -2040,7 +2082,7 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                 0
             };
             let unit_display_price = if taxable {
-                display_price(*base_price, *tax_rate_pct, limit)
+                display_price_at_rate(*base_price, eff_tax)
             } else {
                 *base_price
             };
@@ -2090,32 +2132,78 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             player_level,
             enchant_level,
             route,
+            skill_id,
+            route_id,
         } => {
-            let parsed_route = match route.trim().to_ascii_lowercase().as_str() {
-                "power" | "time" | "chance" => SkillEnchantRoute::Power,
-                "cost" => SkillEnchantRoute::Cost,
-                other => {
+            let parsed_from_name = match route.as_deref() {
+                Some(raw) => Some(match raw.trim().to_ascii_lowercase().as_str() {
+                    "power" | "time" | "chance" => SkillEnchantRoute::Power,
+                    "cost" => SkillEnchantRoute::Cost,
+                    other => {
+                        return Err(format!(
+                            "invalid skill_enchant_prob route '{other}' (expected power or cost)"
+                        ));
+                    }
+                }),
+                None => None,
+            };
+            let parsed_from_id = match route_id {
+                Some(rid) => Some(SkillEnchantRoute::from_route_id(*rid).ok_or_else(|| {
+                    format!("invalid skill_enchant_prob route_id '{rid}' (expected 1 or 2)")
+                })?),
+                None => None,
+            };
+            let parsed_route = match (parsed_from_name, parsed_from_id) {
+                (Some(a), Some(b)) if a != b => {
                     return Err(format!(
-                        "invalid skill_enchant_prob route '{other}' (expected power or cost)"
+                        "conflicting skill_enchant_prob route and route_id ({} vs {})",
+                        a.route_id(),
+                        b.route_id()
                     ));
                 }
+                (Some(a), _) => a,
+                (None, Some(b)) => b,
+                (None, None) => SkillEnchantRoute::Power,
             };
-            let eligible_level = *player_level >= MIN_SKILL_ENCHANT_PLAYER_LEVEL
-                && (1..=SKILL_ENCHANT_MAX_STEP).contains(enchant_level);
+            let step_in_range = (1..=SKILL_ENCHANT_MAX_STEP).contains(enchant_level);
             let learn_tier_level = enchant_step_learn_level(*enchant_level);
-            let raw_clamped_success_rate_pct =
-                skill_enchant_success_rate_pct(*enchant_level, *player_level);
+            let wire_level =
+                parsed_route.wire_level((*enchant_level).clamp(1, SKILL_ENCHANT_MAX_STEP));
+            let scaling = enchant_scaling(wire_level);
+            let (supported_route, raw_clamped_success_rate_pct, sp_cost, exp_cost) =
+                if let Some(sid) = skill_id {
+                    let route_ok = supports_enchant_route(*sid, parsed_route);
+                    if let Some(entry) = skill_enchant_cost_entry(*sid, parsed_route, *enchant_level)
+                    {
+                        (
+                            true,
+                            entry.prob_for_level(*player_level),
+                            entry.sp_cost,
+                            entry.exp_cost,
+                        )
+                    } else {
+                        (route_ok, 0, 0, 0)
+                    }
+                } else {
+                    (
+                        true,
+                        skill_enchant_success_rate_pct(*enchant_level, *player_level),
+                        skill_enchant_sp_cost(*enchant_level),
+                        skill_enchant_exp_cost(*enchant_level),
+                    )
+                };
+            let eligible_level = supported_route
+                && *player_level >= MIN_SKILL_ENCHANT_PLAYER_LEVEL
+                && step_in_range;
             let success_rate_pct = if eligible_level {
                 raw_clamped_success_rate_pct
             } else {
                 0
             };
-            let sp_cost = skill_enchant_sp_cost(*enchant_level);
-            let exp_cost = skill_enchant_exp_cost(*enchant_level);
-            let wire_level =
-                parsed_route.wire_level((*enchant_level).clamp(1, SKILL_ENCHANT_MAX_STEP));
-            let scaling = enchant_scaling(wire_level);
             Ok(serde_json::json!({
+                "skill_id": skill_id,
+                "route_id": parsed_route.route_id(),
+                "supported_route": supported_route,
                 "player_level": player_level,
                 "enchant_level": enchant_level,
                 "eligible_level": eligible_level,
@@ -2549,8 +2637,12 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             let target_wit_factor = base_stat_mod(STAT_WIT, (*target_wit).clamp(1, 99));
             let magic_crit_rate_pct =
                 c4_magic_crit_rate_pct(caster_wit_factor, *m_crit_mul, *m_crit_add);
-            let magic_crit_permille =
-                magic_critical_rate(*m_crit_mul, *m_crit_add, (*caster_wit).clamp(1, 99), true);
+            let magic_crit_permille = magic_critical_rate(
+                *m_crit_mul,
+                *m_crit_add * 10.0,
+                (*caster_wit).clamp(1, 99),
+                true,
+            );
             let eff_magic_lv = if *magic_level > 0.0 {
                 *magic_level
             } else {
@@ -2973,23 +3065,24 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             if let Some(wm) = *weight_max_load {
                 require_finite("weight_max_load", wm)?;
             }
-            let (seated, moving) = match posture.trim().to_ascii_lowercase().as_str() {
-                "sit" | "seated" => (true, false),
-                "stand" | "standing" => (false, false),
-                "walk" | "walking" | "run" | "running" | "moving" => (false, true),
+            let (seated, moving, walking) = match posture.trim().to_ascii_lowercase().as_str() {
+                "sit" | "seated" => (true, false, false),
+                "stand" | "standing" => (false, false, false),
+                "walk" | "walking" => (false, true, true),
+                "run" | "running" | "moving" => (false, true, false),
                 other => {
                     return Err(format!(
                         "invalid posture '{other}' (expected sit, stand, walk, or run)"
                     ));
                 }
             };
-            let posture_mul = regen_state_multiplier(seated, moving);
+            let posture_mul = regen_posture_multiplier(seated, moving, walking);
             let (_, ch_hp_mul, _) = evaluate_clan_hall_regen("hp", *clan_hall_hp_level);
             let (_, ch_mp_mul, _) = evaluate_clan_hall_regen("mp", *clan_hall_mp_level);
             let (_, castle_hp_mul, _) = evaluate_castle_regen("hp", *castle_hp_level);
             let (_, castle_mp_mul, _) = evaluate_castle_regen("mp", *castle_mp_level);
             let weight_regen_pct = match (*weight_load, *weight_max_load) {
-                (Some(l), Some(m)) => canonical_weight_penalty_effects(l, m).2,
+                (Some(l), Some(m)) => canonical_weight_penalty_effects_with_bonus(l, m, 0.0).2,
                 (None, None) => 100,
                 _ => {
                     return Err(
@@ -3193,11 +3286,13 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
         } => {
             let pk_kill_karma_gain = pk_kill_karma(*actor_pk, *actor_level, *victim_level);
             let karma_after_pk = (*current_karma).max(0).saturating_add(pk_kill_karma_gain);
-            let karma_wash_for_exp = karma_wash_for_experience(*exp_gained);
-            let c4_karma_wash_for_exp = c4_karma_wash_for_experience(*exp_gained);
-            let karma_lost_for_exp = karma_lost_for_experience(*current_karma, *exp_gained);
+            let karma_wash_for_exp = karma_wash_for_experience(*exp_gained, *actor_level);
+            let c4_karma_wash_for_exp = c4_karma_wash_for_experience(*exp_gained, *actor_level);
+            let karma_lost_for_exp =
+                karma_lost_for_experience(*current_karma, *exp_gained, *actor_level);
             let karma_after_exp = (*current_karma).max(0).saturating_sub(karma_lost_for_exp);
-            let death_wash = death_karma_wash(*current_karma, *exp_lost_on_death, *pvp_zone);
+            let death_wash =
+                death_karma_wash(*current_karma, *exp_lost_on_death, *actor_level, *pvp_zone);
 
             Ok(serde_json::json!({
                 "pk_kill_karma_gain": pk_kill_karma_gain,
@@ -3304,8 +3399,17 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                 cfg.safe_max,
                 cfg.safe_max_full,
             );
+            let is_full_body = category == Some(EnchantCategory::Armor) && *slot == 15;
             let success_chance_pct = category.map(|cat| {
-                enchant_chance(cat, parsed_scroll_type, magic_wpn, &cfg)
+                enchant_chance(
+                    cat,
+                    parsed_scroll_type,
+                    magic_wpn,
+                    grade_id,
+                    is_full_body,
+                    *enchant_level,
+                    &cfg,
+                )
             });
             let default_weapon_chance_pct = default_weapon_enchant_chance_pct(magic_wpn);
             let grade_upper = grade.trim().to_ascii_uppercase();
@@ -3316,7 +3420,13 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
                 *is_weapon,
                 *enchant_level,
             );
-            let break_yield = break_crystal_yield(*base_crystals, &grade_upper, *is_weapon, *enchant_level);
+            let break_yield = break_crystal_yield(
+                *base_crystals,
+                &grade_upper,
+                *is_weapon,
+                is_full_body,
+                *enchant_level,
+            );
             let scroll_resolved = scroll_id.and_then(resolve_enchant_scroll).map(|spec| {
                 serde_json::json!({
                     "grade": spec.grade,
@@ -3358,16 +3468,16 @@ fn eval_single_query(query: &FormulaQuery, geo: &mut GeodataCache) -> Result<Val
             require_finite("load", *load)?;
             require_finite("max_load", *max_load)?;
             let _ = parse_grade_id(equipped_grade)?;
-            let legacy_grade = weight_penalty_grade_f64(*load, *max_load);
-            let legacy_grade_u8 = u8::try_from(legacy_grade).unwrap_or(4);
             let canonical_grade = canonical_weight_penalty_grade_f64(*load, *max_load);
+            let legacy_grade = u32::from(canonical_grade);
+            let legacy_grade_u8 = canonical_grade;
             let (
                 eff_grade,
                 canonical_run_spd_pct,
                 canonical_regen_pct,
                 canonical_blocks_combat,
                 canonical_blocks_move,
-            ) = canonical_weight_penalty_effects(*load, *max_load);
+            ) = canonical_weight_penalty_effects_with_bonus(*load, *max_load, 0.0);
             let equipped_rank = grade_rank_index(equipped_grade);
             let grade_penalty_level = expertise_penalty_level(equipped_grade, *expertise_level);
             let grade_penalty_mul = grade_penalty_multiplier(grade_penalty_level);
@@ -3671,9 +3781,9 @@ mod tests {
         let ds_melee = &resp.results[0].output;
         assert_eq!(ds_melee["hot_target_damage"], 1000);
         assert_eq!(ds_melee["hot_reflected"], 200);
-        assert_eq!(ds_melee["cold_target_damage"], 800.0);
+        assert_eq!(ds_melee["cold_target_damage"], 1000.0);
         assert_eq!(ds_melee["cold_reflected"], 150.0);
-        assert_eq!(ds_melee["verified_out_damage"], 800);
+        assert_eq!(ds_melee["verified_out_damage"], 1000);
         assert_eq!(ds_melee["verified_reflected"], 150);
         let ds_bow = &resp.results[1].output;
         assert_eq!(ds_bow["hot_reflected"], 0);
@@ -3681,8 +3791,9 @@ mod tests {
 
         // 2. cast_break
         assert!(resp.results[2].output["c4_chance_pct"].as_f64().unwrap() > 30.0);
-        assert!(resp.results[2].output["hot_chance_pct"].as_f64().unwrap() > 20.0);
+        assert_eq!(resp.results[2].output["hot_chance_pct"], 40.0);
         assert_eq!(resp.results[3].output["c4_chance_pct"], 0.0);
+        assert_eq!(resp.results[3].output["hot_chance_pct"], 0.0);
 
         // 3. death_drop
         assert_eq!(resp.results[4].output["pk_drop_enabled"], true);
@@ -3736,18 +3847,111 @@ mod tests {
 
         // 10. skill_enchant_prob
         assert_eq!(resp.results[17].output["eligible_level"], true);
+        assert_eq!(resp.results[17].output["supported_route"], true);
+        assert_eq!(resp.results[17].output["route_id"], 1);
         assert_eq!(resp.results[17].output["success_rate_pct"], 97);
-        assert_eq!(resp.results[17].output["sp_cost"], 250_000);
+        assert_eq!(resp.results[17].output["sp_cost"], 306_000);
         assert_eq!(resp.results[17].output["exp_cost"], 3_060_000);
         assert_eq!(resp.results[18].output["eligible_level"], false);
         assert_eq!(resp.results[18].output["success_rate_pct"], 0);
+
+        let se_req = serde_json::json!({
+            "queries": [
+                {
+                    "id": "t3_1230_r1_s1",
+                    "kind": "skill_enchant_prob",
+                    "skill_id": 1230,
+                    "route_id": 1,
+                    "player_level": 78,
+                    "enchant_level": 1
+                },
+                {
+                    "id": "t0_1040_r2_s10",
+                    "kind": "skill_enchant_prob",
+                    "skill_id": 1040,
+                    "route_id": 2,
+                    "player_level": 78,
+                    "enchant_level": 10
+                },
+                {
+                    "id": "r1_only_1111_r2",
+                    "kind": "skill_enchant_prob",
+                    "skill_id": 1111,
+                    "route_id": 2,
+                    "player_level": 78,
+                    "enchant_level": 1
+                },
+                {
+                    "id": "t3_1230_r1_s30",
+                    "kind": "skill_enchant_prob",
+                    "skill_id": 1230,
+                    "route_id": 1,
+                    "player_level": 78,
+                    "enchant_level": 30
+                },
+                {
+                    "id": "t3_1230_r1_s31",
+                    "kind": "skill_enchant_prob",
+                    "skill_id": 1230,
+                    "route_id": 1,
+                    "player_level": 78,
+                    "enchant_level": 31
+                },
+                {
+                    "id": "t3_1230_r1_lv75",
+                    "kind": "skill_enchant_prob",
+                    "skill_id": 1230,
+                    "route_id": 1,
+                    "player_level": 75,
+                    "enchant_level": 1
+                }
+            ]
+        });
+        let se_resp = eval_formulas_json(&se_req.to_string(), Path::new(".")).expect("se eval");
+        assert!(se_resp.results.iter().all(|r| r.ok));
+        assert_eq!(se_resp.results[0].output["supported_route"], true);
+        assert_eq!(se_resp.results[0].output["sp_cost"], 550_000);
+        assert_eq!(se_resp.results[0].output["exp_cost"], 5_500_000);
+        assert_eq!(se_resp.results[0].output["success_rate_pct"], 97);
+        assert_eq!(se_resp.results[1].output["wire_level"], 150);
+        assert_eq!(se_resp.results[1].output["sp_cost"], 304_000);
+        assert_eq!(se_resp.results[1].output["exp_cost"], 3_040_000);
+        assert_eq!(se_resp.results[1].output["success_rate_pct"], 40);
+        assert_eq!(se_resp.results[2].output["supported_route"], false);
+        assert_eq!(se_resp.results[2].output["eligible_level"], false);
+        assert_eq!(se_resp.results[2].output["success_rate_pct"], 0);
+        assert_eq!(se_resp.results[3].output["supported_route"], true);
+        assert_eq!(se_resp.results[3].output["sp_cost"], 4_681_000);
+        assert_eq!(se_resp.results[3].output["exp_cost"], 46_810_000);
+        assert_eq!(se_resp.results[3].output["success_rate_pct"], 0);
+        assert_eq!(se_resp.results[3].output["requires_book_for_first_step"], false);
+        assert_eq!(se_resp.results[4].output["supported_route"], true);
+        assert_eq!(se_resp.results[4].output["eligible_level"], false);
+        assert_eq!(se_resp.results[4].output["success_rate_pct"], 0);
+        assert_eq!(se_resp.results[5].output["supported_route"], true);
+        assert_eq!(se_resp.results[5].output["eligible_level"], false);
+        assert_eq!(se_resp.results[5].output["success_rate_pct"], 0);
+        assert_eq!(se_resp.results[5].output["raw_clamped_success_rate_pct"], 82);
+        let conflict_req = serde_json::json!({
+            "queries": [{
+                "id": "conflict",
+                "kind": "skill_enchant_prob",
+                "skill_id": 1230,
+                "route": "power",
+                "route_id": 2,
+                "player_level": 78,
+                "enchant_level": 1
+            }]
+        });
+        assert!(eval_formulas_json(&conflict_req.to_string(), Path::new(".")).is_err());
     }
 
     #[test]
     fn regression_fixes_cast_break_damage_shield_death_drop_resurrect_debuff_buff_and_non_finite() {
         let dir = Path::new(".");
 
-        // CastBreak unit [0.0, 1.0) roll scale for both c4_cast_break_rolls and hot cast_break_rolls.
+        // CastBreak unit [0.0, 1.0) roll scale, exact hot_chance_pct, cancel_add,
+        // threshold crossing, and negative-roll guard.
         let cb_req = serde_json::json!({
             "queries": [
                 {
@@ -3759,6 +3963,78 @@ mod tests {
                     "attacker_level": 40,
                     "men": 20,
                     "roll": 0.5
+                },
+                {
+                    "id": "cb_roll_edge_hit",
+                    "kind": "cast_break",
+                    "damage": 100.0,
+                    "target_max_hp": 500.0,
+                    "target_level": 40,
+                    "attacker_level": 40,
+                    "men": 20,
+                    "roll": 0.3999
+                },
+                {
+                    "id": "cb_roll_edge_miss",
+                    "kind": "cast_break",
+                    "damage": 100.0,
+                    "target_max_hp": 500.0,
+                    "target_level": 40,
+                    "attacker_level": 40,
+                    "men": 20,
+                    "roll": 0.40
+                },
+                {
+                    "id": "cb_cancel_add_hit",
+                    "kind": "cast_break",
+                    "damage": 100.0,
+                    "target_max_hp": 500.0,
+                    "target_level": 40,
+                    "attacker_level": 40,
+                    "men": 20,
+                    "cancel_add": -20.0,
+                    "roll": 0.3199
+                },
+                {
+                    "id": "cb_cancel_add_miss",
+                    "kind": "cast_break",
+                    "damage": 100.0,
+                    "target_max_hp": 500.0,
+                    "target_level": 40,
+                    "attacker_level": 40,
+                    "men": 20,
+                    "cancel_add": -20.0,
+                    "roll": 0.32
+                },
+                {
+                    "id": "cb_below_threshold",
+                    "kind": "cast_break",
+                    "damage": 1.0,
+                    "target_max_hp": 100.0,
+                    "target_level": 20,
+                    "attacker_level": 20,
+                    "men": 24,
+                    "roll": 0.0499
+                },
+                {
+                    "id": "cb_over_threshold_low_ratio",
+                    "kind": "cast_break",
+                    "damage": 1.0,
+                    "target_max_hp": 100.0,
+                    "target_level": 20,
+                    "attacker_level": 40,
+                    "men": 24,
+                    "roll": 0.02
+                },
+                {
+                    "id": "cb_negative_roll",
+                    "kind": "cast_break",
+                    "damage": 100.0,
+                    "target_max_hp": 500.0,
+                    "target_level": 40,
+                    "attacker_level": 40,
+                    "men": 20,
+                    "roll": -0.1
                 },
                 {
                     "id": "cb_roll_tenth",
@@ -3773,11 +4049,57 @@ mod tests {
             ]
         });
         let cb_resp = eval_formulas_json(&cb_req.to_string(), dir).expect("cb eval");
-        assert_eq!(cb_resp.results[0].output["c4_chance_pct"], 36.0);
+        assert_eq!(cb_resp.results[0].output["c4_chance_pct"], 40.0);
+        assert_eq!(cb_resp.results[0].output["hot_chance_pct"], 40.0);
         assert_eq!(cb_resp.results[0].output["c4_rolls"], false);
         assert_eq!(cb_resp.results[0].output["hot_rolls"], false);
-        assert_eq!(cb_resp.results[1].output["c4_rolls"], true);
         assert_eq!(cb_resp.results[1].output["hot_rolls"], true);
+        assert_eq!(cb_resp.results[2].output["hot_rolls"], false);
+        assert_eq!(cb_resp.results[3].output["hot_chance_pct"], 32.0);
+        assert_eq!(cb_resp.results[3].output["hot_rolls"], true);
+        assert_eq!(cb_resp.results[4].output["hot_rolls"], false);
+        assert_eq!(cb_resp.results[5].output["hot_chance_pct"], 5.0);
+        assert_eq!(cb_resp.results[5].output["hot_rolls"], true);
+        assert_eq!(cb_resp.results[6].output["hot_chance_pct"], 2.0);
+        assert_eq!(cb_resp.results[6].output["hot_rolls"], false);
+        assert_eq!(cb_resp.results[7].output["hot_rolls"], false);
+        assert_eq!(cb_resp.results[8].output["c4_rolls"], true);
+        assert_eq!(cb_resp.results[8].output["hot_rolls"], true);
+
+        // MagicDamage verifies percent->permille (* 10.0) conversion for non-zero m_crit_add.
+        let md_req = serde_json::json!({
+            "queries": [
+                {
+                    "id": "md_add_pct",
+                    "kind": "magic_damage",
+                    "m_atk": 400.0,
+                    "power": 100.0,
+                    "m_def": 200.0,
+                    "caster_wit": 20,
+                    "target_wit": 20,
+                    "m_crit_mul": 1.0,
+                    "m_crit_add": 2.5
+                },
+                {
+                    "id": "md_wit10_zero_add",
+                    "kind": "magic_damage",
+                    "m_atk": 400.0,
+                    "power": 100.0,
+                    "m_def": 200.0,
+                    "caster_wit": 10,
+                    "target_wit": 20,
+                    "m_crit_mul": 1.0,
+                    "m_crit_add": 0.0
+                }
+            ]
+        });
+        let md_resp = eval_formulas_json(&md_req.to_string(), dir).expect("md eval");
+        assert_eq!(md_resp.results[0].output["magic_crit_rate_pct"], 3.0);
+        assert_eq!(md_resp.results[0].output["magic_crit_permille"], 30.0);
+        let pct10 = md_resp.results[1].output["magic_crit_rate_pct"].as_f64().unwrap();
+        let pm10 = md_resp.results[1].output["magic_crit_permille"].as_f64().unwrap();
+        assert!((pct10 - 0.305).abs() < 1e-12);
+        assert!((pm10 - 3.05).abs() < 1e-12);
 
         // DamageShield extreme reflect_pct must not overflow u64 in melee_reflection_split.
         let ds_req = serde_json::json!({
@@ -3791,28 +4113,45 @@ mod tests {
             }]
         });
         let ds_resp = eval_formulas_json(&ds_req.to_string(), dir).expect("ds overflow eval");
-        assert_eq!(ds_resp.results[0].output["verified_out_damage"], 0);
+        assert_eq!(ds_resp.results[0].output["verified_out_damage"], i32::MAX);
         assert_eq!(ds_resp.results[0].output["verified_reflected"], 1_000_000);
         assert_eq!(ds_resp.results[0].output["hot_reflected"], i32::MAX);
 
         // DeathDrop maps pk_dropped_indices back to original candidates indices + emits pk_dropped_item_ids.
+        // At karma=500, canonical C4 bag drop chance is 1% (0.01); roll 0.009 drops, roll 0.01 misses.
         let dd_req = serde_json::json!({
-            "queries": [{
-                "id": "dd_ineligible_first",
-                "kind": "death_drop",
-                "karma": 500,
-                "pk_count": 6,
-                "level": 50,
-                "candidates": [
-                    { "item_id": 2001, "eligible": false, "equipped": false, "is_weapon": false },
-                    { "item_id": 2002, "eligible": true, "equipped": false, "is_weapon": false }
-                ],
-                "rolls": [0.01, 0.01]
-            }]
+            "queries": [
+                {
+                    "id": "dd_ineligible_first",
+                    "kind": "death_drop",
+                    "karma": 500,
+                    "pk_count": 6,
+                    "level": 50,
+                    "candidates": [
+                        { "item_id": 2001, "eligible": false, "equipped": false, "is_weapon": false },
+                        { "item_id": 2002, "eligible": true, "equipped": false, "is_weapon": false }
+                    ],
+                    "rolls": [0.009]
+                },
+                {
+                    "id": "dd_ineligible_first_miss",
+                    "kind": "death_drop",
+                    "karma": 500,
+                    "pk_count": 6,
+                    "level": 50,
+                    "candidates": [
+                        { "item_id": 2001, "eligible": false, "equipped": false, "is_weapon": false },
+                        { "item_id": 2002, "eligible": true, "equipped": false, "is_weapon": false }
+                    ],
+                    "rolls": [0.01]
+                }
+            ]
         });
         let dd_resp = eval_formulas_json(&dd_req.to_string(), dir).expect("dd eval");
         assert_eq!(dd_resp.results[0].output["pk_dropped_indices"], serde_json::json!([1]));
         assert_eq!(dd_resp.results[0].output["pk_dropped_item_ids"], serde_json::json!([2002]));
+        assert_eq!(dd_resp.results[1].output["pk_dropped_indices"], serde_json::json!([]));
+        assert_eq!(dd_resp.results[1].output["pk_dropped_item_ids"], serde_json::json!([]));
 
         // ResurrectExp skill 2179 mirrors skills.rs (power 200.0) & unknown skill_id returns Err.
         let res_2179 = serde_json::json!({
@@ -3871,6 +4210,65 @@ mod tests {
         let surviving = bev_resp.results[0].output["surviving_keys"].as_array().unwrap();
         assert!(surviving.iter().any(|v| v == "incoming_new"));
 
+        // 20 active debuffs: incoming regular buff is blocked, while a 21st debuff evicts d1.
+        let debuffs20: Vec<serde_json::Value> = (1..=20u32)
+            .map(|i| {
+                serde_json::json!({
+                    "key": format!("d{i}"),
+                    "id": 2000 + i,
+                    "level": 1,
+                    "kind": "debuff",
+                    "sequence": u64::from(i)
+                })
+            })
+            .collect();
+        let overflow_req = serde_json::json!({
+            "queries": [
+                {
+                    "id": "debuffs_block_buff",
+                    "kind": "buff_eviction",
+                    "effects": debuffs20,
+                    "incoming": {
+                        "key": "inc_buff",
+                        "id": 1040,
+                        "level": 1,
+                        "kind": "buff"
+                    }
+                },
+                {
+                    "id": "debuffs_evict_oldest",
+                    "kind": "buff_eviction",
+                    "effects": debuffs20,
+                    "incoming": {
+                        "key": "d21",
+                        "id": 2021,
+                        "level": 1,
+                        "kind": "debuff"
+                    }
+                }
+            ]
+        });
+        let ov_resp = eval_formulas_json(&overflow_req.to_string(), dir).expect("overflow eval");
+        let blocked_out = &ov_resp.results[0].output;
+        assert_eq!(blocked_out["incoming_blocked"], true);
+        assert_eq!(blocked_out["debuff_count"], 20);
+        assert_eq!(blocked_out["evicted_keys"], serde_json::json!([]));
+        assert_eq!(blocked_out["displaced_indices"], serde_json::json!([]));
+        assert!(!blocked_out["surviving_keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "inc_buff"));
+        let debuff_out = &ov_resp.results[1].output;
+        assert_eq!(debuff_out["incoming_blocked"], false);
+        assert_eq!(debuff_out["debuff_count"], 20);
+        assert_eq!(debuff_out["evicted_keys"], serde_json::json!(["d1"]));
+        assert!(debuff_out["surviving_keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "d21"));
+
         // Non-finite float input or overflow output is rejected cleanly instead of serializing null.
         let inf_out_req = serde_json::json!({
             "queries": [{
@@ -3892,6 +4290,7 @@ mod tests {
                     attacker_level: 40,
                     is_crit: false,
                     is_magic: false,
+                    cancel_mul: 1.0,
                     cancel_add: 0.0,
                     men: 20,
                     roll: None,
@@ -4356,7 +4755,7 @@ mod tests {
         assert_eq!(extra_resp.results[0].output["p_def_bonus"], 3);
         assert_eq!(extra_resp.results[1].output["is_safe_next_step"], false);
         assert_eq!(extra_resp.results[2].output["is_magic_weapon"], true);
-        assert_eq!(extra_resp.results[2].output["enchant_class"], l2_c4_rules_core::ENCHANT_CLASS_ONE_HAND_OR_STAFF);
+        assert_eq!(extra_resp.results[2].output["enchant_class"], l2_c4_rules_core::ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE);
         assert_eq!(extra_resp.results[3].output["is_magic_weapon"], false);
         assert_eq!(extra_resp.results[3].output["enchant_class"], l2_c4_rules_core::ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE);
 

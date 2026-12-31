@@ -3,7 +3,6 @@
 //! Opcodes (S->C):
 //! - `0x59` `VehicleInfo`: `d(object_id) d(x) d(y) d(z) d(heading)`
 //! - `0x5a` `VehicleDeparture`: `d(object_id) d(move_speed) d(rotation_speed) d(dst_x) d(dst_y) d(dst_z)`
-//! - `0x5b` `VehicleCheckLocation`: `d(object_id) d(x) d(y) d(z) d(heading)`
 //! - `0x5c` `GetOnVehicle`: `d(char_id) d(vehicle_id) d(rel_x) d(rel_y) d(rel_z)`
 //! - `0x5d` `GetOffVehicle`: `d(char_id) d(vehicle_id) d(x) d(y) d(z)`
 //! - `0x71` `MoveToLocationInVehicle`: `d(char_id) d(vehicle_id) d(dst_x) d(dst_y) d(dst_z) d(orig_x) d(orig_y) d(orig_z)`
@@ -29,15 +28,6 @@ pub struct VehicleDepartureMsg {
     pub dst_x: i32,
     pub dst_y: i32,
     pub dst_z: i32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct VehicleCheckLocationMsg {
-    pub object_id: i32,
-    pub x: i32,
-    pub y: i32,
-    pub z: i32,
-    pub heading: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,33 +136,6 @@ pub fn decode_vehicle_departure(buf: &[u8]) -> Result<VehicleDepartureMsg, WireE
         dst_x: r.read_d()?,
         dst_y: r.read_d()?,
         dst_z: r.read_d()?,
-    })
-}
-
-pub fn encode_vehicle_check_location(
-    object_id: i32,
-    x: i32,
-    y: i32,
-    z: i32,
-    heading: i32,
-) -> Vec<u8> {
-    let mut w = PacketWriter::with_capacity(0x5b, 24);
-    w.write_d(object_id)
-        .write_d(x)
-        .write_d(y)
-        .write_d(z)
-        .write_d(heading);
-    w.finish(true)
-}
-
-pub fn decode_vehicle_check_location(buf: &[u8]) -> Result<VehicleCheckLocationMsg, WireError> {
-    let mut r = expect_opcode(buf, 0x5b)?;
-    Ok(VehicleCheckLocationMsg {
-        object_id: r.read_d()?,
-        x: r.read_d()?,
-        y: r.read_d()?,
-        z: r.read_d()?,
-        heading: r.read_d()?,
     })
 }
 
@@ -361,18 +324,6 @@ mod tests {
                 dst_x: -113_580,
                 dst_y: 260_000,
                 dst_z: -3_610,
-            }
-        );
-
-        let chk = encode_vehicle_check_location(600_001, -100_000, 255_000, -3_610, 32_768);
-        assert_eq!(
-            decode_vehicle_check_location(&chk).unwrap(),
-            VehicleCheckLocationMsg {
-                object_id: 600_001,
-                x: -100_000,
-                y: 255_000,
-                z: -3_610,
-                heading: 32_768,
             }
         );
 

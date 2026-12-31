@@ -405,13 +405,13 @@ pub const SOLO_BAG_SLOTS: u32 = 40;
 
 #[inline]
 pub fn weight_penalty_grade_u64(load: u64, max_load: u64) -> u32 {
-    l2_c4_rules_core::weight_penalty_grade_u64(load, max_load)
+    u32::from(l2_c4_rules_core::weight_penalty_grade(load, max_load))
 }
 
 /// Exact parity with `C4RulesNative.weightPenaltyGrade`.
 #[inline]
 pub fn weight_penalty_grade(load: f64, max_load: f64) -> u32 {
-    l2_c4_rules_core::weight_penalty_grade_f64(load, max_load)
+    u32::from(l2_c4_rules_core::canonical_weight_penalty_grade_f64(load, max_load))
 }
 
 /// Canonical C4 v2.1 weight penalty effects:

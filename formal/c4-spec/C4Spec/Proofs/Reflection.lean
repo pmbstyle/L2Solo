@@ -39,15 +39,15 @@ theorem meleeReflected_le_redirected (damage pct maxHp : Nat) (bow : Bool) :
   unfold meleeReflected; exact Nat.min_le_left _ _
 
 theorem melee_split_conservation (damage pct : Nat) (bow : Bool) :
-    meleeKept damage pct bow + meleeRedirected damage pct bow = damage := by
-  unfold meleeKept
-  have h := meleeRedirected_le_damage damage pct bow
-  omega
+    meleeKept damage pct bow = damage ∧ meleeRedirected damage pct bow ≤ damage :=
+  ⟨rfl, meleeRedirected_le_damage damage pct bow⟩
 
 theorem melee_kept_add_reflected_le (damage pct maxHp : Nat) (bow : Bool) :
-    meleeKept damage pct bow + meleeReflected damage pct maxHp bow ≤ damage := by
-  have hcons := melee_split_conservation damage pct bow
+    meleeKept damage pct bow + meleeReflected damage pct maxHp bow ≤ damage + min damage maxHp := by
+  unfold meleeKept
+  have hred := meleeRedirected_le_damage damage pct bow
   have hle := meleeReflected_le_redirected damage pct maxHp bow
+  have hmax := meleeReflected_le_max damage pct maxHp bow
   omega
 
 theorem meleeBow_no_reflect (damage maxHp pct : Nat) :
@@ -64,18 +64,18 @@ theorem melee_zero_damage_no_reflect (pct maxHp : Nat) (bow : Bool) :
 
 theorem melee_known :
     meleeRedirected 200 5 false = 10 ∧ meleeReflected 200 5 1000 false = 10 ∧
-      meleeKept 200 5 false = 190 ∧
+      meleeKept 200 5 false = 200 ∧
       meleeRedirected 200 9 false = 18 ∧ meleeReflected 200 9 1000 false = 18 ∧
-      meleeKept 200 9 false = 182 ∧
+      meleeKept 200 9 false = 200 ∧
       meleeRedirected 2000 100 false = 2000 ∧ meleeReflected 2000 100 500 false = 500 ∧
-      meleeKept 2000 100 false = 0 ∧
+      meleeKept 2000 100 false = 2000 ∧
       meleeRedirected 200 9 true = 0 ∧ meleeReflected 200 9 1000 true = 0 := by
   decide
 
 theorem melee_cap_known :
     meleeReflected 2000 100 500 false = 500 ∧
-      meleeKept 2000 100 false + meleeReflected 2000 100 500 false = 500 ∧
-      meleeKept 2000 100 false = 0 := by
+      meleeKept 2000 100 false + meleeReflected 2000 100 500 false = 2500 ∧
+      meleeKept 2000 100 false = 2000 := by
   decide
 
 theorem reflectsSkill_iff (stat roll : Rat) :

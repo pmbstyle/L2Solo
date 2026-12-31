@@ -291,14 +291,34 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     }
     ctx.pass("decline: requestor receives JoinParty(0), target receives no party window", None);
 
-    // Invite guards.
+    // Invite guards: C4 emits JoinParty(0) + SystemMessage (154 = only leader, 160 = already in party).
     let seq_b_inv = b.next_seq();
     b.ask_for_team_up("PartyThree", 0).map_err(|e| with_tail(e, &harness))?;
-    let _ = b.wait_packet(seq_b_inv, timeout, |p| p.opcode == Some(0x25)).map_err(|e| with_tail(e, &harness))?;
+    let b_rej = b.wait_packet(seq_b_inv, timeout, |p| p.opcode == Some(0x3a)).map_err(|e| with_tail(e, &harness))?;
+    if decode_join_party(&b_rej.body).map_err(|e| with_tail(e.to_string(), &harness))?.response != 0 {
+        return Err(with_tail("Non-leader invite must emit JoinParty(0)", &harness));
+    }
+    let _ = b
+        .wait_packet(seq_b_inv, timeout, |p| {
+            p.opcode == Some(0x64)
+                && crate::wire_client::decode_system_message(&p.body)
+                    .is_ok_and(|m| m.message_id == 154)
+        })
+        .map_err(|e| with_tail(e, &harness))?;
     let seq_a_dup = a.next_seq();
     a.ask_for_team_up("PartyTwo", 0).map_err(|e| with_tail(e, &harness))?;
-    let _ = a.wait_packet(seq_a_dup, timeout, |p| p.opcode == Some(0x25)).map_err(|e| with_tail(e, &harness))?;
-    ctx.pass("invite guards: non-leader and already-in-party target both ActionFailed", None);
+    let a_rej = a.wait_packet(seq_a_dup, timeout, |p| p.opcode == Some(0x3a)).map_err(|e| with_tail(e, &harness))?;
+    if decode_join_party(&a_rej.body).map_err(|e| with_tail(e.to_string(), &harness))?.response != 0 {
+        return Err(with_tail("Already-in-party invite must emit JoinParty(0)", &harness));
+    }
+    let _ = a
+        .wait_packet(seq_a_dup, timeout, |p| {
+            p.opcode == Some(0x64)
+                && crate::wire_client::decode_system_message(&p.body)
+                    .is_ok_and(|m| m.message_id == 160)
+        })
+        .map_err(|e| with_tail(e, &harness))?;
+    ctx.pass("invite guards: non-leader (154) and already-in-party target (160) both emit JoinParty(0)", None);
 
     // Third member joins.
     let seq_c2 = c.next_seq();
@@ -387,7 +407,17 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let _ = c.wait_packet(seq_cd, timeout, |p| p.opcode == Some(0x25)).map_err(|e| with_tail(e, &harness))?;
     let seq_ci = c.next_seq();
     c.ask_for_team_up("PartyOne", 0).map_err(|e| with_tail(e, &harness))?;
-    let _ = c.wait_packet(seq_ci, timeout, |p| p.opcode == Some(0x25)).map_err(|e| with_tail(e, &harness))?;
+    let c_rej = c.wait_packet(seq_ci, timeout, |p| p.opcode == Some(0x3a)).map_err(|e| with_tail(e, &harness))?;
+    if decode_join_party(&c_rej.body).map_err(|e| with_tail(e.to_string(), &harness))?.response != 0 {
+        return Err(with_tail("Kicked member invite to PartyOne must emit JoinParty(0)", &harness));
+    }
+    let _ = c
+        .wait_packet(seq_ci, timeout, |p| {
+            p.opcode == Some(0x64)
+                && crate::wire_client::decode_system_message(&p.body)
+                    .is_ok_and(|m| m.message_id == 160)
+        })
+        .map_err(|e| with_tail(e, &harness))?;
     ctx.pass("oust: DeleteAll to kicked, Delete to remaining, kicked has no party state", None);
 
     // Re-invite C, leader A leaves -> B becomes leader.
@@ -477,12 +507,12 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     b_back.pump(Duration::from_millis(400));
     let ae1 = console_messages(a.packet_log(), seq_ka1, Some(95));
     let be1 = console_messages(b_back.packet_log(), seq_kb1, Some(95));
-    if ae1.len() != 1 || msg_int_args(&ae1[0].1) != vec![18, 1] || be1.len() != 1 || msg_int_args(&be1[0].1) != vec![18, 1] {
+    if ae1.len() != 1 || msg_int_args(&ae1[0].1) != vec![19, 1] || be1.len() != 1 || msg_int_args(&be1[0].1) != vec![19, 1] {
         return Err(with_tail(format!("Party split mismatch: A={ae1:?} B={be1:?}"), &harness));
     }
-    let _ = wait_for_char_progress(&db_path, "PartyOne", Duration::from_secs(8), |r| r.exp == 18 && r.sp == 1)
+    let _ = wait_for_char_progress(&db_path, "PartyOne", Duration::from_secs(8), |r| r.exp == 19 && r.sp == 1)
         .map_err(|e| with_tail(e, &harness))?;
-    let _ = wait_for_char_progress(&db_path, "PartyTwo", Duration::from_secs(8), |r| r.exp == 18 && r.sp == 1)
+    let _ = wait_for_char_progress(&db_path, "PartyTwo", Duration::from_secs(8), |r| r.exp == 19 && r.sp == 1)
         .map_err(|e| with_tail(e, &harness))?;
     let a_post: Vec<_> = a.packets_from(seq_ka1).cloned().collect();
     let b_post: Vec<_> = b_back.packets_from(seq_kb1).cloned().collect();
@@ -490,8 +520,8 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         .ok_or_else(|| with_tail("PartyOne missing refreshed UserInfo after party kill", &harness))?.1;
     let b_ui_post = crate::smokes::latest_user_info(&b_post)
         .ok_or_else(|| with_tail("PartyTwo missing refreshed UserInfo after party kill", &harness))?.1;
-    if (a_ui_post.level, a_ui_post.exp, a_ui_post.sp) != (Some(1), Some(18), Some(1))
-        || (b_ui_post.level, b_ui_post.exp, b_ui_post.sp) != (Some(1), Some(18), Some(1))
+    if (a_ui_post.level, a_ui_post.exp, a_ui_post.sp) != (Some(1), Some(19), Some(1))
+        || (b_ui_post.level, b_ui_post.exp, b_ui_post.sp) != (Some(1), Some(19), Some(1))
     {
         return Err(with_tail(
             format!(
@@ -511,7 +541,7 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     if !has_su_for(&a_post, a_id) || !has_su_for(&b_post, b_id) {
         return Err(with_tail("Party kill missing StatusUpdate(0x0e) for PartyOne or PartyTwo", &harness));
     }
-    ctx.pass("party of 2 (level 1) kills Gremlin: each gets 18 EXP / 1 SP (C4 v2.1 floor), UserInfo+StatusUpdate, DB rows", None);
+    ctx.pass("party of 2 (level 1) kills Gremlin: each gets 19 EXP / 1 SP (29.39 * 1.30 / 2 floor), UserInfo+StatusUpdate, DB rows", None);
 
     // Out-of-range negative control -> solo 29/2.
     teleport(&mut b_back, HUNT_SPOT.0 + FAR_OFFSET, HUNT_SPOT.1, HUNT_SPOT.2)
@@ -528,12 +558,12 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     if afe.len() != 1 || msg_int_args(&afe[0].1) != vec![29, 2] || !bfe.is_empty() {
         return Err(with_tail(format!("Out-of-range party split mismatch: A={afe:?} B={bfe:?}"), &harness));
     }
-    let _ = wait_for_char_progress(&db_path, "PartyOne", Duration::from_secs(8), |r| r.exp == 47 && r.sp == 3)
+    let _ = wait_for_char_progress(&db_path, "PartyOne", Duration::from_secs(8), |r| r.exp == 48 && r.sp == 3)
         .map_err(|e| with_tail(e, &harness))?;
     let b_stay = get_char_progress_by_name(&db_path, "PartyTwo")
         .map_err(|e| with_tail(e, &harness))?
         .ok_or_else(|| with_tail("PartyTwo DB row missing after out-of-range kill", &harness))?;
-    if (b_stay.exp, b_stay.sp) != (18, 1) {
+    if (b_stay.exp, b_stay.sp) != (19, 1) {
         return Err(with_tail("Out-of-range member DB EXP changed", &harness));
     }
     ctx.pass("negative control: out-of-range party member gets no EXP/SP; killer gets solo 29/2", None);
@@ -560,13 +590,13 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let a_after_gap = get_char_progress_by_name(&db_path, "PartyOne")
         .map_err(|e| with_tail(e, &harness))?
         .ok_or_else(|| with_tail("PartyOne DB row missing after level-gap kill", &harness))?;
-    if (a_after_gap.exp, a_after_gap.sp) != (47, 3) {
+    if (a_after_gap.exp, a_after_gap.sp) != (48, 3) {
         return Err(with_tail(
-            format!("Level-1 killer DB progress drifted during level-gap kill: expected 47/3, got {}/{}", a_after_gap.exp, a_after_gap.sp),
+            format!("Level-1 killer DB progress drifted during level-gap kill: expected 48/3, got {}/{}", a_after_gap.exp, a_after_gap.sp),
             &harness,
         ));
     }
-    ctx.pass("level gap (C4 v2.1): level-1 killer 0/0 (DB 47/3), level-20 member 2/0", None);
+    ctx.pass("level gap (C4 v2.1): level-1 killer 0/0 (DB 48/3), level-20 member 2/0", None);
 
     a.logout_graceful(Duration::from_millis(1500));
     b_back.logout_graceful(Duration::from_millis(1500));

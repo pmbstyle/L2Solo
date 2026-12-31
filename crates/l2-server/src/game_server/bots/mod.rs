@@ -253,6 +253,7 @@ mod imp {
             living,
             sieges,
             cleared_siege_registrations,
+            player_clan_wars,
             ..
         } = sim;
         living.tick_with_sieges(
@@ -264,12 +265,40 @@ mod imp {
             sieges,
             cleared_siege_registrations,
             newly_activated_sieges,
+            player_clan_wars,
         );
     }
 
     #[inline]
     pub(in crate::game_server) fn on_sieges_cleared(living: &mut BotsRuntime, cleared_ids: &[u32]) {
         living.clear_castle_route_state(cleared_ids);
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn on_clan_hall_tick(
+        world_data: &LoadedWorldData,
+        store: &Arc<Mutex<WorldStore>>,
+        state: &mut WorldState,
+        now_ms: i64,
+    ) {
+        state.sim.living.on_clan_hall_tick(world_data, store, now_ms);
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn remove_clan_war_edge(
+        living: &mut BotsRuntime,
+        attacker_id: i64,
+        defender_id: i64,
+    ) {
+        living.remove_clan_war_edge(attacker_id, defender_id);
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn remove_clan_wars_for_clan(
+        living: &mut BotsRuntime,
+        clan_id: i64,
+    ) {
+        living.remove_clan_wars_for_clan(clan_id);
     }
 
     #[inline]
@@ -605,6 +634,15 @@ mod imp {
     }
 
     #[inline]
+    pub(in crate::game_server) fn bot_display_name(
+        state: &WorldState,
+        target_id: u32,
+    ) -> Option<String> {
+        let idx = *state.sim.living.by_id.get(&i64::from(target_id))?;
+        state.sim.living.bots.get(idx).map(|b| b.name.clone())
+    }
+
+    #[inline]
     pub(in crate::game_server) fn find_known_bot_by_name(
         state: &WorldState,
         conn_id: u64,
@@ -638,12 +676,24 @@ mod imp {
     }
 
     #[inline]
+    pub(in crate::game_server) fn flush_persist_barrier(living: &BotsRuntime) {
+        living.flush_persist_barrier();
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn flush_on_shutdown(
+        living: &mut BotsRuntime,
+        store: &Arc<Mutex<WorldStore>>,
+    ) {
+        living.flush_on_shutdown(store);
+    }
+
+    #[inline]
     pub(in crate::game_server) fn bot_adena_add(living: &mut BotsRuntime, partner_char: i64, adena_delta: i64) {
         if let Some(&idx) = living.by_id.get(&partner_char) {
             living.bots[idx].adena = living.bots[idx]
                 .adena
-                .saturating_add(adena_delta)
-                .min(l2_economy_verified::MAX_ADENA as i64);
+                .saturating_add(adena_delta);
         }
     }
 
@@ -976,6 +1026,15 @@ mod imp {
     pub(in crate::game_server) fn on_sieges_cleared(_living: &mut BotsRuntime, _cleared_ids: &[u32]) {}
 
     #[inline]
+    pub(in crate::game_server) fn on_clan_hall_tick(
+        _world_data: &LoadedWorldData,
+        _store: &Arc<Mutex<WorldStore>>,
+        _state: &mut WorldState,
+        _now_ms: i64,
+    ) {
+    }
+
+    #[inline]
     pub(in crate::game_server) fn sync_visible_bots(
         _world_data: &LoadedWorldData,
         _store: &Arc<Mutex<WorldStore>>,
@@ -1092,6 +1151,21 @@ mod imp {
     }
 
     #[inline]
+    pub(in crate::game_server) fn remove_clan_war_edge(
+        _living: &mut BotsRuntime,
+        _attacker_id: i64,
+        _defender_id: i64,
+    ) {
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn remove_clan_wars_for_clan(
+        _living: &mut BotsRuntime,
+        _clan_id: i64,
+    ) {
+    }
+
+    #[inline]
     pub(in crate::game_server) fn bot_party_member_info(
         _living: &BotsRuntime,
         _char_id: i64,
@@ -1127,6 +1201,14 @@ mod imp {
     }
 
     #[inline]
+    pub(in crate::game_server) fn bot_display_name(
+        _state: &WorldState,
+        _target_id: u32,
+    ) -> Option<String> {
+        None
+    }
+
+    #[inline]
     pub(in crate::game_server) fn find_known_bot_by_name(
         _state: &WorldState,
         _conn_id: u64,
@@ -1158,6 +1240,15 @@ mod imp {
     pub(in crate::game_server) fn is_bot_trade_eligible(_state: &WorldState, _conn_id: u64, _bot_id: i64) -> bool {
         false
     }
+
+    #[inline]
+    pub(in crate::game_server) fn flush_persist_barrier(_living: &BotsRuntime) {}
+
+    #[inline]
+    pub(in crate::game_server) fn flush_on_shutdown(
+        _living: &mut BotsRuntime,
+        _store: &Arc<Mutex<WorldStore>>,
+    ) {}
 
     #[inline]
     pub(in crate::game_server) fn bot_adena_add(_living: &mut BotsRuntime, _partner_char: i64, _adena_delta: i64) {}

@@ -11,17 +11,17 @@ use l2_c4_protocol::entity_responses::{
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_attack, encode_console_text, encode_delete_ob,
     encode_magic_skill_launched, encode_move_to_pawn, encode_pet_delete, encode_pet_status_show,
-    encode_ride, encode_skill_started, encode_speak, encode_status_update, encode_stop_move,
-    encode_walk_and_run, ConsoleParam,
+    encode_pickup_item, encode_ride, encode_skill_started, encode_speak, encode_status_update,
+    encode_stop_move, encode_walk_and_run, ConsoleParam,
 };
 use l2_cold_world_core::hit_rules::calc_heal_amount;
 use l2_hot_combat_core::{
     action_stop_coords, calc_fatal_power, calc_magic_damage, calc_melee_damage, can_attack,
-    can_cast, can_move, distance_2d, mana_recharge_amount, npc_collective_accur,
+    can_cast, can_change_hp, can_move, distance_2d, mana_recharge_amount, npc_collective_accur,
     npc_collective_evasion, npc_effect_adjusted, HITFLAG_USESS,
 };
-use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_MOVING, FLAG_NPC};
-use l2_items_core::paperdoll::{is_castle_regalia, is_drop_restricted};
+use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_MOVING, FLAG_NPC, FLAG_SUMMON};
+use l2_items_core::paperdoll::{can_pickup_merge_stack, is_castle_regalia, is_drop_restricted};
 use l2_skills_core::lifecycle::{calc_heal_clamped, calc_heal_with_gain_mul};
 use l2_skills_core::skill_rules::SkillSemantic;
 
@@ -37,13 +37,16 @@ use super::*;
 
 const SUMMON_FOLLOW_DISTANCE: f64 = 80.0;
 const SUMMON_FOLLOW_TICK_MS: u64 = 500;
+use l2_c4_rules_core::pet_rules::{
+    evaluate_pet_hunger_lifecycle_with_delays, is_pet_hungry_fullness, pet_hunger_stat_multiplier,
+    should_pet_autofeed_fullness, PetHungerAction, PET_OFFLINE_OWNER_RECALL_MS,
+    PET_STARVATION_WARN_MS, SYSMSG_PET_ATE_FOOD, SYSMSG_PET_HUNGRY, SYSMSG_PET_NOT_HUNGRY,
+    SYSMSG_PET_STARVED_AWAY, SYSMSG_PET_STARVING_WARNING,
+};
 const SUMMON_LIFETIME_TICK_MS: u64 = 1000;
 const SUMMON_INTERACTION_DISTANCE: i32 = 150;
 const PET_MAX_LOAD: f64 = 30_000.0;
 const PET_MAX_INVENTORY_SLOTS: usize = 80;
-const SYSMSG_PET_STARVED_AWAY: i32 = 593;
-const SYSMSG_PET_STARVING_WARNING: i32 = 595;
-const SYSMSG_PET_ATE_FOOD: i32 = 1527;
 const BABY_PET_HEAL_TICK_MS: u64 = 1000;
 const BABY_PET_HEAL_RANGE: f64 = 600.0;
 const BABY_PET_SKILL_HEAL: u32 = 4717;
@@ -175,16 +178,13 @@ pub(super) fn is_pet_deposit_restricted(world_data: &LoadedWorldData, self_id: u
 
 #[inline]
 pub(super) fn is_pet_hungry(summon: &SummonState) -> bool {
-    summon.is_pet
-        && summon.pet_max_fed > 0
-        && i64::from(summon.pet_fed).saturating_mul(2) < i64::from(summon.pet_max_fed)
+    summon.is_pet && is_pet_hungry_fullness(i64::from(summon.pet_fed), i64::from(summon.pet_max_fed))
 }
 
 #[inline]
 pub(super) fn should_pet_autofeed(summon: &SummonState) -> bool {
     summon.is_pet
-        && summon.pet_max_fed > 0
-        && i64::from(summon.pet_fed).saturating_mul(100) < i64::from(summon.pet_max_fed).saturating_mul(55)
+        && should_pet_autofeed_fullness(i64::from(summon.pet_fed), i64::from(summon.pet_max_fed))
 }
 
 fn compute_pet_load(world_data: &LoadedWorldData, inv: &[PetInventoryItemRecord]) -> i32 {
@@ -269,6 +269,9 @@ pub(super) struct SummonState {
     pub next_item_consume_time_ms: i64,
     pub next_follow_tick_ms: u64,
     pub next_lifetime_tick_ms: u64,
+    /// Last monotonic timestamp (ms) when a discrete C4 3-second summon/pet regen
+    /// tick ran (`None` before initialization).
+    pub last_regen_broadcast_ms: Option<u64>,
     /// True for persistent pets summoned from control items (collars/flutes/horns).
     pub is_pet: bool,
     /// SQLite `pet_data.object_id` (control item `items.id`) for persistent pets.
@@ -285,6 +288,10 @@ pub(super) struct SummonState {
     pub pet_name: String,
     pub next_feed_tick_ms: u64,
     pub starving_since_ms: Option<u64>,
+    pub starving_warning_sent: bool,
+    pub hungry_warning_active: bool,
+    pub owner_offline_since_ms: Option<u64>,
+    pub pending_resurrect: Option<l2_c4_rules_core::skills_buffs::PendingResurrectOffer>,
     pub next_baby_heal_tick_ms: u64,
     pub next_baby_cast_end_ms: u64,
     pub baby_resume_follow_at_ms: Option<u64>,
@@ -332,6 +339,7 @@ impl SummonState {
             next_item_consume_time_ms,
             next_follow_tick_ms,
             next_lifetime_tick_ms,
+            last_regen_broadcast_ms: None,
             is_pet: false,
             control_item_id: None,
             pet_level: 1,
@@ -346,6 +354,10 @@ impl SummonState {
             pet_name: String::new(),
             next_feed_tick_ms: 0,
             starving_since_ms: None,
+            starving_warning_sent: false,
+            hungry_warning_active: false,
+            owner_offline_since_ms: None,
+            pending_resurrect: None,
             next_baby_heal_tick_ms: 0,
             next_baby_cast_end_ms: 0,
             baby_resume_follow_at_ms: None,
@@ -520,28 +532,30 @@ fn synthesize_pet_template(
         race: "animal".to_string(),
         undead: false,
         passive_damage_modifiers: l2_hot_combat_core::DamageModifierStats::default(),
+        passive_abnormal_mods: Default::default(),
     };
     apply_pet_stats_to_template(&mut tmpl, stats, collision);
     tmpl
 }
 
-/// Persists a live or dead persistent pet's current runtime state to `pet_data`.
-pub(super) fn persist_pet_state(
+/// Fallible variant of [`persist_pet_state`] that returns an error on lock poisoning
+/// or SQLite write failure so callers can roll back in-memory mutations atomically.
+pub(super) fn persist_pet_state_checked(
     store: &Arc<Mutex<WorldStore>>,
     state: &WorldState,
     npc_id: u32,
-) {
+) -> Result<(), String> {
     let Some(summon) = state.npc_world.summons.get(&npc_id) else {
-        return;
+        return Ok(());
     };
     if !summon.is_pet {
-        return;
+        return Ok(());
     }
     let Some(object_id) = summon.control_item_id else {
-        return;
+        return Ok(());
     };
     let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
-        return;
+        return Ok(());
     };
     let (hp, mp) = state
         .hot_world
@@ -572,19 +586,21 @@ pub(super) fn persist_pet_state(
         },
         inventory: summon.pet_inventory.clone(),
     };
-    match store.lock() {
-        Ok(mut st) => {
-            if let Err(err) = st.save_pet_data(&record) {
-                eprintln!(
-                    "l2-server: warning: failed to save pet_data for item {object_id}: {err}"
-                );
-            }
-        }
-        Err(err) => {
-            eprintln!(
-                "l2-server: warning: store lock poisoned while saving pet_data for item {object_id}: {err}"
-            );
-        }
+    let mut st = store.lock().map_err(|err| {
+        format!("store lock poisoned while saving pet_data for item {object_id}: {err}")
+    })?;
+    st.save_pet_data(&record)
+        .map_err(|err| format!("failed to save pet_data for item {object_id}: {err}"))
+}
+
+/// Persists a live or dead persistent pet's current runtime state to `pet_data`.
+pub(super) fn persist_pet_state(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    npc_id: u32,
+) {
+    if let Err(err) = persist_pet_state_checked(store, state, npc_id) {
+        eprintln!("l2-server: warning: {err}");
     }
 }
 
@@ -944,9 +960,9 @@ pub(super) fn on_use_pet_control_item(
     };
     let cur_mp = (record.mp as f32).clamp(0.0, max_mp);
     let flags = if is_dead {
-        FLAG_NPC
+        FLAG_NPC | FLAG_SUMMON
     } else {
-        FLAG_ALIVE | FLAG_NPC
+        FLAG_ALIVE | FLAG_NPC | FLAG_SUMMON
     };
 
     let spec = EntitySpec {
@@ -1015,6 +1031,7 @@ pub(super) fn on_use_pet_control_item(
             next_item_consume_time_ms: -1,
             next_follow_tick_ms: now_ms.saturating_add(SUMMON_FOLLOW_TICK_MS),
             next_lifetime_tick_ms: now_ms.saturating_add(SUMMON_LIFETIME_TICK_MS),
+            last_regen_broadcast_ms: Some(now_ms),
             is_pet: true,
             control_item_id: Some(control_item_id),
             pet_level: record.level.max(1),
@@ -1029,6 +1046,10 @@ pub(super) fn on_use_pet_control_item(
             pet_name,
             next_feed_tick_ms: now_ms.saturating_add(feed_interval_ms),
             starving_since_ms: None,
+            starving_warning_sent: false,
+            hungry_warning_active: false,
+            owner_offline_since_ms: None,
+            pending_resurrect: None,
             next_baby_heal_tick_ms: now_ms.saturating_add(BABY_PET_HEAL_TICK_MS),
             next_baby_cast_end_ms: 0,
             baby_resume_follow_at_ms: None,
@@ -1115,6 +1136,13 @@ pub(super) fn validate_summon_use(
         }
         if state.npc_world.active_summon_for_owner(char_id).is_some() {
             return Err("You already have a servitor.");
+        }
+        if l2_skills_core::lifecycle::is_siege_golem_summon_skill(def.self_id)
+            && !super::siege::can_summon_siege_golem(state, char_id)
+        {
+            return Err(
+                "A siege golem can only be summoned on a castle battlefield during an active siege.",
+            );
         }
     }
     let item_id = semantic
@@ -1236,7 +1264,7 @@ pub(super) fn place_summon(
     let max_hp = npc_effect_adjusted(tmpl.max_hp, 0.0, 1.0, false) as f32;
     let spec = EntitySpec {
         entity_id: npc_id,
-        flags: FLAG_ALIVE | FLAG_NPC,
+        flags: FLAG_ALIVE | FLAG_NPC | FLAG_SUMMON,
         hp: max_hp,
         max_hp,
         mp: tmpl.max_mp as f32,
@@ -1300,26 +1328,35 @@ pub(super) fn place_summon(
         -1
     };
 
-    state.npc_world.summons.insert(
-        npc_id,
-        SummonState::new_servitor(
-            char_id,
-            def.self_id,
-            SummonControlMode::Idle,
-            false,
-            total_life,
-            total_life,
-            idle_loss,
-            active_loss,
-            consume_id,
-            consume_count,
-            consume_steps,
-            next_consume,
-            now_ms.saturating_add(SUMMON_FOLLOW_TICK_MS),
-            now_ms.saturating_add(SUMMON_LIFETIME_TICK_MS),
-        ),
+    let mut summon_state = SummonState::new_servitor(
+        char_id,
+        def.self_id,
+        SummonControlMode::Idle,
+        false,
+        total_life,
+        total_life,
+        idle_loss,
+        active_loss,
+        consume_id,
+        consume_count,
+        consume_steps,
+        next_consume,
+        now_ms.saturating_add(SUMMON_FOLLOW_TICK_MS),
+        now_ms.saturating_add(SUMMON_LIFETIME_TICK_MS),
     );
+    summon_state.last_regen_broadcast_ms = Some(now_ms);
+    state.npc_world.summons.insert(npc_id, summon_state);
     state.npc_world.owner_to_summon.insert(char_id, npc_id);
+    if l2_skills_core::lifecycle::is_siege_golem_summon_skill(def.self_id)
+        && !super::siege::register_siege_golem(state, npc_id, char_id, def.self_id)
+    {
+        state.npc_world.owner_to_summon.remove(&char_id);
+        state.npc_world.summons.remove(&npc_id);
+        state.npc_world.npcs.remove(&npc_id);
+        state.hot_world.remove_entity(npc_id);
+        state.aoi_grid.remove(npc_id);
+        return None;
+    }
 
     // C4 fresh summons spawn in run/follow mode and play the client summon
     // materialization animation, so the run state must be set before NpcInfo.
@@ -1356,13 +1393,17 @@ pub(super) fn build_pet_info_packet(
     let npc = state.npc_world.npcs.get(&npc_id)?;
     let summon = state.npc_world.summons.get(&npc_id)?;
     let snap = state.hot_world.get_entity(npc_id)?;
-    let owner_karma = state
+    let (owner_karma, owner_pvp_flag) = state
         .char_to_conn
         .get(&summon.owner_char_id)
         .and_then(|cid| state.sessions.get(cid))
-        .and_then(|s| s.actor.as_ref())
-        .map(|a| a.karma)
-        .unwrap_or(0);
+        .map(|s| {
+            (
+                s.actor.as_ref().map(|a| a.karma).unwrap_or(0),
+                super::pvp::session_pvp_flag_wire(s, now_ms),
+            )
+        })
+        .unwrap_or((0, 0));
     let effects = state
         .npc_world
         .npc_effects
@@ -1372,7 +1413,11 @@ pub(super) fn build_pet_info_packet(
     let mods = super::effects::compute_modifiers(effects, now_ms);
     let tmpl = &npc.template;
 
-    let hungry_mul = if is_pet_hungry(summon) { 0.5 } else { 1.0 };
+    let hungry_mul = if summon.is_pet {
+        pet_hunger_stat_multiplier(i64::from(summon.pet_fed), i64::from(summon.pet_max_fed))
+    } else {
+        1.0
+    };
     let apply_hunger = |v: f64| -> i32 { (v * hungry_mul).round().max(1.0) as i32 };
     let cast_spd = apply_hunger(npc_effect_adjusted(
         f64::from(tmpl.cast_spd),
@@ -1446,7 +1491,7 @@ pub(super) fn build_pet_info_packet(
     ints[13] = i32::from(summon.control_mode == SummonControlMode::Attack);
     ints[14] = i32::from(npc.dead);
     ints[15] = val;
-    ints[16] = 0; // owner_pvp_flag
+    ints[16] = owner_pvp_flag;
     ints[17] = owner_karma;
     if summon.is_pet {
         ints[18] = summon.pet_fed.max(0);
@@ -1486,7 +1531,7 @@ pub(super) fn build_pet_info_packet(
     ints[35] = accur;
     ints[36] = evasion;
     ints[37] = if summon.is_pet { tmpl.crit.round().max(0.0) as i32 } else { 0 };
-    ints[38] = 0; // rideable
+    ints[38] = i32::from(is_strider_npc_id(tmpl.self_id) && !npc.dead);
 
     let display_name = if summon.is_pet && !summon.pet_name.is_empty() {
         summon.pet_name.as_str()
@@ -1577,7 +1622,7 @@ pub(super) fn show_status_window(
     else {
         return;
     };
-    let (Some(osnap), Some(ssnap)) = (
+    let (Some(osnap), Some(_ssnap)) = (
         state.hot_world.get_entity(owner_id),
         state.hot_world.get_entity(npc_id),
     ) else {
@@ -1591,9 +1636,6 @@ pub(super) fn show_status_window(
         f64_to_i32(f64::from(osnap.x)),
         f64_to_i32(f64::from(osnap.y)),
         f64_to_i32(f64::from(osnap.z)),
-        f64_to_i32(f64::from(ssnap.x)),
-        f64_to_i32(f64::from(ssnap.y)),
-        f64_to_i32(f64::from(ssnap.z)),
     );
     queue_send(&mut state.sessions, conn_id, &move_pkt, outbound);
 
@@ -1749,9 +1791,13 @@ pub(super) fn consume_npc_corpse(
     let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
         return;
     };
-    // Corpse-mob summons consume only dead attackable monster corpses; dead
-    // summons/pets are killable but never valid corpse targets.
-    if !npc.dead || !npc.template.is_attackable() {
+    // Corpse-mob consumption removes only dead attackable non-boss monster corpses;
+    // dead summons/pets and raid/grand bosses are never valid consume_body targets.
+    if !l2_skills_core::lifecycle::validate_consume_body_target(
+        npc.template.is_attackable(),
+        npc.dead,
+        npc.template.raid_boss || npc.template.kind == "Boss",
+    ) {
         return;
     }
     state.npc_world.remove_npc_runtime_state(npc_id);
@@ -1849,7 +1895,8 @@ pub(super) fn finish_summon_travel(
     let spec = EntitySpec {
         entity_id: moved.npc_id,
         flags: (moved.snap.flags & !(FLAG_MOVING | l2_hot_world_core::FLAG_COMBAT))
-            | FLAG_NPC,
+            | FLAG_NPC
+            | FLAG_SUMMON,
         hp: moved.snap.hp,
         max_hp: moved.snap.max_hp,
         mp: moved.snap.mp,
@@ -1987,6 +2034,7 @@ pub(super) fn apply_transfer_pain(
         }
         state.npc_world.npc_effects.remove(&summon_id);
         if let Some(s) = state.npc_world.summons.remove(&summon_id) {
+            super::siege::unregister_siege_golem(state, summon_id);
             if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(summon_id) {
                 state.npc_world.owner_to_summon.remove(&s.owner_char_id);
             }
@@ -2233,7 +2281,11 @@ pub(super) fn unsummon_by_id(
     npc_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let removed_summon = state.npc_world.summons.remove(&npc_id);
+    let mut removed_summon = state.npc_world.summons.remove(&npc_id);
+    if let Some(s) = removed_summon.as_mut() {
+        s.pending_resurrect = None;
+    }
+    super::siege::unregister_siege_golem(state, npc_id);
     let owner_char_id = removed_summon.as_ref().map(|s| s.owner_char_id);
     if let Some(cid) = owner_char_id {
         if state.npc_world.owner_to_summon.get(&cid).copied() == Some(npc_id) {
@@ -2679,6 +2731,7 @@ fn consume_pet_food_item(
     let Ok(res) = tx_res else {
         return false;
     };
+    let mut emit_not_hungry_msg = false;
     let new_load = compute_pet_load(world_data, &res.pet.inventory);
     if let Some(s) = state.npc_world.summons.get_mut(&npc_id) {
         s.pet_inventory = res.pet.inventory;
@@ -2686,6 +2739,14 @@ fn consume_pet_food_item(
         s.pet_fed = res.pet.fed.clamp(0, s.pet_max_fed);
         if s.pet_fed > 0 {
             s.starving_since_ms = None;
+            s.starving_warning_sent = false;
+            if s.hungry_warning_active
+                && s.pet_max_fed > 0
+                && i64::from(s.pet_fed).saturating_mul(10) > i64::from(s.pet_max_fed)
+            {
+                s.hungry_warning_active = false;
+                emit_not_hungry_msg = true;
+            }
         }
     }
     let msg = encode_console_text(
@@ -2696,8 +2757,172 @@ fn consume_pet_food_item(
         }],
     );
     queue_send(&mut state.sessions, owner_conn, &msg, outbound);
+    if emit_not_hungry_msg {
+        let recovered = encode_console_text(SYSMSG_PET_NOT_HUNGRY, &[]);
+        queue_send(&mut state.sessions, owner_conn, &recovered, outbound);
+    }
     send_pet_item_list(world_data, state, owner_conn, npc_id, outbound);
     true
+}
+
+fn with_current_cast_paused<R>(
+    state: &mut WorldState,
+    conn_id: u64,
+    f: impl FnOnce(&mut WorldState) -> R,
+) -> R {
+    // Pause only the currently landing cast slot so `owner_busy` /
+    // `active_living_pet_for_owner` do not reject the skill cast by seeing
+    // itself, while keeping trade, warehouse, private-store, dead, and mounted
+    // guards enforced.
+    let saved_cast = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| s.combat.active_cast.take());
+    let out = f(state);
+    if let Some(s) = state.sessions.get_mut(&conn_id)
+        && s.combat.active_cast.is_none()
+    {
+        s.combat.active_cast = saved_cast;
+    }
+    out
+}
+
+/// Handles a direct cast of a `PetFood` item skill (`2048`/`2063`/`2101`/`2102`/`2180`)
+/// by locating and consuming one compatible food item from the active pet's inventory.
+pub(super) fn apply_skill_food_for_pet(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    skill_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some((char_id, npc_id, control_item_id, pet_self_id)) =
+        with_current_cast_paused(state, conn_id, |st| active_living_pet_for_owner(st, conn_id))
+    else {
+        return false;
+    };
+    let Some((_pet_category, allowed_food, _owner_share)) = pet_type_info(pet_self_id) else {
+        return false;
+    };
+    let Some((pet_item_id, food_self_id)) = state.npc_world.summons.get(&npc_id).and_then(|s| {
+        s.pet_inventory.iter().find_map(|it| {
+            if it.amount <= 0 || !allowed_food.contains(&it.self_id) {
+                return None;
+            }
+            let def = i32::try_from(it.self_id)
+                .ok()
+                .and_then(l2_items_core::item_skills::resolve)?;
+            (def.handler == Some("PetFood") && u32::try_from(def.skill_id).ok() == Some(skill_id))
+                .then_some((it.id, it.self_id))
+        })
+    }) else {
+        return false;
+    };
+    if !consume_pet_food_item(
+        world_data,
+        store,
+        state,
+        conn_id,
+        char_id,
+        npc_id,
+        control_item_id,
+        pet_item_id,
+        food_self_id,
+        outbound,
+    ) {
+        return false;
+    }
+    let want_run = !state
+        .npc_world
+        .summons
+        .get(&npc_id)
+        .is_some_and(is_pet_hungry);
+    let run_changed = state.npc_world.npcs.get_mut(&npc_id).is_some_and(|npc| {
+        if npc.state_run != want_run {
+            npc.state_run = want_run;
+            true
+        } else {
+            false
+        }
+    });
+    if run_changed {
+        let walk_pkt = encode_walk_and_run(npc_id as i32, i32::from(want_run));
+        broadcast_to_npc_viewers(state, npc_id, None, &walk_pkt, outbound);
+    }
+    true
+}
+
+/// Handles a direct cast of `Summon Pet` (`2046`) by toggling an active pet's
+/// control item or summoning the first compatible pet control item in inventory.
+/// Emits `ActionFailed` once on rejection when `on_use_pet_control_item` is not reached.
+pub(super) fn apply_skill_summon_pet(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(char_id) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let active_pet = state
+        .npc_world
+        .owner_to_summon
+        .get(&char_id)
+        .copied()
+        .and_then(|sid| {
+            let s = state.npc_world.summons.get(&sid)?;
+            let cid = s.control_item_id?;
+            let npc_id = state.npc_world.npcs.get(&sid)?.template.self_id;
+            s.is_pet.then_some((cid, npc_id))
+        });
+    let control = active_pet.or_else(|| {
+        let st = store.lock().ok()?;
+        let ch = st.character_by_id(char_id)?;
+        ch.items.iter().find_map(|it| {
+            if it.amount <= 0 {
+                return None;
+            }
+            let def = i32::try_from(it.self_id)
+                .ok()
+                .and_then(l2_items_core::item_skills::resolve)?;
+            if def.handler == Some("SummonItems") && def.summon_type == Some(1) {
+                let npc_id = u32::try_from(def.npc_id?).ok()?;
+                Some((it.id, npc_id))
+            } else {
+                None
+            }
+        })
+    });
+    let Some((control_item_id, pet_npc_id)) = control else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let aoi_radius = state.npc_world.aoi_radius;
+    let _ = with_current_cast_paused(state, conn_id, |st| {
+        on_use_pet_control_item(
+            world_data,
+            store,
+            st,
+            conn_id,
+            char_id,
+            control_item_id,
+            pet_npc_id,
+            now_ms,
+            aoi_radius,
+            outbound,
+        )
+    });
 }
 
 /// Handles `PetUseItem (0x8a)`: consumes compatible food or toggles compatible pet gear.
@@ -3313,9 +3538,6 @@ pub(super) fn on_action_use_with_store(
                 f64_to_i32(f64::from(ssnap.x)),
                 f64_to_i32(f64::from(ssnap.y)),
                 f64_to_i32(f64::from(ssnap.z)),
-                f64_to_i32(f64::from(tsnap.x)),
-                f64_to_i32(f64::from(tsnap.y)),
-                f64_to_i32(f64::from(tsnap.z)),
             );
             broadcast_to_npc_viewers(state, npc_id, Some(char_id as u32), &pkt, outbound);
         }
@@ -3335,9 +3557,33 @@ pub(super) fn on_action_use_with_store(
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
-            let (Some(ssnap), Some(tsnap), Some((atk_radius, npc_run_spd))) = (
+            let target_is_door = super::siege::is_castle_door_id(state, target_u32);
+            let door_target_info = target_is_door
+                .then(|| super::siege::door_attack_target(state, target_u32))
+                .flatten();
+            if target_is_door
+                && (!super::siege::is_registered_siege_golem_for_door(state, npc_id, target_u32)
+                    || !door_target_info.is_some_and(|(attackable, dead, ..)| attackable && !dead))
+            {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            let (Some(ssnap), Some((tx, ty, tz, target_alive, door_radius)), Some((atk_radius, npc_run_spd))) = (
                 state.hot_world.get_entity(npc_id),
-                state.hot_world.get_entity(target_u32),
+                if let Some((_, dead, rad, dx, dy, dz)) = door_target_info {
+                    Some((dx, dy, dz, !dead, Some(rad)))
+                } else {
+                    state.hot_world.get_entity(target_u32).map(|ts| {
+                        (
+                            f64::from(ts.x),
+                            f64::from(ts.y),
+                            f64::from(ts.z),
+                            (ts.flags & FLAG_ALIVE) != 0,
+                            None,
+                        )
+                    })
+                },
                 state
                     .npc_world
                     .npcs
@@ -3348,19 +3594,19 @@ pub(super) fn on_action_use_with_store(
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            if (ssnap.flags & FLAG_ALIVE) == 0 || (tsnap.flags & FLAG_ALIVE) == 0 {
+            if (ssnap.flags & FLAG_ALIVE) == 0 || !target_alive {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
             let is_summon_target = state.npc_world.summons.contains_key(&target_u32);
-            if (!is_summon_target
+            if !target_is_door
+                && !is_summon_target
                 && state
                     .npc_world
                     .npcs
                     .get(&target_u32)
-                    .is_some_and(|t| !t.template.is_attackable()))
-                || super::siege::is_castle_door_id(state, target_u32)
+                    .is_some_and(|t| !t.template.is_attackable())
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3407,11 +3653,12 @@ pub(super) fn on_action_use_with_store(
                     f64::from(ssnap.y),
                     Some(ssnap.z.round() as i32),
                 )
-                || world_data.zones.is_in_peace_zone(
-                    f64::from(tsnap.x),
-                    f64::from(tsnap.y),
-                    Some(tsnap.z.round() as i32),
-                )
+                || (!target_is_door
+                    && world_data.zones.is_in_peace_zone(
+                        tx,
+                        ty,
+                        Some(tz.round() as i32),
+                    ))
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3452,11 +3699,14 @@ pub(super) fn on_action_use_with_store(
                     return;
                 }
             }
-            let target_radius = state
-                .npc_world
-                .npcs
-                .get(&target_u32)
-                .map(|t| t.template.radius.max(0.0))
+            let target_radius = door_radius
+                .or_else(|| {
+                    state
+                        .npc_world
+                        .npcs
+                        .get(&target_u32)
+                        .map(|t| t.template.radius.max(0.0))
+                })
                 .or_else(|| {
                     state
                         .char_to_conn
@@ -3484,17 +3734,17 @@ pub(super) fn on_action_use_with_store(
             let dist = distance_2d(
                 f64::from(ssnap.x),
                 f64::from(ssnap.y),
-                f64::from(tsnap.x),
-                f64::from(tsnap.y),
+                tx,
+                ty,
             );
             if dist > atk_radius + target_radius + 10.0 && can_move(&imp) {
                 let (dx, dy, dz) = action_stop_coords(
                     f64::from(ssnap.x),
                     f64::from(ssnap.y),
                     f64::from(ssnap.z),
-                    f64::from(tsnap.x),
-                    f64::from(tsnap.y),
-                    f64::from(tsnap.z),
+                    tx,
+                    ty,
+                    tz,
                     atk_radius,
                     false,
                 );
@@ -3508,12 +3758,67 @@ pub(super) fn on_action_use_with_store(
                     f64_to_i32(f64::from(ssnap.x)),
                     f64_to_i32(f64::from(ssnap.y)),
                     f64_to_i32(f64::from(ssnap.z)),
-                    f64_to_i32(f64::from(tsnap.x)),
-                    f64_to_i32(f64::from(tsnap.y)),
-                    f64_to_i32(f64::from(tsnap.z)),
                 );
                 broadcast_to_npc_viewers(state, npc_id, Some(owner_id), &pkt, outbound);
             }
+        }
+        0x12 => {
+            on_pet_pickup_item(world_data, store, state, conn_id, None, outbound);
+        }
+        0x20 => {
+            // Siege Mode Change (32): toggle attack/move mode for active siege summons.
+            let Some(npc_id) = summon_id_opt else {
+                queue_send(&mut state.sessions, conn_id, &encode_console_text(574, &[]), outbound);
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            };
+            let is_siege_summon = state
+                .npc_world
+                .siege_runtime
+                .registered_siege_golems
+                .contains_key(&npc_id)
+                || state.npc_world.npcs.get(&npc_id).is_some_and(|n| {
+                    n.template.race == "siege_weapon"
+                        || matches!(n.template.self_id, 12251 | 12375 | 13763..=13822)
+                });
+            if !is_siege_summon {
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            }
+            let next_mode = state
+                .npc_world
+                .summons
+                .get(&npc_id)
+                .map(|s| match s.control_mode {
+                    SummonControlMode::Idle => SummonControlMode::Attack,
+                    _ => SummonControlMode::Idle,
+                })
+                .unwrap_or(SummonControlMode::Idle);
+            if let Some(s) = state.npc_world.summons.get_mut(&npc_id) {
+                s.control_mode = next_mode;
+                s.follow_owner = false;
+            }
+            if next_mode == SummonControlMode::Idle {
+                stop_summon(state, npc_id, outbound);
+            }
+        }
+        0x24 => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4259, true, ctrl, now_ms, outbound);
+        }
+        0x27 => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4138, true, ctrl, now_ms, outbound);
+        }
+        0x29 => {
+            handle_servitor_siege_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4230, now_ms, outbound);
+        }
+        0x2a => {
+            handle_servitor_support_skill(world_data, store, state, conn_id, char_id, summon_id_opt, None, 4163, ServitorSupportKind::SelfBuff, now_ms, outbound);
+        }
+        0x2b => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4137, false, ctrl, now_ms, outbound);
+        }
+        0x2c => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4139, false, ctrl, now_ms, outbound);
         }
         0x2d => {
             handle_servitor_master_recharge(world_data, state, conn_id, char_id, summon_id_opt, now_ms, outbound);
@@ -3521,8 +3826,59 @@ pub(super) fn on_action_use_with_store(
         0x2e => {
             handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4261, false, ctrl, now_ms, outbound);
         }
+        0x2f => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4260, false, ctrl, now_ms, outbound);
+        }
+        0x30 => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4068, false, ctrl, now_ms, outbound);
+        }
+        0x31 => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4032, false, ctrl, now_ms, outbound);
+        }
+        1000 => {
+            handle_servitor_siege_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4079, now_ms, outbound);
+        }
+        1002 => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4123, false, ctrl, now_ms, outbound);
+        }
+        1003 => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4710, true, ctrl, now_ms, outbound);
+        }
+        1004 => {
+            handle_servitor_support_skill(world_data, store, state, conn_id, char_id, summon_id_opt, None, 4711, ServitorSupportKind::SelfBuff, now_ms, outbound);
+        }
         1005 => {
             handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4712, false, ctrl, now_ms, outbound);
+        }
+        1006 => {
+            handle_servitor_support_skill(world_data, store, state, conn_id, char_id, summon_id_opt, None, 4713, ServitorSupportKind::SelfHeal, now_ms, outbound);
+        }
+        1007 => {
+            handle_servitor_support_skill(world_data, store, state, conn_id, char_id, summon_id_opt, None, 4699, ServitorSupportKind::PartyBuff, now_ms, outbound);
+        }
+        1008 => {
+            handle_servitor_support_skill(world_data, store, state, conn_id, char_id, summon_id_opt, None, 4700, ServitorSupportKind::PartyBuff, now_ms, outbound);
+        }
+        1009 => {
+            handle_servitor_support_skill(world_data, store, state, conn_id, char_id, summon_id_opt, None, 4701, ServitorSupportKind::PartyBuff, now_ms, outbound);
+        }
+        1010 => {
+            handle_servitor_support_skill(world_data, store, state, conn_id, char_id, summon_id_opt, None, 4702, ServitorSupportKind::PartyBuff, now_ms, outbound);
+        }
+        1011 => {
+            handle_servitor_support_skill(world_data, store, state, conn_id, char_id, summon_id_opt, None, 4703, ServitorSupportKind::PartyBuff, now_ms, outbound);
+        }
+        1012 => {
+            handle_servitor_support_skill(world_data, store, state, conn_id, char_id, summon_id_opt, None, 4704, ServitorSupportKind::PartyBuff, now_ms, outbound);
+        }
+        1013 => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4705, true, ctrl, now_ms, outbound);
+        }
+        1014 => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4706, true, ctrl, now_ms, outbound);
+        }
+        1015 => {
+            handle_servitor_support_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4707, ServitorSupportKind::SacrificeHeal, now_ms, outbound);
         }
         1016 => {
             handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4709, false, ctrl, now_ms, outbound);
@@ -3530,8 +3886,664 @@ pub(super) fn on_action_use_with_store(
         1017 => {
             handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4708, true, ctrl, now_ms, outbound);
         }
+        // Special / reserved C4 client action slots with no backing skill binding.
+        0x14 | 0x1b | 1001 | 1018..=1030 => {
+            if summon_id_opt.is_none() {
+                queue_send(&mut state.sessions, conn_id, &encode_console_text(574, &[]), outbound);
+            }
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        }
         _ => {}
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ServitorSupportKind {
+    SelfBuff,
+    SelfHeal,
+    PartyBuff,
+    SacrificeHeal,
+}
+
+/// Handles `ActionUse` `18` (Pet Pickup) and `PetGetItem` (`0x8f`).
+pub(super) fn on_pet_pickup_item(
+    world_data: &LoadedWorldData,
+    store: Option<&Arc<Mutex<WorldStore>>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    requested_ground_id: Option<u32>,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    const PET_PICKUP_SEARCH_RANGE: f64 = 600.0;
+    const PET_PICKUP_REACH: f64 = 80.0;
+    const PET_PICKUP_MAX_DZ: f64 = 120.0;
+    let now_ms = state.wall_clock.now_ms();
+    let Some((char_id, owner_busy)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| {
+            let a = s.actor.as_ref()?;
+            let busy = s.active_trade.is_some()
+                || a.private_store_type != 0
+                || super::olympiad::is_olympiad_locked(state, a.char_id);
+            Some((a.char_id, busy))
+        })
+    else {
+        return;
+    };
+    let owner_alive = state
+        .hot_world
+        .get_entity(char_id as u32)
+        .is_some_and(|os| (os.flags & FLAG_ALIVE) != 0);
+    if !owner_alive || owner_busy {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let Some(pet_oid) = state.npc_world.active_summon_for_owner(char_id) else {
+        queue_send(&mut state.sessions, conn_id, &encode_console_text(574, &[]), outbound);
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let is_pet = state
+        .npc_world
+        .summons
+        .get(&pet_oid)
+        .is_some_and(|s| s.is_pet && !s.pet_dead);
+    let Some(psnap) = state.hot_world.get_entity(pet_oid) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    if !is_pet || (psnap.flags & FLAG_ALIVE) == 0 {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let in_pet_search = |g: &super::ground_items::GroundItem| -> Option<(f64, u32, i32, i32, i32)> {
+        let d = distance_2d(
+            f64::from(psnap.x),
+            f64::from(psnap.y),
+            f64::from(g.x),
+            f64::from(g.y),
+        );
+        let dz = (f64::from(psnap.z) - f64::from(g.z)).abs();
+        (d <= PET_PICKUP_SEARCH_RANGE && dz <= PET_PICKUP_MAX_DZ)
+            .then_some((d, g.id, g.x, g.y, g.z))
+    };
+    let chosen = if let Some(gid) = requested_ground_id {
+        let known = state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.known_ground_items.contains(&gid));
+        if !known {
+            None
+        } else {
+            state
+                .ground_items
+                .get(gid)
+                .and_then(in_pet_search)
+                .map(|(_, id, x, y, z)| (id, x, y, z))
+        }
+    } else {
+        state
+            .sessions
+            .get(&conn_id)
+            .into_iter()
+            .flat_map(|s| s.known_ground_items.iter().copied())
+            .filter_map(|gid| state.ground_items.get(gid))
+            .filter_map(in_pet_search)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, id, x, y, z)| (id, x, y, z))
+    };
+    let Some((ground_id, gx, gy, gz)) = chosen else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let dist = distance_2d(
+        f64::from(psnap.x),
+        f64::from(psnap.y),
+        f64::from(gx),
+        f64::from(gy),
+    );
+    let dz = (f64::from(psnap.z) - f64::from(gz)).abs();
+    if dist > PET_PICKUP_REACH || dz > PET_PICKUP_MAX_DZ {
+        let imp = super::effects::npc_impairments(state, pet_oid, now_ms);
+        if !can_move(&imp) {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+        let run_spd = state
+            .npc_world
+            .npcs
+            .get(&pet_oid)
+            .map(|n| f64::from(n.template.run_spd).max(1.0) as f32)
+            .unwrap_or(120.0);
+        if let Some(s) = state.npc_world.summons.get_mut(&pet_oid) {
+            s.control_mode = SummonControlMode::Move;
+            s.follow_owner = false;
+        }
+        let _ = state
+            .hot_world
+            .set_destination(pet_oid, gx as f32, gy as f32, gz as f32, run_spd);
+        let pkt = encode_move_to_pawn(
+            pet_oid as i32,
+            ground_id as i32,
+            0,
+            f64_to_i32(f64::from(psnap.x)),
+            f64_to_i32(f64::from(psnap.y)),
+            f64_to_i32(f64::from(psnap.z)),
+        );
+        broadcast_to_npc_viewers(state, pet_oid, Some(char_id as u32), &pkt, outbound);
+        return;
+    }
+    let Some(item_ref) = state.ground_items.get(ground_id) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    if item_ref.pet_data.is_some() || item_ref.amount <= 0 {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let added_mass = item_ref.mass.max(0.0) * (item_ref.amount as f64);
+    if !added_mass.is_finite() || item_ref.amount > i64::from(i32::MAX) {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let can_fit = state.npc_world.summons.get(&pet_oid).is_some_and(|s| {
+        let existing_stack = item_ref.stackable.then(|| {
+            s.pet_inventory
+                .iter()
+                .find(|it| it.self_id == item_ref.self_id && it.enchant == item_ref.enchant)
+        }).flatten();
+        let (slots_ok, stack_ok) = if let Some(existing) = existing_stack {
+            (true, can_pickup_merge_stack(existing.amount, item_ref.amount))
+        } else {
+            (
+                s.pet_inventory.len() < PET_MAX_INVENTORY_SLOTS,
+                can_pickup_merge_stack(0, item_ref.amount),
+            )
+        };
+        let load_ok = f64::from(s.pet_load) + added_mass <= PET_MAX_LOAD;
+        slots_ok && stack_ok && load_ok
+    });
+    if !can_fit {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let Some(taken) = state.ground_items.take(ground_id) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    state.aoi_grid.remove(taken.id);
+    if let Some(s) = state.npc_world.summons.get_mut(&pet_oid) {
+        if taken.stackable {
+            if let Some(existing) = s
+                .pet_inventory
+                .iter_mut()
+                .find(|it| it.self_id == taken.self_id && it.enchant == taken.enchant)
+            {
+                existing.amount = existing
+                    .amount
+                    .checked_add(taken.amount)
+                    .unwrap_or(i64::from(i32::MAX));
+            } else {
+                let next_id = s
+                    .pet_inventory
+                    .iter()
+                    .map(|it| it.id)
+                    .max()
+                    .unwrap_or(0)
+                    .max(i64::from(taken.id))
+                    .saturating_add(1);
+                s.pet_inventory.push(PetInventoryItemRecord {
+                    id: next_id,
+                    self_id: taken.self_id,
+                    name: taken.name.clone(),
+                    amount: taken.amount,
+                    enchant: taken.enchant,
+                    equipped: false,
+                });
+            }
+        } else {
+            let next_id = s
+                .pet_inventory
+                .iter()
+                .map(|it| it.id)
+                .max()
+                .unwrap_or(0)
+                .max(i64::from(taken.id))
+                .saturating_add(1);
+            s.pet_inventory.push(PetInventoryItemRecord {
+                id: next_id,
+                self_id: taken.self_id,
+                name: taken.name.clone(),
+                amount: taken.amount,
+                enchant: taken.enchant,
+                equipped: false,
+            });
+        }
+        s.pet_load = (f64::from(s.pet_load) + added_mass)
+            .round()
+            .clamp(0.0, f64::from(i32::MAX)) as i32;
+    }
+    let pickup_pkt = encode_pickup_item(pet_oid as i32, taken.id as i32, taken.x, taken.y, taken.z);
+    let del_pkt = encode_delete_ob(taken.id as i32);
+    broadcast_to_npc_viewers(state, pet_oid, Some(char_id as u32), &pickup_pkt, outbound);
+    for (&sid, sess) in state.sessions.iter_mut() {
+        if sess.phase == ConnPhase::InWorld && sess.known_ground_items.remove(&taken.id) {
+            if let Some(framed) = sess.frame_outbound(&del_pkt) {
+                outbound.push(OutboundCmd::Send(sid, framed));
+            }
+        }
+    }
+    if let Some(st) = store {
+        persist_pet_state(st, state, pet_oid);
+    }
+    send_pet_item_list(world_data, state, conn_id, pet_oid, outbound);
+    send_summon_status_to_owner(state, pet_oid, now_ms, outbound);
+    let (msg_id, params): (i32, Vec<ConsoleParam<'_>>) = if taken.self_id == 57 {
+        (
+            28,
+            vec![ConsoleParam::Int {
+                kind: 1,
+                value: taken.amount.clamp(0, i64::from(i32::MAX)) as i32,
+            }],
+        )
+    } else if taken.amount > 1 {
+        (
+            29,
+            vec![
+                ConsoleParam::Int {
+                    kind: 3,
+                    value: taken.self_id as i32,
+                },
+                ConsoleParam::Int {
+                    kind: 1,
+                    value: taken.amount.clamp(0, i64::from(i32::MAX)) as i32,
+                },
+            ],
+        )
+    } else {
+        (
+            30,
+            vec![ConsoleParam::Int {
+                kind: 3,
+                value: taken.self_id as i32,
+            }],
+        )
+    };
+    let msg = encode_console_text(msg_id, &params);
+    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+}
+
+/// Dispatches siege summon actions `41` (Wild Cannon `4230`) and `1000` (Siege Hammer `4079`)
+/// through the existing siege door landing validator.
+#[allow(clippy::too_many_arguments)]
+fn handle_servitor_siege_skill(
+    world_data: &LoadedWorldData,
+    store: Option<&Arc<Mutex<WorldStore>>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    owner_char_id: i64,
+    summon_id_opt: Option<u32>,
+    target_id: Option<i64>,
+    skill_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(npc_id) = summon_id_opt else {
+        queue_send(&mut state.sessions, conn_id, &encode_console_text(574, &[]), outbound);
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let Some(target_u32) = target_id.and_then(|id| u32::try_from(id).ok()) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    if !super::siege::is_registered_siege_golem_for_door(state, npc_id, target_u32) {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let Some(st) = store else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let (Some(ssnap), Some(npc_self_id)) = (
+        state.hot_world.get_entity(npc_id),
+        state.npc_world.npcs.get(&npc_id).map(|n| n.template.self_id),
+    ) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    if (ssnap.flags & FLAG_ALIVE) == 0 {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let Some((def, lv)) = world_data
+        .npc_skill_def_and_level(npc_self_id, skill_id)
+        .or_else(|| {
+            world_data
+                .skill_defs
+                .get(&skill_id)
+                .and_then(|d| d.resolve_level_def(1).map(|l| (d, l)))
+        })
+    else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let imp = super::effects::npc_impairments(state, npc_id, now_ms);
+    if !can_cast(&imp, def.spell) {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let consumed_mp = lv.mp.max(0.0);
+    if f64::from(ssnap.mp) < consumed_mp {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let ready_at = state
+        .npc_world
+        .npc_skill_cooldowns
+        .get(&npc_id)
+        .and_then(|m| m.get(&skill_id).copied())
+        .unwrap_or(0);
+    if now_ms < ready_at
+        || super::siege::apply_siege_skill_landing(
+            world_data, st, state, conn_id, skill_id, target_u32, outbound,
+        )
+        .is_err()
+    {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    if consumed_mp > 0.0 {
+        let cur_snap = state.hot_world.get_entity(npc_id).unwrap_or(ssnap);
+        let new_mp = (f64::from(cur_snap.mp) - consumed_mp).max(0.0) as f32;
+        let _ = state.hot_world.set_vitals(
+            npc_id,
+            cur_snap.hp,
+            cur_snap.max_hp,
+            new_mp,
+            cur_snap.max_mp,
+            cur_snap.cp,
+            cur_snap.max_cp,
+        );
+    }
+    let reuse_ms =
+        l2_cold_world_core::fight_loop::npc_skill_reuse_ms(i64::from(lv.reuse.unwrap_or(def.reuse).max(0))).max(0) as u64;
+    state
+        .npc_world
+        .npc_skill_cooldowns
+        .entry(npc_id)
+        .or_default()
+        .insert(skill_id, now_ms.saturating_add(reuse_ms));
+    let pkt = encode_skill_started(
+        npc_id as i32,
+        target_u32 as i32,
+        skill_id as i32,
+        lv.level.max(1),
+        def.hit_time.max(0),
+        i32::try_from(reuse_ms).unwrap_or(i32::MAX),
+        f64_to_i32(f64::from(ssnap.x)),
+        f64_to_i32(f64::from(ssnap.y)),
+        f64_to_i32(f64::from(ssnap.z)),
+    );
+    broadcast_to_npc_viewers(state, npc_id, Some(owner_char_id as u32), &pkt, outbound);
+    send_summon_status_to_owner(state, npc_id, now_ms, outbound);
+}
+
+/// Dispatches self-buff, self-heal, party-buff, and HP-sacrifice servitor actions
+/// (`42, 1004, 1006..=1012, 1015`) using real `LoadedWorldData` skill levels.
+#[allow(clippy::too_many_arguments)]
+fn handle_servitor_support_skill(
+    world_data: &LoadedWorldData,
+    store: Option<&Arc<Mutex<WorldStore>>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    owner_char_id: i64,
+    summon_id_opt: Option<u32>,
+    target_id: Option<i64>,
+    skill_id: u32,
+    kind: ServitorSupportKind,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(npc_id) = summon_id_opt else {
+        queue_send(&mut state.sessions, conn_id, &encode_console_text(574, &[]), outbound);
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let (Some(ssnap), Some(npc_self_id)) = (
+        state.hot_world.get_entity(npc_id),
+        state.npc_world.npcs.get(&npc_id).map(|n| n.template.self_id),
+    ) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    if (ssnap.flags & FLAG_ALIVE) == 0 {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let imp = super::effects::npc_impairments(state, npc_id, now_ms);
+    if !can_cast(&imp, true) {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let Some((def, lv)) = world_data.npc_skill_def_and_level(npc_self_id, skill_id) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let consumed_mp = lv.mp.max(0.0);
+    let consumed_hp = lv.hp.max(0.0);
+    let power = lv.power.max(0.0);
+    let skill_level = lv.level.max(1);
+    let hit_time_ms = def.hit_time.max(0);
+    let raw_reuse_ms = i64::from(lv.reuse.unwrap_or(def.reuse).max(0));
+    let ready_at = state
+        .npc_world
+        .npc_skill_cooldowns
+        .get(&npc_id)
+        .and_then(|m| m.get(&skill_id).copied())
+        .unwrap_or(0);
+    if now_ms < ready_at
+        || f64::from(ssnap.mp) < consumed_mp
+        || (consumed_hp > 0.0 && f64::from(ssnap.hp) <= consumed_hp)
+    {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+
+    let owner_id = owner_char_id as u32;
+    let cast_target_id = match kind {
+        ServitorSupportKind::SelfBuff | ServitorSupportKind::SelfHeal => npc_id,
+        ServitorSupportKind::PartyBuff => owner_id,
+        ServitorSupportKind::SacrificeHeal => {
+            let candidate = target_id
+                .and_then(|id| u32::try_from(id).ok())
+                .unwrap_or(owner_id);
+            let allowed = candidate == owner_id
+                || state
+                    .sim
+                    .parties
+                    .group_for_char(owner_char_id)
+                    .is_some_and(|(_, g)| g.roster.members().contains(&i64::from(candidate)));
+            if !allowed {
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            }
+            candidate
+        }
+    };
+    let Some(tsnap) = state.hot_world.get_entity(cast_target_id) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    if (tsnap.flags & FLAG_ALIVE) == 0 {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let cast_range = f64::from(def.distance).max(400.0);
+    if cast_target_id != npc_id
+        && distance_2d(
+            f64::from(ssnap.x),
+            f64::from(ssnap.y),
+            f64::from(tsnap.x),
+            f64::from(tsnap.y),
+        ) > cast_range
+    {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+
+    if matches!(
+        kind,
+        ServitorSupportKind::SelfHeal | ServitorSupportKind::SacrificeHeal
+    ) {
+        let target_can_change_hp =
+            if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast_target_id)) {
+                state
+                    .sessions
+                    .get(&tconn)
+                    .is_none_or(|s| can_change_hp(&super::effects::player_impairments(s, now_ms)))
+            } else {
+                can_change_hp(&super::effects::npc_impairments(state, cast_target_id, now_ms))
+            };
+        if !target_can_change_hp {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+    }
+
+    let new_shp = (f64::from(ssnap.hp) - consumed_hp).max(1.0) as f32;
+    let new_smp = (f64::from(ssnap.mp) - consumed_mp).max(0.0) as f32;
+    let _ = state.hot_world.set_vitals(
+        npc_id,
+        new_shp,
+        ssnap.max_hp,
+        new_smp,
+        ssnap.max_mp,
+        ssnap.cp,
+        ssnap.max_cp,
+    );
+    let reuse_ms = l2_cold_world_core::fight_loop::npc_skill_reuse_ms(raw_reuse_ms).max(0) as u64;
+    state
+        .npc_world
+        .npc_skill_cooldowns
+        .entry(npc_id)
+        .or_default()
+        .insert(skill_id, now_ms.saturating_add(reuse_ms));
+
+    let pkt = encode_skill_started(
+        npc_id as i32,
+        cast_target_id as i32,
+        skill_id as i32,
+        skill_level,
+        hit_time_ms,
+        i32::try_from(reuse_ms).unwrap_or(i32::MAX),
+        f64_to_i32(f64::from(ssnap.x)),
+        f64_to_i32(f64::from(ssnap.y)),
+        f64_to_i32(f64::from(ssnap.z)),
+    );
+    broadcast_to_npc_viewers(state, npc_id, Some(owner_id), &pkt, outbound);
+
+    match kind {
+        ServitorSupportKind::SelfHeal | ServitorSupportKind::SacrificeHeal => {
+            let cur_snap = state.hot_world.get_entity(cast_target_id).unwrap_or(tsnap);
+            let add_hp = calc_heal_amount(power, false, false).max(power);
+            let next_hp = calc_heal_clamped(f64::from(cur_snap.hp), f64::from(cur_snap.max_hp), add_hp) as f32;
+            let hp_changed = (next_hp - cur_snap.hp).abs() > f32::EPSILON;
+            let _ = state.hot_world.set_vitals(
+                cast_target_id,
+                next_hp,
+                cur_snap.max_hp,
+                cur_snap.mp,
+                cur_snap.max_mp,
+                cur_snap.cp,
+                cur_snap.max_cp,
+            );
+            if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast_target_id)) {
+                let su = encode_status_update(cast_target_id as i32, &[9], &[f64::from(next_hp)]);
+                queue_send(&mut state.sessions, tconn, &su, outbound);
+                if hp_changed {
+                    if let Some(st) = store {
+                        super::items::refresh_player_conditional_stats_after_hp_change(
+                            world_data,
+                            st,
+                            state,
+                            tconn,
+                            super::items::HpRefreshChange {
+                                old_hp: f64::from(cur_snap.hp),
+                                new_hp: f64::from(next_hp),
+                                send_status_update: false,
+                            },
+                            outbound,
+                        );
+                    }
+                }
+            }
+        }
+        ServitorSupportKind::SelfBuff => {
+            if let Some(st) = store {
+                let show_monster_level = state.npc_world.show_monster_level;
+                let _ = super::effects::apply_skill_effect_to_target(
+                    world_data,
+                    st,
+                    state,
+                    npc_id,
+                    npc_id,
+                    skill_id,
+                    skill_level,
+                    now_ms,
+                    show_monster_level,
+                    outbound,
+                );
+            }
+        }
+        ServitorSupportKind::PartyBuff => {
+            if let Some(st) = store {
+                let show_monster_level = state.npc_world.show_monster_level;
+                let targets: Vec<u32> = state
+                    .sim
+                    .parties
+                    .group_for_char(owner_char_id)
+                    .map(|(_, g)| {
+                        g.roster
+                            .members()
+                            .iter()
+                            .map(|&cid| cid as u32)
+                            .collect()
+                    })
+                    .unwrap_or_else(|| vec![owner_id]);
+                for tid in targets {
+                    let Some(msnap) = state.hot_world.get_entity(tid) else {
+                        continue;
+                    };
+                    if (msnap.flags & FLAG_ALIVE) == 0
+                        || distance_2d(
+                            f64::from(ssnap.x),
+                            f64::from(ssnap.y),
+                            f64::from(msnap.x),
+                            f64::from(msnap.y),
+                        ) > cast_range
+                    {
+                        continue;
+                    }
+                    let _ = super::effects::apply_skill_effect_to_target(
+                        world_data,
+                        st,
+                        state,
+                        npc_id,
+                        tid,
+                        skill_id,
+                        skill_level,
+                        now_ms,
+                        show_monster_level,
+                        outbound,
+                    );
+                }
+            }
+        }
+    }
+    send_summon_status_to_owner(state, npc_id, now_ms, outbound);
 }
 
 /// Dispatches servitor action `0x2d` (Master Recharge, skill `4025`) to restore
@@ -3721,13 +4733,16 @@ fn handle_servitor_offensive_skill(
         return;
     }
     let is_summon_target = state.npc_world.summons.contains_key(&target_u32);
+    let target_is_door = super::siege::is_castle_door_id(state, target_u32);
     if (!is_summon_target
+        && !target_is_door
         && state
             .npc_world
             .npcs
             .get(&target_u32)
             .is_some_and(|t| !t.template.is_attackable()))
-        || super::siege::is_castle_door_id(state, target_u32)
+        || (target_is_door
+            && !super::siege::is_registered_siege_golem_for_door(state, npc_id, target_u32))
     {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3828,7 +4843,8 @@ fn handle_servitor_offensive_skill(
         def.spell,
         f64::from(def.distance),
     );
-    let is_magic_skill = def.spell;
+    let is_magic_skill = sem.is_magic.unwrap_or(def.spell);
+    let uses_magic_formula = sem.uses_magic_formula_effective(def.spell);
     let imp = super::effects::npc_impairments(state, npc_id, now_ms);
     if !can_cast(&imp, is_magic_skill) {
         let fail = encode_action_failed();
@@ -3840,12 +4856,17 @@ fn handle_servitor_offensive_skill(
     let skill_level = lv.level.max(1);
     let hit_time_ms = f64::from(def.hit_time.max(0));
     let raw_reuse_ms = f64::from(lv.reuse.unwrap_or(def.reuse).max(0));
-    let cast_range = if def.distance > 0 {
-        f64::from(def.distance)
-    } else {
-        sem.cast_range.unwrap_or(40.0)
-    }
-    .max(40.0);
+    let cast_range = sem
+        .cast_range
+        .filter(|&v| v > 0.0)
+        .unwrap_or_else(|| {
+            if def.distance > 0 {
+                f64::from(def.distance)
+            } else {
+                40.0
+            }
+        })
+        .max(40.0);
     if world_data
         .zones
         .is_in_peace_zone(f64::from(ssnap.x), f64::from(ssnap.y), Some(ssnap.z.round() as i32))
@@ -3917,9 +4938,6 @@ fn handle_servitor_offensive_skill(
             f64_to_i32(f64::from(ssnap.x)),
             f64_to_i32(f64::from(ssnap.y)),
             f64_to_i32(f64::from(ssnap.z)),
-            f64_to_i32(f64::from(tsnap.x)),
-            f64_to_i32(f64::from(tsnap.y)),
-            f64_to_i32(f64::from(tsnap.z)),
         );
         broadcast_to_npc_viewers(state, npc_id, Some(owner_char_id as u32), &pkt, outbound);
         return;
@@ -3954,7 +4972,7 @@ fn handle_servitor_offensive_skill(
         .get(&npc_id)
         .map(|n| (n.template.p_atk, n.template.p_atk_rnd, n.template.m_atk))
         .unwrap_or((1.0, 0.0, 1.0));
-    let dmg = if is_magic_skill {
+    let dmg = if uses_magic_formula {
         let m_atk = (npc_m_atk * hungry_mul).max(1.0);
         let target_m_def = state
             .npc_world
@@ -4017,7 +5035,7 @@ fn handle_servitor_offensive_skill(
             dmg_i32,
             now_ms,
             false,
-            is_magic_skill,
+            uses_magic_formula,
             outbound,
         )
     } else {
@@ -4162,6 +5180,27 @@ pub(super) fn tick_summons(
             continue;
         }
 
+        // C4 pet timer: recall persistent pet after 60s with offline owner.
+        if is_pet {
+            let owner_online = state.char_to_conn.contains_key(&owner_char_id);
+            let recall_offline = if owner_online {
+                if let Some(s) = state.npc_world.summons.get_mut(&npc_id) {
+                    s.owner_offline_since_ms = None;
+                }
+                false
+            } else if let Some(s) = state.npc_world.summons.get_mut(&npc_id) {
+                let since = *s.owner_offline_since_ms.get_or_insert(now_ms);
+                now_ms.saturating_sub(since) >= PET_OFFLINE_OWNER_RECALL_MS
+            } else {
+                false
+            };
+            if recall_offline {
+                persist_pet_state(store, state, npc_id);
+                unsummon_by_id_with_store(state, npc_id, Some(store), outbound);
+                continue;
+            }
+        }
+
         if let Some(snap) = state.hot_world.get_entity(npc_id) {
             if (snap.flags & FLAG_MOVING) != 0 {
                 state
@@ -4228,9 +5267,13 @@ pub(super) fn tick_summons(
         if is_pet && now_ms >= next_feed_tick {
             let mut starved_control: Option<(i64, u64)> = None;
             let mut autofeed_candidate: Option<(i64, u64, i64, u32)> = None;
+            let mut emit_hungry_msg = false;
+            let mut emit_not_hungry_msg = false;
             let mut emit_starving_warning = false;
             let mut walk_run_change: Option<bool> = None;
             let mut persist_and_publish = false;
+            let warn_delay_ms =
+                PET_STARVATION_WARN_MS.min(starvation_grace_ms.saturating_mul(4) / 5);
             let owner_conn_opt = state.char_to_conn.get(&owner_char_id).copied();
             let owner_in_combat = owner_conn_opt
                 .and_then(|oc| state.sessions.get(&oc))
@@ -4292,19 +5335,49 @@ pub(super) fn tick_summons(
                         if was_running != want_run {
                             walk_run_change = Some(want_run);
                         }
+                        let max_fed = s.pet_max_fed.max(1);
+                        let below_1pct = i64::from(s.pet_fed).saturating_mul(100) < i64::from(max_fed);
+                        let above_10pct = i64::from(s.pet_fed).saturating_mul(10) > i64::from(max_fed);
+                        if above_10pct {
+                            if s.hungry_warning_active {
+                                emit_not_hungry_msg = true;
+                            }
+                            s.hungry_warning_active = false;
+                            s.starving_since_ms = None;
+                            s.starving_warning_sent = false;
+                        } else if below_1pct && !s.hungry_warning_active {
+                            s.hungry_warning_active = true;
+                            emit_hungry_msg = true;
+                        }
                         if s.pet_fed == 0 {
                             if let Some(since) = s.starving_since_ms {
-                                if now_ms.saturating_sub(since) >= starvation_grace_ms {
-                                    if let (Some(cid), Some(oc)) = (control_item_opt, owner_conn_opt) {
-                                        starved_control = Some((cid, oc));
+                                let elapsed = now_ms.saturating_sub(since);
+                                match evaluate_pet_hunger_lifecycle_with_delays(
+                                    i64::from(s.pet_fed),
+                                    Some(elapsed),
+                                    s.starving_warning_sent,
+                                    None,
+                                    warn_delay_ms,
+                                    starvation_grace_ms,
+                                ) {
+                                    PetHungerAction::DeleteStarved => {
+                                        if let (Some(cid), Some(oc)) = (control_item_opt, owner_conn_opt) {
+                                            starved_control = Some((cid, oc));
+                                        }
                                     }
+                                    PetHungerAction::WarnStarving => {
+                                        s.starving_warning_sent = true;
+                                        emit_starving_warning = true;
+                                    }
+                                    PetHungerAction::None | PetHungerAction::RecallOfflineOwner => {}
                                 }
                             } else {
                                 s.starving_since_ms = Some(now_ms);
-                                emit_starving_warning = true;
+                                s.starving_warning_sent = false;
                             }
                         } else {
                             s.starving_since_ms = None;
+                            s.starving_warning_sent = false;
                         }
                         persist_and_publish = true;
                     }
@@ -4314,6 +5387,18 @@ pub(super) fn tick_summons(
                         }
                         let pkt = encode_walk_and_run(npc_id as i32, i32::from(want_run));
                         broadcast_to_npc_viewers(state, npc_id, None, &pkt, outbound);
+                    }
+                    if emit_hungry_msg {
+                        if let Some(oc) = owner_conn_opt {
+                            let msg = encode_console_text(SYSMSG_PET_HUNGRY, &[]);
+                            queue_send(&mut state.sessions, oc, &msg, outbound);
+                        }
+                    }
+                    if emit_not_hungry_msg {
+                        if let Some(oc) = owner_conn_opt {
+                            let msg = encode_console_text(SYSMSG_PET_NOT_HUNGRY, &[]);
+                            queue_send(&mut state.sessions, oc, &msg, outbound);
+                        }
                     }
                     if emit_starving_warning {
                         if let Some(oc) = owner_conn_opt {
@@ -4366,10 +5451,27 @@ pub(super) fn tick_summons(
                 start_follow_owner(state, npc_id, now_ms, outbound);
                 continue;
             };
-            let target_alive = state
-                .hot_world
-                .get_entity(target_id)
-                .is_some_and(|e| (e.flags & FLAG_ALIVE) != 0 && e.hp > 0.0);
+            let target_is_door = super::siege::is_castle_door_id(state, target_id);
+            let door_info = target_is_door
+                .then(|| super::siege::door_attack_target(state, target_id))
+                .flatten();
+            let target_alive = if let Some((attackable, dead, ..)) = door_info {
+                if !super::siege::siege_golem_registration_valid(state, npc_id) {
+                    super::siege::unregister_siege_golem(state, npc_id);
+                    false
+                } else {
+                    attackable
+                        && !dead
+                        && super::siege::is_registered_siege_golem_for_door(
+                            state, npc_id, target_id,
+                        )
+                }
+            } else {
+                state
+                    .hot_world
+                    .get_entity(target_id)
+                    .is_some_and(|e| (e.flags & FLAG_ALIVE) != 0 && e.hp > 0.0)
+            };
             if !target_alive {
                 if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
                     n.state_attack = false;
@@ -4377,9 +5479,15 @@ pub(super) fn tick_summons(
                 start_follow_owner(state, npc_id, now_ms, outbound);
                 continue;
             }
-            let (Some(ssnap), Some(tsnap), Some(npc)) = (
+            let (Some(ssnap), Some((tx, ty, tz, door_radius)), Some(npc)) = (
                 state.hot_world.get_entity(npc_id),
-                state.hot_world.get_entity(target_id),
+                if let Some((_, _, rad, dx, dy, dz)) = door_info {
+                    Some((dx, dy, dz, Some(rad)))
+                } else {
+                    state.hot_world.get_entity(target_id).map(|ts| {
+                        (f64::from(ts.x), f64::from(ts.y), f64::from(ts.z), None)
+                    })
+                },
                 state.npc_world.npcs.get(&npc_id),
             ) else {
                 continue;
@@ -4400,11 +5508,12 @@ pub(super) fn tick_summons(
                 f64::from(ssnap.x),
                 f64::from(ssnap.y),
                 Some(ssnap.z.round() as i32),
-            ) || world_data.zones.is_in_peace_zone(
-                f64::from(tsnap.x),
-                f64::from(tsnap.y),
-                Some(tsnap.z.round() as i32),
-            );
+            ) || (!target_is_door
+                && world_data.zones.is_in_peace_zone(
+                    tx,
+                    ty,
+                    Some(tz.round() as i32),
+                ));
             let interaction_blocked = !super::arena::check_arena_interaction(
                 state,
                 owner_id,
@@ -4430,11 +5539,14 @@ pub(super) fn tick_summons(
             }
             let imp = super::effects::npc_impairments(state, npc_id, now_ms);
             let atk_radius = f64::from(npc.template.atk_radius.max(40));
-            let target_radius = state
-                .npc_world
-                .npcs
-                .get(&target_id)
-                .map(|t| t.template.radius.max(0.0))
+            let target_radius = door_radius
+                .or_else(|| {
+                    state
+                        .npc_world
+                        .npcs
+                        .get(&target_id)
+                        .map(|t| t.template.radius.max(0.0))
+                })
                 .or_else(|| {
                     state
                         .char_to_conn
@@ -4446,8 +5558,8 @@ pub(super) fn tick_summons(
             let dist = distance_2d(
                 f64::from(ssnap.x),
                 f64::from(ssnap.y),
-                f64::from(tsnap.x),
-                f64::from(tsnap.y),
+                tx,
+                ty,
             );
             let hungry_mul = if state.npc_world.summons.get(&npc_id).is_some_and(is_pet_hungry) {
                 0.5
@@ -4467,9 +5579,9 @@ pub(super) fn tick_summons(
                         f64::from(ssnap.x),
                         f64::from(ssnap.y),
                         f64::from(ssnap.z),
-                        f64::from(tsnap.x),
-                        f64::from(tsnap.y),
-                        f64::from(tsnap.z),
+                        tx,
+                        ty,
+                        tz,
                         atk_radius,
                         false,
                     );
@@ -4483,9 +5595,6 @@ pub(super) fn tick_summons(
                         f64_to_i32(f64::from(ssnap.x)),
                         f64_to_i32(f64::from(ssnap.y)),
                         f64_to_i32(f64::from(ssnap.z)),
-                        f64_to_i32(f64::from(tsnap.x)),
-                        f64_to_i32(f64::from(tsnap.y)),
-                        f64_to_i32(f64::from(tsnap.z)),
                     );
                     broadcast_to_npc_viewers(state, npc_id, Some(owner_id), &pkt, outbound);
                 }
@@ -4540,19 +5649,25 @@ pub(super) fn tick_summons(
                 false,
             ) * hungry_mul)
                 .max(1.0);
-            let target_p_def = state
-                .npc_world
-                .npcs
-                .get(&target_id)
-                .map(|t| t.template.p_def)
-                .or_else(|| {
-                    state
-                        .char_to_conn
-                        .get(&i64::from(target_id))
-                        .and_then(|tc| state.sessions.get(tc))
-                        .and_then(|s| s.actor.as_ref().map(|a| a.combat.p_def))
-                })
-                .unwrap_or(50.0);
+            let target_p_def = if target_is_door {
+                super::siege::door_p_def(state, target_id)
+                    .map(f64::from)
+                    .unwrap_or(50.0)
+            } else {
+                state
+                    .npc_world
+                    .npcs
+                    .get(&target_id)
+                    .map(|t| t.template.p_def)
+                    .or_else(|| {
+                        state
+                            .char_to_conn
+                            .get(&i64::from(target_id))
+                            .and_then(|tc| state.sessions.get(tc))
+                            .and_then(|s| s.actor.as_ref().map(|a| a.combat.p_def))
+                    })
+                    .unwrap_or(50.0)
+            };
             let dmg = calc_melee_damage(
                 p_atk,
                 base_p_atk_rnd,
@@ -4713,9 +5828,6 @@ pub(super) fn tick_summons(
                 f64_to_i32(f64::from(ssnap.x)),
                 f64_to_i32(f64::from(ssnap.y)),
                 f64_to_i32(f64::from(ssnap.z)),
-                f64_to_i32(f64::from(osnap.x)),
-                f64_to_i32(f64::from(osnap.y)),
-                f64_to_i32(f64::from(osnap.z)),
             );
             broadcast_to_npc_viewers(state, npc_id, None, &move_pkt, outbound);
         }
@@ -5275,7 +6387,7 @@ fn apply_cubic_npc_debuff(
     cubic_id: i16,
     skill_id: i32,
     level: i32,
-    m_atk: f64,
+    cubic_power: f64,
     base_land_rate: f64,
     buff_ms: u64,
     target_npc_id: u32,
@@ -5285,11 +6397,20 @@ fn apply_cubic_npc_debuff(
     if buff_ms == 0 {
         return;
     }
-    let Some((target_level, target_m_def, is_alive)) = state
+    let Some((target_level, target_m_def, base_con, base_men, base_wit, is_alive)) = state
         .npc_world
         .npcs
         .get(&target_npc_id)
-        .map(|n| (n.template.level, n.template.m_def, !n.dead))
+        .map(|n| {
+            (
+                n.template.level,
+                n.template.m_def,
+                n.template.base_con,
+                n.template.base_men,
+                n.template.base_wit,
+                !n.dead,
+            )
+        })
     else {
         return;
     };
@@ -5301,12 +6422,18 @@ fn apply_cubic_npc_debuff(
     {
         return;
     }
-    // Roll C4 debuff land rate against target NPC M.Def and level.
+    // Roll C4 debuff land rate using the cubic skill's save stat (MEN/WIT/CON).
+    let (resist_stat, target_stat) = match cubic_id {
+        4 => (l2_c4_rules_core::STAT_MEN, base_men),
+        5 | 6 | 7 => (l2_c4_rules_core::STAT_WIT, base_wit),
+        8 => (l2_c4_rules_core::STAT_CON, base_con),
+        _ => (l2_c4_rules_core::STAT_NONE, 20),
+    };
     let eff_m_def = target_m_def.max(1.0);
     let land_chance = l2_c4_rules_core::calc_skill_effect_success_rate(
         base_land_rate.clamp(1.0, 100.0),
         true,
-        m_atk.max(1.0),
+        cubic_power.max(1.0),
         eff_m_def,
         false,
         false,
@@ -5316,44 +6443,82 @@ fn apply_cubic_npc_debuff(
         f64::from(target_level),
         1.0,
         1.0,
-        l2_c4_rules_core::STAT_NONE,
-        20,
+        resist_stat,
+        target_stat,
     );
     let roll = state.npc_world.rng.next_f64() * 100.0;
     if !(land_chance > 0.0 && roll < land_chance) {
         return;
     }
+    const CUBIC_P_ATK_DOWN_STATS: &[(&str, f64)] = &[("pAtkMul", 0.77)];
+    const CUBIC_P_DEF_DOWN_STATS: &[(&str, f64)] = &[("pDefMul", 0.77)];
+    const CUBIC_ATK_SPD_DOWN_STATS: &[(&str, f64)] = &[("pAtkSpdMul", 0.77)];
+    const CUBIC_BLOCK_ACT_BOOLS: &[(&str, bool)] = &[("stunned", true)];
     let (key, name, stats, bool_stats, dot) = match cubic_id {
-        4 => (
-            "poison",
-            "Poison",
-            vec![],
-            vec![],
-            Some(l2_hot_combat_core::effects::PeriodicTick {
-                interval_ms: 3_000,
-                remaining: u32::try_from((buff_ms / 3_000).max(1)).unwrap_or(u32::MAX),
-                amount: 12.0 + f64::from(level.max(1)) * 4.0,
-                next_at_ms: now_ms.saturating_add(3_000),
-            }),
-        ),
+        4 => {
+            let dot_spec = l2_skills_core::skill_rules::resolve_rule(
+                skill_id, level, "Poison", 0.0, 0.0, true, 0.0,
+            )
+            .dot;
+            let (interval_ms, remaining, amount) = if let Some(d) = dot_spec {
+                let iv = u64::try_from(d.interval_ms.max(1000)).unwrap_or(3_000);
+                let idx = usize::try_from(level.max(1).saturating_sub(1)).unwrap_or(0);
+                let amt = d
+                    .amount_by_level
+                    .get(idx)
+                    .or_else(|| d.amount_by_level.last())
+                    .copied()
+                    .or(d.amount)
+                    .unwrap_or(31.0);
+                let cnt = u32::try_from(d.count.max(1)).unwrap_or(10);
+                (iv, cnt, amt)
+            } else {
+                (
+                    3_000,
+                    u32::try_from((buff_ms / 3_000).max(1)).unwrap_or(u32::MAX),
+                    31.0,
+                )
+            };
+            (
+                "poison",
+                "Poison",
+                vec![],
+                vec![],
+                Some(l2_hot_combat_core::effects::PeriodicTick {
+                    interval_ms,
+                    remaining,
+                    amount,
+                    next_at_ms: now_ms.saturating_add(interval_ms),
+                }),
+            )
+        }
         5 if skill_id == 4053 => (
             "p_atk_down",
             "Decrease P. Atk.",
-            vec![("pAtkMul".to_string(), 0.77)],
+            CUBIC_P_ATK_DOWN_STATS
+                .iter()
+                .map(|&(k, v)| (k.to_string(), v))
+                .collect(),
             vec![],
             None,
         ),
         5 if skill_id == 4054 => (
             "p_def_down",
             "Decrease P. Def.",
-            vec![("pDefMul".to_string(), 0.77)],
+            CUBIC_P_DEF_DOWN_STATS
+                .iter()
+                .map(|&(k, v)| (k.to_string(), v))
+                .collect(),
             vec![],
             None,
         ),
         5 => (
             "atk_spd_down",
             "Decrease Atk. Spd.",
-            vec![("pAtkSpdMul".to_string(), 0.77)],
+            CUBIC_ATK_SPD_DOWN_STATS
+                .iter()
+                .map(|&(k, v)| (k.to_string(), v))
+                .collect(),
             vec![],
             None,
         ),
@@ -5364,23 +6529,51 @@ fn apply_cubic_npc_debuff(
             vec![("immobile".to_string(), true)],
             None,
         ),
-        7 => (
-            "dot",
-            "Icy Air",
-            vec![],
-            vec![],
-            Some(l2_hot_combat_core::effects::PeriodicTick {
-                interval_ms: 3_000,
-                remaining: u32::try_from((buff_ms / 3_000).max(1)).unwrap_or(u32::MAX),
-                amount: 15.0 + f64::from(level.max(1)) * 5.0,
-                next_at_ms: now_ms.saturating_add(3_000),
-            }),
-        ),
+        7 => {
+            let dot_spec = l2_skills_core::skill_rules::resolve_rule(
+                skill_id, level, "Icy Air", 0.0, 0.0, true, 0.0,
+            )
+            .dot;
+            let (interval_ms, remaining, amount) = if let Some(d) = dot_spec {
+                let iv = u64::try_from(d.interval_ms.max(1000)).unwrap_or(1_000);
+                let idx = usize::try_from(level.max(1).saturating_sub(1)).unwrap_or(0);
+                let amt = d
+                    .amount_by_level
+                    .get(idx)
+                    .or_else(|| d.amount_by_level.last())
+                    .copied()
+                    .or(d.amount)
+                    .unwrap_or(77.0);
+                let cnt = u32::try_from(d.count.max(1)).unwrap_or(15);
+                (iv, cnt, amt)
+            } else {
+                (
+                    1_000,
+                    u32::try_from((buff_ms / 1_000).max(1)).unwrap_or(u32::MAX),
+                    77.0,
+                )
+            };
+            (
+                "dot",
+                "Icy Air",
+                vec![],
+                vec![],
+                Some(l2_hot_combat_core::effects::PeriodicTick {
+                    interval_ms,
+                    remaining,
+                    amount,
+                    next_at_ms: now_ms.saturating_add(interval_ms),
+                }),
+            )
+        }
         8 => (
             "stun",
             "Shock",
             vec![],
-            vec![("stunned".to_string(), true)],
+            CUBIC_BLOCK_ACT_BOOLS
+                .iter()
+                .map(|&(k, v)| (k.to_string(), v))
+                .collect(),
             None,
         ),
         _ => return,
@@ -5477,7 +6670,12 @@ fn try_fire_life_cubic(
     if !candidates.contains(&owner_char_id) {
         candidates.push(owner_char_id);
     }
-    let mut best: Option<(u32, f32, f32, f32, f32, f32, f32, f64)> = None;
+    // C4 Life Cubic two-most-injured party member rule: select the lowest two
+    // HP ratios among eligible alive party members in range, compute their
+    // combined `(hp1 + hp2) / (max_hp1 + max_hp2)` ratio (for a single member,
+    // second slot falls back to the first), and gate against <= 0.90/0.60/0.30.
+    let mut best1: Option<(u32, f32, f32, f32, f32, f32, f32, f64)> = None;
+    let mut best2: Option<(f32, f32, f64)> = None;
     for cid in candidates {
         if !state.char_to_conn.contains_key(&cid) {
             continue;
@@ -5497,14 +6695,21 @@ fn try_fire_life_cubic(
             continue;
         }
         let ratio = f64::from(snap.hp) / f64::from(snap.max_hp);
-        if best.is_none_or(|b| ratio < b.7) {
-            best = Some((eid, snap.hp, snap.max_hp, snap.mp, snap.max_mp, snap.cp, snap.max_cp, ratio));
+        if best1.is_none_or(|b| ratio < b.7) {
+            if let Some(prev) = best1 {
+                best2 = Some((prev.1, prev.2, prev.7));
+            }
+            best1 = Some((eid, snap.hp, snap.max_hp, snap.mp, snap.max_mp, snap.cp, snap.max_cp, ratio));
+        } else if best2.is_none_or(|b| ratio < b.2) {
+            best2 = Some((snap.hp, snap.max_hp, ratio));
         }
     }
-    let Some((target_id, hp, max_hp, mp, max_mp, cp, max_cp, hp_ratio)) = best else {
+    let Some((target_id, hp, max_hp, mp, max_mp, cp, max_cp, _hp_ratio)) = best1 else {
         return;
     };
-    let chance = l2_hot_combat_core::life_cubic_heal_chance_pct(hp_ratio);
+    let (hp2, max_hp2) = best2.map_or((hp, max_hp), |b| (b.0, b.1));
+    let combined_ratio = (f64::from(hp) + f64::from(hp2)) / (f64::from(max_hp) + f64::from(max_hp2));
+    let chance = l2_hot_combat_core::life_cubic_pair_heal_chance_pct(combined_ratio);
     if chance == 0 {
         return;
     }
@@ -5650,6 +6855,11 @@ pub(super) fn tick_cubics(
                 continue;
             };
             if (tsnap.flags & FLAG_ALIVE) == 0
+                || !l2_hot_combat_core::cubic_target_hp_eligible(
+                    cubic_id,
+                    f64::from(tsnap.hp),
+                    f64::from(tsnap.max_hp),
+                )
                 || dist_3d_sq(owner_snap.x, owner_snap.y, owner_snap.z, tsnap.x, tsnap.y, tsnap.z)
                     > CUBIC_ACTION_RANGE_SQ
             {
@@ -5720,7 +6930,25 @@ pub(super) fn tick_cubics(
                             .filter(|s| (s.flags & FLAG_ALIVE) != 0)
                         {
                             let old_hp = f64::from(osnap.hp);
-                            let heal = (f64::from(dealt) * 0.8).round();
+                            // C4 Vampiric Cubic (4050) drains 40% of magic damage dealt.
+                            let drain_ratio = {
+                                let part = l2_skills_core::skill_rules::resolve_rule(
+                                    spec.action_skill_id,
+                                    skill_level,
+                                    "Cubic Drain",
+                                    eff_power,
+                                    0.0,
+                                    true,
+                                    0.0,
+                                )
+                                .absorb_part;
+                                if part > 0.0 {
+                                    part
+                                } else {
+                                    0.4
+                                }
+                            };
+                            let heal = (f64::from(dealt) * drain_ratio).round();
                             let new_hp = (old_hp + heal).min(f64::from(osnap.max_hp));
                             let _ = state.hot_world.set_vitals(
                                 owner_id,
@@ -5755,14 +6983,28 @@ pub(super) fn tick_cubics(
                 4 | 5 | 6 | 7 | 8 => {
                     // C4 Poison (4052), Icy Air (4165), Phantom (4053-4055), Binding (4164),
                     // and Spark (4166) apply resisted debuffs/DoTs without raw instant nukes.
-                    let base_land = if cubic_id == 7 { 80.0 } else { eff_power };
+                    let base_land = if cubic_id == 7 {
+                        l2_skills_core::skill_rules::resolve_rule(
+                            spec.action_skill_id,
+                            skill_level,
+                            "Icy Air",
+                            0.0,
+                            0.0,
+                            true,
+                            0.0,
+                        )
+                        .base_land_rate
+                        .unwrap_or(70.0)
+                    } else {
+                        eff_power
+                    };
                     apply_cubic_npc_debuff(
                         state,
                         owner_id,
                         cubic_id,
                         spec.action_skill_id,
                         skill_level,
-                        m_atk,
+                        eff_power,
                         base_land,
                         spec.buff_duration_ms,
                         target_npc_id,
@@ -5826,7 +7068,7 @@ mod tests {
                 atk_radius: 40,
                 walk_spd: 80,
                 run_spd: 120,
-                max_hp: 399.522109826547,
+                max_hp: 978.0,
                 max_mp: 218.52,
                 rev_hp: 3.5,
                 rev_mp: 1.5,
@@ -5844,6 +7086,7 @@ mod tests {
                 race: String::new(),
                 undead: false,
                 passive_damage_modifiers: Default::default(),
+                passive_abnormal_mods: Default::default(),
             },
             NpcSpawnArea {
                 self_id: "summon_12006".to_string(),
@@ -6653,6 +7896,7 @@ mod tests {
             race: "animal".to_string(),
             undead: false,
             passive_damage_modifiers: l2_hot_combat_core::DamageModifierStats::default(),
+            passive_abnormal_mods: Default::default(),
         });
         state.npc_world.npcs.insert(
             npc_id,
@@ -7271,6 +8515,9 @@ mod tests {
         };
         out.clear();
         tick_combat(&world_data, &store, &mut state, end_at + 1, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0xed), "ConfirmDlg (0xed) emitted for 2179");
+        out.clear();
+        super::super::skills::on_dlg_answer(&world_data, &store, &mut state, 1, 1510, 1, player_id as i32, &mut out);
         assert!(!state.npc_world.npcs.get(&wolf_id).unwrap().dead);
         assert!(!state.npc_world.summons.get(&wolf_id).unwrap().pet_dead);
         let revived_rec = store.lock().unwrap().load_pet_data(collar).unwrap().unwrap();
@@ -7475,6 +8722,9 @@ mod tests {
         }
         out.clear();
         tick_combat(&world_data, &store, &mut state, end_at + 1, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0xed), "ConfirmDlg emitted for 2179");
+        out.clear();
+        super::super::skills::on_dlg_answer(&world_data, &store, &mut state, 1, 1510, 1, player_id as i32, &mut out);
         let revive_pkts = packets_of(&out);
         let ops: Vec<u8> = revive_pkts.iter().map(|p| p[0]).collect();
         assert!(revive_pkts.iter().any(|p| p[0] == 0x07), "Revive emitted; got ops {ops:?}");
@@ -7575,6 +8825,9 @@ mod tests {
             .expect("2179 active cast")
             .land_at_ms;
         tick_combat(&world_data, &store, &mut state, land_at + 1, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0xed), "ConfirmDlg emitted for 2179");
+        out.clear();
+        super::super::skills::on_dlg_answer(&world_data, &store, &mut state, 1, 1510, 1, player_id as i32, &mut out);
         assert!(!state.npc_world.npcs.get(&wolf_id).unwrap().dead);
         assert!(!state.npc_world.active_decay_at.contains_key(&wolf_id));
 
@@ -7877,6 +9130,9 @@ mod tests {
         }
         out.clear();
         tick_combat(&world_data, &store2, &mut state, end_at2 + 1, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0xed), "ConfirmDlg emitted for 2179");
+        out.clear();
+        super::super::skills::on_dlg_answer(&world_data, &store2, &mut state, 1, 1510, 1, player_id as i32, &mut out);
         let revived = store2.lock().unwrap().load_pet_data(collar).unwrap().unwrap();
         assert!(!revived.dead);
         assert_eq!(revived.lost_exp, 0);
@@ -9194,10 +10450,11 @@ mod tests {
             .npc_templates
             .keys()
             .copied()
-            .find(|&id| {
+            .filter(|&id| {
                 wd.npc_skill_def_and_level(id, 4261)
                     .is_some_and(|(def, _)| def.spell)
             })
+            .min()
             .expect("real servitor template binding magic skill 4261");
         assert!(
             wd.npc_skill_def_and_level(13179, 4709)
@@ -9371,6 +10628,13 @@ mod tests {
             p1_id, 1334, SummonControlMode::Follow, true, 1_000_000, 1_000_000, 0, 0, 0, 0, 0, 0, 0, 0,
         ));
         state.npc_world.owner_to_summon.insert(p1_id, cm_oid);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: p2_id as u32, flags: FLAG_ALIVE,
+            hp: 5000.0, max_hp: 5000.0, mp: 1000.0, max_mp: 1000.0, cp: 0.0, max_cp: 0.0,
+            hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 10_050.0, y: 10_000.0, z: -3000.0, move_speed: 120.0,
+            aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
         let hp_p2_before = state.hot_world.get_entity(p2_id as u32).unwrap().hp;
         state.sessions.get_mut(&1).unwrap().target_id = Some(p2_id as i32);
         state.npc_world.npc_effects.insert(cm_oid, mk_mute("physicalMute"));
@@ -10099,5 +11363,959 @@ mod tests {
             matches!((atk_idx, su_idx, die_idx), (Some(a), Some(su), Some(d)) if a < su && su < d),
             "killing pet swing must emit 0x05 < 0x0e < 0x06 (got atk={atk_idx:?}, su={su_idx:?}, die={die_idx:?})"
         );
+    }
+
+    #[test]
+    fn cubic_c4_rates_and_siege_golem_gate_match_rules() {
+        // Vampiric Cubic (4050) drains 40% (not 80%), Viper Cubic (4052) uses
+        // rule DoT (31/3000ms x 10), and Aqua Cubic (4165) uses (77/1000ms x 15).
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        let _ = state.hot_world.set_position(player_id, 116_500.0, 145_000.0, -2500.0);
+        let def22 = world_data.skill_def(22).unwrap();
+        let ld22 = def22.resolve_level_def(1).unwrap();
+        assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def22, ld22, 2, now_ms, &mut out));
+        let p_snap = state.hot_world.get_entity(player_id).unwrap();
+        let _ = state.hot_world.set_vitals(player_id, 400.0, 2000.0, p_snap.mp, p_snap.max_mp, 0.0, 0.0);
+        if let Some(c) = state.sessions.get_mut(&1).unwrap().cubics.iter_mut().find(|c| c.cubic_id == 2) {
+            c.expires_at_ms = now_ms + 10_000_000;
+            c.activation_chance = 100;
+        }
+        let mob_id = insert_test_monster(&mut state, 20001, 20, 5000.0, 20.0, 10, 116_550, 145_000, -2500);
+        state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(mob_id);
+        out.clear();
+        tick_cubics(&world_data, &store, &mut state, now_ms + 20_000, &mut out);
+        let dealt = (5000.0 - f64::from(state.hot_world.get_entity(mob_id).unwrap().hp)).round();
+        let healed = (f64::from(state.hot_world.get_entity(player_id).unwrap().hp) - 400.0).round();
+        assert!(dealt > 0.0, "Vampiric Cubic must deal magic damage");
+        assert_eq!(healed, (dealt * 0.4).round(), "Vampiric Cubic (4050) must drain 40% of damage dealt");
+
+        // Viper Cubic (4052) DoT parameters from l2-skills-core rule.
+        state.npc_world.npc_effects.remove(&mob_id);
+        apply_cubic_npc_debuff(&mut state, player_id, 4, 4052, 1, 10_000.0, 100.0, 30_000, mob_id, now_ms + 30_000, &mut out);
+        let poison_dot = state.npc_world.npc_effects[&mob_id]
+            .iter()
+            .find(|e| e.id == 4052)
+            .and_then(|e| e.dot)
+            .expect("Viper 4052 must attach poison DoT");
+        assert_eq!(poison_dot.interval_ms, 3_000);
+        assert_eq!(poison_dot.remaining, 10);
+        assert_eq!(poison_dot.amount, 31.0);
+
+        // Aqua Cubic (4165) exercised through tick_cubics (real resolve_rule base_land_rate path).
+        // Restore mob HP above the C4 80% / 4000 HP Aqua Cubic threshold after the Poison ticks above.
+        if let Some(msnap) = state.hot_world.get_entity(mob_id) {
+            let _ = state.hot_world.set_vitals(mob_id, msnap.max_hp, msnap.max_hp, msnap.mp, msnap.max_mp, 0.0, 0.0);
+        }
+        state.npc_world.npc_effects.remove(&mob_id);
+        state.sessions.get_mut(&1).unwrap().cubics.clear();
+        let def1280 = world_data.skill_def(1280).unwrap();
+        let ld1280 = def1280.resolve_level_def(1).unwrap();
+        assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def1280, ld1280, 7, now_ms + 30_000, &mut out));
+        if let Some(c) = state.sessions.get_mut(&1).unwrap().cubics.iter_mut().find(|c| c.cubic_id == 7) {
+            c.expires_at_ms = now_ms + 10_000_000;
+            c.activation_chance = 100;
+            c.m_atk = 10_000.0;
+        }
+        let mut icy_landed = false;
+        for step in 1..=30u64 {
+            out.clear();
+            tick_cubics(&world_data, &store, &mut state, now_ms + 31_000 * step, &mut out);
+            if let Some(icy_dot) = state
+                .npc_world
+                .npc_effects
+                .get(&mob_id)
+                .and_then(|v| v.iter().find(|e| e.id == 4165))
+                .and_then(|e| e.dot)
+            {
+                assert_eq!(icy_dot.interval_ms, 1_000);
+                assert_eq!(icy_dot.remaining, 15);
+                assert_eq!(icy_dot.amount, 77.0);
+                icy_landed = true;
+                break;
+            }
+        }
+        assert!(icy_landed, "Aqua Cubic (4165) must land via tick_cubics using rule base_land_rate");
+
+        // can_summon_siege_golem: supply required crystals so rejection MUST be the siege gate,
+        // then verify positive control inside Gludio's active attacker siege battlefield.
+        {
+            let mut st = store.lock().unwrap();
+            let _ = st.add_item(
+                i64::from(player_id),
+                AddItemSpec {
+                    self_id: 1459,
+                    name: "Crystal: C-Grade".to_string(),
+                    amount: 300,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            );
+            let _ = st.add_item(
+                i64::from(player_id),
+                AddItemSpec {
+                    self_id: 1460,
+                    name: "Crystal: B-Grade".to_string(),
+                    amount: 120,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            );
+        }
+        let golem_def = world_data.skill_def(13).unwrap();
+        let golem_lv = golem_def.resolve_level_def(1).unwrap();
+        let golem_sem = l2_skills_core::skill_rules::resolve_rule(13, 1, "Summon Siege Golem", 1.0, 0.0, false, 0.0);
+        assert_eq!(
+            validate_summon_use(&world_data, &store, &state, i64::from(player_id), golem_def, golem_lv, &golem_sem).err(),
+            Some("A siege golem can only be summoned on a castle battlefield during an active siege.")
+        );
+        let hog_def = world_data.skill_def(299).unwrap();
+        let hog_lv = hog_def.resolve_level_def(1).unwrap();
+        let hog_sem = l2_skills_core::skill_rules::resolve_rule(299, 1, "Summon Wild Hog Cannon", 1.0, 0.0, false, 0.0);
+        assert_eq!(
+            validate_summon_use(&world_data, &store, &state, i64::from(player_id), hog_def, hog_lv, &hog_sem).err(),
+            Some("A siege golem can only be summoned on a castle battlefield during an active siege.")
+        );
+
+        // Positive control: active Gludio attacker standing on battlefield outside castle interior.
+        let epoch_ms = state.epoch_now_ms();
+        super::siege::ensure_castles_initialized(&mut state.sim, &store, epoch_ms);
+        let gludio_id = l2_siege_core::catalog_data::GLUDIO_DEF.id;
+        let b = l2_siege_core::catalog_data::GLUDIO_DEF.battlefield.bounds;
+        let bf_x = ((b[0] + b[3]) / 2.0) as f32;
+        let bf_y = (b[1] + 50.0) as f32;
+        let bf_z = ((b[2] + b[5]) / 2.0) as f32;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 777;
+        let castle = state
+            .sim
+            .sieges
+            .iter_mut()
+            .find(|c| c.id == gludio_id)
+            .expect("GLUDIO castle initialized");
+        castle.active = true;
+        castle.registrations.push((777, "attacker".to_string()));
+        let _ = state.hot_world.set_position(player_id, bf_x, bf_y, bf_z);
+        assert!(
+            validate_summon_use(&world_data, &store, &state, i64::from(player_id), golem_def, golem_lv, &golem_sem).is_ok(),
+            "Summon Siege Golem (13) must succeed for attacker inside Gludio battlefield outside castle grounds"
+        );
+
+        // End-to-end siege golem door attack via place_summon -> on_action_use(0x10) -> tick_summons.
+        let mut out_sg = Vec::new();
+        // Negative control: place_summon for golem skill 13 outside active siege rolls back completely.
+        state.npc_world.siege_runtime.active_castles.remove(&gludio_id);
+        if let Some(c) = state.sim.sieges.iter_mut().find(|c| c.id == gludio_id) {
+            c.active = false;
+        }
+        let placed_fail = place_summon(&world_data, &mut state, 1, i64::from(player_id), golem_def, golem_lv, 12251, 50_000, 2000.0, &mut out_sg);
+        assert!(placed_fail.is_none(), "golem summon must fail and roll back when siege is inactive");
+        assert!(state.npc_world.owner_to_summon.get(&i64::from(player_id)).is_none());
+
+        // Positive control: active siege registers golem, allows 0x10 attack on castle door, and damages it.
+        if let Some(c) = state.sim.sieges.iter_mut().find(|c| c.id == gludio_id) {
+            c.active = true;
+        }
+        state.npc_world.siege_runtime.active_castles.insert(gludio_id);
+        let golem_oid = place_summon(&world_data, &mut state, 1, i64::from(player_id), golem_def, golem_lv, 12251, 50_000, 2000.0, &mut out_sg)
+            .expect("registered siege golem must spawn during active siege");
+        assert!(super::siege::is_registered_siege_golem(&state, golem_oid));
+        let door_oid = 900_999u32;
+        state.npc_world.siege_runtime.doors.insert(
+            door_oid,
+            super::siege::CastleDoorState {
+                object_id: door_oid,
+                castle_id: gludio_id,
+                door_id: 19160099,
+                group: "outer",
+                x: f64::from(bf_x) + 30.0,
+                y: f64::from(bf_y),
+                z: f64::from(bf_z),
+                hp: 50_000,
+                max_hp: 50_000,
+                open: false,
+                default_open: false,
+                invulnerable: false,
+                p_def: 100,
+            },
+        );
+        state.sessions.get_mut(&1).unwrap().target_id = Some(door_oid as i32);
+        let _ = state.hot_world.set_position(golem_oid, bf_x, bf_y, bf_z);
+        // Unregistered/non-golem negative control: temporarily remove registration -> 0x10 rejects door.
+        super::siege::unregister_siege_golem(&mut state, golem_oid);
+        out_sg.clear();
+        on_action_use_with_store(&world_data, &mut state, 1, 0x10, false, Some(&store), &mut out_sg);
+        assert!(
+            state.npc_world.summons[&golem_oid].attack_target_id.is_none(),
+            "unregistered summon must not lock onto castle door"
+        );
+        // Re-register -> 0x10 accepts castle door -> tick_summons deals real door damage.
+        assert!(super::siege::register_siege_golem(&mut state, golem_oid, i64::from(player_id), 13));
+        out_sg.clear();
+        on_action_use_with_store(&world_data, &mut state, 1, 0x10, false, Some(&store), &mut out_sg);
+        assert_eq!(state.npc_world.summons[&golem_oid].attack_target_id, Some(door_oid));
+        tick_summons(&world_data, &store, &mut state, 50_100, &mut out_sg);
+        assert!(
+            state.npc_world.siege_runtime.doors[&door_oid].hp < 50_000,
+            "registered siege golem must damage castle door through tick_summons"
+        );
+        // Destroying the outer door must drop the attack target WITHOUT unregistering the golem.
+        if let Some(d) = state.npc_world.siege_runtime.doors.get_mut(&door_oid) {
+            d.hp = 0;
+        }
+        tick_summons(&world_data, &store, &mut state, 50_200, &mut out_sg);
+        assert!(
+            super::siege::is_registered_siege_golem(&state, golem_oid),
+            "destroyed outer door must not unregister the siege golem"
+        );
+        assert_ne!(state.npc_world.summons[&golem_oid].attack_target_id, Some(door_oid));
+        // Restore door and re-lock target for switched-clan negative control.
+        if let Some(d) = state.npc_world.siege_runtime.doors.get_mut(&door_oid) {
+            d.hp = 50_000;
+        }
+        on_action_use_with_store(&world_data, &mut state, 1, 0x10, false, Some(&store), &mut out_sg);
+        assert_eq!(state.npc_world.summons[&golem_oid].attack_target_id, Some(door_oid));
+        // Switched-clan negative control: owner changes clan -> next tick drops door target & unregisters.
+        let hp_before = state.npc_world.siege_runtime.doors[&door_oid].hp;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 9999;
+        if let Some(s) = state.npc_world.summons.get_mut(&golem_oid) {
+            s.next_attack_ms = 0;
+        }
+        tick_summons(&world_data, &store, &mut state, 60_000, &mut out_sg);
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, hp_before);
+        assert_ne!(state.npc_world.summons[&golem_oid].attack_target_id, Some(door_oid));
+        assert!(
+            !super::siege::is_registered_siege_golem(&state, golem_oid),
+            "switched clan must unregister the siege golem"
+        );
+
+        // handle_servitor_siege_skill: dead / stunned / insufficient-MP negative controls + MP deduction positive control.
+        let mut wd_mp = world_data;
+        if let Some(def_4079) = wd_mp.skill_defs.get_mut(&4079) {
+            if let Some(lv1) = def_4079.level_defs.iter_mut().find(|l| l.level == 1) {
+                lv1.mp = 25.0;
+            }
+        }
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 777;
+        assert!(super::siege::register_siege_golem(&mut state, golem_oid, i64::from(player_id), 13));
+        if let Some(d) = state.npc_world.siege_runtime.doors.get_mut(&door_oid) {
+            d.hp = 50_000;
+        }
+        let ops_1 = |out: &[OutboundCmd]| -> Vec<u8> {
+            out.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(1, frame) => l2_c4_protocol::unframe_body(frame).ok().map(|b| b[0]),
+                    _ => None,
+                })
+                .collect()
+        };
+        state.npc_world.npc_skill_cooldowns.remove(&golem_oid);
+        // Dead siege golem rejected.
+        let _ = state.hot_world.set_flags(golem_oid, FLAG_NPC | FLAG_SUMMON);
+        let _ = state.hot_world.set_vitals(golem_oid, 0.0, 2000.0, 100.0, 100.0, 0.0, 0.0);
+        out_sg.clear();
+        handle_servitor_siege_skill(&wd_mp, Some(&store), &mut state, 1, i64::from(player_id), Some(golem_oid), Some(i64::from(door_oid)), 4079, 70_000, &mut out_sg);
+        assert!(ops_1(&out_sg).contains(&0x25), "dead siege summon must fail siege skill");
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, 50_000);
+        assert!(state.npc_world.npc_skill_cooldowns.get(&golem_oid).and_then(|m| m.get(&4079)).is_none());
+
+        // Stunned siege golem rejected.
+        let _ = state.hot_world.set_flags(golem_oid, FLAG_ALIVE | FLAG_NPC | FLAG_SUMMON);
+        let _ = state.hot_world.set_vitals(golem_oid, 2000.0, 2000.0, 100.0, 100.0, 0.0, 0.0);
+        state.npc_world.npc_effects.insert(
+            golem_oid,
+            vec![super::effects::ActiveEffect {
+                key: "stun".to_string(), id: 100, level: 1, name: "Stun".to_string(),
+                kind: l2_hot_combat_core::effects::EffectKind::Debuff, category: "shock".to_string(),
+                stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
+                stats: Vec::new(), conditional_stats: Vec::new(), bool_stats: Vec::new(),
+                dot: None, hot: None, mana_dot: None, mana_hot: None,
+                source_id: player_id, expires_at_ms: Some(90_000), sequence: 1,
+            }],
+        );
+        out_sg.clear();
+        handle_servitor_siege_skill(&wd_mp, Some(&store), &mut state, 1, i64::from(player_id), Some(golem_oid), Some(i64::from(door_oid)), 4079, 70_000, &mut out_sg);
+        assert!(ops_1(&out_sg).contains(&0x25), "stunned siege summon must fail siege skill");
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, 50_000);
+        state.npc_world.npc_effects.remove(&golem_oid);
+
+        // Insufficient MP rejected.
+        let _ = state.hot_world.set_vitals(golem_oid, 2000.0, 2000.0, 10.0, 100.0, 0.0, 0.0);
+        out_sg.clear();
+        handle_servitor_siege_skill(&wd_mp, Some(&store), &mut state, 1, i64::from(player_id), Some(golem_oid), Some(i64::from(door_oid)), 4079, 70_000, &mut out_sg);
+        assert!(ops_1(&out_sg).contains(&0x25), "siege summon with insufficient MP must fail");
+        assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, 50_000);
+        assert!((state.hot_world.get_entity(golem_oid).unwrap().mp - 10.0).abs() < 0.01);
+
+        // Positive control: living, unstunned, sufficient MP deducts MP, sets cooldown, and emits status.
+        let _ = state.hot_world.set_vitals(golem_oid, 2000.0, 2000.0, 100.0, 100.0, 0.0, 0.0);
+        out_sg.clear();
+        handle_servitor_siege_skill(&wd_mp, Some(&store), &mut state, 1, i64::from(player_id), Some(golem_oid), Some(i64::from(door_oid)), 4079, 70_000, &mut out_sg);
+        let ok_ops = ops_1(&out_sg);
+        assert!(!ok_ops.contains(&0x25), "valid siege skill must succeed: {ok_ops:?}");
+        assert!(state.npc_world.siege_runtime.doors[&door_oid].hp < 50_000);
+        assert!((state.hot_world.get_entity(golem_oid).unwrap().mp - 75.0).abs() < 0.01);
+        assert!(state.npc_world.npc_skill_cooldowns.get(&golem_oid).and_then(|m| m.get(&4079)).is_some());
+        assert!(ok_ops.contains(&0xb5), "siege skill must emit PetStatusUpdate (0xb5): {ok_ops:?}");
+    }
+
+    #[test]
+    fn pet_info_populates_live_owner_pvp_flag_and_rideable() {
+        let (world_data, _store, mut state, player_id) = summon_test_world(10);
+        let def = world_data.skill_def(1111).unwrap();
+        let ldef = def.resolve_level_def(1).unwrap();
+        let now_ms = 50_000u64;
+        let mut out = Vec::new();
+        let summon_id = place_summon(
+            &world_data,
+            &mut state,
+            1,
+            i64::from(player_id),
+            def,
+            ldef,
+            12006,
+            now_ms,
+            3200.0,
+            &mut out,
+        )
+        .expect("place_summon");
+        let decode_pvp_and_rideable = |pkt: &[u8]| -> (i32, i32) {
+            let mut r = PacketReader::new(pkt);
+            assert_eq!(r.opcode(), Some(0xb1));
+            for _ in 0..19 {
+                let _ = r.read_d().unwrap();
+            }
+            for _ in 0..4 {
+                let _ = r.read_f().unwrap();
+            }
+            for _ in 0..3 {
+                let _ = r.read_d().unwrap();
+            }
+            for _ in 0..5 {
+                let _ = r.read_c().unwrap();
+            }
+            let _ = r.read_s().unwrap();
+            let _ = r.read_s().unwrap();
+            let _ = r.read_d().unwrap(); // 1
+            let owner_pvp_flag = r.read_d().unwrap();
+            for _ in 0..25 {
+                let _ = r.read_d().unwrap();
+            }
+            let rideable = r.read_d().unwrap();
+            (owner_pvp_flag, rideable)
+        };
+
+        // 1. Non-strider summon with unflagged owner -> (0, 0).
+        state.sessions.get_mut(&1).unwrap().pvp_flag_started_ms = 0;
+        state.sessions.get_mut(&1).unwrap().pvp_flag_until_ms = 0;
+        let pkt = build_pet_info_packet(&state, summon_id, now_ms, 0).unwrap();
+        assert_eq!(decode_pvp_and_rideable(&pkt), (0, 0));
+
+        // 2. Strider (12526) with actively flagged owner -> (1, 1), then expired -> (0, 1).
+        let mut tmpl = (*state.npc_world.npcs[&summon_id].template).clone();
+        tmpl.self_id = 12526;
+        state.npc_world.npcs.get_mut(&summon_id).unwrap().template = Arc::new(tmpl);
+        state.sessions.get_mut(&1).unwrap().pvp_flag_started_ms = now_ms;
+        state.sessions.get_mut(&1).unwrap().pvp_flag_until_ms = now_ms + 20_000;
+        let pkt_flagged = build_pet_info_packet(&state, summon_id, now_ms + 1_000, 0).unwrap();
+        assert_eq!(decode_pvp_and_rideable(&pkt_flagged), (1, 1));
+        let pkt_expired = build_pet_info_packet(&state, summon_id, now_ms + 25_000, 0).unwrap();
+        assert_eq!(decode_pvp_and_rideable(&pkt_expired), (0, 1));
+        state.npc_world.npcs.get_mut(&summon_id).unwrap().dead = true;
+        let pkt_dead = build_pet_info_packet(&state, summon_id, now_ms + 25_000, 0).unwrap();
+        assert_eq!(decode_pvp_and_rideable(&pkt_dead), (0, 0));
+    }
+
+    #[test]
+    fn pet_starvation_warnings_595_596_597_593_and_offline_owner_60s_recall() {
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        let stats = world_data.pet_catalog.stats_for(12077, 1).expect("wolf stats");
+        let pet_id = insert_test_monster(
+            &mut state,
+            12077,
+            1,
+            100.0,
+            10.0,
+            10,
+            116_500,
+            145_000,
+            -2500,
+        );
+        if let Some(npc) = state.npc_world.npcs.get_mut(&pet_id) {
+            let mut tmpl = (*npc.template).clone();
+            tmpl.kind = "Pet".into();
+            tmpl.name = "Wolf".into();
+            npc.template = Arc::new(tmpl);
+        }
+        let control_item_id = {
+            let mut st = store.lock().unwrap();
+            let items = st
+                .add_item(
+                    i64::from(player_id),
+                    AddItemSpec {
+                        self_id: 2375,
+                        name: "Wolf Collar".into(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            items[0].id
+        };
+        let mut s = SummonState::new_servitor(
+            i64::from(player_id), 2046, SummonControlMode::Idle, false,
+            0, 0, 0, 0, 0, 0, 0, -1, u64::MAX, u64::MAX,
+        );
+        s.is_pet = true;
+        s.control_item_id = Some(control_item_id);
+        s.pet_level = 1;
+        s.pet_max_fed = stats.max_feed.max(100);
+        s.pet_fed = 0;
+        s.next_feed_tick_ms = now_ms;
+        state.npc_world.summons.insert(pet_id, s);
+        state.npc_world.owner_to_summon.insert(i64::from(player_id), pet_id);
+
+        let sysmsgs = |cmds: &[OutboundCmd]| -> Vec<i32> {
+            packets_of(cmds)
+                .into_iter()
+                .filter_map(|p| {
+                    (p.len() >= 5 && p[0] == 0x64)
+                        .then(|| i32::from_le_bytes([p[1], p[2], p[3], p[4]]))
+                })
+                .collect()
+        };
+
+        // Positive control for <1% (>0): emits SysMsg 595 WITHOUT arming 300s starvation timer.
+        if let Some(ps) = state.npc_world.summons.get_mut(&pet_id) {
+            let consume = stats.feed_normal.max(1);
+            ps.pet_max_fed = stats.max_feed.max(consume * 300);
+            ps.pet_fed = consume + 1;
+            ps.next_feed_tick_ms = now_ms;
+        }
+        tick_summons(&world_data, &store, &mut state, now_ms, &mut out);
+        assert!(sysmsgs(&out).contains(&595), "must emit 595 on <1% fed: {:?}", sysmsgs(&out));
+        assert!(
+            state.npc_world.summons[&pet_id].pet_fed > 0,
+            "pet_fed must remain > 0 after feed tick for the <1% (>0) control"
+        );
+        assert!(
+            state.npc_world.summons[&pet_id].starving_since_ms.is_none(),
+            "<1% (>0) fed must NOT arm starvation deletion timer"
+        );
+
+        // Recover above 10% via real consume_pet_food_item: emits SysMsg 596 and clears hungry warning.
+        out.clear();
+        let gain = pet_food_gain(2515);
+        assert!(gain > 0, "Wolf Food (2515) must provide positive feed gain");
+        let needed = {
+            let ps = state.npc_world.summons.get_mut(&pet_id).unwrap();
+            let threshold = ps.pet_max_fed / 10 + 1;
+            let count = ((threshold - ps.pet_fed).max(1) + gain - 1) / gain;
+            ps.pet_inventory.push(PetInventoryItemRecord {
+                id: 5001,
+                self_id: 2515,
+                name: "Food for Wolves".into(),
+                amount: i64::from(count),
+                enchant: 0,
+                equipped: false,
+            });
+            count
+        };
+        persist_pet_state(&store, &state, pet_id);
+        for _ in 0..needed {
+            assert!(
+                consume_pet_food_item(
+                    &world_data,
+                    &store,
+                    &mut state,
+                    1,
+                    i64::from(player_id),
+                    pet_id,
+                    control_item_id,
+                    5001,
+                    2515,
+                    &mut out,
+                ),
+                "consume_pet_food_item must succeed"
+            );
+        }
+        assert!(sysmsgs(&out).contains(&596), "consume_pet_food_item must emit 596 above 10% fed: {:?}", sysmsgs(&out));
+        assert!(!state.npc_world.summons[&pet_id].hungry_warning_active);
+        assert!(state.npc_world.summons[&pet_id].starving_since_ms.is_none());
+
+        // Offline owner recall (checked before starvation deletes the pet): stays at 59s, recalls at 60s.
+        state.char_to_conn.remove(&i64::from(player_id));
+        if let Some(ps) = state.npc_world.summons.get_mut(&pet_id) {
+            ps.next_feed_tick_ms = u64::MAX;
+        }
+        out.clear();
+        let t_off = now_ms + 15_000;
+        tick_summons(&world_data, &store, &mut state, t_off, &mut out);
+        assert!(state.npc_world.summons.contains_key(&pet_id));
+        tick_summons(&world_data, &store, &mut state, t_off + 59_000, &mut out);
+        assert!(state.npc_world.summons.contains_key(&pet_id));
+        tick_summons(&world_data, &store, &mut state, t_off + 60_000, &mut out);
+        assert!(!state.npc_world.summons.contains_key(&pet_id), "pet must recall after 60s offline owner");
+
+        // Re-insert pet and starve at pet_fed == 0: 240s warns 597, 300s emits 593 + deletes collar.
+        state.char_to_conn.insert(i64::from(player_id), 1);
+        let pet_id2 = insert_test_monster(
+            &mut state,
+            12077,
+            1,
+            100.0,
+            10.0,
+            10,
+            116_500,
+            145_000,
+            -2500,
+        );
+        if let Some(npc) = state.npc_world.npcs.get_mut(&pet_id2) {
+            let mut tmpl = (*npc.template).clone();
+            tmpl.kind = "Pet".into();
+            tmpl.name = "Wolf".into();
+            npc.template = Arc::new(tmpl);
+        }
+        let mut s2 = SummonState::new_servitor(
+            i64::from(player_id), 2046, SummonControlMode::Idle, false,
+            0, 0, 0, 0, 0, 0, 0, -1, u64::MAX, u64::MAX,
+        );
+        s2.is_pet = true;
+        s2.control_item_id = Some(control_item_id);
+        s2.pet_level = 1;
+        s2.pet_max_fed = stats.max_feed.max(100);
+        s2.pet_fed = 0;
+        let t_starve = now_ms + 100_000;
+        s2.next_feed_tick_ms = t_starve;
+        state.npc_world.summons.insert(pet_id2, s2);
+        state.npc_world.owner_to_summon.insert(i64::from(player_id), pet_id2);
+
+        out.clear();
+        tick_summons(&world_data, &store, &mut state, t_starve, &mut out);
+        assert!(sysmsgs(&out).contains(&595));
+        assert_eq!(state.npc_world.summons[&pet_id2].starving_since_ms, Some(t_starve));
+
+        out.clear();
+        if let Some(ps) = state.npc_world.summons.get_mut(&pet_id2) {
+            ps.next_feed_tick_ms = t_starve + 240_000;
+        }
+        tick_summons(&world_data, &store, &mut state, t_starve + 240_000, &mut out);
+        assert!(sysmsgs(&out).contains(&597), "240s must emit SysMsg 597: {:?}", sysmsgs(&out));
+        assert!(state.npc_world.summons.contains_key(&pet_id2));
+
+        out.clear();
+        if let Some(ps) = state.npc_world.summons.get_mut(&pet_id2) {
+            ps.next_feed_tick_ms = t_starve + 300_000;
+        }
+        tick_summons(&world_data, &store, &mut state, t_starve + 300_000, &mut out);
+        assert!(sysmsgs(&out).contains(&593), "300s must emit SysMsg 593: {:?}", sysmsgs(&out));
+        assert!(!state.npc_world.summons.contains_key(&pet_id2), "300s starvation must unsummon pet");
+        assert!(
+            !store
+                .lock()
+                .unwrap()
+                .character_by_id(i64::from(player_id))
+                .unwrap()
+                .items
+                .iter()
+                .any(|i| i.id == control_item_id),
+            "300s starvation must delete pet collar control item"
+        );
+    }
+
+    #[test]
+    fn action_use_pet_pickup_and_missing_servitor_actions() {
+        let dir = std::env::temp_dir().join(format!("l2_pet_actions_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = Arc::new(LoadedWorldData::load_from_dir(&data_dir).unwrap());
+        let (mut st, _) = WorldStore::open(&dir.join("pet.sqlite")).unwrap();
+        st.ensure_account("pa_acc", "").unwrap();
+        let ch = st
+            .create_character(NewCharacterSpec {
+                username: "pa_acc".to_string(),
+                name: "PetAct".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap();
+        let store = Arc::new(Mutex::new(st));
+        let wall = WallClock::new();
+        let now = wall.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(now),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(now),
+            wall_clock: wall,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: now,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let mut sess = ConnSession::new([0; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.username = Some(ch.username.clone());
+        sess.selected_char_id = Some(ch.id);
+        sess.actor = Some(build_user_info_and_view_with_stats(&ch, &wd, 0, true).1);
+        state.char_to_conn.insert(ch.id, 1);
+        state.sessions.insert(1, sess);
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: ch.id as u32,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+
+        let ops = |out: &[OutboundCmd]| -> Vec<u8> {
+            out.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(1, frame) => l2_c4_protocol::unframe_body(frame).ok().map(|b| b[0]),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // Without any pet/summon, action 18 (Pickup), 32 (Mode Change), 20/1001/1018..=1030 emit 574 + ActionFailed.
+        for aid in [18, 32, 20, 27, 1001, 1018, 1030] {
+            let mut out = Vec::new();
+            on_action_use_with_store(&wd, &mut state, 1, aid, false, Some(&store), &mut out);
+            assert!(ops(&out).contains(&0x25), "action {aid} without summon must emit ActionFailed");
+        }
+        // Negative control: unknown action 9999 stays silent for probe_summon_action_dispatch.
+        let mut neg_out = Vec::new();
+        on_action_use_with_store(&wd, &mut state, 1, 9999, false, Some(&store), &mut neg_out);
+        assert!(neg_out.is_empty());
+
+        // Spawn a living wolf pet and drop adena within reach (30u).
+        let pet_oid = 1_000_099u32;
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: pet_oid,
+                flags: FLAG_ALIVE | FLAG_NPC | FLAG_SUMMON,
+                hp: 300.0,
+                max_hp: 300.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x: 10.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        let mut wolf_tmpl = wd.npc_templates.get(&12077).unwrap().as_ref().clone();
+        wolf_tmpl.name = "Wolf".into();
+        state.npc_world.npcs.insert(
+            pet_oid,
+            NpcInstance {
+                id: pet_oid,
+                template: Arc::new(wolf_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: true,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 10,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let mut ps = SummonState::new_servitor(
+            ch.id, 2046, SummonControlMode::Follow, true,
+            0, 0, 0, 0, 0, 0, 0, -1, u64::MAX, u64::MAX,
+        );
+        ps.is_pet = true;
+        ps.pet_level = 1;
+        ps.pet_max_fed = 1000;
+        ps.pet_fed = 800;
+        state.npc_world.summons.insert(pet_oid, ps);
+        state.npc_world.owner_to_summon.insert(ch.id, pet_oid);
+
+        let (gid, _) = state
+            .ground_items
+            .spawn(57, "Adena".into(), 250, 0, true, 0.0, 20, 0, 0);
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(gid);
+        let mut out = Vec::new();
+        on_action_use_with_store(&wd, &mut state, 1, 18, false, Some(&store), &mut out);
+        let out_ops = ops(&out);
+        assert!(out_ops.contains(&0x0d), "pet pickup must emit GetItem 0x0d: {out_ops:?}");
+        assert!(out_ops.contains(&0x12), "pet pickup must emit DeleteObject 0x12: {out_ops:?}");
+        assert!(out_ops.contains(&0xb2), "pet pickup must emit PetItemList 0xb2: {out_ops:?}");
+        assert!(state.ground_items.get(gid).is_none());
+        assert_eq!(state.npc_world.summons[&pet_oid].pet_inventory.len(), 1);
+        assert_eq!(state.npc_world.summons[&pet_oid].pet_inventory[0].amount, 250);
+
+        // Far drop triggers MoveToPawn (0x60) instead of instant pickup (must be known & <= 600u).
+        let (far_gid, _) = state
+            .ground_items
+            .spawn(57, "Adena".into(), 50, 0, true, 0.0, 250, 0, 0);
+        // Negative control: unknown ground item ID rejected even if within range.
+        out.clear();
+        on_pet_pickup_item(&wd, Some(&store), &mut state, 1, Some(far_gid), &mut out);
+        assert!(ops(&out).contains(&0x25), "unknown ground item id must fail");
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(far_gid);
+        out.clear();
+        on_pet_pickup_item(&wd, Some(&store), &mut state, 1, Some(far_gid), &mut out);
+        assert!(ops(&out).contains(&0x60), "far pet pickup must emit MoveToPawn 0x60");
+        assert!(state.ground_items.get(far_gid).is_some());
+
+        // Negative control: remote known item (> 600u) rejected.
+        let (remote_gid, _) = state
+            .ground_items
+            .spawn(57, "Adena".into(), 50, 0, true, 0.0, 900, 0, 0);
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(remote_gid);
+        out.clear();
+        on_pet_pickup_item(&wd, Some(&store), &mut state, 1, Some(remote_gid), &mut out);
+        assert!(ops(&out).contains(&0x25), "remote >600u pet pickup must fail");
+
+        // Negative control: excessive vertical separation (dz = 2000) rejected even with 2D <= 80u.
+        let (high_gid, _) = state
+            .ground_items
+            .spawn(57, "Adena".into(), 50, 0, true, 0.0, 15, 0, 2000);
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(high_gid);
+        out.clear();
+        on_pet_pickup_item(&wd, Some(&store), &mut state, 1, Some(high_gid), &mut out);
+        assert!(ops(&out).contains(&0x25), "excessive dz pet pickup must fail");
+        assert!(state.ground_items.get(high_gid).is_some());
+
+        // Negative control: stackable overflow past i32::MAX rejected cleanly.
+        if let Some(s) = state.npc_world.summons.get_mut(&pet_oid) {
+            s.pet_inventory[0].amount = i64::from(i32::MAX) - 10;
+        }
+        let (ovf_gid, _) = state
+            .ground_items
+            .spawn(57, "Adena".into(), 20, 0, true, 0.0, 15, 0, 0);
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(ovf_gid);
+        out.clear();
+        on_pet_pickup_item(&wd, Some(&store), &mut state, 1, Some(ovf_gid), &mut out);
+        assert!(ops(&out).contains(&0x25), "i32::MAX stack overflow must fail");
+        assert!(state.ground_items.get(ovf_gid).is_some());
+        assert_eq!(state.npc_world.summons[&pet_oid].pet_inventory[0].amount, i64::from(i32::MAX) - 10);
+
+        // Negative control: dead owner cannot trigger pet pickup.
+        let (dead_gid, _) = state
+            .ground_items
+            .spawn(57, "Adena".into(), 10, 0, true, 0.0, 15, 0, 0);
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(dead_gid);
+        let _ = state.hot_world.set_flags(ch.id as u32, FLAG_REAL_PLAYER);
+        out.clear();
+        on_pet_pickup_item(&wd, Some(&store), &mut state, 1, Some(dead_gid), &mut out);
+        assert!(ops(&out).contains(&0x25), "dead owner pet pickup must fail");
+        assert!(state.ground_items.get(dead_gid).is_some());
+        let _ = state.hot_world.set_flags(ch.id as u32, FLAG_ALIVE | FLAG_REAL_PLAYER);
+
+        // Shade Sacrifice (1015 -> 4707): reject self (pet_oid), hostile/non-party target, and blockHp owner;
+        // positive heal must increase target HP (never clamp to raw add_hp).
+        let enemy_oid = 1_000_100u32;
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: enemy_oid,
+                flags: FLAG_ALIVE | FLAG_NPC,
+                hp: 200.0,
+                max_hp: 500.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x: 20.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 100.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        if let Some(n) = state.npc_world.npcs.get_mut(&pet_oid) {
+            let mut t = (*n.template).clone();
+            t.self_id = 13165; // Nightshade with Shade Sacrifice (4707)
+            n.template = Arc::new(t);
+        }
+        let _ = state.hot_world.set_vitals(pet_oid, 1500.0, 2000.0, 500.0, 500.0, 0.0, 0.0);
+        for bad_target in [pet_oid as i32, enemy_oid as i32] {
+            state.sessions.get_mut(&1).unwrap().target_id = Some(bad_target);
+            out.clear();
+            on_action_use_with_store(&wd, &mut state, 1, 1015, false, Some(&store), &mut out);
+            assert!(ops(&out).contains(&0x25), "Shade Sacrifice must reject target {bad_target}");
+            assert!((state.hot_world.get_entity(pet_oid).unwrap().hp - 1500.0).abs() < 0.01);
+        }
+        // Negative control: blockHp on owner blocks Shade Sacrifice BEFORE deducting pet HP or setting cooldown.
+        let _ = state.hot_world.set_vitals(ch.id as u32, 1000.0, 2000.0, 200.0, 200.0, 0.0, 0.0);
+        state.sessions.get_mut(&1).unwrap().target_id = Some(ch.id as i32);
+        state.npc_world.npc_skill_cooldowns.remove(&pet_oid);
+        let now_heal = state.wall_clock.now_ms();
+        state.sessions.get_mut(&1).unwrap().effects = vec![super::effects::ActiveEffect {
+            key: "hp_block".to_string(), id: 9010, level: 1, name: "HP Block".to_string(),
+            kind: l2_hot_combat_core::effects::EffectKind::Buff, category: "buff".to_string(),
+            stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
+            stats: Vec::new(), conditional_stats: Vec::new(),
+            bool_stats: vec![("blockHp".to_string(), true)],
+            dot: None, hot: None, mana_dot: None, mana_hot: None,
+            source_id: ch.id as u32, expires_at_ms: Some(now_heal + 60_000), sequence: 1,
+        }];
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1015, false, Some(&store), &mut out);
+        assert!(ops(&out).contains(&0x25), "Shade Sacrifice must fail on blockHp target");
+        assert!((state.hot_world.get_entity(ch.id as u32).unwrap().hp - 1000.0).abs() < 0.01);
+        assert!((state.hot_world.get_entity(pet_oid).unwrap().hp - 1500.0).abs() < 0.01);
+        assert!(state.npc_world.npc_skill_cooldowns.get(&pet_oid).and_then(|m| m.get(&4707)).is_none());
+        // Positive control: Shade Sacrifice (1015 -> 4707 lv1 power=541, hp=706) heals owner 1000 -> 1541.
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1015, false, Some(&store), &mut out);
+        assert!(!ops(&out).contains(&0x25), "Shade Sacrifice must heal eligible owner");
+        let owner_after_sac = state.hot_world.get_entity(ch.id as u32).unwrap().hp;
+        assert!(
+            owner_after_sac > 1500.0 && (owner_after_sac - 1541.0).abs() < 1.0,
+            "Shade Sacrifice must increase owner HP to ~1541 (not raw 541), got {owner_after_sac}"
+        );
+        assert!((state.hot_world.get_entity(pet_oid).unwrap().hp - 794.0).abs() < 1.0);
+
+        // Self Heal (1006 -> 4713 lv1 power=33, mp=5) on Hatchling Of Star (12312).
+        if let Some(n) = state.npc_world.npcs.get_mut(&pet_oid) {
+            let mut t = (*n.template).clone();
+            t.self_id = 12312;
+            n.template = Arc::new(t);
+        }
+        state.npc_world.npc_skill_cooldowns.remove(&pet_oid);
+        let _ = state.hot_world.set_vitals(pet_oid, 1500.0, 2000.0, 100.0, 100.0, 0.0, 0.0);
+        // Negative control: blockHp on servitor blocks Self Heal BEFORE deducting MP or cooldown.
+        state.npc_world.npc_effects.insert(
+            pet_oid,
+            vec![super::effects::ActiveEffect {
+                key: "hp_block".to_string(), id: 9011, level: 1, name: "HP Block".to_string(),
+                kind: l2_hot_combat_core::effects::EffectKind::Buff, category: "buff".to_string(),
+                stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
+                stats: Vec::new(), conditional_stats: Vec::new(),
+                bool_stats: vec![("blockHp".to_string(), true)],
+                dot: None, hot: None, mana_dot: None, mana_hot: None,
+                source_id: pet_oid, expires_at_ms: Some(now_heal + 60_000), sequence: 2,
+            }],
+        );
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1006, false, Some(&store), &mut out);
+        assert!(ops(&out).contains(&0x25), "Self Heal must fail when servitor has blockHp");
+        assert!((state.hot_world.get_entity(pet_oid).unwrap().hp - 1500.0).abs() < 0.01);
+        assert!((state.hot_world.get_entity(pet_oid).unwrap().mp - 100.0).abs() < 0.01);
+        assert!(state.npc_world.npc_skill_cooldowns.get(&pet_oid).and_then(|m| m.get(&4713)).is_none());
+        // Positive control: Self Heal increases HP 1500 -> 1533 (not raw 33) and deducts 5 MP.
+        state.npc_world.npc_effects.remove(&pet_oid);
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1006, false, Some(&store), &mut out);
+        assert!(!ops(&out).contains(&0x25), "Self Heal must succeed on damaged servitor");
+        let pet_after_heal = state.hot_world.get_entity(pet_oid).unwrap();
+        assert!(
+            pet_after_heal.hp > 1500.0 && (pet_after_heal.hp - 1533.0).abs() < 1.0,
+            "Self Heal must increase HP to ~1533 (not raw 33), got {}",
+            pet_after_heal.hp
+        );
+        assert!((pet_after_heal.mp - 95.0).abs() < 0.01);
+
+        // Siege mode change (32): reject wolf (12077), Zaken (12374), and Small Baby Gourd (12774);
+        // accept real siege summons (12251, 12375, and 13763 with race="siege_weapon").
+        for bad_id in [12077u32, 12374, 12774] {
+            if let Some(n) = state.npc_world.npcs.get_mut(&pet_oid) {
+                let mut t = (*n.template).clone();
+                t.self_id = bad_id;
+                t.race = String::new();
+                n.template = Arc::new(t);
+            }
+            out.clear();
+            on_action_use_with_store(&wd, &mut state, 1, 32, false, Some(&store), &mut out);
+            assert!(ops(&out).contains(&0x25), "action 32 must reject non-siege template {bad_id}");
+        }
+        for (siege_id, race) in [(12251u32, ""), (12375, ""), (13763, "siege_weapon")] {
+            if let Some(n) = state.npc_world.npcs.get_mut(&pet_oid) {
+                let mut t = (*n.template).clone();
+                t.self_id = siege_id;
+                t.race = race.to_string();
+                n.template = Arc::new(t);
+            }
+            if let Some(s) = state.npc_world.summons.get_mut(&pet_oid) {
+                s.control_mode = SummonControlMode::Follow;
+            }
+            out.clear();
+            on_action_use_with_store(&wd, &mut state, 1, 32, false, Some(&store), &mut out);
+            assert!(!ops(&out).contains(&0x25), "action 32 must accept siege summon {siege_id}");
+            assert_eq!(state.npc_world.summons[&pet_oid].control_mode, SummonControlMode::Idle);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

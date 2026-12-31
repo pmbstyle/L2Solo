@@ -130,7 +130,10 @@ pub(super) fn send_ex_storage_max_count(
         let caps = crate::warehouse_limits::ex_storage_max_count(
             actor.race,
             actor.expand_inventory_level,
-            skill_level(s, EXPAND_TRADE_SKILL_ID),
+            crate::warehouse_limits::effective_expand_trade_level(
+                skill_level(s, EXPAND_TRADE_SKILL_ID),
+                skill_level(s, crate::warehouse_limits::EXTRA_SALES_SLOT_SKILL_ID),
+            ),
             skill_level(s, EXPAND_WAREHOUSE_SKILL_ID),
             skill_level(s, EXPAND_DWARVEN_CRAFT_SKILL_ID),
             skill_level(s, EXPAND_COMMON_CRAFT_SKILL_ID),
@@ -279,7 +282,7 @@ fn send_system_text(
     text: &str,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let params = [ConsoleParam::Text(text)];
+    let params = [ConsoleParam::Text(text), ConsoleParam::Text("")];
     let pkt = encode_console_text(SYSMSG_S1_S2, &params);
     queue_send(sessions, conn_id, &pkt, outbound);
 }
@@ -515,7 +518,10 @@ impl GameRuntime {
                 Some((
                     actor.char_id,
                     actor.race,
-                    skill_level(s, EXPAND_TRADE_SKILL_ID),
+                    crate::warehouse_limits::effective_expand_trade_level(
+                        skill_level(s, EXPAND_TRADE_SKILL_ID),
+                        skill_level(s, crate::warehouse_limits::EXTRA_SALES_SLOT_SKILL_ID),
+                    ),
                     actor.private_store_type,
                 ))
             })
@@ -994,7 +1000,10 @@ impl GameRuntime {
                 Some((
                     actor.char_id,
                     actor.race,
-                    skill_level(s, EXPAND_TRADE_SKILL_ID),
+                    crate::warehouse_limits::effective_expand_trade_level(
+                        skill_level(s, EXPAND_TRADE_SKILL_ID),
+                        skill_level(s, crate::warehouse_limits::EXTRA_SALES_SLOT_SKILL_ID),
+                    ),
                     actor.private_store_type,
                 ))
             })
@@ -2260,7 +2269,7 @@ mod tests {
         assert_matches_store_golden("wh.wilford.NpcHtml", "NpcHtml", &html_pkt);
 
         let mut dep_rows = Vec::new();
-        for (idx, &(sid, amt)) in [(10u32, 1i64), (57, 5777), (1060, 14), (1835, 1000)]
+        for (idx, &(sid, amt)) in [(10u32, 1i64), (57, 5777), (1060, 14), (1835, 1000), (5588, 1)]
             .iter()
             .enumerate()
         {

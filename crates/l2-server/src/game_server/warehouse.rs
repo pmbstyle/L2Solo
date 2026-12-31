@@ -249,9 +249,9 @@ fn sorted_freight_items<'a>(
     out
 }
 
-/// Validates player state and distance to the active warehouse NPC (`PersonalWarehouse.js::isWarehouseNpc`).
-fn is_warehouse_npc(state: &WorldState, conn_id: u64) -> bool {
-    let Some((player_id, active_talk)) = state.sessions.get(&conn_id).and_then(|s| {
+/// Validates player state and distance to the active talked NPC.
+fn active_warehouse_talk_npc(state: &WorldState, conn_id: u64) -> Option<(u32, &str)> {
+    let (player_id, active_talk) = state.sessions.get(&conn_id).and_then(|s| {
         if s.phase != ConnPhase::InWorld
             || s.active_enchant_item.is_some()
             || s.active_trade.is_some()
@@ -263,34 +263,75 @@ fn is_warehouse_npc(state: &WorldState, conn_id: u64) -> bool {
             return None;
         }
         Some((actor.char_id as u32, s.active_npc_talk.as_ref()?))
-    }) else {
-        return false;
-    };
-    let Some(psnap) = state.hot_world.get_entity(player_id) else {
-        return false;
-    };
+    })?;
+    let psnap = state.hot_world.get_entity(player_id)?;
     if (psnap.flags & FLAG_ALIVE) == 0 {
-        return false;
+        return None;
     }
-    let Some(npc) = state.npc_world.npcs.get(&active_talk.object_id) else {
-        return false;
-    };
-    if npc.dead
-        || npc.template.self_id != active_talk.self_id
-        || !is_warehouse_npc_talk(npc.template.self_id, &npc.template.title)
-    {
-        return false;
+    let npc = state.npc_world.npcs.get(&active_talk.object_id)?;
+    if npc.dead || npc.template.self_id != active_talk.self_id {
+        return None;
     }
-    let Some(nsnap) = state.hot_world.get_entity(active_talk.object_id) else {
-        return false;
-    };
+    let nsnap = state.hot_world.get_entity(active_talk.object_id)?;
     let dx = f64::from(psnap.x) - f64::from(nsnap.x);
     let dy = f64::from(psnap.y) - f64::from(nsnap.y);
-    (dx * dx + dy * dy) <= (WAREHOUSE_INTERACTION_RADIUS * WAREHOUSE_INTERACTION_RADIUS)
+    ((dx * dx + dy * dy) <= (WAREHOUSE_INTERACTION_RADIUS * WAREHOUSE_INTERACTION_RADIUS))
+        .then_some((npc.template.self_id, npc.template.title.as_str()))
 }
 
-fn is_freightman_npc(state: &WorldState, conn_id: u64) -> bool {
-    if !is_warehouse_npc(state, conn_id) {
+/// Returns the clan hall ID managed by `npc_self_id`, if it is a Clan Hall Manager.
+#[inline]
+fn clan_hall_id_for_manager(world_data: &LoadedWorldData, npc_self_id: u32) -> Option<i64> {
+    world_data
+        .clan_halls
+        .iter()
+        .find(|h| h.manager_ids.contains(&npc_self_id))
+        .map(|h| h.id)
+}
+
+/// Returns `true` when the active talk NPC is a regular C4 warehouse keeper/chief/freightman
+/// (explicitly excluding all 30 Clan Hall Managers so personal warehouse/freight never open there).
+fn is_warehouse_npc(world_data: &LoadedWorldData, state: &WorldState, conn_id: u64) -> bool {
+    active_warehouse_talk_npc(state, conn_id).is_some_and(|(self_id, title)| {
+        clan_hall_id_for_manager(world_data, self_id).is_none()
+            && is_warehouse_npc_talk(self_id, title)
+    })
+}
+
+/// Returns `true` when the active talk NPC is a Clan Hall Manager within warehouse range.
+fn is_clan_hall_manager_in_range(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    conn_id: u64,
+) -> bool {
+    active_warehouse_talk_npc(state, conn_id)
+        .is_some_and(|(self_id, _)| clan_hall_id_for_manager(world_data, self_id).is_some())
+}
+
+/// Returns `true` when `clan_id` currently owns the clan hall managed by the active talked NPC.
+fn ch_manager_clan_warehouse_allowed(
+    world_data: &LoadedWorldData,
+    store: &WorldStore,
+    state: &WorldState,
+    conn_id: u64,
+    clan_id: i64,
+) -> bool {
+    if clan_id <= 0 {
+        return false;
+    }
+    let Some((self_id, _)) = active_warehouse_talk_npc(state, conn_id) else {
+        return false;
+    };
+    let Some(hall_id) = clan_hall_id_for_manager(world_data, self_id) else {
+        return false;
+    };
+    store
+        .clan_hall_by_id(hall_id)
+        .is_some_and(|row| row.owner_clan_id == clan_id)
+}
+
+fn is_freightman_npc(world_data: &LoadedWorldData, state: &WorldState, conn_id: u64) -> bool {
+    if !is_warehouse_npc(world_data, state, conn_id) {
         return false;
     }
     state
@@ -309,7 +350,15 @@ pub(super) fn handle_bypass_warehouse(
     parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    if !is_warehouse_npc(state, conn_id) {
+    let mode = parts.get(1).copied().unwrap_or("");
+    let is_regular_wh = is_warehouse_npc(&runtime.world_data, state, conn_id);
+    let is_clan_mode = matches!(mode, "clan-deposit" | "clan-withdraw");
+    if !is_regular_wh
+        && !(is_clan_mode && is_clan_hall_manager_in_range(&runtime.world_data, state, conn_id))
+    {
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.active_warehouse = None;
+        }
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
@@ -344,7 +393,6 @@ pub(super) fn handle_bypass_warehouse(
         return;
     };
 
-    let mode = parts.get(1).copied().unwrap_or("");
     match mode {
         "deposit" => {
             let (adena, deposit_items) = {
@@ -435,38 +483,56 @@ pub(super) fn handle_bypass_warehouse(
                 .map(|a| a.clan_id)
                 .filter(|&cid| cid > 0)
             else {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            let (adena, deposit_items) = {
+            let result = {
                 let Ok(st) = runtime.store.lock() else {
                     return;
                 };
-                let Some(ch) = st.character_by_id(char_id) else {
-                    return;
-                };
-                if st.fetch_clan_warehouse_items(char_id, clan_id).is_err() {
-                    if let Some(session) = state.sessions.get_mut(&conn_id) {
-                        session.active_warehouse = None;
+                if !is_regular_wh
+                    && !ch_manager_clan_warehouse_allowed(
+                        &runtime.world_data,
+                        &st,
+                        state,
+                        conn_id,
+                        clan_id,
+                    )
+                {
+                    None
+                } else if let Some(ch) = st.character_by_id(char_id) {
+                    if st.fetch_clan_warehouse_items(char_id, clan_id).is_err() {
+                        None
+                    } else {
+                        let adena = total_adena_of(&ch.items);
+                        let sorted = sorted_deposit_items(
+                            &runtime.world_data,
+                            state,
+                            &st,
+                            char_id,
+                            &ch.items,
+                            login_max_item_id,
+                        )
+                        .into_iter()
+                        .cloned()
+                        .collect::<Vec<_>>();
+                        Some((adena, sorted))
                     }
-                    let fail = encode_action_failed();
-                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                } else {
                     return;
                 }
-                let adena = total_adena_of(&ch.items);
-                let sorted = sorted_deposit_items(
-                    &runtime.world_data,
-                    state,
-                    &st,
-                    char_id,
-                    &ch.items,
-                    login_max_item_id,
-                )
-                .into_iter()
-                .cloned()
-                .collect::<Vec<_>>();
-                (adena, sorted)
+            };
+            let Some((adena, deposit_items)) = result else {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
             };
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.active_warehouse = Some(ActiveWarehouse {
@@ -492,26 +558,42 @@ pub(super) fn handle_bypass_warehouse(
                 .map(|a| a.clan_id)
                 .filter(|&cid| cid > 0)
             else {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            let (adena, wh_items) = {
+            let result = {
                 let Ok(st) = runtime.store.lock() else {
                     return;
                 };
-                let Some(ch) = st.character_by_id(char_id) else {
+                if !is_regular_wh
+                    && !ch_manager_clan_warehouse_allowed(
+                        &runtime.world_data,
+                        &st,
+                        state,
+                        conn_id,
+                        clan_id,
+                    )
+                {
+                    None
+                } else if let Some(ch) = st.character_by_id(char_id) {
+                    st.fetch_clan_warehouse_items(char_id, clan_id)
+                        .ok()
+                        .map(|wh| (total_adena_of(&ch.items), wh))
+                } else {
                     return;
-                };
-                let Ok(wh) = st.fetch_clan_warehouse_items(char_id, clan_id) else {
-                    if let Some(session) = state.sessions.get_mut(&conn_id) {
-                        session.active_warehouse = None;
-                    }
-                    let fail = encode_action_failed();
-                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                    return;
-                };
-                (total_adena_of(&ch.items), wh)
+                }
+            };
+            let Some((adena, wh_items)) = result else {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
             };
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.active_warehouse = Some(ActiveWarehouse {
@@ -530,7 +612,7 @@ pub(super) fn handle_bypass_warehouse(
             queue_send(&mut state.sessions, conn_id, &fail_pkt, outbound);
         }
         "freight-deposit" => {
-            if !is_freightman_npc(state, conn_id) {
+            if !is_freightman_npc(&runtime.world_data, state, conn_id) {
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
                     session.active_warehouse = None;
                 }
@@ -570,7 +652,7 @@ pub(super) fn handle_bypass_warehouse(
             queue_send(&mut state.sessions, conn_id, &fail_pkt, outbound);
         }
         "freight-withdraw" => {
-            if !is_freightman_npc(state, conn_id) {
+            if !is_freightman_npc(&runtime.world_data, state, conn_id) {
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
                     session.active_warehouse = None;
                 }
@@ -623,6 +705,28 @@ pub(super) fn handle_bypass_warehouse(
     }
 }
 
+/// Handles canonical C4 freight bypass `bypass -h package_deposit` via the Freightman deposit flow.
+pub(super) fn handle_bypass_package_deposit(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    handle_bypass_warehouse(runtime, state, conn_id, &["warehouse", "freight-deposit"], outbound);
+}
+
+/// Handles canonical C4 freight bypass `bypass -h package_withdraw` via the Freightman withdraw flow.
+pub(super) fn handle_bypass_package_withdraw(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    handle_bypass_warehouse(runtime, state, conn_id, &["warehouse", "freight-withdraw"], outbound);
+}
+
 impl GameRuntime {
     /// Handles `SendWareHouseDepositList` / `WarehouseDeposit` (opcode `0x31`).
     pub(super) fn on_warehouse_deposit(
@@ -661,11 +765,29 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
+        let is_regular_wh = is_warehouse_npc(&self.world_data, state, conn_id);
+        let deposit_npc_ok = match active_wh.map(|w| w.scope) {
+            Some(WarehouseScope::Personal) => is_regular_wh,
+            Some(WarehouseScope::Clan { .. }) => {
+                is_regular_wh || is_clan_hall_manager_in_range(&self.world_data, state, conn_id)
+            }
+            _ => false,
+        };
         if active_wh.map(|w| w.mode) != Some(WarehouseMode::Deposit)
-            || !is_warehouse_npc(state, conn_id)
+            || !deposit_npc_ok
             || pairs_flat.len() % 2 != 0
             || pairs_flat.len() / 2 > MAX_WAREHOUSE_LINES
         {
+            if !deposit_npc_ok
+                && !matches!(
+                    active_wh.map(|w| w.scope),
+                    Some(WarehouseScope::Freight { .. })
+                )
+            {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
+            }
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -738,19 +860,31 @@ impl GameRuntime {
             } else {
                 match active_wh.map(|w| w.scope) {
                     Some(WarehouseScope::Clan { clan_id }) => {
-                        let now_ms = std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .unwrap_or_default()
-                            .as_millis() as i64;
-                        st.clan_warehouse_deposit_batch(
-                            char_id,
-                            clan_id,
-                            &lines,
-                            CLAN_WAREHOUSE_SHARED_CAPACITY,
-                            WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
-                            now_ms,
-                        )
-                        .map(|_| ())
+                        if !is_regular_wh
+                            && !ch_manager_clan_warehouse_allowed(
+                                &self.world_data,
+                                &st,
+                                state,
+                                conn_id,
+                                clan_id,
+                            )
+                        {
+                            Err(WarehouseError::OwnerChanged)
+                        } else {
+                            let now_ms = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .unwrap_or_default()
+                                .as_millis() as i64;
+                            st.clan_warehouse_deposit_batch(
+                                char_id,
+                                clan_id,
+                                &lines,
+                                CLAN_WAREHOUSE_SHARED_CAPACITY,
+                                WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+                                now_ms,
+                            )
+                            .map(|_| ())
+                        }
                     }
                     Some(WarehouseScope::Personal) => {
                         let player_wh_capacity = effective_personal_warehouse_capacity(
@@ -793,6 +927,13 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &msg, outbound);
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
             }
+            Err(WarehouseError::OwnerChanged) => {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
             Err(_) => {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -826,11 +967,27 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
+        let is_regular_wh = is_warehouse_npc(&self.world_data, state, conn_id);
+        let withdraw_npc_ok = match active_wh.map(|w| w.scope) {
+            Some(WarehouseScope::Personal) => is_regular_wh,
+            Some(WarehouseScope::Freight { .. }) => {
+                is_freightman_npc(&self.world_data, state, conn_id)
+            }
+            Some(WarehouseScope::Clan { .. }) => {
+                is_regular_wh || is_clan_hall_manager_in_range(&self.world_data, state, conn_id)
+            }
+            _ => false,
+        };
         if active_wh.map(|w| w.mode) != Some(WarehouseMode::Withdraw)
-            || !is_warehouse_npc(state, conn_id)
+            || !withdraw_npc_ok
             || pairs_flat.len() % 2 != 0
             || pairs_flat.len() / 2 > MAX_WAREHOUSE_LINES
         {
+            if !withdraw_npc_ok {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
+            }
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -860,13 +1017,26 @@ impl GameRuntime {
             };
             let current_wh = match active_wh.map(|w| w.scope) {
                 Some(WarehouseScope::Clan { clan_id }) => {
-                    st.fetch_clan_warehouse_items(char_id, clan_id)
+                    if !is_regular_wh
+                        && !ch_manager_clan_warehouse_allowed(
+                            &self.world_data,
+                            &st,
+                            state,
+                            conn_id,
+                            clan_id,
+                        )
+                    {
+                        Err(WarehouseError::OwnerChanged)
+                    } else {
+                        st.fetch_clan_warehouse_items(char_id, clan_id)
+                    }
                 }
                 Some(WarehouseScope::Personal) => {
                     st.fetch_account_warehouse_items(char_id, &username)
                 }
                 Some(WarehouseScope::Freight { target_char_id })
-                    if target_char_id == char_id && is_freightman_npc(state, conn_id) =>
+                    if target_char_id == char_id
+                        && is_freightman_npc(&self.world_data, state, conn_id) =>
                 {
                     st.fetch_freight_items(char_id, &username)
                 }
@@ -933,7 +1103,7 @@ impl GameRuntime {
                             }
                             Some(WarehouseScope::Freight { target_char_id })
                                 if target_char_id == char_id
-                                    && is_freightman_npc(state, conn_id) =>
+                                    && is_freightman_npc(&self.world_data, state, conn_id) =>
                             {
                                 st.freight_withdraw_batch(char_id, &username, &lines, max_load)
                             }
@@ -1006,6 +1176,13 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &msg, outbound);
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
             }
+            Err(WarehouseError::OwnerChanged) => {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.active_warehouse = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
             Err(_) => {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1048,7 +1225,7 @@ impl GameRuntime {
         );
         let target_char_id = i64::from(object_id);
         if !in_freight_deposit
-            || !is_freightman_npc(state, conn_id)
+            || !is_freightman_npc(&self.world_data, state, conn_id)
             || target_char_id <= 0
             || target_char_id == char_id
         {
@@ -1167,7 +1344,7 @@ impl GameRuntime {
                 return;
             }
         };
-        if !is_freightman_npc(state, conn_id)
+        if !is_freightman_npc(&self.world_data, state, conn_id)
             || pairs_flat.is_empty()
             || pairs_flat.len() % 2 != 0
             || pairs_flat.len() / 2 > MAX_WAREHOUSE_LINES
@@ -2532,12 +2709,503 @@ mod tests {
                 "0x9f must reject restricted item row {bad_oid}"
             );
         }
-        assert!(runtime
+        // Regular deposit opcode 0x31 during an active freight session must reject with
+        // ActionFailed (0x25) without clearing session.active_warehouse.
+        out.clear();
+        runtime.on_warehouse_deposit(
+            &mut state,
+            conn_id,
+            Some(vec![normal_id as i32, 1]),
+            &mut out,
+        );
+        assert!(
+            extract_packets(&out).iter().any(|p| p.first() == Some(&0x25)),
+            "0x31 during freight session must emit ActionFailed (0x25)"
+        );
+        assert_eq!(
+            state.sessions.get(&conn_id).and_then(|s| s.active_warehouse),
+            Some(ActiveWarehouse {
+                scope: WarehouseScope::Freight {
+                    target_char_id: recipient_id,
+                },
+                mode: WarehouseMode::Deposit,
+            }),
+            "0x31 rejection must preserve active freight deposit session"
+        );
+        out.clear();
+        runtime.on_request_package_send(
+            &mut state,
+            conn_id,
+            Some((recipient_id as i32, vec![normal_id as i32, 1])),
+            &mut out,
+        );
+        let after_0x31_pkts = extract_packets(&out);
+        assert!(
+            after_0x31_pkts.iter().any(|p| p.first() == Some(&0x1b)),
+            "follow-up 0x9f after rejected 0x31 must succeed and emit ItemsList (0x1b)"
+        );
+        let sent = runtime
             .store
             .lock()
             .unwrap()
             .fetch_freight_items(recipient_id, "headless_1")
+            .unwrap();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].self_id, 1);
+    }
+
+    fn spawn_talk_npc_at(
+        runtime: &GameRuntime,
+        state: &mut WorldState,
+        conn_id: u64,
+        npc_self_id: u32,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> u32 {
+        let tmpl = Arc::clone(
+            runtime
+                .world_data
+                .npc_templates
+                .get(&npc_self_id)
+                .unwrap_or_else(|| panic!("NPC template {npc_self_id} missing")),
+        );
+        let obj_id = state.npc_world.allocate_id();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: obj_id,
+            flags: l2_hot_world_core::FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: tmpl.max_hp as f32,
+            max_hp: tmpl.max_hp as f32,
+            mp: tmpl.max_mp as f32,
+            max_mp: tmpl.max_mp as f32,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: x as f32,
+            y: y as f32,
+            z: z as f32,
+            move_speed: 80.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let name = tmpl.name.clone();
+        let title = tmpl.title.clone();
+        state.npc_world.npcs.insert(
+            obj_id,
+            NpcInstance {
+                id: obj_id,
+                template: tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: x,
+                home_y: y,
+                home_z: z,
+            },
+        );
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.active_npc_talk = Some(super::npc_dialog::ActiveNpcTalk {
+                self_id: npc_self_id,
+                object_id: obj_id,
+                name,
+                title,
+            });
+            s.active_warehouse = None;
+        }
+        obj_id
+    }
+
+    #[test]
+    fn clan_hall_manager_allows_owner_clan_warehouse_only_and_rejects_personal_and_non_owners() {
+        let (_tmp, runtime, conn_id, leader_id, _wilford_id) = setup_wilford_runtime();
+        let mut state = runtime.state.lock().unwrap();
+
+        let (owner_clan_id, other_clan_id, member_priv_id, member_nopriv_id, potion_id) = {
+            let mut st = runtime.store.lock().unwrap();
+            let owner_clan = st.create_clan("ChWhOwner", leader_id).unwrap();
+            st.set_clan_level(owner_clan.id, 1).unwrap();
+            let other_leader = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "OtherChLead".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 20,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 50.0,
+                    max_cp: 50.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            let other_clan = st.create_clan("ChWhOther", other_leader.id).unwrap();
+            st.set_clan_level(other_clan.id, 1).unwrap();
+
+            st.ensure_account("headless_2", "test").unwrap();
+            let mem_priv = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_2".to_string(),
+                    name: "OwnerPrivMem".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 10,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 50.0,
+                    max_cp: 50.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            assert!(st.add_clan_member(mem_priv.id, owner_clan.id, 0).unwrap());
+            st.set_character_clan_privileges(
+                mem_priv.id,
+                l2_clan_core::lifecycle::CLAN_PRIV_VIEW_WAREHOUSE,
+            )
+            .unwrap();
+            st.add_item(
+                mem_priv.id,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 500,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                mem_priv.id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 3,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+
+            let mem_nopriv = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_2".to_string(),
+                    name: "OwnerNoPriv".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 10,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 50.0,
+                    max_cp: 50.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            assert!(st.add_clan_member(mem_nopriv.id, owner_clan.id, 0).unwrap());
+
+            // Assign Moonstone Hall (22, manager 12851, doorman 7785) to owner_clan.
+            st.upsert_clan_hall(&crate::persistence::ClanHallRow {
+                hall_id: 22,
+                owner_clan_id: owner_clan.id,
+                ..Default::default()
+            })
+            .unwrap();
+            let potion_id = st
+                .character_by_id(leader_id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.self_id == 1060)
+                .unwrap()
+                .id;
+            (owner_clan.id, other_clan.id, mem_priv.id, mem_nopriv.id, potion_id)
+        };
+
+        // Place leader at Moonstone Hall manager 12851.
+        let _ = state.hot_world.set_position(leader_id as u32, -15975.0, 123562.0, -3101.0);
+        if let Some(a) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
+            a.clan_id = owner_clan_id;
+            a.clan_privileges = l2_clan_core::lifecycle::CLAN_PRIV_ALL;
+        }
+        let _mgr_obj = spawn_talk_npc_at(&runtime, &mut state, conn_id, 12851, -15975, 123562, -3101);
+
+        // Negative control 1: NO personal warehouse or freight at CH manager, even for owner leader.
+        for blocked_mode in ["deposit", "withdraw", "freight-deposit", "freight-withdraw"] {
+            let mut out = Vec::new();
+            handle_bypass_warehouse(
+                &runtime,
+                &mut state,
+                conn_id,
+                &["warehouse", blocked_mode],
+                &mut out,
+            );
+            assert_eq!(
+                extract_packets(&out).iter().map(|p| p[0]).collect::<Vec<_>>(),
+                vec![0x25],
+                "CH manager must reject {blocked_mode}"
+            );
+            assert!(state.sessions[&conn_id].active_warehouse.is_none());
+        }
+        // Forged active_warehouse = Personal must also fail on 0x31 and 0x32 at CH manager.
+        state.sessions.get_mut(&conn_id).unwrap().active_warehouse = Some(ActiveWarehouse {
+            scope: WarehouseScope::Personal,
+            mode: WarehouseMode::Deposit,
+        });
+        let mut out = Vec::new();
+        runtime.on_warehouse_deposit(&mut state, conn_id, Some(vec![potion_id as i32, 1]), &mut out);
+        assert_eq!(extract_packets(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+        state.sessions.get_mut(&conn_id).unwrap().active_warehouse = Some(ActiveWarehouse {
+            scope: WarehouseScope::Personal,
+            mode: WarehouseMode::Withdraw,
+        });
+        out.clear();
+        runtime.on_warehouse_withdraw(&mut state, conn_id, Some(vec![1, 1]), &mut out);
+        assert_eq!(extract_packets(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+        state.sessions.get_mut(&conn_id).unwrap().active_warehouse = None;
+
+        // Positive control 1: owner clan leader can deposit & withdraw Clan Warehouse at 12851.
+        out.clear();
+        handle_bypass_warehouse(
+            &runtime,
+            &mut state,
+            conn_id,
+            &["warehouse", "clan-deposit"],
+            &mut out,
+        );
+        assert!(extract_packets(&out).iter().any(|p| p[0] == 0x41), "owner clan-deposit must emit 0x41");
+        out.clear();
+        runtime.on_warehouse_deposit(&mut state, conn_id, Some(vec![potion_id as i32, 2]), &mut out);
+        assert_eq!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .fetch_clan_warehouse_items(leader_id, owner_clan_id)
+                .unwrap()[0]
+                .amount,
+            2
+        );
+        out.clear();
+        handle_bypass_warehouse(
+            &runtime,
+            &mut state,
+            conn_id,
+            &["warehouse", "clan-withdraw"],
+            &mut out,
+        );
+        assert!(extract_packets(&out).iter().any(|p| p[0] == 0x42), "owner clan-withdraw must emit 0x42");
+        let wh_row_id = runtime
+            .store
+            .lock()
             .unwrap()
-            .is_empty());
+            .fetch_clan_warehouse_items(leader_id, owner_clan_id)
+            .unwrap()[0]
+            .id;
+        out.clear();
+        runtime.on_warehouse_withdraw(&mut state, conn_id, Some(vec![wh_row_id as i32, 1]), &mut out);
+        assert_eq!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .fetch_clan_warehouse_items(leader_id, owner_clan_id)
+                .unwrap()[0]
+                .amount,
+            1
+        );
+
+        // Positive control 2: owning clan member WITH CLAN_PRIV_VIEW_WAREHOUSE succeeds;
+        // Negative control 2: owning clan member WITHOUT privilege is rejected.
+        let mem_priv_conn = 2u64;
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: member_priv_id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 100.0, max_hp: 100.0, mp: 50.0, max_mp: 50.0, cp: 50.0, max_cp: 50.0,
+            hp_regen: 1.0, mp_regen: 1.0, cp_regen: 1.0,
+            x: -15975.0, y: 123562.0, z: -3101.0,
+            move_speed: 115.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        let (priv_view, priv_pot_id) = {
+            let st = runtime.store.lock().unwrap();
+            let ch = st.character_by_id(member_priv_id).unwrap();
+            let pot_id = ch.items.iter().find(|i| i.self_id == 1060).unwrap().id;
+            let (_, view) = build_user_info_and_view_with_stats(&ch, &runtime.world_data, 0, true);
+            (view, pot_id)
+        };
+        let mut s2 = ConnSession::new([0u8; 8]);
+        s2.phase = ConnPhase::InWorld;
+        s2.username = Some("headless_2".to_string());
+        s2.selected_char_id = Some(member_priv_id);
+        s2.actor = Some(priv_view);
+        s2.active_npc_talk = state.sessions[&conn_id].active_npc_talk.clone();
+        state.sessions.insert(mem_priv_conn, s2);
+        out.clear();
+        handle_bypass_warehouse(
+            &runtime,
+            &mut state,
+            mem_priv_conn,
+            &["warehouse", "clan-deposit"],
+            &mut out,
+        );
+        assert!(extract_packets(&out).iter().any(|p| p[0] == 0x41), "privileged owner member opens clan-deposit");
+        out.clear();
+        runtime.on_warehouse_deposit(&mut state, mem_priv_conn, Some(vec![priv_pot_id as i32, 1]), &mut out);
+        assert_eq!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .fetch_clan_warehouse_items(member_priv_id, owner_clan_id)
+                .unwrap()[0]
+                .amount,
+            2
+        );
+
+        // Unprivileged owner member rejected.
+        let mem_nopriv_conn = 3u64;
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: member_nopriv_id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 100.0, max_hp: 100.0, mp: 50.0, max_mp: 50.0, cp: 50.0, max_cp: 50.0,
+            hp_regen: 1.0, mp_regen: 1.0, cp_regen: 1.0,
+            x: -15975.0, y: 123562.0, z: -3101.0,
+            move_speed: 115.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        let nopriv_view = {
+            let st = runtime.store.lock().unwrap();
+            let ch = st.character_by_id(member_nopriv_id).unwrap();
+            build_user_info_and_view_with_stats(&ch, &runtime.world_data, 0, true).1
+        };
+        let mut s3 = ConnSession::new([0u8; 8]);
+        s3.phase = ConnPhase::InWorld;
+        s3.username = Some("headless_2".to_string());
+        s3.selected_char_id = Some(member_nopriv_id);
+        s3.actor = Some(nopriv_view);
+        s3.active_npc_talk = state.sessions[&conn_id].active_npc_talk.clone();
+        state.sessions.insert(mem_nopriv_conn, s3);
+        out.clear();
+        handle_bypass_warehouse(
+            &runtime,
+            &mut state,
+            mem_nopriv_conn,
+            &["warehouse", "clan-deposit"],
+            &mut out,
+        );
+        assert_eq!(extract_packets(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+
+        // Negative control 3: non-owner clan member rejected at another clan's CH manager.
+        if let Some(a) = state.sessions.get_mut(&mem_priv_conn).and_then(|s| s.actor.as_mut()) {
+            a.clan_id = other_clan_id;
+        }
+        out.clear();
+        handle_bypass_warehouse(
+            &runtime,
+            &mut state,
+            mem_priv_conn,
+            &["warehouse", "clan-deposit"],
+            &mut out,
+        );
+        assert_eq!(extract_packets(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+        assert!(state.sessions[&mem_priv_conn].active_warehouse.is_none());
+
+        // Negative control 4: ownership transfer between open and 0x32 withdraw rejects and clears state.
+        out.clear();
+        handle_bypass_warehouse(
+            &runtime,
+            &mut state,
+            conn_id,
+            &["warehouse", "clan-withdraw"],
+            &mut out,
+        );
+        assert!(extract_packets(&out).iter().any(|p| p[0] == 0x42));
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .upsert_clan_hall(&crate::persistence::ClanHallRow {
+                hall_id: 22,
+                owner_clan_id: other_clan_id,
+                ..Default::default()
+            })
+            .unwrap();
+        out.clear();
+        runtime.on_warehouse_withdraw(&mut state, conn_id, Some(vec![wh_row_id as i32, 1]), &mut out);
+        assert_eq!(extract_packets(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+        assert!(state.sessions[&conn_id].active_warehouse.is_none());
+        assert_eq!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .fetch_clan_warehouse_items(leader_id, owner_clan_id)
+                .unwrap()[0]
+                .amount,
+            2,
+            "lost-ownership CH withdraw must not mutate clan warehouse"
+        );
+
+        // Negative control 5: out-of-range CH manager and doorman (7785) both reject.
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .upsert_clan_hall(&crate::persistence::ClanHallRow {
+                hall_id: 22,
+                owner_clan_id,
+                ..Default::default()
+            })
+            .unwrap();
+        let _ = state.hot_world.set_position(leader_id as u32, -15000.0, 123562.0, -3101.0);
+        out.clear();
+        handle_bypass_warehouse(&runtime, &mut state, conn_id, &["warehouse", "clan-deposit"], &mut out);
+        assert_eq!(extract_packets(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+
+        let _ = state.hot_world.set_position(leader_id as u32, -15975.0, 123562.0, -3101.0);
+        let _door_obj = spawn_talk_npc_at(&runtime, &mut state, conn_id, 7785, -15975, 123562, -3101);
+        out.clear();
+        handle_bypass_warehouse(&runtime, &mut state, conn_id, &["warehouse", "clan-deposit"], &mut out);
+        assert_eq!(extract_packets(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
     }
 }

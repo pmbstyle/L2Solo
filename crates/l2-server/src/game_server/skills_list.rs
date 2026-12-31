@@ -23,7 +23,8 @@ use crate::data_loader::LoadedWorldData;
 use crate::persistence::{AcquireSkillError, ItemRecord, NewSkillSpec};
 
 use super::admin::{
-    broadcast_char_info_to_viewers, class_lineage, is_skill_trainer_npc, is_temple_priest,
+    broadcast_char_info_to_viewers, class_lineage, is_extra_skill_trainer, is_skill_trainer_npc,
+    is_temple_priest,
 };
 use super::packets::build_items_list_sorted_packet;
 use super::progression::{
@@ -49,6 +50,7 @@ pub(super) struct LearnableSkill {
     pub(super) max_level: i32,
     pub(super) sp_cost: i64,
     pub(super) book_item_id: Option<u32>,
+    pub(super) book_item_count: i64,
 }
 
 /// Computes the exact list of next-level normal skills learnable by `(class_id, char_level)`
@@ -115,10 +117,17 @@ pub(super) fn learnable_skills_for_actor(
         let Some((next_level, sp_cost)) = next else {
             continue;
         };
-        let book_item_id = if known_lv == 0 {
-            world_data.skill_books.get(&self_id).copied()
+        let (book_item_id, book_item_count) = if let Some((bid, cnt)) =
+            l2_skills_core::lifecycle::skill_learn_item_override(self_id, next_level)
+        {
+            (Some(bid), cnt)
+        } else if known_lv == 0 {
+            match world_data.skill_books.get(&self_id).copied() {
+                Some(bid) => (Some(bid), 1),
+                None => (None, 0),
+            }
         } else {
-            None
+            (None, 0)
         };
         out.push(LearnableSkill {
             self_id,
@@ -132,6 +141,7 @@ pub(super) fn learnable_skills_for_actor(
             max_level,
             sp_cost,
             book_item_id,
+            book_item_count,
         });
     }
     out
@@ -141,6 +151,7 @@ fn nearby_trainer_npc(state: &WorldState, conn_id: u64) -> Option<(u32, u32)> {
     let (npc_obj_id, npc_self_id) = has_nearby_talk_npc(state, conn_id)?;
     let npc = state.npc_world.npcs.get(&npc_obj_id)?;
     if is_temple_priest(npc_self_id)
+        || is_extra_skill_trainer(npc_self_id)
         || is_skill_trainer_npc(&npc.template.kind, &npc.template.title)
     {
         Some((npc_obj_id, npc_self_id))
@@ -600,7 +611,11 @@ impl GameRuntime {
         let sp_i32 = i32::try_from(entry.sp_cost.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
         let reqs: Vec<(i32, i32, i32, i32)> = entry
             .book_item_id
-            .map(|bid| vec![(ACQUIRE_REQ_TYPE_SPELLBOOK, bid as i32, 1, 0)])
+            .map(|bid| {
+                let count_i32 =
+                    i32::try_from(entry.book_item_count.clamp(1, i64::from(i32::MAX))).unwrap_or(1);
+                vec![(ACQUIRE_REQ_TYPE_SPELLBOOK, bid as i32, count_i32, 0)]
+            })
             .unwrap_or_default();
         let pkt = encode_acquire_skill_info(skill_id, level, sp_i32, ACQUIRE_SKILL_TYPE_NORMAL, &reqs);
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
@@ -671,7 +686,12 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            match st.acquire_skill_atomic(char_id, entry.sp_cost, entry.book_item_id, &spec) {
+            match st.acquire_skill_atomic_with_count(
+                char_id,
+                entry.sp_cost,
+                entry.book_item_id.map(|bid| (bid, entry.book_item_count)),
+                &spec,
+            ) {
                 Ok(out) => {
                     let skills = st.skills_for_character(char_id);
                     let items = if out.consumed_book {
@@ -751,11 +771,13 @@ impl GameRuntime {
                     cur_cp as f32,
                     max_cp as f32,
                 );
-                let _ = state.hot_world.set_regen(
+                super::effects::set_player_regen_gated_at(
+                    state,
                     char_id as u32,
-                    view.hp_regen_per_s as f32,
-                    view.mp_regen_per_s as f32,
-                    view.cp_regen_per_s as f32,
+                    now_ms,
+                    view.hp_regen_per_s,
+                    view.mp_regen_per_s,
+                    view.cp_regen_per_s,
                 );
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
                     session.actor = Some(view.clone());
@@ -1321,9 +1343,74 @@ mod tests {
         let list2 = learnable_skills_for_actor(&world_data, 4, 24, &known);
         let dh2 = list2.iter().find(|s| s.self_id == 70).expect("Drain Health lv2");
         assert_eq!(
-            (dh2.next_level, dh2.sp_cost, dh2.book_item_id),
-            (2, 4000, None),
+            (dh2.next_level, dh2.sp_cost, dh2.book_item_id, dh2.book_item_count),
+            (2, 4000, None, 0),
             "rank 2 must not require a spellbook"
         );
+
+        // Expand Dwarven Craft (1368) requires Proof of Catching a Fish (7609) on every level
+        // and must NEVER be granted for free by `award_skills_for_class_and_level`.
+        world_data.skill_trees.insert(
+            53,
+            vec![crate::data_loader::SkillTreeEntry {
+                self_id: 1368,
+                name: "Expand Dwarven Craft".to_string(),
+                levels: vec![
+                    crate::data_loader::SkillTreeLevel { level: 1, p_level: 5, sp: 0 },
+                    crate::data_loader::SkillTreeLevel { level: 2, p_level: 20, sp: 0 },
+                ],
+            }],
+        );
+        world_data.skill_defs.insert(1368, mk_def(1368, "Expand Dwarven Craft", vec![1, 2]));
+        let mut dwarf_known = HashMap::new();
+        let d_list1 = learnable_skills_for_actor(&world_data, 53, 25, &dwarf_known);
+        let d1 = d_list1.iter().find(|s| s.self_id == 1368).expect("1368 lv1");
+        assert_eq!((d1.next_level, d1.book_item_id, d1.book_item_count), (1, Some(7609), 2_000));
+        dwarf_known.insert(1368, (1, true));
+        let d_list2 = learnable_skills_for_actor(&world_data, 53, 25, &dwarf_known);
+        let d2 = d_list2.iter().find(|s| s.self_id == 1368).expect("1368 lv2");
+        assert_eq!((d2.next_level, d2.book_item_id, d2.book_item_count), (2, Some(7609), 4_000));
+
+        let tmp_db = std::env::temp_dir().join(format!("l2solo_autolearn_1368_{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&tmp_db);
+        let (mut st, _) = WorldStore::open(&tmp_db).expect("open temp store");
+        st.ensure_account("headless_1368a", "pass").expect("acct");
+        let ch = st
+            .create_character(crate::persistence::NewCharacterSpec {
+                username: "headless_1368a".to_string(),
+                name: "HeadlessAl1368".to_string(),
+                race: 4,
+                sex: 0,
+                class_id: 53,
+                hair: 0,
+                hair_color: 0,
+                face: 0,
+                level: 25,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .expect("dwarf");
+        let awarded = super::super::progression::award_skills_for_class_and_level(
+            &mut st,
+            &world_data,
+            ch.id,
+            53,
+            25,
+        );
+        assert!(
+            awarded.iter().all(|&(id, _, _)| id != 1368),
+            "auto_learn_skills must never grant 1368 for free"
+        );
+        let _ = std::fs::remove_file(&tmp_db);
     }
 }

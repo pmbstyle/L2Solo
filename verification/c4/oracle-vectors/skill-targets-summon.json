@@ -1467,10 +1467,10 @@
         "audit": "data/Npcs/Skills"
       },
       "expected": {
-        "fileCount": 74,
-        "bindingCount": 9627,
-        "uniqueNpcIds": 2316,
-        "skillDefCount": 51,
+        "fileCount": 76,
+        "bindingCount": 15038,
+        "uniqueNpcIds": 3721,
+        "skillDefCount": 61,
         "skillDefIds": [
           4001,
           4002,
@@ -1500,6 +1500,9 @@
           4067,
           4068,
           4069,
+          4073,
+          4078,
+          4087,
           4151,
           4152,
           4153,
@@ -1508,6 +1511,9 @@
           4157,
           4158,
           4160,
+          4217,
+          4235,
+          4244,
           4247,
           4248,
           4249,
@@ -1517,6 +1523,10 @@
           4254,
           4260,
           4261,
+          4262,
+          4265,
+          4266,
+          4572,
           4708,
           4709,
           4710,
@@ -1557,7 +1567,7 @@
         "targetBaseStat": 43
       },
       "expected": {
-        "chance": 75.07599518371539
+        "chance": 82.39910497086726
       },
       "provenance": {
         "method": "reference_formula",

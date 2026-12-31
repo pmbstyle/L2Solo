@@ -478,7 +478,7 @@
         "id": "hit-cold-tie-miss",
         "accuracy": 50,
         "evasion": 50,
-        "roll": 0.8,
+        "roll": 0.9084615384615385,
         "mode": "cold",
         "context": {
           "behind": false,
@@ -488,7 +488,7 @@
         "zDiff": 0
       },
       "expected": {
-        "chance": 0.8,
+        "chance": 0.9084615384615385,
         "hit": false
       },
       "provenance": {
@@ -513,7 +513,7 @@
         "id": "hit-hot-tie-hit",
         "accuracy": 50,
         "evasion": 50,
-        "roll": 0.8,
+        "roll": 0.9084615384615385,
         "mode": "hot",
         "context": {
           "behind": false,
@@ -523,7 +523,7 @@
         "zDiff": 0
       },
       "expected": {
-        "chance": 0.8,
+        "chance": 0.9084615384615385,
         "hit": true
       },
       "provenance": {
@@ -548,7 +548,7 @@
         "id": "hit-cold-below-hit",
         "accuracy": 50,
         "evasion": 50,
-        "roll": 0.799999,
+        "roll": 0.9084605384615385,
         "mode": "cold",
         "context": {
           "behind": false,
@@ -558,7 +558,7 @@
         "zDiff": 0
       },
       "expected": {
-        "chance": 0.8,
+        "chance": 0.9084615384615385,
         "hit": true
       },
       "provenance": {
@@ -583,7 +583,7 @@
         "id": "hit-low-clamp",
         "accuracy": 0,
         "evasion": 100,
-        "roll": 0.2,
+        "roll": 0.3,
         "mode": "cold",
         "context": {
           "behind": false,
@@ -593,7 +593,7 @@
         "zDiff": 0
       },
       "expected": {
-        "chance": 0.2,
+        "chance": 0.3,
         "hit": false
       },
       "provenance": {
@@ -652,22 +652,22 @@
         "kind": "hit",
         "id": "hit-z-diff-modifier",
         "accuracy": 20,
-        "evasion": 20,
-        "roll": 0.9,
+        "evasion": 40,
+        "roll": 0.33,
         "mode": "hot",
         "context": {
           "behind": true,
           "front": false,
           "night": false
         },
-        "zDiff": 60
+        "zDiff": -300
       },
       "expected": {
-        "chance": 0.904,
+        "chance": 0.33054938617411656,
         "hit": true
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-progression-rates",
           "l2solo-js-hit-rules",

@@ -90,9 +90,44 @@ pub(super) fn loaded_shots_for_actor(state: &WorldState, actor_id: u32) -> Loade
 fn set_loaded_shots(state: &mut WorldState, conn_id: u64, loaded: LoadedShots) {
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.soulshot_loaded = loaded.soulshot;
+        session.soulshot_state = if loaded.soulshot {
+            if session.soulshot_state == 2 { 2 } else { 1 }
+        } else {
+            0
+        };
         session.spiritshot_loaded = loaded.spiritshot;
         session.blessed_spiritshot_loaded = loaded.blessed_spiritshot;
     }
+}
+
+/// Applies the C4 Fatal Blow vs Backstab soulshot state transition on hit.
+/// Returns `true` when the blow receives the soulshot P.Atk bonus.
+pub(super) fn apply_blow_soulshot_transition(
+    state: &mut WorldState,
+    conn_id: u64,
+    is_backstab: bool,
+) -> bool {
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return false;
+    };
+    let mut ss_state = session.soulshot_state;
+    let boosted = l2_hot_combat_core::shots::apply_blow_soulshot_transition(
+        &mut ss_state,
+        session.soulshot_loaded,
+        is_backstab,
+    );
+    session.soulshot_state = ss_state;
+    session.soulshot_loaded = ss_state != 0;
+    boosted
+}
+
+/// Returns the raw C4 soulshot sub-state (`0` = empty, `1` = charged, `2` = retained post-blow).
+pub(super) fn soulshot_state(state: &WorldState, conn_id: u64) -> u8 {
+    state
+        .sessions
+        .get(&conn_id)
+        .map(|session| session.soulshot_state)
+        .unwrap_or(0)
 }
 
 /// `Backpack.shotChargeInfo`: item-skill id for the shot item, else the 2039/2047 fallback.
@@ -423,13 +458,27 @@ pub(super) fn try_load_beast_shot(
         .map(|s| s.skill_id)
         .unwrap_or_else(|| kind.beast_skill_id());
     let Some(char_id) = state.sessions.get(&conn_id).and_then(|session| {
-        if session.phase != ConnPhase::InWorld {
+        if session.phase != ConnPhase::InWorld
+            || session.active_trade.is_some()
+            || session.active_warehouse.is_some()
+        {
             return None;
         }
-        Some(session.actor.as_ref()?.char_id)
+        let actor = session.actor.as_ref()?;
+        if actor.private_store_type != 0 {
+            return None;
+        }
+        Some(actor.char_id)
     }) else {
         return None;
     };
+    let owner_alive = state
+        .hot_world
+        .get_entity(char_id as u32)
+        .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+    if !owner_alive {
+        return None;
+    }
     let summon_id = state.npc_world.active_summon_for_owner(char_id)?;
     let (ss_loaded, sps_loaded, bsps_loaded) = state
         .npc_world
