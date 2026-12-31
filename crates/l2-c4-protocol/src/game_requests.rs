@@ -3405,9 +3405,9 @@ mod tests {
             WriteHtmlPayload::Fields([
                 exact_19.clone(),
                 exact_19.clone(),
-                exact_127.clone(),
-                exact_3000.clone(),
-                exact_19.clone(),
+                exact_127,
+                exact_3000,
+                exact_19,
             ])
         );
 
