@@ -38,14 +38,91 @@ const INITIAL_WORLD_DOOR_OBJECT_ID: u32 = 700_000;
 const MAX_WORLD_DOOR_OBJECT_ID: u32 = 799_999;
 pub(super) const ZAKEN_DOOR_ID: u32 = 21_240_006;
 
+/// Control class for a non-castle world door catalog entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WorldDoorControl {
+    /// Contestable clan hall door bound to `clan_halls.hall_id`.
+    ClanHall(i64),
+    /// Zaken's raid door (`21240006`), driven by the midnight game-time schedule.
+    ZakenSchedule,
+    /// Four Sepulchers chamber door (`25150001..=25150036`), driven by Sepulcher state.
+    SepulcherScript,
+    /// Aden Colosseum gate (`24190001..=24190004`), open by default.
+    ColosseumOpen,
+    /// Protected dungeon/border/agit door with no unauthorized open or siege attack path.
+    ProtectedWorld,
+}
+
+/// Maps contestable clan-hall world doors to their `data/ClanHalls/catalog.json` `hall_id`.
+#[inline]
+pub(super) const fn world_door_clan_hall_id(door_id: u32) -> Option<i64> {
+    match door_id {
+        21_210_001..=21_210_002 => Some(21), // Partisan's Hideaway
+        25_170_001..=25_170_006 => Some(34), // Devastated Castle
+        22_170_001..=22_170_004 => Some(35), // Bandits' Stronghold
+        _ => None,
+    }
+}
+
+/// Classifies the authoritative L1 controller for a non-castle world door.
+#[inline]
+pub(super) const fn world_door_control(door_id: u32) -> WorldDoorControl {
+    if let Some(hall_id) = world_door_clan_hall_id(door_id) {
+        WorldDoorControl::ClanHall(hall_id)
+    } else if door_id == ZAKEN_DOOR_ID {
+        WorldDoorControl::ZakenSchedule
+    } else if door_id >= 25_150_001 && door_id <= 25_150_036 {
+        WorldDoorControl::SepulcherScript
+    } else if door_id >= 24_190_001 && door_id <= 24_190_004 {
+        WorldDoorControl::ColosseumOpen
+    } else {
+        WorldDoorControl::ProtectedWorld
+    }
+}
+
+/// Returns whether an actor may directly toggle a non-castle world door.
+#[cfg_attr(not(test), allow(dead_code))]
+#[inline]
+pub(super) fn can_actor_toggle_world_door(
+    door: &ClanHallDoorState,
+    actor_clan_id: i64,
+    is_leader: bool,
+    privs: i32,
+    owner_clan_id: i64,
+) -> bool {
+    let WorldDoorControl::ClanHall(expected_hall) = world_door_control(door.door_id) else {
+        return false;
+    };
+    if door.hall_id != Some(expected_hall) {
+        return false;
+    }
+    let has_door_priv = is_leader || (privs & CLAN_PRIV_CH_OPEN_DOOR) == CLAN_PRIV_CH_OPEN_DOOR;
+    let is_owner = actor_clan_id > 0 && owner_clan_id == actor_clan_id && has_door_priv;
+    clan_hall_can_toggle_door(is_owner)
+}
+
+/// Non-castle clan-hall and world doors are protected from player siege attacks.
+#[inline]
+pub(super) const fn can_actor_attack_non_castle_door(door: &ClanHallDoorState) -> bool {
+    match world_door_control(door.door_id) {
+        WorldDoorControl::ClanHall(_)
+        | WorldDoorControl::ZakenSchedule
+        | WorldDoorControl::SepulcherScript
+        | WorldDoorControl::ColosseumOpen
+        | WorldDoorControl::ProtectedWorld => false,
+    }
+}
+
 #[inline]
 const fn initial_world_door_open(door_id: u32, open_by_default: bool) -> bool {
     // Zaken's door (`Devil_006`) always starts closed and opens only
     // during the midnight game-time schedule window via `tick_zaken_door`.
-    if door_id == ZAKEN_DOOR_ID {
-        false
-    } else {
-        open_by_default
+    match world_door_control(door_id) {
+        WorldDoorControl::ZakenSchedule => false,
+        WorldDoorControl::ColosseumOpen
+        | WorldDoorControl::ClanHall(_)
+        | WorldDoorControl::SepulcherScript
+        | WorldDoorControl::ProtectedWorld => open_by_default,
     }
 }
 const DAY_SEC: i64 = 86_400;
@@ -112,13 +189,14 @@ pub(super) fn hydrate_clan_hall_doors(
     }
     let mut next_world_oid = INITIAL_WORLD_DOOR_OBJECT_ID;
     // Non-castle world doors share the 700_000..=799_999 object ID pool and
-    // geodata's 64-bit `clan_hall_closed_mask` (55/64 bits occupied across
-    // 27 clan halls, 24 Four Sepulchers doors, `21240006`, `23180006`,
-    // `24140003`, and `24140004`). `21240006` (`Devil_006`) is controlled by
-    // `tick_zaken_door` and Four Sepulchers doors by `sepulchers.rs`;
-    // `23180006` (`hubris_11F_001`) and `24140003`/`24140004`
-    // (`spa_agit_001_001`/`002`) remain hydrated and barrier-closed with no
-    // fabricated L1 trigger pending dedicated ToI/Hot Springs agit controllers.
+    // geodata's 128-bit `clan_hall_closed_mask` (99/128 bits occupied across
+    // 27 auctionable clan halls and all 72 cataloged world doors). The 12
+    // contestable clan-hall doors bind directly to halls 21/34/35 for owner
+    // toggle; `21240006` (`Devil_006`) is controlled by `tick_zaken_door`, the
+    // 24 Four Sepulchers doors by `sepulchers.rs`, and the 4 Colosseum doors
+    // start open. Remaining dungeon/border/agit doors (including `23180005`,
+    // `23180006`, `24140003`, and `24140004`) stay hydrated, barrier-closed,
+    // and protected from unauthorized open/attack requests.
     for def in &world_data.world_doors {
         if next_world_oid > MAX_WORLD_DOOR_OBJECT_ID {
             eprintln!("world_doors: object ID pool exhausted at {next_world_oid}");
@@ -126,17 +204,22 @@ pub(super) fn hydrate_clan_hall_doors(
         }
         let oid = next_world_oid;
         next_world_oid = next_world_oid.saturating_add(1);
+        let hall_id = world_door_clan_hall_id(def.id);
+        let open = match hall_id {
+            Some(hid) => open_by_hall.get(&hid).copied().unwrap_or(def.open_by_default),
+            None => initial_world_door_open(def.id, def.open_by_default),
+        };
         npc_world.clan_hall_doors.insert(
             oid,
             ClanHallDoorState {
                 object_id: oid,
                 door_id: def.id,
-                hall_id: None,
+                hall_id,
                 x: f64::from(def.loc_x),
                 y: f64::from(def.loc_y),
                 z: f64::from(def.loc_z),
                 max_hp: def.max_hp,
-                open: initial_world_door_open(def.id, def.open_by_default),
+                open,
             },
         );
     }
@@ -186,9 +269,22 @@ fn apply_zaken_door_state(
     target_open: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
+    set_world_door_open_with_broadcast(state, ZAKEN_DOOR_ID, target_open, outbound)
+}
+
+/// Applies an authoritative open/closed transition for a registered world door,
+/// updating `state.geodata` `DynamicBarriers` and emitting `DoorStatusUpdate`
+/// (`0x4d`) to `InWorld` sessions with that door in `known_ch_doors`.
+/// Returns `true` when at least one door flipped state.
+pub(super) fn set_world_door_open_with_broadcast(
+    state: &mut WorldState,
+    door_id: u32,
+    target_open: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
     let mut packets = Vec::new();
     for door in state.npc_world.clan_hall_doors.values_mut() {
-        if door.door_id != ZAKEN_DOOR_ID {
+        if door.door_id != door_id {
             continue;
         }
         let prev_open = door.open;
@@ -212,7 +308,7 @@ fn apply_zaken_door_state(
     if packets.is_empty() {
         return false;
     }
-    state.geodata.set_world_door_open(ZAKEN_DOOR_ID, target_open);
+    state.geodata.set_world_door_open(door_id, target_open);
     for (oid, pkt) in packets {
         for (&cid, session) in state.sessions.iter_mut() {
             if session.phase != ConnPhase::InWorld || !session.known_ch_doors.contains(&oid) {
@@ -4819,5 +4915,174 @@ mod tests {
         assert_eq!(state.geodata.shared_barriers().snapshot().2, closed_mask);
         assert!(!state.geodata.can_walk_straight(z_west, z_east));
         assert!(!state.geodata.has_line_of_sight(z_west, z_east));
+    }
+
+    #[test]
+    fn world_door_permissions_stats_and_contestable_ch_toggle_emit_0x4d() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("world_door_ctrl");
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let raw_json: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(data_dir.join("World/world_doors.json")).unwrap(),
+        )
+        .unwrap();
+        let door_rows = raw_json["doors"].as_array().unwrap();
+        let check_catalog_stats = |id: u32, hp: i64, p_def: i64, m_def: i64| {
+            let entry = door_rows
+                .iter()
+                .find(|r| r["id"].as_u64() == Some(u64::from(id)))
+                .unwrap_or_else(|| panic!("missing door {id} in world_doors.json"));
+            assert_eq!(entry["maxHp"].as_i64(), Some(hp), "door {id} maxHp");
+            assert_eq!(entry["pDef"].as_i64(), Some(p_def), "door {id} pDef");
+            assert_eq!(entry["mDef"].as_i64(), Some(m_def), "door {id} mDef");
+        };
+        check_catalog_stats(23_180_005, 150_000, 476, 383);
+        check_catalog_stats(23_180_006, 150_000, 476, 383);
+        check_catalog_stats(24_140_003, 126_600, 644, 518);
+        check_catalog_stats(24_140_004, 126_600, 644, 518);
+        check_catalog_stats(21_240_006, 150_000, 1_000_000, 383);
+        for id in [21_210_001, 21_210_002, 22_170_001, 22_170_002, 22_170_003, 22_170_004] {
+            check_catalog_stats(id, 126_600, 644, 518);
+        }
+        for id in 25_170_001u32..=25_170_006 {
+            check_catalog_stats(id, 126_600, 644, 518);
+        }
+
+        let dev_def = runtime
+            .world_data
+            .clan_halls
+            .iter()
+            .find(|h| h.id == 34)
+            .expect("Devastated Castle (34)")
+            .clone();
+        let manager_npc_id = dev_def.manager_ids[0];
+        let mgr_oid = 900_034u32;
+        let mut state = runtime.state.lock().unwrap();
+        spawn_talk_npc(&runtime, &mut state, mgr_oid, manager_npc_id);
+        {
+            let ws = &mut *state;
+            hydrate_clan_hall_doors(
+                &runtime.world_data,
+                &runtime.store,
+                &mut ws.npc_world,
+                &mut ws.geodata,
+            );
+        }
+        assert_eq!(state.npc_world.clan_hall_doors.len(), 58 + 72);
+        for did in 25_170_001u32..=25_170_006 {
+            let door = state
+                .npc_world
+                .clan_hall_doors
+                .values()
+                .find(|d| d.door_id == did)
+                .unwrap();
+            assert_eq!(door.hall_id, Some(34));
+            assert!(!door.open);
+            assert!(!can_actor_attack_non_castle_door(door));
+            assert!(state.geodata.world_door_barrier_bit(did).unwrap() >= 64);
+        }
+        for did in [23_180_005u32, 23_180_006, 24_140_003, 24_140_004] {
+            let door = state
+                .npc_world
+                .clan_hall_doors
+                .values()
+                .find(|d| d.door_id == did)
+                .unwrap();
+            assert_eq!(door.hall_id, None);
+            assert_eq!(world_door_control(did), WorldDoorControl::ProtectedWorld);
+            assert!(!can_actor_toggle_world_door(door, 99, true, !0, 99));
+            assert!(!can_actor_attack_non_castle_door(door));
+        }
+        assert_eq!(world_door_control(21_240_006), WorldDoorControl::ZakenSchedule);
+        assert_eq!(world_door_control(25_150_001), WorldDoorControl::SepulcherScript);
+        assert_eq!(world_door_control(24_190_001), WorldDoorControl::ColosseumOpen);
+
+        let owner_id = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "dev-own", "DevOwner", 60,
+        );
+        let _outsider_id = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 2, "dev-out", "DevOutsider", 60,
+        );
+        let owner_clan = {
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.create_clan("DevClan", owner_id).unwrap();
+            let mut row = ensure_hall_row(&mut st, &dev_def).unwrap();
+            row.owner_clan_id = clan.id;
+            row.door_open = false;
+            st.upsert_clan_hall(&row).unwrap();
+            clan.id
+        };
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.clan_id = owner_clan;
+        }
+        set_talk(&mut state, 1, mgr_oid, manager_npc_id);
+        set_talk(&mut state, 2, mgr_oid, manager_npc_id);
+
+        let d34_oid = state
+            .npc_world
+            .clan_hall_doors
+            .values()
+            .find(|d| d.door_id == 25_170_006)
+            .unwrap()
+            .object_id;
+        let d2318_oid = state
+            .npc_world
+            .clan_hall_doors
+            .values()
+            .find(|d| d.door_id == 23_180_005)
+            .unwrap()
+            .object_id;
+        let d34_bit = state.geodata.world_door_barrier_bit(25_170_006).unwrap();
+        let d2318_bit = state.geodata.world_door_barrier_bit(23_180_005).unwrap();
+        state.sessions.get_mut(&1).unwrap().known_ch_doors.insert(d34_oid);
+        state.sessions.get_mut(&1).unwrap().known_ch_doors.insert(d2318_oid);
+
+        let d34_ref = state.npc_world.clan_hall_doors[&d34_oid].clone();
+        assert!(!can_actor_toggle_world_door(&d34_ref, owner_clan, false, 0, owner_clan));
+        assert!(!can_actor_toggle_world_door(&d34_ref, owner_clan + 1, true, !0, owner_clan));
+        assert!(can_actor_toggle_world_door(&d34_ref, owner_clan, false, CLAN_PRIV_CH_OPEN_DOOR, owner_clan));
+
+        // Negative: outsider toggle denied, emits no 0x4d, door & high barrier bit stay closed.
+        let mut deny_out = Vec::new();
+        toggle_door(&runtime, &mut state, 2, dev_def.id, &mut deny_out);
+        assert!(!deny_out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(_, raw) if raw.len() >= 3 && raw[2] == 0x4d)));
+        assert!(!state.npc_world.clan_hall_doors[&d34_oid].open);
+        assert_ne!(state.geodata.shared_barriers().snapshot().2 & (1u128 << d34_bit), 0);
+
+        // Positive: owner toggle opens all 6 Devastated Castle doors (high u128 bits) and emits 0x4d.
+        let mut open_out = Vec::new();
+        toggle_door(&runtime, &mut state, 1, dev_def.id, &mut open_out);
+        let saw_open = open_out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, raw) if raw.len() >= 23 && raw[2] == 0x4d => {
+                let open_wire = i32::from_le_bytes([raw[7], raw[8], raw[9], raw[10]]);
+                let door_id = i32::from_le_bytes([raw[19], raw[20], raw[21], raw[22]]);
+                door_id == 25_170_006 && open_wire == 0
+            }
+            _ => false,
+        });
+        assert!(saw_open, "owner toggle on hall 34 must emit 0x4d open for 25170006");
+        for did in 25_170_001u32..=25_170_006 {
+            assert!(state.npc_world.clan_hall_doors.values().find(|d| d.door_id == did).unwrap().open);
+            let b = state.geodata.world_door_barrier_bit(did).unwrap();
+            assert_eq!(state.geodata.shared_barriers().snapshot().2 & (1u128 << b), 0);
+        }
+
+        // Direct world-door controller emits 0x4d only to known viewers, updates u128 bit, and is a no-op when unchanged.
+        let mut wd_out = Vec::new();
+        assert!(set_world_door_open_with_broadcast(&mut state, 23_180_005, true, &mut wd_out));
+        assert_eq!(state.geodata.shared_barriers().snapshot().2 & (1u128 << d2318_bit), 0);
+        assert!(wd_out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, raw) if raw.len() >= 23 && raw[2] == 0x4d => {
+                let open_wire = i32::from_le_bytes([raw[7], raw[8], raw[9], raw[10]]);
+                let door_id = i32::from_le_bytes([raw[19], raw[20], raw[21], raw[22]]);
+                door_id == 23_180_005 && open_wire == 0
+            }
+            _ => false,
+        }));
+        assert!(!wd_out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(2, _))));
+        wd_out.clear();
+        assert!(!set_world_door_open_with_broadcast(&mut state, 23_180_005, true, &mut wd_out));
+        assert!(!set_world_door_open_with_broadcast(&mut state, 99_999_999, true, &mut wd_out));
+        assert!(set_world_door_open_with_broadcast(&mut state, 23_180_005, false, &mut wd_out));
+        assert_ne!(state.geodata.shared_barriers().snapshot().2 & (1u128 << d2318_bit), 0);
     }
 }

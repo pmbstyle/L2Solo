@@ -648,7 +648,7 @@ pub fn castle_door_plane_from_geometry(
 pub struct DynamicBarriers<'a> {
     pub garden_closed: bool,
     pub siege_masks: &'a [i32],
-    pub clan_hall_closed_mask: u64,
+    pub clan_hall_closed_mask: u128,
 }
 
 #[inline]
@@ -1199,7 +1199,7 @@ impl GeodataWorld {
     }
 
     pub fn set_clan_hall_barriers(&mut self, halls: Vec<CastleBarriers>) -> Result<(), &'static str> {
-        if halls.len() > 64 {
+        if halls.len() > 128 {
             return Err("too many clan hall barrier groups");
         }
         for h in &halls {
@@ -1334,7 +1334,7 @@ impl GeodataWorld {
     #[allow(clippy::too_many_arguments)]
     fn clan_hall_blocks(
         &self,
-        closed_mask: u64,
+        closed_mask: u128,
         x: f64,
         y: f64,
         z: f64,
@@ -4676,5 +4676,94 @@ mod tests {
             dry_world.walk_straight_floating(120.0, 8.0, -180.0, 400.0, 8.0, -60.0, Some(-50.0), barriers),
             WalkStraightOutcome::Result { reached: false, .. }
         ));
+    }
+
+    #[test]
+    fn clan_hall_closed_mask_high_bits_block_and_toggle_independently() {
+        let mut world = GeodataWorld::new();
+        let idx = vec![0i32; 65_536];
+        let mut bytes = vec![0u8];
+        bytes.extend_from_slice(&0i16.to_le_bytes());
+        world.register_region(20, 18, idx, bytes).unwrap();
+
+        let make_gate = |x: f64| CastleBarriers {
+            bounds: [x - 4.0, 0.0, -100.0, x + 4.0, 128.0, 100.0],
+            doors: vec![CastleDoorPlane {
+                pos_x: x,
+                pos_y: 64.0,
+                pos_z: 0.0,
+                tx: 0.0,
+                ty: 1.0,
+                nx: 1.0,
+                ny: 0.0,
+                min_z: -100.0,
+                max_z: 100.0,
+                min_along: 0.0,
+                max_along: 128.0,
+                plane: x,
+            }],
+        };
+
+        let mut halls: Vec<CastleBarriers> = Vec::with_capacity(128);
+        for i in 0..128usize {
+            halls.push(make_gate(32.0 + (i as f64) * 32.0));
+        }
+        world.set_clan_hall_barriers(halls).expect("128 barrier groups must fit in u128 mask");
+        let too_many: Vec<CastleBarriers> = (0..129).map(|i| make_gate(32.0 + (i as f64) * 32.0)).collect();
+        assert!(world.set_clan_hall_barriers(too_many).is_err());
+
+        for bit in [0u32, 63, 64, 98, 127] {
+            let x = 32.0 + (bit as f64) * 32.0;
+            let closed = DynamicBarriers {
+                garden_closed: false,
+                siege_masks: &[],
+                clan_hall_closed_mask: 1u128 << bit,
+            };
+            let other_bit = if bit < 64 { bit + 64 } else { bit - 64 };
+            let other_closed = DynamicBarriers {
+                garden_closed: false,
+                siege_masks: &[],
+                clan_hall_closed_mask: 1u128 << other_bit,
+            };
+            assert!(matches!(
+                world.walk_straight(x - 16.0, 64.0, 0.0, x + 16.0, 64.0, 0.0, closed),
+                WalkStraightOutcome::Result { reached: false, .. }
+            ), "bit {bit} must block walk_straight");
+            assert!(matches!(
+                world.has_line_of_sight(x - 16.0, 64.0, 0.0, x + 16.0, 64.0, 0.0, closed),
+                LosOutcome::Result(false)
+            ), "bit {bit} must block LOS");
+            let opts = FindPathOptions {
+                max_nodes: 256,
+                goal_radius: 0.0,
+                goal_z_tolerance: 64.0,
+                heuristic_weight: 1.0,
+                preserve_turns: false,
+            };
+            let path_closed = world.find_path(
+                x - 16.0, 64.0, 0.0, x + 16.0, 64.0, 0.0, opts, closed,
+            );
+            if let FindPathOutcome::Found { points, .. } = path_closed {
+                assert!(
+                    !points.windows(2).any(|w| (w[0].0 < x && w[1].0 > x) || (w[0].0 > x && w[1].0 < x)),
+                    "bit {bit} closed path crossed gate plane x={x}: {points:?}"
+                );
+            }
+            // Bit aliasing negative control: toggling bit +/- 64 must NOT affect `bit`.
+            assert!(matches!(
+                world.walk_straight(x - 16.0, 64.0, 0.0, x + 16.0, 64.0, 0.0, other_closed),
+                WalkStraightOutcome::Result { reached: true, .. }
+            ), "bit {other_bit} must not truncate/collide with bit {bit}");
+            assert!(matches!(
+                world.has_line_of_sight(x - 16.0, 64.0, 0.0, x + 16.0, 64.0, 0.0, other_closed),
+                LosOutcome::Result(true)
+            ), "bit {other_bit} must not truncate/collide with bit {bit} LOS");
+            assert!(matches!(
+                world.find_path(
+                    x - 16.0, 64.0, 0.0, x + 16.0, 64.0, 0.0, opts, other_closed,
+                ),
+                FindPathOutcome::Found { .. }
+            ), "bit {other_bit} must leave path through bit {bit} open");
+        }
     }
 }

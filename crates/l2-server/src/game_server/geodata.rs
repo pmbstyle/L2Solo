@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{fence, AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -96,12 +96,18 @@ pub(super) struct GardenOfEvaDoorState {
 
 /// Lock-free dynamic barrier masks shared between main-thread `WorldState.geodata`,
 /// the off-tick `l2-geodata` worker thread, and living-world segment checks.
+/// The 128-bit `clan_hall_closed_mask` is stored as two `AtomicU64` words guarded
+/// by an even/odd sequence counter (writers serialized by `clan_hall_mask_write`)
+/// so readers stay lock-free without observing torn low/high snapshots.
 #[derive(Debug)]
 pub(super) struct SharedDynamicBarriers {
     garden_closed: AtomicBool,
     garden_doors: OnceLock<Vec<[f64; 6]>>,
     siege_masks: [AtomicI32; SIEGE_CASTLE_COUNT],
-    clan_hall_closed_mask: AtomicU64,
+    clan_hall_mask_write: Mutex<()>,
+    clan_hall_mask_seq: AtomicU64,
+    clan_hall_closed_lo: AtomicU64,
+    clan_hall_closed_hi: AtomicU64,
     clan_hall_barriers: OnceLock<Vec<CastleBarriers>>,
 }
 
@@ -111,7 +117,10 @@ impl SharedDynamicBarriers {
             garden_closed: AtomicBool::new(false),
             garden_doors: OnceLock::new(),
             siege_masks: std::array::from_fn(|i| AtomicI32::new(default_masks[i])),
-            clan_hall_closed_mask: AtomicU64::new(0),
+            clan_hall_mask_write: Mutex::new(()),
+            clan_hall_mask_seq: AtomicU64::new(0),
+            clan_hall_closed_lo: AtomicU64::new(0),
+            clan_hall_closed_hi: AtomicU64::new(0),
             clan_hall_barriers: OnceLock::new(),
         }
     }
@@ -145,28 +154,81 @@ impl SharedDynamicBarriers {
         self.clan_hall_barriers.get().map(Vec::as_slice)
     }
 
-    pub(super) fn set_clan_hall_closed_mask(&self, mask: u64) {
-        self.clan_hall_closed_mask.store(mask, Ordering::Release);
+    #[inline]
+    fn write_clan_hall_mask_locked(&self, lo: u64, hi: u64) {
+        let seq = self.clan_hall_mask_seq.load(Ordering::Relaxed);
+        self.clan_hall_mask_seq
+            .store(seq.wrapping_add(1), Ordering::Relaxed);
+        self.clan_hall_closed_lo.store(lo, Ordering::Release);
+        self.clan_hall_closed_hi.store(hi, Ordering::Release);
+        self.clan_hall_mask_seq
+            .store(seq.wrapping_add(2), Ordering::Release);
+    }
+
+    pub(super) fn set_clan_hall_closed_mask(&self, mask: u128) {
+        let _guard = self
+            .clan_hall_mask_write
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let lo = mask as u64;
+        let hi = (mask >> 64) as u64;
+        if self.clan_hall_closed_lo.load(Ordering::Relaxed) == lo
+            && self.clan_hall_closed_hi.load(Ordering::Relaxed) == hi
+        {
+            return;
+        }
+        self.write_clan_hall_mask_locked(lo, hi);
     }
 
     pub(super) fn set_clan_hall_bit(&self, bit: u8, closed: bool) {
-        if bit >= 64 {
+        if bit >= 128 {
             return;
         }
-        let flag = 1u64 << bit;
-        if closed {
-            self.clan_hall_closed_mask.fetch_or(flag, Ordering::AcqRel);
+        let _guard = self
+            .clan_hall_mask_write
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let cur_lo = self.clan_hall_closed_lo.load(Ordering::Relaxed);
+        let cur_hi = self.clan_hall_closed_hi.load(Ordering::Relaxed);
+        let (new_lo, new_hi) = if bit < 64 {
+            let flag = 1u64 << bit;
+            let lo = if closed { cur_lo | flag } else { cur_lo & !flag };
+            (lo, cur_hi)
         } else {
-            self.clan_hall_closed_mask.fetch_and(!flag, Ordering::AcqRel);
+            let flag = 1u64 << (bit - 64);
+            let hi = if closed { cur_hi | flag } else { cur_hi & !flag };
+            (cur_lo, hi)
+        };
+        if new_lo == cur_lo && new_hi == cur_hi {
+            return;
+        }
+        self.write_clan_hall_mask_locked(new_lo, new_hi);
+    }
+
+    #[inline]
+    fn load_clan_hall_closed_mask(&self) -> u128 {
+        loop {
+            let s1 = self.clan_hall_mask_seq.load(Ordering::Acquire);
+            if (s1 & 1) != 0 {
+                std::hint::spin_loop();
+                continue;
+            }
+            let lo = self.clan_hall_closed_lo.load(Ordering::Relaxed);
+            let hi = self.clan_hall_closed_hi.load(Ordering::Relaxed);
+            fence(Ordering::Acquire);
+            let s2 = self.clan_hall_mask_seq.load(Ordering::Relaxed);
+            if s1 == s2 {
+                return u128::from(lo) | (u128::from(hi) << 64);
+            }
         }
     }
 
     #[inline]
-    pub(super) fn snapshot(&self) -> (bool, [i32; SIEGE_CASTLE_COUNT], u64) {
+    pub(super) fn snapshot(&self) -> (bool, [i32; SIEGE_CASTLE_COUNT], u128) {
         (
             self.garden_closed.load(Ordering::Acquire),
             std::array::from_fn(|i| self.siege_masks[i].load(Ordering::Acquire)),
-            self.clan_hall_closed_mask.load(Ordering::Acquire),
+            self.load_clan_hall_closed_mask(),
         )
     }
 }
@@ -310,7 +372,7 @@ pub(super) fn build_clan_hall_barriers(
         let Ok(bit) = u8::try_from(groups.len()) else {
             break;
         };
-        if bit >= 64 {
+        if bit >= 128 {
             eprintln!("geodata: clan hall barrier mask saturated at hall {hall_id}");
             break;
         }
@@ -388,28 +450,22 @@ pub(super) fn build_clan_hall_barriers(
     (groups, bit_by_hall)
 }
 
-/// Returns whether a `world_doors` catalog entry is registered in the shared
-/// 64-bit dynamic barrier mask: the 24 Four Sepulchers doors plus the 4 extra
-/// world doors (Zaken `Devil_006` `21240006`, Tower of Insolence 11F
-/// `hubris_11F_001` `23180006`, and Hot Springs agit pair `spa_agit_001_001`/
-/// `002` `24140003`/`24140004`). Together with the 27 clan halls this occupies
-/// 55 of the 64 available mask bits.
-fn is_registered_world_door_barrier(door_id: u32) -> bool {
-    (25_150_001..=25_150_036).contains(&door_id)
-        || matches!(door_id, 21_240_006 | 23_180_006 | 24_140_003 | 24_140_004)
-}
-
-/// Builds a blocking plane and padded AABB for a registered world door.
-/// Diagonal doors (`23180006`, `24140003`/`24140004`) use their true jamb-to-jamb
-/// diagonal rather than an axis-aligned midline so closed leaves cannot leak
+/// Builds a blocking plane and padded AABB for a cataloged world door.
+/// Diagonal doors use their verified jamb-to-jamb diagonal from the region
+/// geometry rather than an axis-aligned midline so closed leaves cannot leak
 /// diagonal segments or leave a center-seam gap.
 fn world_door_plane(def: &crate::data_loader::WorldDoorDef) -> Option<(CastleDoorPlane, [f64; 6])> {
     let b = def.bounds?;
     let (x0, y0, x1, y1, pad) = match def.id {
-        // Tower of Insolence 11F diagonal corridor door (`x - y = 97499` in 23_18.l2j).
-        23_180_006 => (b[0], b[1], b[3], b[4], 1.0),
-        // Hot Springs agit diagonal double-leaf doorway (`spa_agit_001_001`/`002` in 24_14.l2j).
-        24_140_003 | 24_140_004 => (b[0], b[4], b[3], b[1], 2.0),
+        // NW -> SE diagonals (paired leaves sharing a jamb or wall-to-wall opening).
+        21_240_001 | 23_170_001 | 23_180_001 | 23_180_002 | 23_180_005 | 23_180_006
+        | 24_210_006 => (b[0], b[1], b[3], b[4], 1.0),
+        22_170_001 | 22_170_002 | 24_140_001 | 24_140_002 | 24_140_005 | 24_140_006 => {
+            (b[0], b[1], b[3], b[4], 2.0)
+        }
+        // SW -> NE diagonals (paired leaves sharing a jamb or wall-to-wall opening).
+        23_180_003 | 23_180_004 | 24_170_001 | 24_210_005 => (b[0], b[4], b[3], b[1], 1.0),
+        24_140_003 | 24_140_004 | 24_140_007 | 24_140_008 => (b[0], b[4], b[3], b[1], 2.0),
         _ => {
             let dx = (b[3] - b[0]).abs();
             let dy = (b[4] - b[1]).abs();
@@ -437,6 +493,7 @@ pub(super) struct NativeGeodata {
     barriers: SharedDynamicBarriersHandle,
     clan_hall_bit_by_id: HashMap<i64, u8>,
     world_door_bit_by_id: HashMap<u32, u8>,
+    world_door_bits_by_hall: HashMap<i64, Vec<u8>>,
     ch_barriers_synced: bool,
     garden_doors_synced: bool,
 }
@@ -486,6 +543,7 @@ impl NativeGeodata {
             barriers,
             clan_hall_bit_by_id: HashMap::new(),
             world_door_bit_by_id: HashMap::new(),
+            world_door_bits_by_hall: HashMap::new(),
             ch_barriers_synced: false,
             garden_doors_synced: false,
         };
@@ -522,25 +580,23 @@ impl NativeGeodata {
         world_doors: &[crate::data_loader::WorldDoorDef],
     ) {
         let (mut groups, bit_by_hall) = build_clan_hall_barriers(defs);
-        let mut closed_mask = 0u64;
+        let mut closed_mask = 0u128;
         for (&hall_id, &bit) in &bit_by_hall {
             let open = open_by_hall.get(&hall_id).copied().unwrap_or(false);
-            if !open && bit < 64 {
-                closed_mask |= 1u64 << bit;
+            if !open && bit < 128 {
+                closed_mask |= 1u128 << bit;
             }
         }
         let mut world_door_bits = HashMap::new();
+        let mut world_door_bits_by_hall: HashMap<i64, Vec<u8>> = HashMap::new();
         for def in world_doors {
-            if !is_registered_world_door_barrier(def.id) {
-                continue;
-            }
             let Some((plane, bounds)) = world_door_plane(def) else {
                 continue;
             };
             let Ok(bit) = u8::try_from(groups.len()) else {
                 break;
             };
-            if bit >= 64 {
+            if bit >= 128 {
                 eprintln!("geodata: world door barrier mask saturated at door {}", def.id);
                 break;
             }
@@ -549,8 +605,16 @@ impl NativeGeodata {
                 doors: vec![plane],
             });
             world_door_bits.insert(def.id, bit);
-            if !def.open_by_default {
-                closed_mask |= 1u64 << bit;
+            let hall_id = super::clan_hall::world_door_clan_hall_id(def.id);
+            let open = match hall_id {
+                Some(hid) => open_by_hall.get(&hid).copied().unwrap_or(def.open_by_default),
+                None => def.open_by_default,
+            };
+            if let Some(hid) = hall_id {
+                world_door_bits_by_hall.entry(hid).or_default().push(bit);
+            }
+            if !open {
+                closed_mask |= 1u128 << bit;
             }
         }
         if let Err(err) = self.world.set_clan_hall_barriers(groups.clone()) {
@@ -561,6 +625,7 @@ impl NativeGeodata {
         self.barriers.set_clan_hall_closed_mask(closed_mask);
         self.clan_hall_bit_by_id = bit_by_hall;
         self.world_door_bit_by_id = world_door_bits;
+        self.world_door_bits_by_hall = world_door_bits_by_hall;
         self.ch_barriers_synced = true;
     }
 
@@ -618,10 +683,20 @@ impl NativeGeodata {
         if let Some(&bit) = self.clan_hall_bit_by_id.get(&hall_id) {
             self.barriers.set_clan_hall_bit(bit, !open);
         }
+        if let Some(bits) = self.world_door_bits_by_hall.get(&hall_id) {
+            for &bit in bits {
+                self.barriers.set_clan_hall_bit(bit, !open);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn world_door_barrier_bit(&self, door_id: u32) -> Option<u8> {
+        self.world_door_bit_by_id.get(&door_id).copied()
     }
 
     #[inline]
-    fn barrier_snapshot(&mut self) -> (bool, [i32; SIEGE_CASTLE_COUNT], u64) {
+    fn barrier_snapshot(&mut self) -> (bool, [i32; SIEGE_CASTLE_COUNT], u128) {
         self.sync_clan_hall_barriers();
         self.sync_garden_of_eva_barriers();
         self.barriers.snapshot()
@@ -2032,17 +2107,46 @@ mod tests {
         assert_eq!(geo_main.clan_hall_bit_by_id.len(), 27);
         assert_eq!(
             geo_main.world_door_bit_by_id.len(),
-            28,
-            "expected 24 Sepulcher + 4 extra world doors"
+            72,
+            "expected all 72 cataloged world doors (27 clan halls + 72 world doors = 99/128 bits)"
         );
-        for did in [21_240_006u32, 23_180_006, 24_140_003, 24_140_004] {
+        for did in [
+            20_210_001u32,
+            21_210_001,
+            21_210_002,
+            21_240_006,
+            22_170_001,
+            22_170_004,
+            23_180_005,
+            23_180_006,
+            24_140_003,
+            24_140_004,
+            24_190_001,
+            24_210_004,
+            24_210_005,
+            24_210_006,
+            25_170_001,
+            25_170_006,
+        ] {
             assert!(
                 geo_main.world_door_bit_by_id.contains_key(&did),
                 "missing barrier bit for world door {did}"
             );
         }
-        // Negative control: unregistered world door (Cruma 20210001) is not in the 64-bit mask.
-        assert!(!geo_main.world_door_bit_by_id.contains_key(&20_210_001));
+        // High-word bits (>= 64) are live without truncation.
+        let (_, _, initial_mask) = geo_main.barrier_snapshot();
+        for did in [21_240_006u32, 23_180_005, 23_180_006, 24_140_003, 24_140_004, 25_170_006] {
+            let bit = geo_main.world_door_bit_by_id[&did];
+            assert!(bit >= 64, "expected door {did} in high u128 word, got bit {bit}");
+            assert_ne!(initial_mask & (1u128 << bit), 0, "closed door {did} bit {bit} must be set");
+        }
+        // Colosseum doors default open -> barrier bit starts clear.
+        for did in 24_190_001u32..=24_190_004 {
+            let bit = geo_main.world_door_bit_by_id[&did];
+            assert_eq!(initial_mask & (1u128 << bit), 0, "colosseum door {did} must start open");
+        }
+        // Negative control: unknown world door ID is absent from the barrier map.
+        assert!(!geo_main.world_door_bit_by_id.contains_key(&99_999_999));
 
         // 1) Zaken Devil_006 (21240006) on real 21_24.l2j (corridor floor z=-3224).
         let z_west = (52_360, 219_103, -3_224);
@@ -2052,11 +2156,25 @@ mod tests {
         assert!(!geo_worker_pre.has_line_of_sight(z_west, z_east));
         assert!(!geo_worker_post.can_walk_straight(z_west, z_east));
 
-        // 2) ToI 11F hubris_11F_001 (23180006) diagonal corridor door on real 23_18.l2j.
+        // 2) ToI 11F hubris_11F_002 (23180005) & hubris_11F_001 (23180006) diagonal doors on real 23_18.l2j.
+        let t5_sw = (113_280, 15_824, 6_992);
+        let t5_ne = (113_312, 15_792, 6_992);
         let t_sw = (113_312, 15_856, 6_992);
         let t_ne = (113_344, 15_824, 6_992);
+        assert!(!geo_main.can_walk_straight(t5_sw, t5_ne));
+        assert!(!geo_main.has_line_of_sight(t5_sw, t5_ne));
         assert!(!geo_main.can_walk_straight(t_sw, t_ne));
         assert!(!geo_main.has_line_of_sight(t_sw, t_ne));
+        let t5_bit = geo_main.world_door_bit_by_id[&23_180_005];
+        geo_main.set_world_door_open(23_180_005, true);
+        assert_eq!(geo_main.barrier_snapshot().2 & (1u128 << t5_bit), 0);
+        assert!(geo_main.can_walk_straight(t5_sw, t5_ne));
+        assert!(geo_main.has_line_of_sight(t5_sw, t5_ne));
+        assert!(!geo_main.can_walk_straight(t_sw, t_ne), "opening 23180005 must keep 23180006 closed");
+        geo_main.set_world_door_open(23_180_005, false);
+        assert_ne!(geo_main.barrier_snapshot().2 & (1u128 << t5_bit), 0);
+        assert!(!geo_main.can_walk_straight(t5_sw, t5_ne));
+        assert!(!geo_main.has_line_of_sight(t5_sw, t5_ne));
 
         // Opening Zaken Devil_006 unblocks Zaken across shared workers without unblocking ToI 11F.
         geo_main.set_world_door_open(21_240_006, true);
@@ -2107,8 +2225,28 @@ mod tests {
         assert!(!geo_main.can_walk_straight(s1_a, s1_b));
         assert!(!geo_main.can_walk_straight(s2_a, s2_b));
 
+        // 4) Contestable clan hall doors toggle via set_clan_hall_door_open (including high bits >= 64).
+        for (hall_id, door_ids) in [
+            (21i64, vec![21_210_001u32, 21_210_002]),
+            (35, vec![22_170_001, 22_170_002, 22_170_003, 22_170_004]),
+            (34, vec![25_170_001, 25_170_002, 25_170_003, 25_170_004, 25_170_005, 25_170_006]),
+        ] {
+            geo_main.set_clan_hall_door_open(hall_id, true);
+            let mask_open = geo_main.barrier_snapshot().2;
+            for did in &door_ids {
+                let bit = geo_main.world_door_bit_by_id[did];
+                assert_eq!(mask_open & (1u128 << bit), 0, "hall {hall_id} door {did} must open");
+            }
+            geo_main.set_clan_hall_door_open(hall_id, false);
+            let mask_closed = geo_main.barrier_snapshot().2;
+            for did in &door_ids {
+                let bit = geo_main.world_door_bit_by_id[did];
+                assert_ne!(mask_closed & (1u128 << bit), 0, "hall {hall_id} door {did} must re-close");
+            }
+        }
+
         // Out-of-range / unknown door id toggle is a no-op.
-        geo_main.set_world_door_open(20_210_001, true);
+        geo_main.set_world_door_open(99_999_999, true);
         assert!(!geo_main.has_line_of_sight(z_west, z_east));
 
         // Positive control: open_by_default=true leaves the barrier bit clear at hydration.
@@ -2123,5 +2261,42 @@ mod tests {
         geo_open_default.hydrate_clan_hall_barriers_with_sepulcher(&[], &HashMap::new(), &[open_door]);
         assert!(geo_open_default.can_walk_straight(z_west, z_east));
         assert!(geo_open_default.has_line_of_sight(z_west, z_east));
+    }
+
+    #[test]
+    fn shared_dynamic_barriers_u128_high_bits_and_no_torn_reads() {
+        let shared = Arc::new(SharedDynamicBarriers::from_defaults([0; SIEGE_CASTLE_COUNT]));
+        shared.set_clan_hall_bit(5, true);
+        shared.set_clan_hall_bit(64, true);
+        shared.set_clan_hall_bit(127, true);
+        shared.set_clan_hall_bit(128, true); // out-of-range no-op
+        assert_eq!(
+            shared.snapshot().2,
+            (1u128 << 5) | (1u128 << 64) | (1u128 << 127)
+        );
+        shared.set_clan_hall_bit(64, false);
+        assert_eq!(shared.snapshot().2, (1u128 << 5) | (1u128 << 127));
+
+        let both: u128 = (1u128 << 7) | (1u128 << 90);
+        shared.set_clan_hall_closed_mask(0);
+        let done = Arc::new(AtomicBool::new(false));
+        let reader_shared = Arc::clone(&shared);
+        let reader_done = Arc::clone(&done);
+        let reader = std::thread::spawn(move || {
+            let mut reads = 0usize;
+            while !reader_done.load(Ordering::Relaxed) || reads < 2_000 {
+                let m = reader_shared.snapshot().2;
+                assert!(
+                    m == 0 || m == both,
+                    "observed torn u128 barrier mask: {m:#034x}"
+                );
+                reads += 1;
+            }
+        });
+        for i in 0..5_000usize {
+            shared.set_clan_hall_closed_mask(if i % 2 == 0 { both } else { 0 });
+        }
+        done.store(true, Ordering::Relaxed);
+        reader.join().expect("reader thread");
     }
 }

@@ -1213,7 +1213,7 @@ fn check_bot_segment_with_world(
     {
         return SegmentCheck::Blocked;
     }
-    let (garden_closed, siege_masks, clan_hall_closed_mask) = barriers.map_or((false, [0i32; crate::game_server::geodata::SIEGE_CASTLE_COUNT], 0u64), |b| b.snapshot());
+    let (garden_closed, siege_masks, clan_hall_closed_mask) = barriers.map_or((false, [0i32; crate::game_server::geodata::SIEGE_CASTLE_COUNT], 0u128), |b| b.snapshot());
     let barriers = l2_geodata_core::DynamicBarriers {
         garden_closed,
         siege_masks: &siege_masks,
