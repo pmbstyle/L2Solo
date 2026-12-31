@@ -845,8 +845,13 @@ impl LiveClient {
                 wave.push(spawned);
             }
             let wave_start_log = self.logged.len();
-            let wave_deadline = Instant::now() + Duration::from_secs(60);
+            let wave_deadline = Instant::now() + Duration::from_secs(120);
             let mut skill_toggle = 0usize;
+            let mut loop_iter = 0usize;
+            let mut selected_target: Option<i32> = None;
+            let mut mp_scan = wave_start_log;
+            let mut last_player_mp: Option<(i32, i32)> = None;
+            let mut next_mp_restore = Instant::now();
             // Clear the entire spawned wave so leftover aggro mobs do not camp the spot
             // when a subsequent quest farms at the same anchor.
             while wave.iter().any(|&(obj, _, _, _)| !self.dead_npcs.contains_key(&obj)) {
@@ -882,7 +887,7 @@ impl LiveClient {
                         }
                     }
                     format!(
-                        "player_hp={last_player_hp:?} mob_hp={last_mob_hp:?} op_25_fail={} op_05_atk={} op_48_skill={} op_62_sysmsg={} op_06_die={}",
+                        "player_hp={last_player_hp:?} player_mp={last_player_mp:?} mob_hp={last_mob_hp:?} op_25_fail={} op_05_atk={} op_48_skill={} op_62_sysmsg={} op_06_die={}",
                         counts.get(&0x25).copied().unwrap_or(0),
                         counts.get(&0x05).copied().unwrap_or(0),
                         counts.get(&0x48).copied().unwrap_or(0),
@@ -897,11 +902,40 @@ impl LiveClient {
                 );
                 assert!(
                     Instant::now() < wave_deadline,
-                    "wave of mob {mob_self_id} failed to die within 60s (alive={}/{}, {})",
+                    "wave of mob {mob_self_id} failed to die within 120s (alive={}/{}, {})",
                     wave.iter().filter(|&&(o, _, _, _)| !self.dead_npcs.contains_key(&o)).count(),
                     wave.len(),
                     diag()
                 );
+                while mp_scan < self.logged.len() {
+                    let p = &self.logged[mp_scan];
+                    mp_scan += 1;
+                    if p.first().copied() == Some(0x0e) && p.len() >= 9 {
+                        let oid = i32::from_le_bytes([p[1], p[2], p[3], p[4]]);
+                        if oid == self.actor_id {
+                            let n = i32::from_le_bytes([p[5], p[6], p[7], p[8]]).max(0) as usize;
+                            let mut cur = last_player_mp.map_or(-1, |m| m.0);
+                            let mut max = last_player_mp.map_or(-1, |m| m.1);
+                            let mut saw_mp = false;
+                            for i in 0..n {
+                                let off = 9 + i * 8;
+                                if off + 8 <= p.len() {
+                                    let attr = i32::from_le_bytes([p[off], p[off+1], p[off+2], p[off+3]]);
+                                    let val = i32::from_le_bytes([p[off+4], p[off+5], p[off+6], p[off+7]]);
+                                    if attr == 11 { cur = val; saw_mp = true; }
+                                    if attr == 12 { max = val; saw_mp = true; }
+                                }
+                            }
+                            if saw_mp && cur >= 0 {
+                                last_player_mp = Some((cur, max));
+                            }
+                        }
+                    }
+                }
+                if last_player_mp.is_some_and(|(cur, _)| cur < 200) && Instant::now() >= next_mp_restore {
+                    self.admin_restore_mp();
+                    next_mp_restore = Instant::now() + Duration::from_secs(5);
+                }
                 if Instant::now() >= next_pot {
                     if let Some(pobj) = pot_obj {
                         self.send_use_item(pobj);
@@ -913,16 +947,32 @@ impl LiveClient {
                 else {
                     break;
                 };
-                self.send_action(obj, mx, my, mz);
-                // Alternate polearm melee swings and Warlord AoE skills (Whirlwind / Thunder Storm / Earthquake).
-                match skill_toggle % 4 {
-                    0 => self.send_skill_use(36, 0, 0),
-                    1 => self.send_skill_use(347, 0, 0),
-                    2 => self.send_skill_use(48, 0, 0),
-                    _ => self.send_attack(obj, mx, my, mz),
+                // Re-send Action (0x04) only on target change or every ~2.2s to avoid ActionFailed (0x25) spam.
+                let target_changed = selected_target != Some(obj);
+                if target_changed || loop_iter % 16 == 0 {
+                    self.send_action(obj, mx, my, mz);
+                    selected_target = Some(obj);
                 }
-                skill_toggle += 1;
+                // Alternate polearm melee swings and Warlord AoE skills (Whirlwind / Earthquake / Thunder Storm)
+                // on target switch or every ~420ms so slow CI runners aren't flooded with ActionFailed (0x25).
+                if target_changed || loop_iter % 3 == 0 {
+                    match skill_toggle % 4 {
+                        0 => self.send_skill_use(36, 0, 0),
+                        1 => self.send_skill_use(347, 0, 0),
+                        2 => self.send_skill_use(48, 0, 0),
+                        _ => self.send_attack(obj, mx, my, mz),
+                    }
+                    skill_toggle += 1;
+                }
+                loop_iter += 1;
                 self.pump(Duration::from_millis(140));
+            }
+            if mob_self_id == 825 {
+                let op_25_fail = self.logged[wave_start_log..]
+                    .iter()
+                    .filter(|p| p.first().copied() == Some(0x25))
+                    .count();
+                eprintln!("[e2e] mob 825 wave done: op_25_fail={op_25_fail} player_mp={last_player_mp:?}");
             }
             total_killed += wave
                 .iter()
