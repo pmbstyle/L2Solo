@@ -22,8 +22,11 @@
 //! 4. `Q620` (Four Goblets): Lv73 negative control, `8453.html` header check, accept at
 //!    `8453`, `8454` Ghost of Wigoth escort + `8454-quest` menu coexistence, real live melee
 //!    kill of spawned Sepulcher mob `12976` dropping Sealed Box (`7255`), live `open_box`
-//!    at `8454`, 4-goblet turn-in at `8453` -> Antique Brooch (`7262`) + `QuestList (0x80)`
-//!    `cond = 2`, and chosen `recipe_7580` exchange at `8454`.
+//!    at `8454` (verifying HTML outcome and exact inventory delta), live TCP kills of all
+//!    four Shadow of Halisha bosses (`10339`, `10342`, `10346`, `10349`) by an unseeded
+//!    Lv78 Sagittarius bow raid party dropping all four goblets (`7256..=7259`), 4-goblet turn-in at `8453`
+//!    -> Antique Brooch (`7262`) + `QuestList (0x80)` `cond = 2`, and chosen `recipe_7580`
+//!    exchange at `8454` (bulk 1,000 relic stack topped up via `.admin`).
 //! 5. Every `QuestList (0x80)` packet captured during the session is strictly validated
 //!    against the NA/EN C4 656 progress IDs for `Q619..=Q622`.
 
@@ -238,6 +241,24 @@ fn db_item_amount(db_path: &Path, char_name: &str, self_id: i32) -> i64 {
         |r| r.get(0),
     )
     .expect("query db_item_amount")
+}
+
+fn db_item_totals_excluding(db_path: &Path, char_name: &str, excluded_self_id: i32) -> HashMap<i32, i64> {
+    let conn = open_db_ro(db_path);
+    let mut stmt = conn
+        .prepare(
+            "SELECT i.selfId, SUM(i.amount) FROM items i \
+             JOIN characters c ON c.id = i.characterId \
+             WHERE c.name = ?1 AND i.selfId != ?2 \
+             GROUP BY i.selfId",
+        )
+        .expect("prepare db_item_totals_excluding");
+    let rows = stmt
+        .query_map(rusqlite::params![char_name, excluded_self_id], |r| {
+            Ok((r.get::<_, i32>(0)?, r.get::<_, i64>(1)?))
+        })
+        .expect("query db_item_totals_excluding");
+    rows.map(|r| r.expect("item total row")).collect()
 }
 
 fn decode_attack_pkt(pkt: &[u8]) -> Option<(i32, i32, i32, u8)> {
@@ -550,7 +571,11 @@ impl LiveClient {
         assert!(len >= 2, "invalid frame len {len}");
         let mut body = vec![0u8; len - 2];
         let mut off = 0;
+        let body_deadline = deadline.max(Instant::now() + Duration::from_secs(2));
         while off < body.len() {
+            if Instant::now() >= body_deadline {
+                return None;
+            }
             match stream.read(&mut body[off..]) {
                 Ok(0) => return None,
                 Ok(n) => off += n,
@@ -661,6 +686,28 @@ impl LiveClient {
         self.send(&raw);
     }
 
+    fn send_auto_soulshot(&mut self, item_id: i32, enabled: bool) {
+        let mut raw = Vec::with_capacity(11);
+        raw.push(0xd0);
+        raw.extend_from_slice(&5u16.to_le_bytes());
+        raw.extend_from_slice(&item_id.to_le_bytes());
+        raw.extend_from_slice(&(if enabled { 1i32 } else { 0i32 }).to_le_bytes());
+        self.send(&raw);
+    }
+
+    fn invite_party(&mut self, target_name: &str, distribution: i32) {
+        let mut w = PacketWriter::new(0x29);
+        w.write_s(target_name).write_d(distribution);
+        self.send(&w.finish(false));
+    }
+
+    fn answer_party_invite(&mut self, accept: bool) {
+        let mut raw = Vec::with_capacity(5);
+        raw.push(0x2a);
+        raw.extend_from_slice(&(if accept { 1i32 } else { 0i32 }).to_le_bytes());
+        self.send(&raw);
+    }
+
     fn send_purchase(&mut self, list_id: i32, items: &[(i32, i32)]) {
         let mut raw = Vec::with_capacity(9 + items.len() * 8);
         raw.push(0x1f);
@@ -711,11 +758,15 @@ impl LiveClient {
         let _ = self.wait_opcode_from(from, 0x1b, IO_TIMEOUT).expect("ItemsList after give-adena");
     }
 
-    fn admin_give_item(&mut self, self_id: i32, amount: i64) {
-        self.open_admin();
+    fn admin_give_item_open(&mut self, self_id: i32, amount: i64) {
         let from = self.logged.len();
         self.send_bypass(&format!("admin-give-item {} {self_id} {amount}", self.char_name));
         let _ = self.wait_opcode_from(from, 0x1b, IO_TIMEOUT).expect("ItemsList after give-item");
+    }
+
+    fn admin_give_item(&mut self, self_id: i32, amount: i64) {
+        self.open_admin();
+        self.admin_give_item_open(self_id, amount);
     }
 
     fn admin_shop_buy_first(&mut self, key: &str, preferred_id: Option<i32>, qty: i32) -> i32 {
@@ -1121,8 +1172,17 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
     }
     let shot_id = c.admin_shop_buy_first("supply-soulshots", Some(1467), 500);
     let shot_obj = db_first_item_obj_id(&db_path, &c.char_name, shot_id);
-    let pot_id = c.admin_shop_buy_first("supply-potions", Some(1539), 100);
-    let pot_obj = db_first_item_obj_id(&db_path, &c.char_name, pot_id);
+    // Keep Quick Healing Potion (1540, mass=180) stack light under max_load.
+    c.admin_give_item(1540, 40);
+    let pot_obj = db_first_item_obj_id(&db_path, &c.char_name, 1540);
+    // Equip Tateossian S-grade jewelry (1x necklace, 1x earring, 1x ring) for Halisha magic defense.
+    for jid in [920, 858, 889] {
+        c.admin_give_item(jid, 1);
+        if let Some(jobj) = db_first_item_obj_id(&db_path, &c.char_name, jid) {
+            c.send_use_item(jobj);
+            c.pump(Duration::from_millis(40));
+        }
+    }
     c.pump(Duration::from_millis(120));
     c.admin_full_buff();
 
@@ -1205,21 +1265,359 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
     }
     assert!(got_box, "killing Sepulcher mob 12976 with Q620 active must drop Sealed Box (7255)");
 
-    // Open the real dropped Sealed Box at Ghost of Wigoth (8454).
+    // Open the real dropped Sealed Box at Ghost of Wigoth (8454) and verify HTML + exact delta.
     let boxes_before = db_item_amount(&db_path, &c.char_name, ITEM_SEALED_BOX);
+    let items_before = db_item_totals_excluding(&db_path, &c.char_name, ITEM_SEALED_BOX);
     let _ = c.talk_npc_at(NPC_WIGOTH_GHOST);
     let _ = c.bypass_expect_html("html 8454-quest");
-    c.bypass_expect_html("quest 620 open_box");
+    let box_html = c.bypass_expect_html("quest 620 open_box");
     assert_eq!(db_item_amount(&db_path, &c.char_name, ITEM_SEALED_BOX), boxes_before - 1);
+    let items_after = db_item_totals_excluding(&db_path, &c.char_name, ITEM_SEALED_BOX);
+    let gained_any = items_after
+        .iter()
+        .any(|(&sid, &qty)| qty > items_before.get(&sid).copied().unwrap_or(0));
+    if box_html.contains("You found ") {
+        assert!(
+            gained_any,
+            "Sealed Box HTML reported reward but no inventory item increased: {box_html}"
+        );
+    } else {
+        assert!(
+            box_html.contains("crumbled into dust"),
+            "unexpected Sealed Box HTML outcome: {box_html}"
+        );
+        assert!(
+            !gained_any,
+            "empty Sealed Box HTML must not grant items: {box_html}"
+        );
+    }
 
-    // 4-goblet turn-in at Nameless Soul (8453) -> Antique Brooch (7262) + cond=2.
-    for goblet in [
-        ITEM_GOBLET_ALECTIA,
-        ITEM_GOBLET_TISHAS,
-        ITEM_GOBLET_MEKARA,
-        ITEM_GOBLET_MORIGUL,
-    ] {
-        c.admin_give_item(goblet, 1);
+    // Kill all four Shadow of Halisha bosses (10339, 10342, 10346, 10349) live over TCP
+    // with an unseeded Lv78 Sagittarius bow raid: 36 persistent unpartied assist archers
+    // batch-teleport out of bow range at <= 18k boss HP while a fresh full-HP party of 8
+    // archers per boss lands the killing blow with RelicHero (Halisha has Resist Full Magic
+    // Attack skill 4045; zero admin_give_item for goblets).
+    assert_eq!(c.quest_cond(620), Some(1), "Q620 must be active at cond=1 before Halisha raid");
+    const PARTY_BOWS: usize = 8;
+    const ASSIST_BOWS: usize = 36;
+    let spawn_raid_bow = |acct: &str, name: &str, home: (i32, i32, i32)| -> (LiveClient, Option<i32>, (i32, i32, i32)) {
+        let mut m = LiveClient::login_direct(srv.game_port, acct, name, 0, 0);
+        m.open_admin();
+        let lv_from = m.logged.len();
+        m.send_bypass("admin-set-level 78");
+        let _ = m.wait_opcode_from(lv_from, 0x04, IO_TIMEOUT).expect("UserInfo after set-level");
+        for cls in [7, 9, 92] {
+            let cf = m.logged.len();
+            m.send_bypass(&format!("change-class {cls}"));
+            let _ = m.wait_opcode_from(cf, 0x04, IO_TIMEOUT).expect("UserInfo after change-class");
+        }
+        // Grant full Sagittarius bow raid kit using single .admin session (zero extra open_admin).
+        for (iid, qty) in [
+            (7575, 1i64),   // Draconic Bow
+            (1345, 5_000),  // Shining Arrows (S)
+            (6379, 1),      // Draconic Leather Armor
+            (6380, 1),      // Draconic Leather Gloves
+            (6381, 1),      // Draconic Leather Boots
+            (6382, 1),      // Draconic Leather Helmet
+            (920, 1),       // Tateossian Necklace
+            (858, 1),       // Tateossian Earring
+            (889, 1),       // Tateossian Ring
+            (1467, 5_000),  // Soulshot (S)
+            (1540, 40),     // Quick Healing Potion
+        ] {
+            m.admin_give_item_open(iid, qty);
+        }
+        for eq_id in [7575, 1345, 6379, 6380, 6381, 6382, 920, 858, 889] {
+            if let Some(obj) = db_first_item_obj_id(&db_path, name, eq_id) {
+                m.send_use_item(obj);
+            }
+        }
+        m.send_auto_soulshot(1467, true);
+        let m_pot_obj = db_first_item_obj_id(&db_path, name, 1540);
+        let bf = m.logged.len();
+        m.send_bypass("admin-full-buff");
+        let _ = m.wait_opcode_from(bf, 0x04, IO_TIMEOUT).expect("UserInfo after full-buff");
+        let tpf = m.logged.len();
+        m.send_bypass(&format!("admin-teleport {} {} {}", home.0, home.1, home.2));
+        let aid = m.actor_id;
+        let _ = m.wait_pred_from(tpf, IO_TIMEOUT, |p| decode_teleport(p).is_some_and(|(t, _, _, _)| t == aid));
+        m.send(&PacketWriter::new(0x30).finish(false));
+        let _ = m.wait_opcode_from(tpf, 0x04, IO_TIMEOUT);
+        (m, m_pot_obj, home)
+    };
+
+    let setup_start = Instant::now();
+    let mut assist_archers: Vec<(LiveClient, Option<i32>, (i32, i32, i32))> =
+        Vec::with_capacity(ASSIST_BOWS);
+    for idx in 1..=ASSIST_BOWS {
+        let acct = format!("ra{idx}");
+        let name = format!("RaidAst{idx}");
+        let home = (
+            NPC_WIGOTH_GHOST.1 + 40 + ((idx % 12) as i32) * 14,
+            NPC_WIGOTH_GHOST.2 + ((idx / 12) as i32) * 20 - 24,
+            NPC_WIGOTH_GHOST.3,
+        );
+        assist_archers.push(spawn_raid_bow(&acct, &name, home));
+    }
+    eprintln!(
+        "[e2e] {ASSIST_BOWS} assist bows setup done in {:.1}s",
+        setup_start.elapsed().as_secs_f64()
+    );
+    let _ = c.talk_npc_at(NPC_WIGOTH_GHOST);
+    let retreat_pos = (NPC_WIGOTH_GHOST.1 - 1200, NPC_WIGOTH_GHOST.2, NPC_WIGOTH_GHOST.3);
+    for (boss_idx, (boss_self_id, goblet_id)) in [
+        (10339, ITEM_GOBLET_ALECTIA),
+        (10342, ITEM_GOBLET_TISHAS),
+        (10346, ITEM_GOBLET_MEKARA),
+        (10349, ITEM_GOBLET_MORIGUL),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if boss_idx > 0 {
+            // Replenish QHP (1540) stacks and batch-return surviving assist archers for the next boss.
+            let c_cur = db_item_amount(&db_path, &c.char_name, 1540);
+            if c_cur < 35 {
+                c.admin_give_item(1540, 40 - c_cur);
+            }
+            let mut return_marks: Vec<(usize, usize)> = Vec::new();
+            for (idx, (m, _, home)) in assist_archers.iter_mut().enumerate() {
+                if !m.dead_npcs.contains(&m.actor_id) {
+                    let cur = db_item_amount(&db_path, &format!("RaidAst{}", idx + 1), 1540);
+                    if cur < 35 {
+                        m.admin_give_item_open(1540, 40 - cur);
+                    }
+                    let tpf = m.logged.len();
+                    m.send_bypass(&format!("admin-teleport {} {} {}", home.0, home.1, home.2));
+                    return_marks.push((idx, tpf));
+                }
+            }
+            for (idx, tpf) in return_marks {
+                let (m, _, _) = &mut assist_archers[idx];
+                let aid = m.actor_id;
+                let _ = m.wait_pred_from(tpf, IO_TIMEOUT, |p| {
+                    decode_teleport(p).is_some_and(|(t, _, _, _)| t == aid)
+                });
+                m.send(&PacketWriter::new(0x30).finish(false));
+                let _ = m.wait_opcode_from(tpf, 0x04, IO_TIMEOUT);
+            }
+        }
+        // Build a fresh full-HP party of 8 Sagittarius archers for each Halisha boss so party
+        // killing-blow DPS never decays across bosses 2-4.
+        let mut party_archers: Vec<(LiveClient, Option<i32>, (i32, i32, i32))> =
+            Vec::with_capacity(PARTY_BOWS);
+        let mut party_actor_ids: std::collections::HashSet<i32> = std::collections::HashSet::new();
+        party_actor_ids.insert(c.actor_id);
+        for p_idx in 1..=PARTY_BOWS {
+            let acct = format!("rp{boss_idx}x{p_idx}");
+            let name = format!("RaidP{boss_idx}n{p_idx}");
+            let home = (
+                NPC_WIGOTH_GHOST.1 + 50 + (p_idx as i32) * 14,
+                NPC_WIGOTH_GHOST.2 + 40,
+                NPC_WIGOTH_GHOST.3,
+            );
+            let (mut m, m_pot_obj, home) = spawn_raid_bow(&acct, &name, home);
+            let c_party_from = c.logged.len();
+            let inv_from = m.logged.len();
+            c.invite_party(&name, 0);
+            let _ = m.wait_opcode_from(inv_from, 0x39, IO_TIMEOUT).expect("AskJoinParty (0x39)");
+            m.answer_party_invite(true);
+            let _ = c
+                .wait_pred_from(c_party_from, IO_TIMEOUT, |p| {
+                    matches!(p.first().copied(), Some(0x4e | 0x4f))
+                })
+                .expect("PartySmallWindowAll/Add on RelicHero");
+            party_actor_ids.insert(m.actor_id);
+            party_archers.push((m, m_pot_obj, home));
+        }
+
+        let boss_start = Instant::now();
+        let boss_oid = c.admin_spawn(
+            boss_self_id,
+            NPC_WIGOTH_GHOST.1 + 560,
+            NPC_WIGOTH_GHOST.2,
+            NPC_WIGOTH_GHOST.3,
+        );
+        let &(bsid, bx, by, bz) = c.npcs.get(&boss_oid).expect("spawned Halisha cached");
+        c.send_action(boss_oid, bx, by, bz);
+        for (m, _, _) in party_archers.iter_mut().chain(assist_archers.iter_mut()) {
+            if !m.dead_npcs.contains(&m.actor_id) {
+                m.send_action(boss_oid, bx, by, bz);
+                m.send_attack(boss_oid, bx, by, bz);
+            }
+        }
+        let boss_deadline = Instant::now() + Duration::from_secs(75);
+        let mut last_atk = Instant::now();
+        let mut last_pot = Instant::now() - Duration::from_secs(2);
+        let mut last_archer_pump = Instant::now();
+        let mut last_diag = Instant::now();
+        let mut boss_dmg_total = 0i64;
+        let mut boss_cur_hp: Option<i32> = None;
+        let mut assist_stopped = false;
+        let mut retreat_marks: Vec<(usize, usize)> = Vec::new();
+        let mut last_boss_att: Option<i32> = None;
+        let mut recent_hits: Vec<(i32, i32)> = Vec::new();
+        let mut scan_off = c.logged.len();
+        while !c.dead_npcs.contains(&boss_oid) {
+            if Instant::now() >= boss_deadline {
+                let alive_p = party_archers.iter().filter(|(m, _, _)| !m.dead_npcs.contains(&m.actor_id)).count();
+                let alive_a = assist_archers.iter().filter(|(m, _, _)| !m.dead_npcs.contains(&m.actor_id)).count();
+                panic!("timed out killing Halisha boss {boss_self_id} (oid={boss_oid}, sid={bsid}, dmg={boss_dmg_total}, hp={boss_cur_hp:?}, alive_party={alive_p}, alive_assist={alive_a})");
+            }
+            if c.dead_npcs.contains(&c.actor_id) {
+                panic!("quest holder died fighting Halisha boss {boss_self_id} after {:.1}s (dmg={boss_dmg_total}, hp={boss_cur_hp:?})", boss_start.elapsed().as_secs_f64());
+            }
+            c.pump(Duration::from_millis(20));
+            while scan_off < c.logged.len() {
+                let pkt = &c.logged[scan_off];
+                scan_off += 1;
+                if let Some((att, tgt, dmg, _)) = decode_attack_pkt(pkt) {
+                    if tgt == boss_oid {
+                        boss_dmg_total += i64::from(dmg);
+                        last_boss_att = Some(att);
+                        recent_hits.push((att, dmg));
+                        if recent_hits.len() > 8 {
+                            recent_hits.remove(0);
+                        }
+                    }
+                }
+                if pkt.first().copied() == Some(0x0e) && pkt.len() >= 9 {
+                    let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                    if oid == boss_oid {
+                        let count = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]).max(0) as usize;
+                        let mut off = 9;
+                        for _ in 0..count {
+                            if off + 8 > pkt.len() {
+                                break;
+                            }
+                            let attr = i32::from_le_bytes([pkt[off], pkt[off + 1], pkt[off + 2], pkt[off + 3]]);
+                            let val = i32::from_le_bytes([pkt[off + 4], pkt[off + 5], pkt[off + 6], pkt[off + 7]]);
+                            if attr == 9 {
+                                boss_cur_hp = Some(val);
+                            }
+                            off += 8;
+                        }
+                    }
+                }
+            }
+            let stop_assist = boss_cur_hp.is_some_and(|hp| hp <= 13_000)
+                || (boss_cur_hp.is_none() && boss_dmg_total >= 81_000);
+            if !assist_stopped && stop_assist {
+                assist_stopped = true;
+                // Send non-blocking cancel + admin-teleport to all living assist archers
+                // immediately so they vanish out of range before arrows can steal the kill;
+                // drain their TeleportToLocation/Appear acknowledgments right after boss death.
+                for (idx, (m, _, home)) in assist_archers.iter_mut().enumerate() {
+                    if !m.dead_npcs.contains(&m.actor_id) {
+                        let mut mv = PacketWriter::new(0x01);
+                        mv.write_d(home.0 - 60)
+                            .write_d(home.1)
+                            .write_d(home.2)
+                            .write_d(home.0)
+                            .write_d(home.1)
+                            .write_d(home.2);
+                        m.send(&mv.finish(false));
+                        let tpf = m.logged.len();
+                        m.send_bypass(&format!(
+                            "admin-teleport {} {} {}",
+                            retreat_pos.0, retreat_pos.1, retreat_pos.2
+                        ));
+                        retreat_marks.push((idx, tpf));
+                    }
+                }
+                eprintln!(
+                    "[e2e] Halisha {boss_self_id}: assist retreat sent at {:.1}s (hp={boss_cur_hp:?}, dmg={boss_dmg_total}, retreating={})",
+                    boss_start.elapsed().as_secs_f64(),
+                    retreat_marks.len()
+                );
+            }
+            if last_pot.elapsed() >= Duration::from_millis(850) {
+                if let Some(p_obj) = pot_obj {
+                    c.send_use_item(p_obj);
+                }
+                for (m, mp_pot, _) in &mut party_archers {
+                    if !m.dead_npcs.contains(&m.actor_id) {
+                        if let Some(p_obj) = *mp_pot {
+                            m.send_use_item(p_obj);
+                        }
+                    }
+                }
+                if !assist_stopped {
+                    for (m, mp_pot, _) in &mut assist_archers {
+                        if !m.dead_npcs.contains(&m.actor_id) {
+                            if let Some(p_obj) = *mp_pot {
+                                m.send_use_item(p_obj);
+                            }
+                        }
+                    }
+                }
+                last_pot = Instant::now();
+            }
+            if last_atk.elapsed() >= Duration::from_millis(900) {
+                let &(_, cx, cy, cz) = c.npcs.get(&boss_oid).unwrap_or(&(bsid, bx, by, bz));
+                for (m, _, _) in &mut party_archers {
+                    if !m.dead_npcs.contains(&m.actor_id) {
+                        m.send_attack(boss_oid, cx, cy, cz);
+                    }
+                }
+                if !assist_stopped {
+                    for (m, _, _) in &mut assist_archers {
+                        if !m.dead_npcs.contains(&m.actor_id) {
+                            m.send_attack(boss_oid, cx, cy, cz);
+                        }
+                    }
+                }
+                last_atk = Instant::now();
+            }
+            if last_archer_pump.elapsed() >= Duration::from_millis(250) {
+                for (m, _, _) in &mut party_archers {
+                    m.pump(Duration::from_millis(1));
+                }
+                if !assist_stopped {
+                    for (m, _, _) in &mut assist_archers {
+                        m.pump(Duration::from_millis(1));
+                    }
+                }
+                last_archer_pump = Instant::now();
+            }
+            if last_diag.elapsed() >= Duration::from_secs(10) {
+                let alive_p = party_archers.iter().filter(|(m, _, _)| !m.dead_npcs.contains(&m.actor_id)).count();
+                let alive_a = assist_archers.iter().filter(|(m, _, _)| !m.dead_npcs.contains(&m.actor_id)).count();
+                eprintln!("[e2e] Halisha {boss_self_id}: {:.1}s elapsed, dmg={boss_dmg_total}, hp={boss_cur_hp:?}, assist_stopped={assist_stopped}, alive_party={alive_p}, alive_assist={alive_a}, last_att={last_boss_att:?}", boss_start.elapsed().as_secs_f64());
+                last_diag = Instant::now();
+            }
+        }
+        // Complete any pending teleport Appear handshakes for retreated assist archers.
+        for (idx, tpf) in retreat_marks {
+            let (m, _, _) = &mut assist_archers[idx];
+            let aid = m.actor_id;
+            let _ = m.wait_pred_from(tpf, IO_TIMEOUT, |p| {
+                decode_teleport(p).is_some_and(|(t, _, _, _)| t == aid)
+            });
+            m.send(&PacketWriter::new(0x30).finish(false));
+            let _ = m.wait_opcode_from(tpf, 0x04, IO_TIMEOUT);
+        }
+        let killer_in_party = last_boss_att.is_some_and(|a| party_actor_ids.contains(&a));
+        eprintln!(
+            "[e2e] Halisha {boss_self_id} defeated live in {:.1}s (dmg={boss_dmg_total}, assist_stopped={assist_stopped}, hp={boss_cur_hp:?}, last_att={last_boss_att:?}, in_party={killer_in_party}, recent={recent_hits:?})",
+            boss_start.elapsed().as_secs_f64()
+        );
+        c.pump(Duration::from_millis(150));
+        assert_eq!(
+            db_item_amount(&db_path, &c.char_name, goblet_id),
+            1,
+            "killing live Halisha boss {boss_self_id} must grant goblet {goblet_id} (last_att={last_boss_att:?}, in_party={killer_in_party}, cond={:?}, recent={recent_hits:?})",
+            c.quest_cond(620)
+        );
+        // Dissolve this boss's party cleanly and log out its 8 archers before the next boss.
+        c.send(&PacketWriter::new(0x2b).finish(false));
+        c.pump(Duration::from_millis(80));
+        for (m, _, _) in party_archers {
+            m.logout();
+        }
+    }
+    for (m, _, _) in assist_archers {
+        m.logout();
     }
     let _ = c.talk_npc_at(NPC_NAMELESS_SOUL);
     let _ = c.bypass_expect_html("html 8453-quest");

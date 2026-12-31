@@ -1003,6 +1003,8 @@ fn resolve_bot_pending_support(
                 continue;
             };
             if state.char_to_conn.contains_key(&tid) {
+                // Non-fatal if the human target rejects the buff (e.g. dead,
+                // buff-cap full, or stronger same-family effect already active).
                 let _ = crate::game_server::effects::apply_landed_skill_effect_to_target(
                     world_data,
                     store,
@@ -1036,18 +1038,43 @@ fn resolve_bot_pending_support(
                     .companion_buffs
                     .entry(tid)
                     .or_default();
-                list.retain(|e| {
-                    e.expires_at > wall_now as f64
-                        && e.id != entry.id
-                        && !(entry.stack_family.is_some() && e.stack_family == entry.stack_family)
-                });
-                list.push(entry);
+                let _ = upsert_companion_buff_entry(list, entry, wall_now as f64);
             }
         }
     }
     if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
         pve.pending_support = None;
     }
+}
+
+/// Purges expired companion buffs and inserts `incoming` only when no live
+/// entry in the same `stack_family` has strictly higher `stack_order` (or equal
+/// `stack_order` and strictly longer remaining duration). Returns `true` if
+/// `incoming` was blocked.
+fn upsert_companion_buff_entry(
+    list: &mut Vec<SupportEffectEntry>,
+    incoming: SupportEffectEntry,
+    wall_now: f64,
+) -> bool {
+    list.retain(|e| e.expires_at > wall_now);
+    let blocked = list.iter().any(|e| {
+        let same_family = incoming.stack_family.is_some() && e.stack_family == incoming.stack_family;
+        let same_skill = e.id == incoming.id;
+        if !same_family && !same_skill {
+            return false;
+        }
+        e.stack_order > incoming.stack_order
+            || (e.stack_order == incoming.stack_order && e.expires_at > incoming.expires_at)
+    });
+    if blocked {
+        return true;
+    }
+    list.retain(|e| {
+        e.id != incoming.id
+            && !(incoming.stack_family.is_some() && e.stack_family == incoming.stack_family)
+    });
+    list.push(incoming);
+    false
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4354,5 +4381,43 @@ mod tests {
             !out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x76)),
             "dead bot target must not emit MagicSkillLaunched (0x76)"
         );
+    }
+
+    #[test]
+    fn companion_buff_upsert_respects_stack_order_and_remaining_duration() {
+        let mk = |id: f64, family: &str, order: f64, expires_at: f64| SupportEffectEntry {
+            id,
+            key: format!("skill_{id}"),
+            category: Some(format!("skill_{id}")),
+            effect_type: "buff".to_string(),
+            stack_family: Some(family.to_string()),
+            stack_order: order,
+            level: order,
+            toggle: false,
+            expires_at,
+            stat_keys: vec!["pAtkMul".to_string()],
+        };
+
+        let mut list = vec![mk(1068.0, "pAtk", 3.0, 20_000.0)];
+        // Lower stack_order in same family is blocked and preserves existing buff.
+        assert!(upsert_companion_buff_entry(&mut list, mk(1068.0, "pAtk", 1.0, 99_000.0), 10_000.0));
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].stack_order, 3.0);
+
+        // Equal stack_order with shorter duration is blocked.
+        assert!(upsert_companion_buff_entry(&mut list, mk(1388.0, "pAtk", 3.0, 15_000.0), 10_000.0));
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, 1068.0);
+
+        // Equal stack_order with longer duration replaces.
+        assert!(!upsert_companion_buff_entry(&mut list, mk(1388.0, "pAtk", 3.0, 30_000.0), 10_000.0));
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, 1388.0);
+        assert_eq!(list[0].expires_at, 30_000.0);
+
+        // Higher stack_order replaces even with shorter duration.
+        assert!(!upsert_companion_buff_entry(&mut list, mk(1389.0, "pAtk", 4.0, 12_000.0), 10_000.0));
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, 1389.0);
     }
 }

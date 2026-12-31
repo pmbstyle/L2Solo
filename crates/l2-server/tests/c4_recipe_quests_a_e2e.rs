@@ -1042,6 +1042,7 @@ fn c4_recipe_quests_a_unseeded_live_tcp_e2e() {
     let killed_372 = c.farm_mob_until(&db_path, 825, hunt_spot, &[5966], 1, 1, 80);
     eprintln!("[e2e] Q372 dropped Red Papyrus in {killed_372} kills ({:.1}s)", t372.elapsed().as_secs_f64());
     c.wait_quest_cond(372, Some(2), &db_path);
+    let red_docs_before = db_item_sum_any(&db_path, &c.char_name, Q372_RED_PAPYRUS_OUTPUTS);
     let papyrus_before = db_item_amount(&db_path, &c.char_name, 5966);
     let papyrus_obj = c
         .request_items()
@@ -1056,9 +1057,10 @@ fn c4_recipe_quests_a_unseeded_live_tcp_e2e() {
         papyrus_before - 1,
         "UseItem (0x14) must consume 1 Ancient Red Papyrus"
     );
-    assert!(
-        db_item_sum_any(&db_path, &c.char_name, Q372_RED_PAPYRUS_OUTPUTS) >= 1,
-        "Ancient Red Papyrus extraction must produce a valid Q372 document"
+    assert_eq!(
+        db_item_sum_any(&db_path, &c.char_name, Q372_RED_PAPYRUS_OUTPUTS),
+        red_docs_before + 1,
+        "Ancient Red Papyrus extraction must produce exactly 1 valid Q372 document"
     );
 
     // --- 6. Q377 prerequisite refusal + Q376 real parchment drop + UseItem + abort ---

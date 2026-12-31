@@ -5681,7 +5681,7 @@ impl WorldStore {
             let mapped = stmt
                 .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i32>(1)?)))
                 .map_err(sql_err)?;
-            mapped.filter_map(Result::ok).collect()
+            mapped.collect::<rusqlite::Result<Vec<_>>>().map_err(sql_err)?
         };
         let mut updated = 0usize;
         {

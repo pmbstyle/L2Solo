@@ -852,6 +852,43 @@ fn c4_bot_visuals_crests_and_shop_titles_live_e2e() {
         .expect("human row");
     assert_eq!(human_app, (0, 0, 0), "human appearance must stay (0, 0, 0)");
 
+    // If Giran center had no seated shop bots in AoI yet, visit a naturally opened AFK shop
+    // from read-only SQLite (zero seeding) so the live shop-title check is never vacuous.
+    if seen_shop_titles.is_empty() {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while seen_shop_titles.is_empty() && Instant::now() < deadline {
+            let shop_loc: Option<(i32, i32, i32)> = ro
+                .query_row(
+                    "SELECT locX, locY, locZ FROM afk_trade_shops LIMIT 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .ok()
+                .or_else(|| {
+                    ro.query_row(
+                        "SELECT locX, locY, locZ FROM bot_life_state WHERE activity = 'merchant' LIMIT 1",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .ok()
+                });
+            if let Some(loc) = shop_loc {
+                let s_from = client.teleport(loc);
+                client.pump(Duration::from_millis(800));
+                for pkt in &client.logged[s_from..] {
+                    if let Some((_op, _actor, title)) = decode_shop_msg(pkt) {
+                        seen_shop_titles.push(title);
+                    }
+                }
+            } else {
+                client.pump(Duration::from_millis(500));
+            }
+        }
+    }
+    assert!(
+        !seen_shop_titles.is_empty(),
+        "expected at least one live bot shop/craft title packet (0x9c/0xb9/0xdb)"
+    );
     // Verify all observed live shop/craft titles fit 29 ASCII chars with no truncation marker.
     for title in &seen_shop_titles {
         assert!(!title.is_empty());

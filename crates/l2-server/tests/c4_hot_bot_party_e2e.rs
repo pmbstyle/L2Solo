@@ -10,17 +10,17 @@
 //!    connects a live TCP human client.
 //! 3. Verifies:
 //!    - Negative control: inviting nonexistent name returns `JoinParty(0)` + sysmsg `152`.
-//!    - Positive control: inviting a real naturally-promoted healer/buffer bot
+//!    - Positive control: inviting a real naturally-promoted healer bot
 //!      emits `JoinParty(1)` + `PartySmallWindowAdd (0x4f)`, casts a real buff
-//!      (`MagicSkillUse 0x48` -> `MagicSkillLaunched 0x76` -> `AbnormalStatusUpdate 0x7f`),
-//!      and does NOT spam-recast that active buff (negative control).
+//!      (`MagicSkillUse 0x48` -> `MagicSkillLaunched 0x76` matching skill_id ->
+//!      `AbnormalStatusUpdate 0x7f`), and does NOT spam-recast that active buff.
 //!    - Positive control: real combat damage from a spawned mob triggers the
 //!      support bot to heal the human player (`MagicSkillUse 0x48` -> `StatusUpdate 0x0e`
 //!      increasing HP), and co-op combat kills the mob (`Attack 0x05` / `0x76`,
 //!      shot-charge flash `0x48`, `Die 0x06`) with both human and bot gaining EXP
-//!      through the real party pipeline (not duplicate 200% solo EXP).
-//!    - Positive control: when a non-merchant `shopping` bot is available,
-//!      inviting it triggers the `CHAT_PARTY` town-errand prompt without leaving.
+//!      through the real party split pipeline (strictly bounded below 200% solo EXP).
+//!    - Positive control: inviting a naturally spawned non-merchant `shopping`/`town`
+//!      bot emits the `CHAT_PARTY` town-errand prompt without leaving the party.
 //!    - Disband releases party companions cleanly back to `hunting`.
 
 use std::collections::{HashMap, HashSet};
@@ -556,12 +556,24 @@ fn decode_say2(buf: &[u8]) -> Option<(i32, i32, String, String)> {
     Some((oid, kind, speaker, text))
 }
 
-fn is_support_class(class_id: i64) -> bool {
-    matches!(
-        class_id,
-        15 | 16 | 17 | 21 | 29 | 30 | 34 | 42 | 43 | 49 | 50 | 51 | 52 | 97 | 98 | 100 | 105 | 107
-            | 112 | 115 | 116
-    )
+fn is_healer_class(class_id: i64) -> bool {
+    matches!(class_id, 15 | 16 | 29 | 30 | 42 | 43 | 97 | 105 | 112)
+}
+
+fn load_npc_exp_table() -> HashMap<i32, (i32, f64, f64)> {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let data_dir = manifest_dir
+        .parent()
+        .and_then(Path::parent)
+        .expect("workspace root")
+        .join("data");
+    let world = l2_server::data_loader::LoadedWorldData::load_from_dir(&data_dir)
+        .expect("load world data for exact NPC EXP bounds");
+    world
+        .npc_templates
+        .iter()
+        .map(|(&sid, t)| (sid as i32, (t.level, t.exp, t.strong_type_max_hp_mul)))
+        .collect()
 }
 
 #[derive(Clone)]
@@ -620,7 +632,8 @@ maxBots = 80
 generatedColdSeedDelayMs = 1500
 "#;
     let mut srv_a = ServerGuard::spawn("hot_party_a", &dir, db_name, phase_a_ini);
-    let wait_a = Instant::now() + Duration::from_secs(30);
+    let npc_exp_table = load_npc_exp_table();
+    let wait_a = Instant::now() + Duration::from_secs(45);
     let mut promoted_support = None;
     while Instant::now() < wait_a {
         let snap = http_get_json(srv_a.observer_port, "/observer/api/snapshot");
@@ -630,7 +643,7 @@ generatedColdSeedDelayMs = 1500
             b.get("mode").and_then(Value::as_str) == Some("hunting")
                 && b.get("trade").is_none_or(Value::is_null)
                 && b.get("party").is_none_or(Value::is_null)
-                && is_support_class(cid)
+                && is_healer_class(cid)
                 && lvl >= 20
         });
         if promoted_support.is_some() {
@@ -639,7 +652,7 @@ generatedColdSeedDelayMs = 1500
         std::thread::sleep(Duration::from_millis(500));
     }
     let support_seed = promoted_support
-        .expect("living world at 100x must naturally promote at least one Lv20+ support bot");
+        .expect("living world at 100x must naturally promote at least one Lv20+ healer bot");
     println!(
         "Phase A promoted support bot: id={} name={} class={} lv={} pos=({},{},{})",
         support_seed.id,
@@ -670,25 +683,69 @@ starterBotsPerRace = 16
 maxBots = 80
 "#;
     let mut srv_b = ServerGuard::spawn("hot_party_b", &dir, db_name, phase_b_ini);
-    let snap_b = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
-    let support = find_bot_in_snapshot(&snap_b, |b| {
-        let cid = b.get("classId").and_then(Value::as_i64).unwrap_or(0);
-        b.get("mode").and_then(Value::as_str) == Some("hunting")
-            && b.get("trade").is_none_or(Value::is_null)
-            && b.get("party").is_none_or(Value::is_null)
-            && b.get("vitals")
-                .and_then(|v| v.get("hp"))
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0)
-                > 0.0
-            && is_support_class(cid)
-            && b.get("level").and_then(Value::as_i64).unwrap_or(0) >= 20
-    })
-    .expect("promoted support bot persisted across reboot");
+    let wait_b = Instant::now() + Duration::from_secs(15);
+    let support = loop {
+        let snap_b = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
+        if let Some(found) = find_bot_in_snapshot(&snap_b, |b| {
+            let cid = b.get("classId").and_then(Value::as_i64).unwrap_or(0);
+            b.get("mode").and_then(Value::as_str) == Some("hunting")
+                && b.get("trade").is_none_or(Value::is_null)
+                && b.get("party").is_none_or(Value::is_null)
+                && b.get("vitals")
+                    .and_then(|v| v.get("hpPct"))
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0)
+                    >= 85.0
+                && is_healer_class(cid)
+                && b.get("level").and_then(Value::as_i64).unwrap_or(0) >= 20
+        }) {
+            break found;
+        }
+        if Instant::now() >= wait_b {
+            let snap_dbg = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
+            let healers: Vec<Value> = snap_dbg
+                .get("bots")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter(|b| is_healer_class(b.get("classId").and_then(Value::as_i64).unwrap_or(0)))
+                        .map(|b| serde_json::json!({
+                            "id": b.get("id"),
+                            "name": b.get("name"),
+                            "classId": b.get("classId"),
+                            "level": b.get("level"),
+                            "mode": b.get("mode"),
+                            "hp": b.get("vitals").and_then(|v| v.get("hp")),
+                            "trade": b.get("trade"),
+                            "party": b.get("party"),
+                        }))
+                        .collect()
+                })
+                .unwrap_or_default();
+            panic!("promoted healer bot not available after Phase B reboot; healers={healers:?}");
+        }
+        std::thread::sleep(Duration::from_millis(400));
+    };
     let support_exp_before_join = support.exp;
     let mut client = LiveClient::login_direct(srv_b.game_port, "hot_party_acct", "PartyOracle");
     client.open_admin();
     client.set_level(support.level as i32);
+    // Equip a real D-grade sword (Sword of Revolution, 129) so PartyOracle fights properly instead of bare-handed.
+    let w_from = client.logged.len();
+    client.send_bypass("admin-give-item PartyOracle 129 1");
+    let _ = client.wait_opcode_from(w_from, 0x1b, IO_TIMEOUT);
+    if let Ok(sword_obj) = open_db_ro(&srv_b.db_path).query_row(
+        "SELECT i.id FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name = 'PartyOracle' AND i.selfId = 129 LIMIT 1",
+        [],
+        |r| r.get::<_, i32>(0),
+    ) {
+        let mut use_pkt = Vec::with_capacity(9);
+        use_pkt.push(0x14);
+        use_pkt.extend_from_slice(&sword_obj.to_le_bytes());
+        use_pkt.extend_from_slice(&0i32.to_le_bytes());
+        client.send(&use_pkt);
+        client.pump(Duration::from_millis(120));
+    }
 
     // Negative control 1: inviting nonexistent character returns JoinParty(0) + sysmsg 152.
     let neg_from = client.logged.len();
@@ -753,9 +810,9 @@ maxBots = 80
         Some((client.actor_id, support.id, support.name.clone()))
     );
 
-    // Wait for real buff cast (0x48 -> 0x76 -> 0x7f) onto human player.
+    // Wait for real buff cast (0x48 -> 0x76 matching skill_id -> 0x7f) onto human player.
     let mut first_buff_skill: Option<i32> = None;
-    let mut saw_buff_launched = false;
+    let mut launched_skills: HashSet<i32> = HashSet::new();
     let mut buff_scan = inv_from;
     let buff_deadline = Instant::now() + Duration::from_secs(12);
     while Instant::now() < buff_deadline && first_buff_skill.is_none() {
@@ -765,8 +822,9 @@ maxBots = 80
             buff_scan += 1;
             if pkt.first().copied() == Some(0x76) && pkt.len() >= 13 {
                 let caster = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                let skill_id = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]);
                 if caster == support.id {
-                    saw_buff_launched = true;
+                    launched_skills.insert(skill_id);
                 }
             }
             if let Some(ids) = decode_abnormal_status_ids(pkt) {
@@ -780,8 +838,8 @@ maxBots = 80
         "support bot must cast a real buff/song/dance emitting AbnormalStatusUpdate (0x7f)",
     );
     assert!(
-        saw_buff_launched,
-        "support bot must emit MagicSkillLaunched (0x76) when casting buff {buff_id}"
+        launched_skills.contains(&buff_id),
+        "support bot must emit MagicSkillLaunched (0x76) for buff skill_id {buff_id} (saw {launched_skills:?})"
     );
 
     // Negative control 2: no buff spam while the buff is freshly active (6s window).
@@ -832,28 +890,51 @@ maxBots = 80
         seen_mobs.len()
     );
     let mut dead_or_deleted: HashSet<i32> = HashSet::new();
-    let mut seen_mobs_live: HashMap<i32, (i32, i32, i32)> = seen_mobs
+    let mut killed_oids: HashSet<i32> = HashSet::new();
+    let mut seen_mobs_live: HashMap<i32, (i32, i32, i32, i32)> = seen_mobs
         .into_iter()
-        .map(|(id, x, y, z)| (id, (x, y, z)))
+        .map(|(id, x, y, z)| (id, (0, x, y, z)))
         .collect();
+    // Seed exact template IDs for initial seen mobs from NpcInfo (0x16) packets.
+    for pkt in &client.logged[tp_from..no_spam_from] {
+        if let Some((oid, tmpl, x, y, z)) = decode_npc_info_id_and_pos(pkt) {
+            if let Some(entry) = seen_mobs_live.get_mut(&oid) {
+                *entry = (tmpl, x, y, z);
+            }
+        }
+    }
     let mut scan_m = no_spam_from;
     let mut saw_companion_action = false;
     let mut saw_shot_flash = false;
     let mut saw_mob_die = false;
     let mut saw_human_heal = false;
+    // Also track human max_hp from UserInfo/StatusUpdate so we draw aggro until damaged < 82%.
+    let mut human_max_hp: Option<i32> = None;
     let mut last_human_hp: Option<i32> = None;
+    let mut last_heal_cast_at: Option<Instant> = None;
+    let mut killed_mob_tmpls: Vec<i32> = Vec::new();
+    let mut npc_tmpls: HashMap<i32, i32> = seen_mobs_live
+        .iter()
+        .map(|(&oid, &(tmpl, _, _, _))| (oid, tmpl))
+        .collect();
 
     // Helper: run one combat pull with `combat_bot` against the nearest alive mob.
     let run_pull = |client: &mut LiveClient,
                         bot: &BotCandidate,
-                        mobs: &mut HashMap<i32, (i32, i32, i32)>,
+                        mobs: &mut HashMap<i32, (i32, i32, i32, i32)>,
+                        tmpls: &mut HashMap<i32, i32>,
                         dead: &mut HashSet<i32>,
+                        k_oids: &mut HashSet<i32>,
+                        killed: &mut Vec<i32>,
                         scan_idx: &mut usize,
                         saw_act: &mut bool,
                         saw_shot: &mut bool,
                         saw_die: &mut bool,
                         saw_heal: &mut bool,
-                        last_hp: &mut Option<i32>| {
+                        last_hp: &mut Option<i32>,
+                        max_hp_out: &mut Option<i32>,
+                        last_heal_cast: &mut Option<Instant>,
+                        wait_for_heal: bool| {
         for _attempt in 0..3 {
             let snap_now = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
             let (bx, by, _bz) = find_bot_in_snapshot(&snap_now, |b| {
@@ -864,64 +945,107 @@ maxBots = 80
             let mob_pick = mobs
                 .iter()
                 .filter(|(oid, _)| !dead.contains(oid))
-                .min_by_key(|&(_, &(mx, my, _))| {
+                .min_by_key(|&(_, &(_, mx, my, _))| {
                     let dx = i64::from(mx - bx);
                     let dy = i64::from(my - by);
                     dx * dx + dy * dy
                 })
-                .map(|(&oid, &pos)| (oid, pos));
-            let Some((mob_oid, (mx, my, mz))) = mob_pick else {
+                .map(|(&oid, &(tmpl, mx, my, mz))| (oid, (tmpl, mx, my, mz)));
+            let Some((mob_oid, (mob_tmpl, mx, my, mz))) = mob_pick else {
                 client.pump(Duration::from_millis(600));
                 while *scan_idx < client.logged.len() {
                     let pkt = &client.logged[*scan_idx];
                     *scan_idx += 1;
                     if let Some((oid, tmpl, x, y, z)) = decode_npc_info_id_and_pos(pkt) {
+                        tmpls.insert(oid, tmpl);
                         if ((20_000..30_000).contains(&tmpl) || tmpl < 7_000)
                             && !dead.contains(&oid)
                         {
-                            mobs.insert(oid, (x, y, z));
+                            mobs.insert(oid, (tmpl, x, y, z));
                         }
                     }
                 }
                 continue;
             };
             let _ = client.teleport(mx + 30, my, mz);
+            tmpls.entry(mob_oid).or_insert(mob_tmpl);
             client.action(mob_oid, mx, my, mz);
             client.attack_request(mob_oid, mx, my, mz);
             let mut diag_casts: Vec<(i32, i32, i32)> = Vec::new();
             let mut diag_atks = 0usize;
-            let c_deadline = Instant::now() + Duration::from_secs(20);
+            let mut diag_min_hp: Option<i32> = *last_hp;
+            let c_deadline = Instant::now() + Duration::from_secs(25);
+            let pull_start = Instant::now();
             while Instant::now() < c_deadline {
                 client.pump(Duration::from_millis(250));
-                if !*saw_die {
+                // Hold swings on the heal pull until the healer casts a real heal onto wounded
+                // PartyOracle (or 16s passes), so Sword of Revolution doesn't kill the mob before
+                // the mob deals damage below 80% HP.
+                let pause_swing_for_heal =
+                    wait_for_heal && !*saw_heal && pull_start.elapsed() < Duration::from_secs(16);
+                if !*saw_die && !pause_swing_for_heal {
                     client.attack_request(mob_oid, mx, my, mz);
                 }
                 while *scan_idx < client.logged.len() {
                     let pkt = &client.logged[*scan_idx];
                     *scan_idx += 1;
                     if let Some((oid, tmpl, x, y, z)) = decode_npc_info_id_and_pos(pkt) {
+                        tmpls.insert(oid, tmpl);
                         if ((20_000..30_000).contains(&tmpl) || tmpl < 7_000)
                             && !dead.contains(&oid)
                         {
-                            mobs.insert(oid, (x, y, z));
+                            mobs.insert(oid, (tmpl, x, y, z));
                         }
                     }
                     if let Some((caster, tgt, sid, _)) = decode_magic_skill_use(pkt) {
                         if caster == bot.id {
                             diag_casts.push((caster, tgt, sid));
+                            // Single-target heals target client.actor_id; group heals (e.g. 1027) target caster.
+                            if (tgt == client.actor_id || tgt == bot.id)
+                                && sid != buff_id
+                                && !SHOT_SKILL_IDS.contains(&sid)
+                            {
+                                *last_heal_cast = Some(Instant::now());
+                            }
                         }
                         if caster == bot.id && tgt == bot.id && SHOT_SKILL_IDS.contains(&sid) {
                             *saw_shot = true;
                         }
                     }
+                    if pkt.first().copied() == Some(0x0e) && pkt.len() >= 9 {
+                        let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                        if oid == client.actor_id {
+                            let count = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]).max(0) as usize;
+                            let mut off = 9;
+                            for _ in 0..count {
+                                if off + 8 > pkt.len() {
+                                    break;
+                                }
+                                let attr = i32::from_le_bytes([pkt[off], pkt[off + 1], pkt[off + 2], pkt[off + 3]]);
+                                let val = i32::from_le_bytes([pkt[off + 4], pkt[off + 5], pkt[off + 6], pkt[off + 7]]);
+                                if attr == 10 && val > 0 {
+                                    *max_hp_out = Some(val);
+                                }
+                                off += 8;
+                            }
+                        }
+                    }
                     if let Some((oid, Some(hp))) = decode_status_update_hp(pkt) {
                         if oid == client.actor_id {
                             if let Some(prev) = *last_hp {
-                                if hp > prev {
+                                if prev > 0
+                                    && hp > prev + 10
+                                    && last_heal_cast
+                                        .is_some_and(|t| t.elapsed() <= Duration::from_secs(5))
+                                {
                                     *saw_heal = true;
                                 }
                             }
                             *last_hp = Some(hp);
+                            diag_min_hp = Some(diag_min_hp.map_or(hp, |m| m.min(hp)));
+                            if max_hp_out.is_none_or(|m| hp > m) {
+                                *max_hp_out = Some(hp);
+                            }
                         }
                     }
                     match pkt.first().copied() {
@@ -960,6 +1084,16 @@ maxBots = 80
                         Some(0x06) if pkt.len() >= 5 => {
                             let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
                             dead.insert(oid);
+                            if k_oids.insert(oid) {
+                                let resolved = tmpls
+                                    .get(&oid)
+                                    .copied()
+                                    .filter(|&t| t > 0)
+                                    .or_else(|| (oid == mob_oid && mob_tmpl > 0).then_some(mob_tmpl));
+                                if let Some(tmpl) = resolved {
+                                    killed.push(tmpl);
+                                }
+                            }
                             mobs.remove(&oid);
                             if oid == mob_oid {
                                 *saw_die = true;
@@ -973,31 +1107,85 @@ maxBots = 80
                         _ => {}
                     }
                 }
-                if *saw_die {
+                if *saw_die && (!wait_for_heal || *saw_heal) && (wait_for_heal || *saw_shot) {
                     break;
                 }
             }
             println!(
-                "attempt {_attempt} bot={}({}) done: mob_die={} casts={diag_casts:?} atks={diag_atks}",
-                bot.name, bot.class_id, *saw_die
+                "attempt {_attempt} bot={}({}) done: mob_die={} shot={} heal={} human_hp={:?}/{:?} min_hp={:?} casts={diag_casts:?} atks={diag_atks}",
+                bot.name, bot.class_id, *saw_die, *saw_shot, *saw_heal, *last_hp, *max_hp_out, diag_min_hp
             );
-            if *saw_die {
+            if *saw_die && (!wait_for_heal || *saw_heal) && (wait_for_heal || *saw_shot) {
                 break;
             }
         }
     };
 
+    // Spawn a real non-raid Lv20 Lycanthrope (49: 541 HP, 63 pAtk) at the player's side so it
+    // deals real combat damage dropping PartyOracle below 80% HP without killing them, proving
+    // the healer bot actively heals the injured human over the wire (0x48 -> 0x0e HP gain)
+    // and both share EXP.
+    let heal_mob_pos = {
+        let snap_h = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
+        find_bot_in_snapshot(&snap_h, |b| {
+            b.get("id").and_then(Value::as_i64) == Some(i64::from(support.id))
+        })
+        .map(|b| (b.x + 280, b.y, b.z))
+        .unwrap_or((support.x + 280, support.y, support.z))
+    };
+    let _ = client.teleport(heal_mob_pos.0, heal_mob_pos.1, heal_mob_pos.2);
+    client.open_admin();
+    let spawn_from = client.logged.len();
+    client.send_bypass(&format!(
+        "admin-spawn 49 {} {} {}",
+        heal_mob_pos.0 + 25,
+        heal_mob_pos.1,
+        heal_mob_pos.2
+    ));
+    let mut spawned_49: Option<(i32, i32, i32, i32)> = None;
+    let sp_deadline = Instant::now() + IO_TIMEOUT;
+    let mut sp_scan = spawn_from;
+    while Instant::now() < sp_deadline && spawned_49.is_none() {
+        client.pump(Duration::from_millis(120));
+        while sp_scan < client.logged.len() {
+            let pkt = &client.logged[sp_scan];
+            sp_scan += 1;
+            if let Some((oid, tmpl, mx, my, mz)) = decode_npc_info_id_and_pos(pkt) {
+                npc_tmpls.insert(oid, tmpl);
+                if tmpl == 49 {
+                    spawned_49 = Some((oid, mx, my, mz));
+                    seen_mobs_live.insert(oid, (tmpl, mx, my, mz));
+                }
+            }
+        }
+    }
+    let (h_oid, hx, hy, hz) = spawned_49.expect("admin-spawn 49 NpcInfo (0x16)");
+    seen_mobs_live.clear();
+    seen_mobs_live.insert(h_oid, (49, hx, hy, hz));
+    client.action(h_oid, hx, hy, hz);
+    client.attack_request(h_oid, hx, hy, hz);
     run_pull(
         &mut client,
         &combat_bot,
         &mut seen_mobs_live,
+        &mut npc_tmpls,
         &mut dead_or_deleted,
+        &mut killed_oids,
+        &mut killed_mob_tmpls,
         &mut scan_m,
         &mut saw_companion_action,
         &mut saw_shot_flash,
         &mut saw_mob_die,
         &mut saw_human_heal,
         &mut last_human_hp,
+        &mut human_max_hp,
+        &mut last_heal_cast_at,
+        true,
+    );
+    assert!(
+        saw_human_heal,
+        "healer bot {} ({}) must heal injured human player (0x48 -> 0x0e HP gain)",
+        support.name, support.class_id
     );
 
     // If the support bot was a healer at a sparse camp and couldn't finish a kill, switch
@@ -1018,7 +1206,7 @@ maxBots = 80
                     .and_then(Value::as_f64)
                     .unwrap_or(0.0)
                     >= 60.0
-                && !is_support_class(cid)
+                && !is_healer_class(cid)
                 && (3..=22).contains(&lvl)
         })
         .expect("fallback hunting combat bot (lv 3..=22)");
@@ -1026,6 +1214,8 @@ maxBots = 80
         let tp_fb = client.teleport(dd.x, dd.y, dd.z);
         seen_mobs_live.clear();
         dead_or_deleted.clear();
+        killed_oids.clear();
+        killed_mob_tmpls.clear();
         let fb_deadline = Instant::now() + Duration::from_secs(8);
         let mut fb_scan = tp_fb;
         let mut saw_dd = false;
@@ -1038,8 +1228,9 @@ maxBots = 80
                     saw_dd = true;
                 }
                 if let Some((oid, tmpl, x, y, z)) = decode_npc_info_id_and_pos(pkt) {
+                    npc_tmpls.insert(oid, tmpl);
                     if (20_000..30_000).contains(&tmpl) || tmpl < 7_000 {
-                        seen_mobs_live.insert(oid, (x, y, z));
+                        seen_mobs_live.insert(oid, (tmpl, x, y, z));
                     }
                 }
             }
@@ -1079,13 +1270,19 @@ maxBots = 80
             &mut client,
             &combat_bot,
             &mut seen_mobs_live,
+            &mut npc_tmpls,
             &mut dead_or_deleted,
+            &mut killed_oids,
+            &mut killed_mob_tmpls,
             &mut scan_m,
             &mut saw_companion_action,
             &mut saw_shot_flash,
             &mut saw_mob_die,
             &mut saw_human_heal,
             &mut last_human_hp,
+            &mut human_max_hp,
+            &mut last_heal_cast_at,
+            false,
         );
     }
 
@@ -1104,18 +1301,39 @@ maxBots = 80
     })
     .map(|b| b.exp)
     .unwrap_or(combat_bot_exp_before);
+    let human_gain = human_exp_after - human_exp_before;
+    let bot_gain = combat_bot_exp_after - combat_bot_exp_before;
+    let combined_gain = human_gain + bot_gain;
+    let mut solo_exp_sum = 0.0_f64;
+    let mut party_exp_upper = 0_i64;
+    for &tmpl in &killed_mob_tmpls {
+        if let Some(&(lv, exp_mod, strong_mul)) = npc_exp_table.get(&tmpl) {
+            let base = (f64::from(lv) * f64::from(lv) * exp_mod * strong_mul).max(0.0);
+            solo_exp_sum += (base * 10.0).floor();
+            // 2-member party bonus = 1.30; overhit max = 1.25; x10 progressionPreset = 10.0.
+            party_exp_upper += (base * 1.30 * 1.25 * 10.0).ceil() as i64 + 1;
+        }
+    }
     println!(
-        "HOT_PARTY_E2E: support={}({}) buff_id={buff_id} spammed={spammed} combat={}({}) companion_action={saw_companion_action} shot_flash={saw_shot_flash} mob_die={saw_mob_die} heal_observed={saw_human_heal} human_exp={human_exp_before}->{human_exp_after} bot_exp={combat_bot_exp_before}->{combat_bot_exp_after}",
+        "HOT_PARTY_E2E: support={}({}) buff_id={buff_id} spammed={spammed} combat={}({}) companion_action={saw_companion_action} shot_flash={saw_shot_flash} mob_die={saw_mob_die} heal_observed={saw_human_heal} killed={killed_mob_tmpls:?} human_gain={human_gain} bot_gain={bot_gain} combined={combined_gain} solo_sum={solo_exp_sum:.0} party_upper={party_exp_upper}",
         support.name, support.class_id, combat_bot.name, combat_bot.class_id
     );
     assert!(saw_mob_die, "mob must die during co-op combat");
     assert!(
-        human_exp_after > human_exp_before,
+        human_gain > 0,
         "human player must gain party EXP ({human_exp_before} -> {human_exp_after})"
     );
     assert!(
-        combat_bot_exp_after > combat_bot_exp_before,
+        bot_gain > 0,
         "companion bot must also receive real party EXP share ({combat_bot_exp_before} -> {combat_bot_exp_after})"
+    );
+    assert!(
+        !killed_mob_tmpls.is_empty() && solo_exp_sum > 0.0,
+        "must resolve killed mob templates for EXP upper-bound check: {killed_mob_tmpls:?}"
+    );
+    assert!(
+        combined_gain <= party_exp_upper && (combined_gain as f64) < solo_exp_sum * 2.0,
+        "party EXP must split rather than duplicate solo EXP: combined={combined_gain}, party_upper={party_exp_upper}, solo_sum={solo_exp_sum:.0}"
     );
     assert!(
         saw_companion_action,
@@ -1157,42 +1375,52 @@ maxBots = 80
         combat_bot.name
     );
 
-    // Optional live town-errand check (after Kira disbands so party EXP remains isolated):
-    // inviting a naturally spawned non-merchant shopping/town bot must emit CHAT_PARTY
-    // asking the player to handle town supply/unload runs while staying in the party.
-    let snap_errand = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
-    let mut saw_live_errand_prompt = false;
-    if let Some(shopper) = find_bot_in_snapshot(&snap_errand, |b| {
-        matches!(
-            b.get("mode").and_then(Value::as_str),
-            Some("shopping" | "town")
-        ) && b.get("trade").is_none_or(Value::is_null)
-            && b.get("party").is_none_or(Value::is_null)
-    }) {
-        let _ = client.teleport(shopper.x, shopper.y, shopper.z);
-        let e_from = client.logged.len();
-        client.invite_party(&shopper.name, 0);
-        if client
-            .wait_opcode_from(e_from, 0x3a, Duration::from_secs(3))
-            .and_then(|p| decode_join_party(&p))
-            == Some(1)
-        {
-            client.pump(Duration::from_millis(1200));
-            saw_live_errand_prompt = client.logged[e_from..].iter().any(|p| {
-                decode_say2(p).is_some_and(|(oid, kind, _, body)| {
-                    oid == shopper.id && kind == 3 && body.contains("town supply/unload")
-                })
-            });
-            assert!(
-                saw_live_errand_prompt,
-                "shopping bot {} joining human party must emit CHAT_PARTY town-errand prompt",
-                shopper.name
-            );
-            client.withdraw_party();
-            let _ = client.wait_opcode(0x50, IO_TIMEOUT);
+    // Deterministic live town-errand check (after disband so party EXP remains isolated):
+    // poll for a naturally spawned non-merchant shopping/town bot, invite it, and assert
+    // it accepts and emits CHAT_PARTY asking the player to handle town supply/unload runs.
+    let errand_deadline = Instant::now() + Duration::from_secs(45);
+    let shopper = loop {
+        let snap_errand = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
+        if let Some(found) = find_bot_in_snapshot(&snap_errand, |b| {
+            matches!(
+                b.get("mode").and_then(Value::as_str),
+                Some("shopping" | "town")
+            ) && b.get("trade").is_none_or(Value::is_null)
+                && b.get("party").is_none_or(Value::is_null)
+        }) {
+            break found;
         }
-    }
-    println!("HOT_PARTY_ERRAND_CHECK: saw_live_errand_prompt={saw_live_errand_prompt}");
+        assert!(
+            Instant::now() < errand_deadline,
+            "timed out waiting for a naturally spawned non-merchant shopping/town bot"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    let _ = client.teleport(shopper.x, shopper.y, shopper.z);
+    let e_from = client.logged.len();
+    client.invite_party(&shopper.name, 0);
+    assert_eq!(
+        client
+            .wait_opcode_from(e_from, 0x3a, IO_TIMEOUT)
+            .and_then(|p| decode_join_party(&p)),
+        Some(1),
+        "shopping/town bot {} must accept human party invite",
+        shopper.name
+    );
+    client.pump(Duration::from_millis(1200));
+    let saw_live_errand_prompt = client.logged[e_from..].iter().any(|p| {
+        decode_say2(p).is_some_and(|(oid, kind, _, body)| {
+            oid == shopper.id && kind == 3 && body.contains("town supply/unload")
+        })
+    });
+    assert!(
+        saw_live_errand_prompt,
+        "shopping/town bot {} joining human party must emit CHAT_PARTY town-errand prompt",
+        shopper.name
+    );
+    client.withdraw_party();
+    let _ = client.wait_opcode(0x50, IO_TIMEOUT);
+    println!("HOT_PARTY_ERRAND_CHECK: shopper={} saw_live_errand_prompt={saw_live_errand_prompt}", shopper.name);
 
     drop(client);
     srv_b.stop();
