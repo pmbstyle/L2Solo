@@ -2817,6 +2817,7 @@ impl GameServer {
         let geodata_dir = sim_config.geodata_dir.clone();
         let mut geodata = geodata::NativeGeodata::new(geodata_dir);
         geodata.set_perf_collector(Arc::clone(&perf));
+        effects::set_configured_effect_slot_limits(sim_config.effect_slot_limits);
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
         bots::set_geodata_shared(
             &mut sim.living,

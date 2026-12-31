@@ -2,6 +2,7 @@
 //! tick-clock expiration, stat recompute, `AbnormalStatusUpdate`, and DB persistence.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use l2_c4_protocol::game_responses::{
@@ -17,10 +18,10 @@ use l2_cold_world_core::hit_rules::{dot_tick_damage, trait_resist_modifier};
 use l2_hot_world_core::FLAG_MOVING;
 use l2_hot_combat_core::{
     abnormal_mask_for_key, apply_base_stat_mod, can_apply_effect, can_change_hp, can_change_mp,
-    check_effect_displacement, incoming_blocked_by_debuff_cap, is_effect_active, js_round,
-    limit_packet_effects, ordered_effect_indices, resolve_effect_stack_order,
-    select_slot_evictions, skill_mastery_duration_ms, EffectImpairments, EffectKind,
-    EffectStackMeta, EffectStatModifiers, BUFF_LIMIT,
+    check_effect_displacement, incoming_blocked_by_debuff_cap_with_limits, is_effect_active,
+    js_round, limit_packet_effects, ordered_effect_indices, resolve_effect_stack_order,
+    select_slot_evictions_with_limits, skill_mastery_duration_ms, EffectImpairments, EffectKind,
+    EffectSlotLimits, EffectStackMeta, EffectStatModifiers, BUFF_LIMIT, DEBUFF_RESERVED_SLOTS,
     HP_REGEN_UP_SKILL_IDS as HP_REGEN_SKILL_IDS, SELF_PACKET_LIMIT,
 };
 use l2_quest_core::json::JsonValue as OutJson;
@@ -137,7 +138,38 @@ pub(super) fn prune_expired(effects: &mut Vec<ActiveEffect>, now_ms: u64) -> Vec
     removed
 }
 
-/// Applies `incoming` to `effects` using C4 `CancelLesserEffect` and slot-cap rules.
+/// Packed `[GameServer]` active-effect slot limits (`high byte = buff_limit`,
+/// `low byte = debuff_reserved_slots`), defaulting strictly to canonical C4 `(20, 0)`.
+///
+/// Uses a single packed `AtomicU16` (zero torn reads, `#![forbid(unsafe_code)]`)
+/// synced once at `GameServer` startup because `skills.rs` and sibling modules
+/// call `apply_to_store` without threading `SimulationConfig`; replace with
+/// explicit `EffectSlotLimits` threading in a follow-up once those files are free.
+static CONFIGURED_EFFECT_SLOT_LIMITS: AtomicU16 =
+    AtomicU16::new(((BUFF_LIMIT as u16) << 8) | (DEBUFF_RESERVED_SLOTS as u16));
+
+#[inline]
+pub(super) const fn pack_effect_slot_limits(limits: EffectSlotLimits) -> u16 {
+    let clamped = EffectSlotLimits::clamped(limits.buff_limit, limits.debuff_reserved_slots);
+    ((clamped.buff_limit as u16) << 8) | (clamped.debuff_reserved_slots as u16)
+}
+
+#[inline]
+pub(super) const fn unpack_effect_slot_limits(packed: u16) -> EffectSlotLimits {
+    EffectSlotLimits::clamped((packed >> 8) as usize, (packed & 0xFF) as usize)
+}
+
+#[inline]
+pub(super) fn configured_effect_slot_limits() -> EffectSlotLimits {
+    unpack_effect_slot_limits(CONFIGURED_EFFECT_SLOT_LIMITS.load(Ordering::Relaxed))
+}
+
+pub(super) fn set_configured_effect_slot_limits(limits: EffectSlotLimits) {
+    CONFIGURED_EFFECT_SLOT_LIMITS.store(pack_effect_slot_limits(limits), Ordering::Relaxed);
+}
+
+/// Applies `incoming` to `effects` using C4 `CancelLesserEffect` and the
+/// configured active-effect slot-pool limits.
 ///
 /// Returns `None` if a stronger existing effect blocks `incoming`; otherwise returns
 /// `Some(removed)` with any displaced or slot-evicted effects.
@@ -147,7 +179,24 @@ pub(super) fn apply_to_store(
     incoming: ActiveEffect,
     now_ms: u64,
 ) -> Option<Vec<ActiveEffect>> {
-    insert_into_store(effects, next_seq, incoming, now_ms, true)
+    apply_to_store_with_limits(
+        effects,
+        next_seq,
+        incoming,
+        now_ms,
+        configured_effect_slot_limits(),
+    )
+}
+
+/// Applies `incoming` to `effects` using explicit `EffectSlotLimits` (clamped).
+pub(super) fn apply_to_store_with_limits(
+    effects: &mut Vec<ActiveEffect>,
+    next_seq: &mut u64,
+    incoming: ActiveEffect,
+    now_ms: u64,
+    limits: EffectSlotLimits,
+) -> Option<Vec<ActiveEffect>> {
+    insert_into_store(effects, next_seq, incoming, now_ms, true, limits)
 }
 
 /// Inserts a persisted effect during relog restore without enforcing
@@ -158,7 +207,14 @@ pub(super) fn restore_to_store(
     incoming: ActiveEffect,
     now_ms: u64,
 ) -> Option<Vec<ActiveEffect>> {
-    insert_into_store(effects, next_seq, incoming, now_ms, false)
+    insert_into_store(
+        effects,
+        next_seq,
+        incoming,
+        now_ms,
+        false,
+        configured_effect_slot_limits(),
+    )
 }
 
 fn insert_into_store(
@@ -167,7 +223,9 @@ fn insert_into_store(
     mut incoming: ActiveEffect,
     now_ms: u64,
     enforce_blocks: bool,
+    limits: EffectSlotLimits,
 ) -> Option<Vec<ActiveEffect>> {
+    let limits = EffectSlotLimits::clamped(limits.buff_limit, limits.debuff_reserved_slots);
     let mut removed = prune_expired(effects, now_ms);
 
     if enforce_blocks {
@@ -205,11 +263,21 @@ fn insert_into_store(
     };
 
     let blocked_by_debuff_cap = match existing_metas {
-        Some(metas) => incoming_blocked_by_debuff_cap(&metas, &displaced_indices, &incoming_meta),
-        None if effects.len() >= BUFF_LIMIT => {
+        Some(metas) => incoming_blocked_by_debuff_cap_with_limits(
+            &metas,
+            &displaced_indices,
+            &incoming_meta,
+            limits,
+        ),
+        None if effects.len() >= limits.total_pool() => {
             let metas: Vec<EffectStackMeta<'_>> =
                 effects.iter().map(ActiveEffect::as_stack_meta).collect();
-            incoming_blocked_by_debuff_cap(&metas, &displaced_indices, &incoming_meta)
+            incoming_blocked_by_debuff_cap_with_limits(
+                &metas,
+                &displaced_indices,
+                &incoming_meta,
+                limits,
+            )
         }
         None => false,
     };
@@ -236,7 +304,7 @@ fn insert_into_store(
 
     let after_metas: Vec<EffectStackMeta<'_>> =
         effects.iter().map(ActiveEffect::as_stack_meta).collect();
-    let evictions = select_slot_evictions(&after_metas);
+    let evictions = select_slot_evictions_with_limits(&after_metas, limits);
     if !evictions.is_empty() {
         let mut sorted = evictions;
         sorted.sort_unstable();
@@ -4872,6 +4940,198 @@ mod tests {
         assert_eq!(next_seq, 21);
         assert!(store.iter().any(|e| e.key == "d21"));
         assert!(!store.iter().any(|e| e.key == "d1"));
+    }
+
+    #[test]
+    fn apply_to_store_with_limits_and_pack_unpack_roundtrip() {
+        // Pack/unpack roundtrip covers default, custom, and clamped extremes.
+        for (input, expected) in [
+            (EffectSlotLimits::CANONICAL_C4, EffectSlotLimits { buff_limit: 20, debuff_reserved_slots: 0 }),
+            (EffectSlotLimits::clamped(20, 10), EffectSlotLimits { buff_limit: 20, debuff_reserved_slots: 10 }),
+            (EffectSlotLimits { buff_limit: 0, debuff_reserved_slots: 0 }, EffectSlotLimits { buff_limit: 1, debuff_reserved_slots: 0 }),
+            (EffectSlotLimits { buff_limit: 99, debuff_reserved_slots: 0 }, EffectSlotLimits { buff_limit: 30, debuff_reserved_slots: 0 }),
+            (EffectSlotLimits { buff_limit: 25, debuff_reserved_slots: 20 }, EffectSlotLimits { buff_limit: 25, debuff_reserved_slots: 5 }),
+            (EffectSlotLimits { buff_limit: usize::MAX, debuff_reserved_slots: usize::MAX }, EffectSlotLimits { buff_limit: 30, debuff_reserved_slots: 0 }),
+        ] {
+            assert_eq!(unpack_effect_slot_limits(pack_effect_slot_limits(input)), expected);
+        }
+
+        let now = 20_000u64;
+        let mk_effect = |id: u32, key: &str, kind: EffectKind, seq: u64, level: i32| ActiveEffect {
+            key: key.to_string(),
+            id,
+            level,
+            name: key.to_string(),
+            kind,
+            category: if kind == EffectKind::Debuff { "debuff" } else { "buff" }.to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            source_playable: false,
+            expires_at_ms: Some(now + 60_000),
+            sequence: seq,
+        };
+        let canonical = EffectSlotLimits::CANONICAL_C4;
+        let expanded = EffectSlotLimits::clamped(20, 10);
+
+        // 20 buffs + 1 stun: canonical (20, 0) evicts oldest buff; expanded (20, 10) keeps all 20.
+        let buffs20: Vec<ActiveEffect> = (1..=20u32)
+            .map(|i| mk_effect(1000 + i, &format!("b{i}"), EffectKind::Buff, u64::from(i), 1))
+            .collect();
+        let mut s_canon = buffs20.clone();
+        let mut seq_canon = 20u64;
+        let rem_canon = apply_to_store_with_limits(
+            &mut s_canon,
+            &mut seq_canon,
+            mk_effect(2001, "stun", EffectKind::Debuff, 0, 1),
+            now,
+            canonical,
+        )
+        .expect("stun accepted under (20, 0)");
+        assert_eq!(rem_canon.len(), 1);
+        assert_eq!(rem_canon[0].key, "b1");
+        assert_eq!(s_canon.len(), 20);
+
+        let mut s_exp = buffs20;
+        let mut seq_exp = 20u64;
+        let rem_exp = apply_to_store_with_limits(
+            &mut s_exp,
+            &mut seq_exp,
+            mk_effect(2001, "d1", EffectKind::Debuff, 0, 1),
+            now,
+            expanded,
+        )
+        .expect("stun accepted under (20, 10)");
+        assert!(rem_exp.is_empty());
+        assert_eq!(s_exp.len(), 21);
+
+        // Fill remaining 9 reserved debuff slots (total 20 buffs + 10 debuffs = 30) with zero evictions.
+        for i in 2..=10u32 {
+            let rem = apply_to_store_with_limits(
+                &mut s_exp,
+                &mut seq_exp,
+                mk_effect(2000 + i, &format!("d{i}"), EffectKind::Debuff, 0, 1),
+                now,
+                expanded,
+            )
+            .expect("reserved debuff slot accepted");
+            assert!(rem.is_empty());
+        }
+        assert_eq!(s_exp.len(), 30);
+
+        // 21st buff with 10 debuffs evicts oldest buff (b1).
+        let mut s_buff_over = s_exp.clone();
+        let mut seq_buff_over = seq_exp;
+        let rem_buff = apply_to_store_with_limits(
+            &mut s_buff_over,
+            &mut seq_buff_over,
+            mk_effect(1021, "b21", EffectKind::Buff, 0, 1),
+            now,
+            expanded,
+        )
+        .expect("21st buff accepted");
+        assert_eq!(rem_buff.len(), 1);
+        assert_eq!(rem_buff[0].key, "b1");
+        assert_eq!(s_buff_over.len(), 30);
+
+        // 11th debuff with 20 buffs evicts oldest buff (b1).
+        let rem_debuff = apply_to_store_with_limits(
+            &mut s_exp,
+            &mut seq_exp,
+            mk_effect(2011, "d11", EffectKind::Debuff, 0, 1),
+            now,
+            expanded,
+        )
+        .expect("11th debuff accepted");
+        assert_eq!(rem_debuff.len(), 1);
+        assert_eq!(rem_debuff[0].key, "b1");
+        assert_eq!(s_exp.len(), 30);
+
+        // 20 debuffs allows buff under (20, 10) (normal and enchanted fast-path) and rejects under (20, 0).
+        let debuffs20: Vec<ActiveEffect> = (1..=20u32)
+            .map(|i| mk_effect(2000 + i, &format!("d{i}"), EffectKind::Debuff, u64::from(i), 1))
+            .collect();
+        let mut d20_canon = debuffs20.clone();
+        let mut seq_dc = 20u64;
+        assert!(apply_to_store_with_limits(
+            &mut d20_canon,
+            &mut seq_dc,
+            mk_effect(1099, "buff_ok", EffectKind::Buff, 0, 1),
+            now,
+            canonical,
+        )
+        .is_none());
+
+        let mut d20_exp = debuffs20;
+        let mut seq_de = 20u64;
+        let rem_allow = apply_to_store_with_limits(
+            &mut d20_exp,
+            &mut seq_de,
+            mk_effect(1099, "buff_ok", EffectKind::Buff, 0, 1),
+            now,
+            expanded,
+        )
+        .expect("20 debuffs must allow buff under (20, 10)");
+        assert!(rem_allow.is_empty());
+        assert_eq!(d20_exp.len(), 21);
+
+        // Enchanted buff refresh fast-path with 25 debuffs (< total_pool 30) succeeds.
+        let mut d25_exp: Vec<ActiveEffect> = (1..=25u32)
+            .map(|i| mk_effect(2000 + i, &format!("d{i}"), EffectKind::Debuff, u64::from(i), 1))
+            .collect();
+        let mut seq_d25 = 25u64;
+        let rem_ench = apply_to_store_with_limits(
+            &mut d25_exp,
+            &mut seq_d25,
+            mk_effect(1099, "ench_buff", EffectKind::Buff, 0, 101),
+            now,
+            expanded,
+        )
+        .expect("25 debuffs must allow enchanted buff under (20, 10)");
+        assert!(rem_ench.is_empty());
+        assert_eq!(d25_exp.len(), 26);
+
+        // 30 debuffs rejects buff (normal and enchanted) under (20, 10), while 31st debuff evicts oldest.
+        let mut d30_exp: Vec<ActiveEffect> = (1..=30u32)
+            .map(|i| mk_effect(2000 + i, &format!("d{i}"), EffectKind::Debuff, u64::from(i), 1))
+            .collect();
+        let mut seq_d30 = 30u64;
+        assert!(apply_to_store_with_limits(
+            &mut d30_exp,
+            &mut seq_d30,
+            mk_effect(1099, "blocked", EffectKind::Buff, 0, 1),
+            now,
+            expanded,
+        )
+        .is_none());
+        assert!(apply_to_store_with_limits(
+            &mut d30_exp,
+            &mut seq_d30,
+            mk_effect(1099, "blocked_ench", EffectKind::Buff, 0, 101),
+            now,
+            expanded,
+        )
+        .is_none());
+        let rem_d31 = apply_to_store_with_limits(
+            &mut d30_exp,
+            &mut seq_d30,
+            mk_effect(2031, "d31", EffectKind::Debuff, 0, 1),
+            now,
+            expanded,
+        )
+        .expect("31st debuff accepted under (20, 10)");
+        assert_eq!(rem_d31.len(), 1);
+        assert_eq!(rem_d31[0].key, "d1");
+        assert_eq!(d30_exp.len(), 30);
     }
 
     #[test]
