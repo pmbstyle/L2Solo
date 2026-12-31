@@ -654,75 +654,93 @@ fn step_bot_party_follow(
             let ny = cur.1.saturating_add((dy / dist * step).round() as i32);
             let nz = state.geodata.floor_z(nx, ny, cur.2).unwrap_or(goal_z);
             let head = compute_l2_heading(
-                f64::from(goal_x - cur.0),
-                f64::from(goal_y - cur.1),
+                f64::from(goal_x) - f64::from(cur.0),
+                f64::from(goal_y) - f64::from(cur.1),
                 0,
             );
             ((nx, ny, nz), (goal_x, goal_y, goal_z), head)
         } else {
-        while let Some(wp) = state.sim.living.bots[idx].route.first().copied() {
-            let wdist = distance_2d(f64::from(cur.0), f64::from(cur.1), f64::from(wp.0), f64::from(wp.1));
-            if wdist <= 24.0 {
-                state.sim.living.bots[idx].route.remove(0);
-            } else {
-                break;
-            }
-        }
-        if state.sim.living.bots[idx].route.is_empty() {
-            let next_path_ms = state
-                .sim
-                .living
-                .bot_visibility
-                .companion_next_path_ms
-                .get(&bot_id)
-                .copied()
-                .unwrap_or(0);
-            if (epoch_now as i64) < next_path_ms || budget.paths_remaining == 0 {
-                if budget.paths_remaining == 0 && (epoch_now as i64) >= next_path_ms {
-                    budget.deferred = true;
+            while let Some(wp) = state.sim.living.bots[idx].route.first().copied() {
+                let wdist = distance_2d(
+                    f64::from(cur.0),
+                    f64::from(cur.1),
+                    f64::from(wp.0),
+                    f64::from(wp.1),
+                );
+                if wdist <= 24.0 {
+                    state.sim.living.bots[idx].route.remove(0);
+                } else {
+                    break;
                 }
-                return;
             }
-            budget.paths_remaining -= 1;
-            let path = state.geodata.find_path_with_options(
-                cur,
-                (goal_x, goal_y, goal_z),
-                PVE_FIND_PATH_MAX_NODES,
-                48.0,
-                128.0,
-            );
-            state
-                .sim
-                .living
-                .bot_visibility
-                .companion_next_path_ms
-                .insert(bot_id, (epoch_now.saturating_add(PVE_PATH_THROTTLE_MS)) as i64);
-            match path {
-                Some(pts) if !pts.is_empty() => {
-                    state.sim.living.bots[idx].route = pts;
-                }
-                _ => {
-                    if owns_hot_move_leg(state, bot_id) {
-                        let head = compute_l2_heading(dx, dy, 0);
-                        clear_bot_leg_and_stop(state, bot_id, cur.0, cur.1, cur.2, head, epoch_now, true, outbound);
+            if state.sim.living.bots[idx].route.is_empty() {
+                let next_path_ms = state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .companion_next_path_ms
+                    .get(&bot_id)
+                    .copied()
+                    .unwrap_or(0);
+                if (epoch_now as i64) < next_path_ms || budget.paths_remaining == 0 {
+                    if budget.paths_remaining == 0 && (epoch_now as i64) >= next_path_ms {
+                        budget.deferred = true;
                     }
                     return;
                 }
+                budget.paths_remaining -= 1;
+                let path = state.geodata.find_path_with_options(
+                    cur,
+                    (goal_x, goal_y, goal_z),
+                    PVE_FIND_PATH_MAX_NODES,
+                    48.0,
+                    128.0,
+                );
+                state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .companion_next_path_ms
+                    .insert(
+                        bot_id,
+                        (epoch_now.saturating_add(PVE_PATH_THROTTLE_MS)) as i64,
+                    );
+                match path {
+                    Some(pts) if !pts.is_empty() => {
+                        state.sim.living.bots[idx].route = pts;
+                    }
+                    _ => {
+                        if owns_hot_move_leg(state, bot_id) {
+                            let head = compute_l2_heading(dx, dy, 0);
+                            clear_bot_leg_and_stop(
+                                state,
+                                bot_id,
+                                cur.0,
+                                cur.1,
+                                cur.2,
+                                head,
+                                epoch_now,
+                                true,
+                                outbound,
+                            );
+                        }
+                        return;
+                    }
+                }
             }
-        }
-        let Some(wp) = state.sim.living.bots[idx].route.first().copied() else {
-            return;
+            let Some(wp) = state.sim.living.bots[idx].route.first().copied() else {
+                return;
+            };
+            let wdx = f64::from(wp.0 - cur.0);
+            let wdy = f64::from(wp.1 - cur.1);
+            let wdist = wdx.hypot(wdy).max(1.0);
+            let wstep = eff_max_step.min(wdist);
+            let wnx = cur.0.saturating_add((wdx / wdist * wstep).round() as i32);
+            let wny = cur.1.saturating_add((wdy / wdist * wstep).round() as i32);
+            let wnz = state.geodata.floor_z(wnx, wny, cur.2).unwrap_or(wp.2);
+            let head = compute_l2_heading(wdx, wdy, 0);
+            ((wnx, wny, wnz), wp, head)
         };
-        let wdx = f64::from(wp.0 - cur.0);
-        let wdy = f64::from(wp.1 - cur.1);
-        let wdist = wdx.hypot(wdy).max(1.0);
-        let wstep = eff_max_step.min(wdist);
-        let wnx = cur.0.saturating_add((wdx / wdist * wstep).round() as i32);
-        let wny = cur.1.saturating_add((wdy / wdist * wstep).round() as i32);
-        let wnz = state.geodata.floor_z(wnx, wny, cur.2).unwrap_or(wp.2);
-        let head = compute_l2_heading(wdx, wdy, 0);
-        ((wnx, wny, wnz), wp, head)
-    };
 
     {
         let bot = &mut state.sim.living.bots[idx];
@@ -1474,6 +1492,7 @@ fn resolve_bot_pending_support(
     state: &mut WorldState,
     bot_id: i64,
     pending: BotPendingSupport,
+    epoch_now: u64,
     wall_now: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
@@ -1527,7 +1546,7 @@ fn resolve_bot_pending_support(
             );
             broadcast_bot_packet_in_state(state, bot_id, &launched, outbound);
             if let Ok(eid) = u32::try_from(pending.target_id) {
-                let now_i64 = wall_now as i64;
+                let now_i64 = epoch_now as i64;
                 let restored = if let Some(&bidx) = state.sim.living.by_id.get(&pending.target_id) {
                     let bot = &mut state.sim.living.bots[bidx];
                     bot.dead = false;
@@ -2663,7 +2682,9 @@ fn tick_single_bot_pve(
         if epoch_now < pending.land_at_ms {
             return;
         }
-        resolve_bot_pending_support(world_data, store, state, bot_id, pending, wall_now, outbound);
+        resolve_bot_pending_support(
+            world_data, store, state, bot_id, pending, epoch_now, wall_now, outbound,
+        );
         return;
     }
 
@@ -5760,6 +5781,7 @@ mod tests {
             caster_id,
             mk_pending(leader_id),
             10_000,
+            10_000,
             &mut out,
         );
         assert!(
@@ -5779,6 +5801,7 @@ mod tests {
             &mut state,
             caster_id,
             mk_pending(ally_id),
+            10_000,
             10_000,
             &mut out,
         );
@@ -7474,6 +7497,8 @@ mod tests {
 
         // 1. Demoted corpse (removed from hot_world) aborts cleanly without 0x76 or flipping dead.
         state.hot_world.remove_entity(leader_id as u32);
+        let wall_now = 60_000u64;
+        let epoch_now = 1_770_000_000_000u64;
         state
             .sim
             .living
@@ -7481,15 +7506,16 @@ mod tests {
             .pve
             .entry(bishop_id)
             .or_default()
-            .pending_support = Some(make_pending(70_000));
+            .pending_support = Some(make_pending(epoch_now));
         let mut out = Vec::new();
         resolve_bot_pending_support(
             &runtime.world_data,
             &runtime.store,
             &mut state,
             bishop_id,
-            make_pending(70_000),
-            70_000,
+            make_pending(epoch_now),
+            epoch_now,
+            wall_now,
             &mut out,
         );
         let bodies = decode_wire_bodies_for(&out, spectator_conn);
@@ -7547,15 +7573,15 @@ mod tests {
             bot.last_resolved_ms = 1_000;
             bot.next_resolve_ms = 2_000;
         }
-        let revive_ms = 100_000u64;
         out.clear();
         resolve_bot_pending_support(
             &runtime.world_data,
             &runtime.store,
             &mut state,
             bishop_id,
-            make_pending(revive_ms),
-            revive_ms,
+            make_pending(epoch_now),
+            epoch_now,
+            wall_now,
             &mut out,
         );
         let revive_bodies = decode_wire_bodies_for(&out, spectator_conn);
@@ -7571,18 +7597,18 @@ mod tests {
         assert!(!revived.dead);
         assert_eq!((revived.target_x, revived.target_y, revived.target_z), (bx, by, bz));
         assert_eq!(revived.move_from, (bx, by, bz));
-        assert_eq!(revived.move_started_ms, revive_ms as i64);
-        assert_eq!(revived.move_ends_ms, revive_ms as i64);
+        assert_eq!(revived.move_started_ms, epoch_now as i64);
+        assert_eq!(revived.move_ends_ms, epoch_now as i64);
         assert!(revived.route.is_empty());
-        assert_eq!(revived.last_resolved_ms, revive_ms as i64);
-        assert!(revived.next_resolve_ms > revive_ms as i64);
+        assert_eq!(revived.last_resolved_ms, epoch_now as i64);
+        assert!(revived.next_resolve_ms > epoch_now as i64);
 
         let mut sync_out = Vec::new();
         super::super::bot_visibility::sync_visible_bots(
             &runtime.world_data,
             &runtime.store,
             &mut state,
-            revive_ms + 1_000,
+            epoch_now + 1_000,
             2_000.0,
             &mut sync_out,
         );

@@ -2976,6 +2976,7 @@ fn should_track_bot(bot: &BotState, players: &[(f64, f64)], watch_sq: f64, aoi_s
 
 fn is_party_copromote_eligible(bot: &BotState) -> bool {
     !bot.dead
+        && bot.activity != "dead"
         && bot.party_id.is_some()
         && bot.activity != "party_companion"
         && !super::living_world::is_non_hunting_town_activity(&bot.activity)
