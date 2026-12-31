@@ -2122,6 +2122,7 @@ pub(super) fn sync_day_night_spawns(
                             &mut state.npc_world,
                             &mut state.hot_world,
                             &mut state.aoi_grid,
+                            Some(&mut state.geodata),
                         );
                         if !added.is_empty() {
                             *alive_fixed_by_period
@@ -2163,6 +2164,7 @@ pub(super) fn sync_day_night_spawns(
                             &mut state.npc_world,
                             &mut state.hot_world,
                             &mut state.aoi_grid,
+                            Some(&mut state.geodata),
                         );
                         if !added.is_empty() {
                             *alive_fixed.entry(ck).or_default() += added.len() as u32;
@@ -2198,6 +2200,7 @@ pub(super) fn sync_day_night_spawns(
                         &mut state.npc_world,
                         &mut state.hot_world,
                         &mut state.aoi_grid,
+                        Some(&mut state.geodata),
                     );
                     for (id, x, y, _z) in added {
                         spawned_ids.push((id, f64::from(x), f64::from(y)));
@@ -2444,23 +2447,37 @@ fn npc_has_spoils(world_data: &LoadedWorldData, self_id: u32) -> bool {
 }
 
 /// Spawns all initial NPCs from `LoadedWorldData` into `HotWorldEngine` and `SpatialGrid2D`.
+#[cfg(test)]
 pub(super) fn spawn_initial_npcs(
     world_data: &LoadedWorldData,
     npc_world: &mut NpcWorld,
     hot_world: &mut HotWorldEngine,
     aoi_grid: &mut SpatialGrid2D,
 ) -> usize {
+    spawn_initial_npcs_with_geodata(world_data, npc_world, hot_world, aoi_grid, None)
+}
+
+/// Spawns all initial NPCs from `LoadedWorldData` into `HotWorldEngine` and `SpatialGrid2D`,
+/// grounding territory spawns and fallback leader minions against `geodata` when supplied.
+pub(super) fn spawn_initial_npcs_with_geodata(
+    world_data: &LoadedWorldData,
+    npc_world: &mut NpcWorld,
+    hot_world: &mut HotWorldEngine,
+    aoi_grid: &mut SpatialGrid2D,
+    geodata: Option<&mut super::geodata::NativeGeodata>,
+) -> usize {
     let now_unix_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis().min(i64::MAX as u128) as i64)
         .unwrap_or(0);
     let world_is_night = super::world_time::is_game_night(now_unix_ms);
-    let spawned = spawn_initial_npcs_for_period(
+    let spawned = spawn_initial_npcs_for_period_with_geodata(
         world_data,
         npc_world,
         hot_world,
         aoi_grid,
         world_is_night,
+        geodata,
     );
     // Reconcile Zaken immediately for the `05:00..05:59` game-hour window where
     // world spawns remain in night mode while Zaken switches to day mode.
@@ -2474,12 +2491,31 @@ pub(super) fn spawn_initial_npcs(
     spawned
 }
 
+#[cfg(test)]
 pub(super) fn spawn_initial_npcs_for_period(
     world_data: &LoadedWorldData,
     npc_world: &mut NpcWorld,
     hot_world: &mut HotWorldEngine,
     aoi_grid: &mut SpatialGrid2D,
     is_night: bool,
+) -> usize {
+    spawn_initial_npcs_for_period_with_geodata(
+        world_data,
+        npc_world,
+        hot_world,
+        aoi_grid,
+        is_night,
+        None,
+    )
+}
+
+pub(super) fn spawn_initial_npcs_for_period_with_geodata(
+    world_data: &LoadedWorldData,
+    npc_world: &mut NpcWorld,
+    hot_world: &mut HotWorldEngine,
+    aoi_grid: &mut SpatialGrid2D,
+    is_night: bool,
+    mut geodata: Option<&mut super::geodata::NativeGeodata>,
 ) -> usize {
     npc_world.last_is_night = Some(is_night);
     hydrate_leader_minion_defs(world_data, npc_world);
@@ -2529,6 +2565,7 @@ pub(super) fn spawn_initial_npcs_for_period(
                 npc_world,
                 hot_world,
                 aoi_grid,
+                geodata.as_deref_mut(),
             );
             spawned += added.len();
             if spawn_def.self_id == l2_world_data::spawn::ZAKEN_SELF_ID {
@@ -2538,7 +2575,7 @@ pub(super) fn spawn_initial_npcs_for_period(
             }
             if !added.is_empty() && npc_world.leader_minion_defs.contains_key(&spawn_def.self_id) {
                 for (leader_oid, lx, ly, lz) in added {
-                    spawned += spawn_minions_for_leader(
+                    spawned += spawn_minions_for_leader_with_geo(
                         leader_oid,
                         spawn_def.self_id,
                         lx,
@@ -2548,13 +2585,15 @@ pub(super) fn spawn_initial_npcs_for_period(
                         npc_world,
                         hot_world,
                         aoi_grid,
+                        geodata.as_deref_mut(),
                     )
                     .len();
                 }
             }
         }
     }
-    spawned += spawn_random_spawn_groups(world_data, npc_world, hot_world, aoi_grid, is_night);
+    spawned +=
+        spawn_random_spawn_groups(world_data, npc_world, hot_world, aoi_grid, is_night, geodata);
     spawned
 }
 
@@ -2668,6 +2707,7 @@ pub(super) fn spawn_dynamic_extra_by_trigger(
                     npc_world,
                     hot_world,
                     aoi_grid,
+                    None,
                 );
                 let mut slot_added = Vec::with_capacity(added.len());
                 for (oid, _, _, _) in added {
@@ -2704,6 +2744,7 @@ pub(super) fn spawn_dynamic_extra_by_trigger(
                     npc_world,
                     hot_world,
                     aoi_grid,
+                    None,
                 );
                 let mut slot_added = Vec::with_capacity(added.len());
                 for (oid, _, _, _) in added {
@@ -2790,6 +2831,7 @@ fn spawn_random_spawn_groups(
     hot_world: &mut HotWorldEngine,
     aoi_grid: &mut SpatialGrid2D,
     is_night: bool,
+    mut geodata: Option<&mut super::geodata::NativeGeodata>,
 ) -> usize {
     npc_world.random_spawn_groups.clear();
     npc_world.random_spawn_member_by_npc.clear();
@@ -2855,9 +2897,13 @@ fn spawn_random_spawn_groups(
                 break;
             };
             let bp = Arc::clone(&npc_world.random_spawn_groups[group_idx].candidates[cand_idx].blueprint);
-            if let Some((npc_id, _, _, _)) =
-                spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp)
-            {
+            if let Some((npc_id, _, _, _)) = spawn_instance_from_blueprint_with_geodata(
+                npc_world,
+                hot_world,
+                aoi_grid,
+                &bp,
+                geodata.as_deref_mut(),
+            ) {
                 let group = &mut npc_world.random_spawn_groups[group_idx];
                 group.living_by_cand[cand_idx] = group.living_by_cand[cand_idx].saturating_add(1);
                 group.living_plus_pending_total =
@@ -3185,6 +3231,7 @@ pub(super) fn hydrate_leader_minion_defs(world_data: &LoadedWorldData, npc_world
 /// Spawns minion adds for a newly spawned boss/leader instance (non-recursive).
 /// Returns `(minion_oid, x, y)` tuples so callers can notify nearby players.
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 pub(super) fn spawn_minions_for_leader(
     leader_oid: u32,
     boss_template_id: u32,
@@ -3325,12 +3372,25 @@ pub(super) fn spawn_minions_for_leader_with_geo(
 
 /// Spawns fixed spawn areas that are only active for an enabled subsystem
 /// (Seven Signs priests, guides and Mammon NPCs).
+#[cfg(test)]
 pub(super) fn spawn_extra_npc_areas(
     areas: &[crate::data_loader::NpcSpawnArea],
     world_data: &LoadedWorldData,
     npc_world: &mut NpcWorld,
     hot_world: &mut HotWorldEngine,
     aoi_grid: &mut SpatialGrid2D,
+) -> usize {
+    spawn_extra_npc_areas_with_geodata(areas, world_data, npc_world, hot_world, aoi_grid, None)
+}
+
+/// Spawns extra spawn areas, grounding territory spawns against `geodata` when supplied.
+pub(super) fn spawn_extra_npc_areas_with_geodata(
+    areas: &[crate::data_loader::NpcSpawnArea],
+    world_data: &LoadedWorldData,
+    npc_world: &mut NpcWorld,
+    hot_world: &mut HotWorldEngine,
+    aoi_grid: &mut SpatialGrid2D,
+    mut geodata: Option<&mut super::geodata::NativeGeodata>,
 ) -> usize {
     let mut spawned = 0usize;
     for area in areas {
@@ -3364,6 +3424,7 @@ pub(super) fn spawn_extra_npc_areas(
                 npc_world,
                 hot_world,
                 aoi_grid,
+                geodata.as_deref_mut(),
             );
         }
     }
@@ -3382,6 +3443,7 @@ fn spawn_definition_instances_with_ids(
     npc_world: &mut NpcWorld,
     hot_world: &mut HotWorldEngine,
     aoi_grid: &mut SpatialGrid2D,
+    mut geodata: Option<&mut super::geodata::NativeGeodata>,
 ) -> Vec<(u32, i32, i32, i32)> {
     let mut out = Vec::new();
     if !spawn_def.coords.is_empty() {
@@ -3400,7 +3462,13 @@ fn spawn_definition_instances_with_ids(
                     help_radius,
                     has_spoils,
                 });
-                if let Some(entry) = spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp) {
+                if let Some(entry) = spawn_instance_from_blueprint_with_geodata(
+                    npc_world,
+                    hot_world,
+                    aoi_grid,
+                    &bp,
+                    geodata.as_deref_mut(),
+                ) {
                     out.push(entry);
                 }
             }
@@ -3420,7 +3488,13 @@ fn spawn_definition_instances_with_ids(
                 has_spoils,
             });
             for _ in 0..spawn_def.total {
-                if let Some(entry) = spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp) {
+                if let Some(entry) = spawn_instance_from_blueprint_with_geodata(
+                    npc_world,
+                    hot_world,
+                    aoi_grid,
+                    &bp,
+                    geodata.as_deref_mut(),
+                ) {
                     out.push(entry);
                 }
             }
@@ -3439,7 +3513,13 @@ fn spawn_definition_instances_with_ids(
             has_spoils,
         });
         for _ in 0..spawn_def.total {
-            if let Some(entry) = spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp) {
+            if let Some(entry) = spawn_instance_from_blueprint_with_geodata(
+                npc_world,
+                hot_world,
+                aoi_grid,
+                &bp,
+                geodata.as_deref_mut(),
+            ) {
                 out.push(entry);
             }
         }
@@ -3459,6 +3539,7 @@ fn spawn_definition_instances(
     npc_world: &mut NpcWorld,
     hot_world: &mut HotWorldEngine,
     aoi_grid: &mut SpatialGrid2D,
+    geodata: Option<&mut super::geodata::NativeGeodata>,
 ) -> usize {
     spawn_definition_instances_with_ids(
         tmpl,
@@ -3471,6 +3552,7 @@ fn spawn_definition_instances(
         npc_world,
         hot_world,
         aoi_grid,
+        geodata,
     )
     .len()
 }
@@ -8123,5 +8205,295 @@ mod random_spawn_tests {
         assert_eq!(v_delay % 3_600_000, 0);
         assert!((192 * 3_600_000..=336 * 3_600_000).contains(&v_delay));
         assert!(nw.suppressed_boss_spawns.contains(&l2_world_data::spawn::VALAKAS_SELF_ID));
+    }
+
+    #[test]
+    fn initial_territory_spawns_ground_via_geodata_instead_of_max_z() {
+        let mut wd = LoadedWorldData::minimal_builtin();
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let real = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let base_tmpl = (**real.npc_templates.get(&5198).expect("Gremlin 5198")).clone();
+        let bounds = vec![
+            NpcTerritoryBound { loc_x: 64, loc_y: 64, min_z: -5452, max_z: -5302 },
+            NpcTerritoryBound { loc_x: 220, loc_y: 64, min_z: -5452, max_z: -5302 },
+            NpcTerritoryBound { loc_x: 220, loc_y: 220, min_z: -5452, max_z: -5302 },
+            NpcTerritoryBound { loc_x: 64, loc_y: 220, min_z: -5452, max_z: -5302 },
+        ];
+        wd.add_test_npc(
+            base_tmpl.clone(),
+            crate::data_loader::NpcSpawnArea {
+                self_id: "terr_initial".to_string(),
+                bounds: bounds.clone(),
+                spawns: vec![NpcSpawnDef {
+                    self_id: 5198,
+                    name: "InitialTerrMob".to_string(),
+                    coords: vec![],
+                    total: 4,
+                    respawn_sec: 60,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+        let mut chest_tmpl = base_tmpl.clone();
+        chest_tmpl.self_id = 13100;
+        chest_tmpl.name = "ChestTerrMob".to_string();
+        wd.npc_templates.insert(13100, Arc::new(chest_tmpl));
+        wd.random_spawn_chests.push(RandomSpawnGroupDef {
+            self_id: "random_spawn:terr_test".to_string(),
+            maximum_npc: 2,
+            bounds: bounds.clone(),
+            candidates: vec![NpcSpawnDef {
+                self_id: 13100,
+                name: "ChestTerrMob".to_string(),
+                coords: vec![],
+                total: 2,
+                respawn_sec: 60,
+                bias_sec: 0,
+                period: SpawnPeriod::Always,
+            }],
+        });
+        let mut extra_tmpl = base_tmpl;
+        extra_tmpl.self_id = 13101;
+        extra_tmpl.name = "ExtraTerrMob".to_string();
+        wd.npc_templates.insert(13101, Arc::new(extra_tmpl));
+        let extra_areas = vec![crate::data_loader::NpcSpawnArea {
+            self_id: "terr_extra".to_string(),
+            bounds,
+            spawns: vec![NpcSpawnDef {
+                self_id: 13101,
+                name: "ExtraTerrMob".to_string(),
+                coords: vec![],
+                total: 3,
+                respawn_sec: 60,
+                bias_sec: 0,
+                period: SpawnPeriod::Always,
+            }],
+        }];
+
+        // Positive control: without geodata, territory spawns fall back to max_z (-5302).
+        let mut nw_none = NpcWorld::new(77);
+        let mut hot_none = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut grid_none = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        assert_eq!(
+            spawn_initial_npcs_for_period_with_geodata(
+                &wd,
+                &mut nw_none,
+                &mut hot_none,
+                &mut grid_none,
+                false,
+                None,
+            ),
+            6
+        );
+        assert_eq!(
+            spawn_extra_npc_areas_with_geodata(
+                &extra_areas,
+                &wd,
+                &mut nw_none,
+                &mut hot_none,
+                &mut grid_none,
+                None,
+            ),
+            3
+        );
+        for inst in nw_none.npcs.values() {
+            assert_eq!(inst.home_z, -5302, "without geodata spawn must land at max_z");
+        }
+
+        // With geodata, initial, random_spawn, and extra territory spawns snap to floor_z (-5408).
+        let (idx, bytes) =
+            super::geodata::NativeGeodata::test_region_with_wall_block(-5408, -5000, 900, 900);
+        let mut geo = super::geodata::NativeGeodata::new(std::path::PathBuf::new());
+        geo.register_test_region(20, 18, idx, bytes).unwrap();
+        let mut nw_geo = NpcWorld::new(77);
+        let mut hot_geo = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut grid_geo = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        assert_eq!(
+            spawn_initial_npcs_for_period_with_geodata(
+                &wd,
+                &mut nw_geo,
+                &mut hot_geo,
+                &mut grid_geo,
+                false,
+                Some(&mut geo),
+            ),
+            6
+        );
+        assert_eq!(
+            spawn_extra_npc_areas_with_geodata(
+                &extra_areas,
+                &wd,
+                &mut nw_geo,
+                &mut hot_geo,
+                &mut grid_geo,
+                Some(&mut geo),
+            ),
+            3
+        );
+        for inst in nw_geo.npcs.values() {
+            assert_eq!(
+                inst.home_z, -5408,
+                "npc {} must ground to floor_z (-5408), got {}",
+                inst.template.self_id, inst.home_z
+            );
+        }
+    }
+
+    #[test]
+    fn catacomb_necropolis_initial_spawns_grounded_in_real_geodata() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let geo_dir = std::env::var_os("L2NODE_GEODATA_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| data_dir.join("Geodata"));
+        // Real .l2j files are absent in CI checkouts; run whenever local geodata is available.
+        if !geo_dir.join("21_21.l2j").is_file() {
+            return;
+        }
+        let wd = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 world data");
+
+        const CATACOMB_ANCHORS: &[(i32, i32, i32)] = &[
+            (-41_564, 209_356, -5_088),
+            (45_248, 124_352, -5_408),
+            (110_848, 174_016, -5_432),
+            (-22_224, 77_376, -5_168),
+            (-52_784, 79_104, -4_736),
+            (117_872, 132_800, -4_824),
+            (82_688, 209_216, -5_432),
+            (171_936, -17_600, -4_896),
+            (42_590, 143_933, -5_376),
+            (45_800, 170_296, -4_976),
+            (77_250, 78_388, -5_120),
+            (140_052, 79_682, -5_424),
+            (-19_847, 13_500, -4_896),
+            (113_505, 84_534, -6_536),
+        ];
+
+        let is_catacomb_instance = |inst: &NpcInstance| -> bool {
+            let Some(bp) = inst.blueprint.as_ref() else {
+                return false;
+            };
+            if bp.fixed_coord.is_some() || bp.bounds.is_empty() {
+                return false;
+            }
+            let min_z = bp.bounds.iter().map(|b| b.min_z).min().unwrap_or(0);
+            let n = bp.bounds.len() as i64;
+            let cx = (bp.bounds.iter().map(|b| i64::from(b.loc_x)).sum::<i64>() / n) as i32;
+            let cy = (bp.bounds.iter().map(|b| i64::from(b.loc_y)).sum::<i64>() / n) as i32;
+            CATACOMB_ANCHORS.iter().any(|&(ax, ay, az)| {
+                let dx = i64::from(cx - ax);
+                let dy = i64::from(cy - ay);
+                dx * dx + dy * dy <= 15_000_i64 * 15_000_i64 && (min_z - az).abs() <= 1_200
+            })
+        };
+        let is_monk_1213_in_0525 = |inst: &NpcInstance| -> bool {
+            inst.template.self_id == 1213
+                && inst.home_x >= 46_202
+                && inst.home_x <= 46_860
+                && inst.home_y >= 121_973
+                && inst.home_y <= 123_799
+        };
+        let summarize = |label: &str, nw: &NpcWorld, geo: &mut super::geodata::NativeGeodata| {
+            let mut monk_dz = Vec::new();
+            let mut cat_dz = Vec::new();
+            let mut under_dz = Vec::new();
+            for inst in nw.npcs.values() {
+                let Some(bp) = inst.blueprint.as_ref() else {
+                    continue;
+                };
+                if bp.fixed_coord.is_some() || bp.bounds.is_empty() {
+                    continue;
+                }
+                let Some(fz) = geo.floor_z(inst.home_x, inst.home_y, inst.home_z) else {
+                    continue;
+                };
+                let dz = inst.home_z - fz;
+                let min_z = bp.bounds.iter().map(|b| b.min_z).min().unwrap_or(0);
+                if is_monk_1213_in_0525(inst) {
+                    monk_dz.push((inst.home_z, fz, dz));
+                }
+                if is_catacomb_instance(inst) {
+                    cat_dz.push(dz.abs());
+                }
+                if min_z > -7_000 && min_z < -4_500 {
+                    under_dz.push(dz.abs());
+                }
+            }
+            cat_dz.sort_unstable();
+            under_dz.sort_unstable();
+            let stats = |v: &[i32]| -> (usize, usize, i32, i32, i32) {
+                if v.is_empty() {
+                    return (0, 0, 0, 0, 0);
+                }
+                let over32 = v.iter().filter(|&&d| d > 32).count();
+                let p50 = v[v.len() / 2];
+                let p95 = v[(v.len() * 95) / 100];
+                let max = *v.last().unwrap();
+                (v.len(), over32, p50, p95, max)
+            };
+            let cs = stats(&cat_dz);
+            let us = stats(&under_dz);
+            eprintln!(
+                "[{label}] monk1213={:?} cat(n={}, >32={}, p50={}, p95={}, max={}) under(n={}, >32={}, p50={}, p95={}, max={})",
+                monk_dz, cs.0, cs.1, cs.2, cs.3, cs.4, us.0, us.1, us.2, us.3, us.4
+            );
+            (monk_dz, cs, us)
+        };
+
+        let t_none = std::time::Instant::now();
+        let mut nw_none = NpcWorld::new(2026);
+        let mut hot_none = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut grid_none = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let count_none = spawn_initial_npcs_for_period_with_geodata(
+            &wd,
+            &mut nw_none,
+            &mut hot_none,
+            &mut grid_none,
+            false,
+            None,
+        );
+        let elapsed_none_ms = t_none.elapsed().as_millis();
+
+        let t_geo_new = std::time::Instant::now();
+        let mut geo = super::geodata::NativeGeodata::new(geo_dir);
+        let geo_new_ms = t_geo_new.elapsed().as_millis();
+        let t_geo = std::time::Instant::now();
+        let mut nw_geo = NpcWorld::new(2026);
+        let mut hot_geo = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut grid_geo = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let count_geo = spawn_initial_npcs_for_period_with_geodata(
+            &wd,
+            &mut nw_geo,
+            &mut hot_geo,
+            &mut grid_geo,
+            false,
+            Some(&mut geo),
+        );
+        let elapsed_geo_ms = t_geo.elapsed().as_millis();
+        eprintln!(
+            "spawn_timing: none_ms={elapsed_none_ms} (n={count_none}) geo_new_ms={geo_new_ms} geo_spawn_ms={elapsed_geo_ms} (n={count_geo})"
+        );
+
+        let (monk_before, cat_before, under_before) = summarize("before_none", &nw_none, &mut geo);
+        let (monk_after, cat_after, under_after) = summarize("after_geo", &nw_geo, &mut geo);
+
+        assert!(!monk_before.is_empty(), "expected NPC 1213 in c4_terr_0525");
+        assert!(
+            monk_before.iter().all(|&(_, _, dz)| dz > 32),
+            "positive control: without geodata NPC 1213 must spawn >32u mid-air: {monk_before:?}"
+        );
+        assert!(
+            cat_before.1 > 0 && under_before.1 > 0,
+            "positive control: without geodata Catacomb/Necropolis mobs must spawn >32u mid-air"
+        );
+        assert_eq!(monk_after.len(), monk_before.len());
+        assert!(
+            monk_after.iter().all(|&(_, _, dz)| dz.abs() <= 32),
+            "with geodata NPC 1213 in c4_terr_0525 must ground within 32u: {monk_after:?}"
+        );
+        assert!(
+            cat_after.0 > 0 && cat_after.1 == 0,
+            "with geodata all Catacomb/Necropolis territory spawns must ground within 32u: {cat_after:?}, under={under_after:?}"
+        );
     }
 }

@@ -22,7 +22,7 @@ use l2_c4_protocol::game_responses::{
     encode_cipher_init, encode_delete_ob, encode_dest_deselected, encode_dest_selected,
     encode_die, encode_logout_success, encode_move_to_location, encode_restart, encode_revive,
     encode_skill_cool_time, encode_social_action, encode_speak, encode_status_update, encode_stop_move,
-    encode_target_selected, encode_teleport_to_location, encode_validate_location,
+    encode_target_selected, encode_validate_location,
 };
 use l2_c4_protocol::social_responses::{
     encode_etc_status_update, encode_relation_changed, encode_shortcut_init,
@@ -492,6 +492,11 @@ struct ConnSession {
     /// Deadline (ms) while a post-teleport `Appeared` (`0x30`) is awaited;
     /// suppresses stale pre-teleport `ValidatePosition` / `StopMove` packets.
     teleport_pending_until_ms: u64,
+    /// Deferred destination arrival state cleared on `Appearing` (`0x30`) or
+    /// after `TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS`.
+    pending_appear: Option<teleport::PendingTeleportArrival>,
+    /// True once `EnterWorld` finishes until the client sends its initial `Appearing` (`0x30`).
+    awaiting_initial_appear: bool,
     /// Whether the player is currently submerged inside a C4 water zone.
     in_water: bool,
     /// Wall-clock deadline when the current underwater breath gauge expires.
@@ -614,6 +619,8 @@ impl ConnSession {
             weight_penalty: 0,
             falling_until_ms: 0,
             teleport_pending_until_ms: 0,
+            pending_appear: None,
+            awaiting_initial_appear: false,
             in_water: false,
             drown_at_ms: None,
             next_drown_tick_ms: None,
@@ -1937,6 +1944,9 @@ impl GameRuntime {
             .sessions
             .iter()
             .filter_map(|(&conn_id, session)| {
+                if session.pending_appear.is_some() {
+                    return None;
+                }
                 let actor = session.actor.as_ref()?;
                 if actor.hp_condition_thresholds.is_empty() {
                     return None;
@@ -1997,6 +2007,13 @@ impl GameRuntime {
         // regen tick that changed a player's HP/MP/CP (even when only MP or CP
         // regenerated or the player has no hp_condition_thresholds).
         for (conn_id, entity_id) in vitals_changed {
+            if state
+                .sessions
+                .get(&conn_id)
+                .is_some_and(|s| s.pending_appear.is_some())
+            {
+                continue;
+            }
             if let Some(snap) = state.hot_world.get_entity(entity_id) {
                 let status = build_vitals_status_update(
                     entity_id as i32,
@@ -2012,6 +2029,13 @@ impl GameRuntime {
         }
         Self::step_discrete_summon_regen(&mut state, vitals_now_ms, regen_tick_ms, &mut outbound);
         for conn_id in movement_changed {
+            if state
+                .sessions
+                .get(&conn_id)
+                .is_some_and(|s| s.pending_appear.is_some())
+            {
+                continue;
+            }
             let _ = items::refresh_actor_equipment_and_stats(
                 &self.world_data,
                 &self.store,
@@ -2133,6 +2157,15 @@ impl GameRuntime {
                 &mut outbound,
             );
         }
+        teleport::flush_expired_pending_teleports(
+            &self.world_data,
+            &self.store,
+            &mut state,
+            now_ms,
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            &mut outbound,
+        );
         movement::tick_drowning(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         movement::tick_environmental_zones(
             &self.world_data,
@@ -2764,33 +2797,54 @@ impl GameServer {
                 }
             }
         }
-        let mut npc_count =
-            spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
+        let bots_enabled = cfg!(feature = "bots") && sim_config.bot_population.enabled;
+        let perf = Arc::new(PerfCollector::new(tick_hz));
+        if let Ok(mut st) = store.lock() {
+            st.set_perf_collector(Arc::clone(&perf));
+        }
+        let observer_to_attach = sim_config.observer.clone();
+        if let Some(observer) = observer_to_attach.as_ref() {
+            observer.set_perf_collector(Arc::clone(&perf), bots_enabled, tick_hz);
+        }
+        let geodata_dir = sim_config.geodata_dir.clone();
+        let mut geodata = geodata::NativeGeodata::new(geodata_dir);
+        geodata.set_perf_collector(Arc::clone(&perf));
+
+        let mut npc_count = spawn_initial_npcs_with_geodata(
+            &world_data,
+            &mut npc_world,
+            &mut hot_world,
+            &mut aoi_grid,
+            Some(&mut geodata),
+        );
         if sim_config.seven_signs.enabled {
-            npc_count += spawn_extra_npc_areas(
+            npc_count += spawn_extra_npc_areas_with_geodata(
                 &world_data.seven_signs_npcs,
                 &world_data,
                 &mut npc_world,
                 &mut hot_world,
                 &mut aoi_grid,
+                Some(&mut geodata),
             );
         }
         if !world_data.manor_npcs.is_empty() {
-            npc_count += spawn_extra_npc_areas(
+            npc_count += spawn_extra_npc_areas_with_geodata(
                 &world_data.manor_npcs,
                 &world_data,
                 &mut npc_world,
                 &mut hot_world,
                 &mut aoi_grid,
+                Some(&mut geodata),
             );
         }
         if !world_data.grand_boss_ambient_spawns.is_empty() {
-            npc_count += spawn_extra_npc_areas(
+            npc_count += spawn_extra_npc_areas_with_geodata(
                 &world_data.grand_boss_ambient_spawns,
                 &world_data,
                 &mut npc_world,
                 &mut hot_world,
                 &mut aoi_grid,
+                Some(&mut geodata),
             );
         }
         if !world_data.sepulcher_spawns.is_empty() {
@@ -2809,18 +2863,6 @@ impl GameServer {
             );
         }
 
-        let bots_enabled = cfg!(feature = "bots") && sim_config.bot_population.enabled;
-        let perf = Arc::new(PerfCollector::new(tick_hz));
-        if let Ok(mut st) = store.lock() {
-            st.set_perf_collector(Arc::clone(&perf));
-        }
-        let observer_to_attach = sim_config.observer.clone();
-        if let Some(observer) = observer_to_attach.as_ref() {
-            observer.set_perf_collector(Arc::clone(&perf), bots_enabled, tick_hz);
-        }
-        let geodata_dir = sim_config.geodata_dir.clone();
-        let mut geodata = geodata::NativeGeodata::new(geodata_dir);
-        geodata.set_perf_collector(Arc::clone(&perf));
         effects::set_configured_effect_slot_limits(sim_config.effect_slot_limits);
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
         bots::set_geodata_shared(
@@ -5875,7 +5917,6 @@ mod tests {
         let mut social_reader = PacketReader::new(&social_pkt);
         assert_eq!(social_reader.read_d().unwrap(), char_id);
         assert_eq!(social_reader.read_d().unwrap(), 9);
-        assert_eq!(c2.recv_until_opcode(0x04)[0], 0x04); // UserInfo
         let tp_pkt = c2.recv_until_opcode(0x28);
         let mut tpr = PacketReader::new(&tp_pkt);
         assert_eq!(tpr.read_d().unwrap(), char_id);
@@ -5883,6 +5924,8 @@ mod tests {
         assert_eq!(tpr.read_d().unwrap(), 244604);
         assert_eq!(tpr.read_d().unwrap(), -3728);
         assert_ne!((spawn.loc_x, spawn.loc_y), (-84058, 244604));
+        c2.send_packet(PacketWriter::new(0x30).finish(false));
+        assert_eq!(c2.recv_until_opcode(0x04)[0], 0x04); // UserInfo after Appearing (0x30)
 
         // 8. Positive control: revived player can now move
         send_move_to_location(&mut c2, spawn.loc_x + 40, spawn.loc_y + 20, spawn.loc_z, spawn.loc_x, spawn.loc_y, spawn.loc_z);
@@ -5999,7 +6042,6 @@ mod tests {
         let mut social_reader = PacketReader::new(&social_pkt);
         assert_eq!(social_reader.read_d().unwrap(), char_id);
         assert_eq!(social_reader.read_d().unwrap(), 9);
-        let _user_info = c1.recv_until_opcode(0x04);
         let tp_pkt = c1.recv_until_opcode(0x28);
         let mut tpr = PacketReader::new(&tp_pkt);
         assert_eq!(tpr.read_d().unwrap(), char_id);
@@ -6007,6 +6049,8 @@ mod tests {
         assert_eq!(tpr.read_d().unwrap(), 244604);
         assert_eq!(tpr.read_d().unwrap(), -3728);
         assert_ne!((spawn.loc_x, spawn.loc_y), (-84058, 244604));
+        c1.send_packet(PacketWriter::new(0x30).finish(false));
+        let _user_info = c1.recv_until_opcode(0x04);
         {
             let db = store.lock().unwrap();
             let row = db

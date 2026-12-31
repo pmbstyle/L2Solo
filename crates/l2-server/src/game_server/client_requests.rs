@@ -388,22 +388,48 @@ impl GameRuntime {
         }
     }
 
-    /// Handles `Appeared` (`0x30`): recomputes the local actor and broadcasts the
-    /// viewer-visible `CharInfo` (`UserInfo` to self, `CharInfo` to known actors).
+    /// Handles `Appearing` (`0x30`): ignores unsolicited packets and only flushes
+    /// when a teleport arrival (`pending_appear` / `teleport_pending_until_ms`) or
+    /// initial `EnterWorld` appearance (`awaiting_initial_appear`) is pending.
     pub(super) fn on_appeared(
         &self,
         state: &mut WorldState,
         conn_id: u64,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some(session) = state
-            .sessions
-            .get_mut(&conn_id)
-            .filter(|s| s.phase == ConnPhase::InWorld && s.actor.is_some())
-        else {
-            return;
+        let (has_pending_appear, has_pending_ttl, awaiting_initial) = {
+            let Some(session) = state
+                .sessions
+                .get_mut(&conn_id)
+                .filter(|s| s.phase == ConnPhase::InWorld && s.actor.is_some())
+            else {
+                return;
+            };
+            let pending_appear = session.pending_appear.is_some();
+            let pending_ttl = session.teleport_pending_until_ms > 0;
+            let initial = session.awaiting_initial_appear;
+            if !pending_appear && !pending_ttl && !initial {
+                return;
+            }
+            session.awaiting_initial_appear = false;
+            (pending_appear, pending_ttl, initial)
         };
-        session.teleport_pending_until_ms = 0;
+        if has_pending_appear {
+            let _ = super::teleport::complete_pending_teleport(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                self.opts.aoi_radius,
+                self.opts.show_monster_level,
+                outbound,
+            );
+            return;
+        }
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.teleport_pending_until_ms = 0;
+        }
+        let _ = (has_pending_ttl, awaiting_initial);
         let _ = refresh_actor_equipment_and_stats(
             &self.world_data,
             &self.store,

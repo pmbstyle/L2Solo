@@ -2047,6 +2047,8 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
         leave.iter().all(|pkt| pkt.first().copied() != Some(0x03)),
         "no bot CharInfo should be sent at the empty destination"
     );
+    c1.send_packet(PacketWriter::new(0x30).finish(false));
+    let _ = c1.collect_packets_for(Duration::from_millis(250));
 
     // The stale bot trade must no longer be usable after teleporting away.
     c1.send_private_store_buy(
@@ -2101,6 +2103,9 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
             .map(|p| p.first().copied())
             .collect::<Vec<_>>()
     );
+    c1.send_packet(PacketWriter::new(0x30).finish(false));
+    let after_app = c1.collect_packets_for(Duration::from_millis(500));
+    field_packets.extend(after_app);
     let find_field_merchant_ci = |packets: &[Vec<u8>]| -> Option<BotCharInfo> {
         packets
             .iter()

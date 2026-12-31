@@ -1632,9 +1632,15 @@ fn clan_fields_populate_user_info_and_char_info_and_refresh_on_crest() {
     assert_eq!(member_refreshed.4, 0, "member relation stays 0");
     assert_eq!(member_refreshed.5, 8, "member privileges stay 8");
 
-    // Viewer CharInfo refreshes to the new crest as well.
+    // Refresh viewer CharInfo via walk/run toggle pair (unsolicited 0x30 is ignored).
     drain_packets(&mut leader_client, Duration::from_millis(80));
-    member_client.send_packet(vec![0x30]);
+    let mut toggle = vec![0x45];
+    toggle.extend_from_slice(&1i32.to_le_bytes());
+    toggle.extend_from_slice(&0i32.to_le_bytes());
+    toggle.push(0);
+    member_client.send_packet(toggle.clone());
+    let _ = recv_char_info_for(&mut leader_client, member, Duration::from_millis(1500));
+    member_client.send_packet(toggle);
     let refreshed_char_info =
         recv_char_info_for(&mut leader_client, member, Duration::from_millis(1500))
             .expect("leader receives refreshed member CharInfo");
@@ -1814,9 +1820,16 @@ fn siege_relation_bits_in_user_info_and_relation_changed() {
     }
     let appeared_relation = |client: &mut RawClient| -> i32 {
         drain_packets(client, Duration::from_millis(80));
-        client.send_packet(vec![0x30]);
+        let mut toggle = vec![0x45];
+        toggle.extend_from_slice(&1i32.to_le_bytes());
+        toggle.extend_from_slice(&0i32.to_le_bytes());
+        toggle.push(0);
+        client.send_packet(toggle.clone());
+        let _ = recv_until_any_packet(client, &[0x04], Duration::from_millis(1200))
+            .expect("first walk/run toggle must emit UserInfo");
+        client.send_packet(toggle);
         let ui = recv_until_any_packet(client, &[0x04], Duration::from_millis(1200))
-            .expect("Appeared must emit UserInfo");
+            .expect("second walk/run toggle must emit UserInfo");
         parse_user_info_clan(&ui).4
     };
     assert_eq!(appeared_relation(&mut att_leader_c), 0x40, "inactive siege: attacker leader keeps only 0x40");

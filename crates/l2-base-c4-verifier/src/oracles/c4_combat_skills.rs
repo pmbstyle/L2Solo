@@ -276,19 +276,21 @@ fn restart_to_town(
 ) -> Result<(), String> {
     let seq = client.next_seq();
     client.restart_point(0)?;
-    client
+    let tp_pkt = client
         .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == actor_id)
+        })
+        .map_err(|e| format!("restart_point(0) missing TeleportToLocation(0x28) for {actor_id}: {e}"))?;
+    let seq_app = client.next_seq().max(tp_pkt.seq.saturating_add(1));
+    client.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+    client
+        .wait_packet(seq_app, timeout, |p| {
             p.opcode == Some(0x04)
                 && p.body.len() >= 17
                 && i32::from_le_bytes([p.body[13], p.body[14], p.body[15], p.body[16]]) == actor_id
         })
-        .map(|_| ())
-        .or_else(|_| {
-            client
-                .wait_packet(seq, timeout, |p| p.opcode == Some(0x28))
-                .map(|_| ())
-        })
-        .map_err(|e| format!("restart_point(0) for {actor_id}: {e}"))?;
+        .map_err(|e| format!("restart_point(0) missing UserInfo(0x04) after Appearing(0x30) for {actor_id}: {e}"))?;
     client.pump(Duration::from_millis(150));
     Ok(())
 }

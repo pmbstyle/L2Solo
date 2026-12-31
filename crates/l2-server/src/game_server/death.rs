@@ -1847,15 +1847,14 @@ mod tests {
         assert!(ops.contains(&0x0e), "StatusUpdate after restart: {ops:?}");
         assert!(ops.contains(&0x07), "Revive after restart: {ops:?}");
         assert!(ops.contains(&0x28), "TeleportToLocation after restart: {ops:?}");
-        assert!(ops.contains(&0x04), "UserInfo after restart: {ops:?}");
+        assert!(!ops.contains(&0x04), "UserInfo must wait for Appearing (0x30): {ops:?}");
         let pos = |op: u8| {
             ops.iter()
                 .position(|&o| o == op)
                 .unwrap_or_else(|| panic!("missing op {op:#x} in {ops:?}"))
         };
         assert!(pos(0x07) < pos(0x2d), "Revive before SocialAction 9: {ops:?}");
-        assert!(pos(0x2d) < pos(0x04), "SocialAction 9 before UserInfo: {ops:?}");
-        assert!(pos(0x04) < pos(0x28), "UserInfo before TeleportTo: {ops:?}");
+        assert!(pos(0x2d) < pos(0x28), "SocialAction 9 before TeleportTo: {ops:?}");
         let social = &pkt_bodies[pos(0x2d)];
         let mut sr = PacketReader::new(social);
         assert_eq!(sr.read_d().unwrap(), char_id as i32);
@@ -1868,6 +1867,14 @@ mod tests {
         assert_eq!(tr.read_d().unwrap(), -84058);
         assert_eq!(tr.read_d().unwrap(), 244604);
         assert_eq!(tr.read_d().unwrap(), -3728);
+        let mut appear_out = Vec::new();
+        let mut state = runtime.state.lock().unwrap();
+        runtime.on_appeared(&mut state, conn_id, &mut appear_out);
+        drop(state);
+        assert!(
+            bodies(&appear_out).iter().any(|b| b[0] == 0x04),
+            "UserInfo (0x04) must arrive on Appearing (0x30)"
+        );
 
         let row = store
             .lock()
@@ -4233,31 +4240,38 @@ mod tests {
         let mut out = Vec::new();
         runtime.on_restart_point(&mut state, conn_id, 0, &mut out);
         assert!(
+            state.sessions[&conn_id].env_mother_tree.is_none(),
+            "Mother Tree sync must wait for Appearing (0x30)"
+        );
+        let pre_pkts = bodies(&out);
+        assert!(
+            pre_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == castle_door_oid as i32),
+            "restart_point must emit DeleteObject (0x12) for previously known castle door"
+        );
+        assert!(
+            pre_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "restart_point must emit DeleteObject (0x12) for previously known CH door"
+        );
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, conn_id, &mut app_out);
+        let app_pkts = bodies(&app_out);
+        assert!(
             !state.sessions[&conn_id].known_doors.contains(&castle_door_oid)
-                || bodies(&out).iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == castle_door_oid as i32),
+                || app_pkts.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == castle_door_oid as i32),
             "restart_point must drain known_doors and only keep doors re-sent via DoorInfo (0x4c)"
         );
         assert_eq!(
             state.sessions[&conn_id].env_mother_tree,
             Some((99, 2.0, 1.0, 115)),
-            "restart_point must sync Mother Tree zone at destination"
-        );
-        let pkts = bodies(&out);
-        assert!(
-            pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == castle_door_oid as i32),
-            "restart_point must emit DeleteObject (0x12) for previously known castle door"
+            "restart_point must sync Mother Tree zone at destination after Appearing (0x30)"
         );
         assert!(
-            pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
-            "restart_point must emit DeleteObject (0x12) for previously known CH door"
+            app_pkts.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "restart_point must re-emit DoorInfo (0x4c) for CH door in range at destination after Appearing (0x30)"
         );
         assert!(
-            pkts.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
-            "restart_point must re-emit DoorInfo (0x4c) for CH door in range at destination"
-        );
-        assert!(
-            pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x64 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 114),
-            "restart_point must emit SystemMessage 114 on entering Mother Tree"
+            app_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x64 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 114),
+            "restart_point must emit SystemMessage 114 on entering Mother Tree after Appearing (0x30)"
         );
     }
 

@@ -441,7 +441,10 @@ fn check_dance_song_mp_stacking(
 
         let seq_rev = sws.next_seq();
         sws.restart_point(0)?;
-        let _ = sws.wait_packet(seq_rev, timeout, |p| p.opcode == Some(0x07));
+        let tp_pkt = sws.wait_packet(seq_rev, timeout, |p| p.opcode == Some(0x28))?;
+        let seq_app = sws.next_seq().max(tp_pkt.seq.saturating_add(1));
+        sws.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+        let _ = sws.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04))?;
         sws.pump(Duration::from_millis(300));
         admin_set_level(&mut sws, 74, timeout)?;
         admin_teleport_and_appear(&mut sws, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout)?;

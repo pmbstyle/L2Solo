@@ -123,8 +123,8 @@ fn teleport_and_sync(
     let tp_pkt = client
         .wait_packet(seq_tp, timeout, |p| is_self_teleport_pkt(p, Some(actor_id)))
         .map_err(|e| format!("admin-teleport ({x},{y},{z}) did not return 0x28: {e}"))?;
-    let seq_app = client.next_seq();
-    client.send_packet(PacketWriter::new(0x30))?; // Appeared
+    let seq_app = client.next_seq().max(tp_pkt.seq.saturating_add(1));
+    client.send_packet(PacketWriter::new(0x30))?; // Appearing
     let _ = client
         .wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04))
         .map_err(|e| format!("Appeared(0x30) after teleport did not return UserInfo(0x04): {e}"))?;

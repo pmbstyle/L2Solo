@@ -27,7 +27,7 @@ pub(super) fn sync_water_state(
     let Some((char_id, was_in_water, breath_mul, breath_add)) = state
         .sessions
         .get(&conn_id)
-        .filter(|s| s.phase == ConnPhase::InWorld)
+        .filter(|s| s.phase == ConnPhase::InWorld && s.pending_appear.is_none())
         .and_then(|s| {
             let actor = s.actor.as_ref()?;
             Some((
@@ -112,7 +112,7 @@ pub(super) fn tick_drowning(
         .sessions
         .iter()
         .filter_map(|(&conn_id, s)| {
-            if s.phase != ConnPhase::InWorld || !s.in_water {
+            if s.phase != ConnPhase::InWorld || s.pending_appear.is_some() || !s.in_water {
                 return None;
             }
             if !s.next_drown_tick_ms.is_some_and(|t| t <= now_ms) {
@@ -375,7 +375,7 @@ pub(super) fn sync_environmental_zones(
     let Some((entity_id, race, prev_swamp, prev_mt)) = state
         .sessions
         .get(&conn_id)
-        .filter(|s| s.phase == ConnPhase::InWorld)
+        .filter(|s| s.phase == ConnPhase::InWorld && s.pending_appear.is_none())
         .and_then(|s| {
             let actor = s.actor.as_ref()?;
             Some((
@@ -510,7 +510,7 @@ pub(super) fn tick_environmental_zones(
             let char_id = s
                 .actor
                 .as_ref()
-                .filter(|_| s.phase == ConnPhase::InWorld)
+                .filter(|_| s.phase == ConnPhase::InWorld && s.pending_appear.is_none())
                 .map(|a| a.char_id);
             s.env_damage_next_ms
                 .iter()
@@ -625,7 +625,7 @@ pub(super) fn tick_environmental_zones(
             let char_id = s
                 .actor
                 .as_ref()
-                .filter(|_| s.phase == ConnPhase::InWorld)
+                .filter(|_| s.phase == ConnPhase::InWorld && s.pending_appear.is_none())
                 .map(|a| a.char_id);
             s.env_poison_next_ms
                 .iter()
@@ -817,7 +817,7 @@ pub(super) fn tick_environmental_zones(
             let char_id = s
                 .actor
                 .as_ref()
-                .filter(|_| s.phase == ConnPhase::InWorld)
+                .filter(|_| s.phase == ConnPhase::InWorld && s.pending_appear.is_none())
                 .map(|a| a.char_id);
             s.env_instant_skill_next_ms
                 .iter()
@@ -1167,19 +1167,26 @@ impl GameRuntime {
             return;
         }
         let now_ms = state.wall_clock.now_ms();
-        let Some((char_id, is_blocked)) = state
-            .sessions
-            .get(&conn_id)
-            .filter(|s| s.phase == ConnPhase::InWorld)
-            .and_then(|s| {
-                let a = s.actor.as_ref()?;
+        let Some((char_id, is_blocked)) = ({
+            let Some(s) = state
+                .sessions
+                .get_mut(&conn_id)
+                .filter(|s| s.phase == ConnPhase::InWorld)
+            else {
+                return;
+            };
+            if s.pending_appear.is_some() || s.teleport_pending_until_ms > now_ms {
+                return;
+            }
+            s.teleport_pending_until_ms = 0;
+            s.actor.as_ref().map(|a| {
                 let blocked = s.combat.active_cast.is_some()
                     || s.combat.swing_end_ms > now_ms
                     || a.seated
                     || a.private_store_type != 0;
-                Some((a.char_id, blocked))
+                (a.char_id, blocked)
             })
-        else {
+        }) else {
             return;
         };
 
@@ -1331,7 +1338,7 @@ impl GameRuntime {
         }
         let now_ms = state.wall_clock.now_ms();
         if let Some(session) = state.sessions.get_mut(&conn_id) {
-            if session.teleport_pending_until_ms > now_ms {
+            if session.pending_appear.is_some() || session.teleport_pending_until_ms > now_ms {
                 return;
             }
             session.teleport_pending_until_ms = 0;
@@ -1502,7 +1509,9 @@ impl GameRuntime {
             is_flying,
         ) = match state.sessions.get_mut(&conn_id) {
             Some(session) => {
-                let teleport_pending = if session.teleport_pending_until_ms > now_ms {
+                let teleport_pending = if session.pending_appear.is_some()
+                    || session.teleport_pending_until_ms > now_ms
+                {
                     true
                 } else {
                     session.teleport_pending_until_ms = 0;

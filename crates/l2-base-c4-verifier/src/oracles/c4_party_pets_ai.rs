@@ -6519,18 +6519,24 @@ minParticipants = 2
             let seq_r2 = tk.next_seq();
             tk.bypass("olympiad register-nonclassed")?;
 
-            let _ = sk
+            let sk_tp = sk
                 .wait_packet(seq_r1, timeout, |p| {
                     p.opcode == Some(0x28)
                         && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == sk_id)
                 })
                 .map_err(|e| format!("OlyCub1 stadium teleport 0x28 missing: {e}"))?;
-            let _ = tk
+            let tk_tp = tk
                 .wait_packet(seq_r2, timeout, |p| {
                     p.opcode == Some(0x28)
                         && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == tk_id)
                 })
                 .map_err(|e| format!("OlyCub2 stadium teleport 0x28 missing: {e}"))?;
+            let sk_app = sk.next_seq().max(sk_tp.seq.saturating_add(1));
+            let tk_app = tk.next_seq().max(tk_tp.seq.saturating_add(1));
+            sk.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+            tk.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+            let _ = sk.wait_packet(sk_app, timeout, |p| p.opcode == Some(0x04))?;
+            let _ = tk.wait_packet(tk_app, timeout, |p| p.opcode == Some(0x04))?;
             sk.pump(Duration::from_millis(300));
             tk.pump(Duration::from_millis(300));
 

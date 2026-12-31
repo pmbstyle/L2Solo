@@ -522,7 +522,13 @@ fn kill_char_for_pk(
     }
     killer.pump(Duration::from_millis(250));
     // Always revive victim back to village immediately so subsequent arena probes stay clean.
+    let seq_vrst = victim.next_seq();
     victim.restart_point(0)?;
+    if let Ok(tp_pkt) = victim.wait_packet(seq_vrst, timeout, |p| p.opcode == Some(0x28)) {
+        let seq_app = victim.next_seq().max(tp_pkt.seq.saturating_add(1));
+        victim.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+        let _ = victim.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04));
+    }
     victim.pump(Duration::from_millis(300));
     let row = read_char_ro(db_path, killer_name)?;
     let karma = killer
@@ -598,9 +604,15 @@ fn check_4_1_karma_npc_refusal(
         .ok_or_else(|| fail_ev("positive gatekeeper submenu listed no destinations", list_html.chars().take(160).collect::<String>()))?;
     let seq = c1.next_seq();
     c1.bypass(&format!("gatekeeper-teleport {dest_bypass}")).map_err(fail_msg)?;
-    let _gk_pos = c1
+    let gk_pos = c1
         .wait_packet(seq, timeout, |p| p.opcode == Some(0x28))
         .map_err(|e| fail_ev(format!("positive gatekeeper teleport '{dest_bypass}' failed"), e))?;
+    let seq_app = c1.next_seq().max(gk_pos.seq.saturating_add(1));
+    c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))
+        .map_err(fail_msg)?;
+    let _ = c1
+        .wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| fail_ev("positive gatekeeper Appearing(0x30) missing UserInfo(0x04)", e))?;
     // Re-open Clarissa and verify diamond-exchange menu is also served when karma == 0.
     let (_, _) = talk_to_npc_at(c1, GATEKEEPER_CLARISSA_ID, GATEKEEPER_CLARISSA_SPOT, timeout)
         .map_err(|e| fail_ev("positive gatekeeper re-talk for diamond-exchange failed", e))?;
@@ -4579,6 +4591,9 @@ fn check_4_18_gatekeeper_teleport_execution(
             if (tp.x, tp.y, tp.z) != DION_GK_DEST {
                 issues.push(format!("lv10_clarissa_25_coords_mismatch(got=({},{},{}),want={DION_GK_DEST:?})", tp.x, tp.y, tp.z));
             }
+            let seq_app = c_gk.next_seq().max(pkt.seq.saturating_add(1));
+            c_gk.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+            let _ = c_gk.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04));
             c_gk.pump(Duration::from_millis(250));
             let adena_1 = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
             if adena_1 != adena_0 - 8_100 {
@@ -4603,6 +4618,9 @@ fn check_4_18_gatekeeper_teleport_execution(
             if (tp.x, tp.y, tp.z) != GIRAN_GK_DEST {
                 issues.push(format!("lv50_trisha_19_coords_mismatch(got=({},{},{}),want={GIRAN_GK_DEST:?})", tp.x, tp.y, tp.z));
             }
+            let seq_app = c_gk.next_seq().max(pkt.seq.saturating_add(1));
+            c_gk.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+            let _ = c_gk.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04));
             c_gk.pump(Duration::from_millis(250));
             let adena_after_50 = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
             if adena_after_50 != adena_before_50 - 8_100 {
@@ -4626,6 +4644,9 @@ fn check_4_18_gatekeeper_teleport_execution(
             if (tp.x, tp.y, tp.z) != ELVEN_RUINS_EXIT_DEST {
                 issues.push(format!("free_tiramisa_1003_coords_mismatch(got=({},{},{}),want={ELVEN_RUINS_EXIT_DEST:?})", tp.x, tp.y, tp.z));
             }
+            let seq_app = c_gk.next_seq().max(pkt.seq.saturating_add(1));
+            c_gk.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+            let _ = c_gk.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04));
             c_gk.pump(Duration::from_millis(250));
             let adena_after_free = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
             if adena_after_free != adena_before_free {
@@ -9110,15 +9131,7 @@ fn request_ex_storage_max(cli: &mut C4WireClient, timeout: Duration) -> Result<c
 
 fn request_live_user_info(cli: &mut C4WireClient, actor_id: i32, timeout: Duration) -> Result<crate::wire_client::UserInfoPacket, String> {
     cli.pump(Duration::from_millis(80));
-    let seq = cli.next_seq();
-    cli.send_raw(&[0x30])?;
-    let pkt = cli
-        .wait_packet(seq, timeout, |p| {
-            p.opcode == Some(0x04)
-                && decode_user_info(&p.body).is_ok_and(|u| u.actor_id == actor_id)
-        })
-        .map_err(|e| format!("wait UserInfo(0x04) for actor {actor_id}: {e}"))?;
-    decode_user_info(&pkt.body).map_err(|e| format!("decode UserInfo: {e}"))
+    request_user_info(cli, actor_id, timeout)
 }
 
 const TEMPLE_PRIEST_SYLVAIN_ID: i32 = 7070;
@@ -9174,10 +9187,20 @@ fn request_skills_list(c: &mut C4WireClient, timeout: Duration) -> Result<Vec<(i
 }
 
 fn request_user_info(c: &mut C4WireClient, actor_id: i32, timeout: Duration) -> Result<crate::wire_client::UserInfoPacket, String> {
-    let seq = c.next_seq();
-    c.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+    // Toggle walk/run twice via ActionUse (0x45, id=1) so gait is unchanged while
+    // forcing a fresh UserInfo (0x04) without relying on unsolicited Appearing (0x30).
+    let seq1 = c.next_seq();
+    c.action_use(1, false, false)?;
+    let _ = c
+        .wait_packet(seq1, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|u| u.actor_id == actor_id)
+        })
+        .map_err(|e| format!("wait 1st UserInfo(0x04) via walk/run toggle for actor {actor_id}: {e}"))?;
+    let seq2 = c.next_seq();
+    c.action_use(1, false, false)?;
     let pkt = c
-        .wait_packet(seq, timeout, |p| {
+        .wait_packet(seq2, timeout, |p| {
             p.opcode == Some(0x04)
                 && decode_user_info(&p.body).is_ok_and(|u| u.actor_id == actor_id)
         })

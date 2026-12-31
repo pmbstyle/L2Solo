@@ -374,6 +374,9 @@ impl GameRuntime {
 
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.phase = ConnPhase::InWorld;
+            session.teleport_pending_until_ms = 0;
+            session.pending_appear = None;
+            session.awaiting_initial_appear = true;
             session.target_id = None;
             session.active_npc_talk = None;
             session.active_admin_panel = false;

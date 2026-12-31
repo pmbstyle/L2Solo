@@ -464,6 +464,11 @@ fn teleport_and_appear(
             tp.x, tp.y, tp.z
         ));
     }
+    let seq_app = client.next_seq().max(tp_pkt.seq.saturating_add(1));
+    client.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+    client
+        .wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| format!("Appearing(0x30) after teleport did not return UserInfo(0x04): {e}"))?;
     client.pump(Duration::from_millis(450));
     Ok(tp_pkt.seq.saturating_add(1))
 }
@@ -3351,6 +3356,9 @@ fn run_arena_giran_zone_live_probe(
         })?;
         let tp_in = decode_teleport_to_location(&tp_in_pkt.body)
             .map_err(|e| format!("decode arena enter 0x28: {e:?}"))?;
+        let seq_app = c_ak.next_seq().max(tp_in_pkt.seq.saturating_add(1));
+        c_ak.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+        let _ = c_ak.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04))?;
         if !is_in_giran_arena(f64::from(tp_in.x), f64::from(tp_in.y), f64::from(tp_in.z)) {
             return Err(format!("arena enter teleport ({},{},{}) outside Giran Arena bounds", tp_in.x, tp_in.y, tp_in.z));
         }
@@ -5143,6 +5151,9 @@ fn run_noblesse_grant_live_probe(
             })
             .map_err(|e| format!("Noblesse teleport noble-2 missing 0x28: {e}"))?;
         let tp = decode_teleport_to_location(&tp_pkt.body).map_err(|e| format!("{e:?}"))?;
+        let seq_app = c1.next_seq().max(tp_pkt.seq.saturating_add(1));
+        c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+        let _ = c1.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04))?;
         let passes_after = query_item_amount_ro(&db_path, "NobleChar1", OLY_GATE_PASS_ID)?;
         if dist_2d(tp.x, tp.y, OLY_ADEN_NOBLE_DEST.0, OLY_ADEN_NOBLE_DEST.1) > 300.0
             || passes_after != 1
@@ -5331,7 +5342,13 @@ fn rift_wait_tp_where(
                     .is_ok_and(|t| t.target_id == actor_id && pred(&t))
         })
         .map_err(|e| format!("{ctx_label}: missing TeleportToLocation(0x28) for actor {actor_id}: {e}"))?;
-    decode_teleport_to_location(&pkt.body).map_err(|e| format!("{ctx_label}: decode 0x28: {e:?}"))
+    let tp = decode_teleport_to_location(&pkt.body).map_err(|e| format!("{ctx_label}: decode 0x28: {e:?}"))?;
+    let seq_app = client.next_seq().max(pkt.seq.saturating_add(1));
+    client.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+    let _ = client
+        .wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| format!("{ctx_label}: missing UserInfo(0x04) after Appearing(0x30): {e}"))?;
+    Ok(tp)
 }
 
 fn rift_wait_tp_for(

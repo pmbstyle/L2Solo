@@ -1819,6 +1819,44 @@ pub(super) struct MovedSummonTravel {
     was_following: bool,
 }
 
+/// Re-attaches a summon held in `pending_appear.moved_summon` back into
+/// `npc_world.npcs` and `hot_world` (without broadcasting `NpcInfo`) so
+/// `unsummon_for_owner_with_store` persists pet HP/MP/fed/exp/inventory on disconnect.
+pub(super) fn restore_detached_summon_for_despawn(
+    state: &mut WorldState,
+    owner_char_id: i64,
+    moved: Option<MovedSummonTravel>,
+) {
+    let Some(moved) = moved else {
+        return;
+    };
+    if state.npc_world.owner_to_summon.get(&owner_char_id).copied() != Some(moved.npc_id) {
+        return;
+    }
+    let spec = EntitySpec {
+        entity_id: moved.npc_id,
+        flags: moved.snap.flags,
+        hp: moved.snap.hp,
+        max_hp: moved.snap.max_hp,
+        mp: moved.snap.mp,
+        max_mp: moved.snap.max_mp,
+        cp: moved.snap.cp,
+        max_cp: moved.snap.max_cp,
+        hp_regen: (moved.npc.template.rev_hp / 3.0) as f32,
+        mp_regen: (moved.npc.template.rev_mp / 3.0) as f32,
+        cp_regen: 0.0,
+        x: moved.snap.x,
+        y: moved.snap.y,
+        z: moved.snap.z,
+        move_speed: moved.snap.move_speed,
+        aggro_radius: moved.snap.aggro_radius,
+        aggro_eligible_at_ms: 0,
+        lod_tier: moved.snap.lod_tier,
+    };
+    let _ = state.hot_world.upsert_entity(spec);
+    state.npc_world.npcs.insert(moved.npc_id, moved.npc);
+}
+
 /// Detaches the owner's active summon from the origin AOI/hot-world and notifies
 /// viewers + owner with `DeleteObject` (`PetTravel.js::begin`).
 pub(super) fn begin_summon_travel(

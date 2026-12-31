@@ -11,9 +11,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use l2_c4_protocol::game_responses::{
-    encode_action_failed, encode_speak, encode_teleport_to_location,
-};
+use l2_c4_protocol::game_responses::{encode_action_failed, encode_speak};
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_HOSTILE, FLAG_NPC, FLAG_RAID_BOSS};
 use crate::data_loader::{LoadedWorldData, NpcTemplate, NpcTerritoryBound};
 use l2_siege_core::rift::{
@@ -194,57 +192,61 @@ fn move_member_entity(
     state
         .aoi_grid
         .upsert(player_id, f64::from(dest.0), f64::from(dest.1));
-    if let Some(session) = state.sessions.get_mut(&conn_id) {
-        session.target_id = None;
-        session.player_approach = None;
-        session.skill_approach = None;
-        session.pickup_approach = None;
-        session.combat.reset();
-        session.active_npc_talk = None;
-        session.active_npc_shop = None;
-        session.active_npc_sell_shop = None;
-        session.active_warehouse = None;
-        session.active_multisell = None;
-        session.in_rift = in_rift;
-    }
-    let tp_now_ms = state.wall_clock.now_ms();
-    super::teleport::mark_teleport_pending(state, conn_id, tp_now_ms);
-    let tp_pkt = encode_teleport_to_location(player_id as i32, dest.0, dest.1, dest.2, false);
-    broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
+    let head = state
+        .sessions
+        .get_mut(&conn_id)
+        .map(|session| {
+            session.target_id = None;
+            session.player_approach = None;
+            session.skill_approach = None;
+            session.pickup_approach = None;
+            session.combat.reset();
+            session.active_npc_talk = None;
+            session.active_npc_shop = None;
+            session.active_npc_sell_shop = None;
+            session.active_warehouse = None;
+            session.active_multisell = None;
+            session.in_rift = in_rift;
+            session.actor.as_ref().map_or(0, |a| a.head)
+        })
+        .unwrap_or(0);
+    super::teleport::begin_outbound_teleport(
+        state,
+        conn_id,
+        char_id,
+        dest.0,
+        dest.1,
+        dest.2,
+        head,
+        false,
+        outbound,
+    );
     true
 }
 
 fn teleport_member_to(
     state: &mut WorldState,
-    aoi_radius: f64,
-    show_monster_level: bool,
+    _aoi_radius: f64,
+    _show_monster_level: bool,
     char_id: i64,
     dest: (i32, i32, i32),
     in_rift: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    if move_member_entity(state, char_id, dest, in_rift, outbound) {
-        refresh_all_aoi(state, aoi_radius, show_monster_level, outbound);
-    }
+    let _ = move_member_entity(state, char_id, dest, in_rift, outbound);
 }
 
 fn teleport_party_to(
     state: &mut WorldState,
-    aoi_radius: f64,
-    show_monster_level: bool,
+    _aoi_radius: f64,
+    _show_monster_level: bool,
     members: &[i64],
     dest: (i32, i32, i32),
     in_rift: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let mut moved_any = false;
     for &char_id in members {
-        if move_member_entity(state, char_id, dest, in_rift, outbound) {
-            moved_any = true;
-        }
-    }
-    if moved_any {
-        refresh_all_aoi(state, aoi_radius, show_monster_level, outbound);
+        let _ = move_member_entity(state, char_id, dest, in_rift, outbound);
     }
 }
 

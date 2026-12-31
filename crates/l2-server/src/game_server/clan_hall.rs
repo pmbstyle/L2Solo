@@ -4000,6 +4000,11 @@ mod tests {
             (state.hot_world.get_regen(lead_b as u32).unwrap().0 - (state.sessions[&2].actor.as_ref().unwrap().hp_regen_per_s * exp_hp_mul) as f32).abs() < 1e-2,
             "CH restart must apply hall HP regen multiplier without hp_condition_thresholds"
         );
+        assert!(
+            !out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(2, framed) if l2_c4_protocol::framing::unframe_body(framed).ok().is_some_and(|b| b.first() == Some(&0x04)))),
+            "UserInfo must not be emitted before Appearing (0x30)"
+        );
+        runtime.on_appeared(&mut state, 2, &mut out);
         let user_infos: Vec<Vec<u8>> = out
             .iter()
             .filter_map(|cmd| match cmd {

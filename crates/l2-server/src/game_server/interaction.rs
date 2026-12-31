@@ -1761,7 +1761,7 @@ impl GameRuntime {
             f64::from(eff_max_cp),
         );
         queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
-        let _ = super::items::refresh_player_conditional_stats_after_hp_change(
+        let _ = super::items::refresh_player_conditional_stats_after_hp_change_with_emit(
             &self.world_data,
             &self.store,
             state,
@@ -1771,6 +1771,7 @@ impl GameRuntime {
                 new_hp: f64::from(respawn_hp),
                 send_status_update: false,
             },
+            false,
             outbound,
         );
 
@@ -1784,14 +1785,9 @@ impl GameRuntime {
         );
         broadcast_to_player_and_viewers(state, conn_id, &social_pkt, outbound);
 
-        // JS `RestartPoint` sends UserInfo after revive so the client shows the
-        // post-restart level/EXP/karma alongside the 70% HP state. Documented
-        // ordering divergence: JS builds this UserInfo while the actor is still at
-        // the death position (TeleportTo updates the position afterwards), while
-        // native persists/updates the hot position first and sends UserInfo with
-        // the destination coordinates before TeleportTo. TeleportTo remains the
-        // authoritative position packet and no gameplay state reads the UserInfo
-        // location fields; this pre-existing native ordering is retained.
+        // Recompute the post-restart actor view and hot-world regen immediately,
+        // but defer emitting `UserInfo` (0x04), bots, AOI, water, and zone sync
+        // until the client acknowledges `TeleportToLocation` (0x28) with `Appearing` (0x30).
         if let Some(mut ch) =
             super::progression::load_actor_record_for_refresh(&self.store, state, conn_id, char_id)
         {
@@ -1805,7 +1801,7 @@ impl GameRuntime {
             ch.loc_y = dest_y;
             ch.loc_z = dest_z;
             ch.head = head;
-            if let Some((user_info_pkt, view, _, _, _)) =
+            if let Some((_user_info_pkt, view, _, _, _)) =
                 super::progression::build_actor_user_info_with_effects(
                     state,
                     conn_id,
@@ -1831,54 +1827,21 @@ impl GameRuntime {
                     ch_mp_regen,
                     view.cp_regen_per_s,
                 );
-                queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
                     session.actor = Some(view);
                 }
             }
         }
 
-        let tp_now_ms = state.wall_clock.now_ms();
-        super::teleport::mark_teleport_pending(state, conn_id, tp_now_ms);
-        let tp_pkt = encode_teleport_to_location(
-            char_id as i32,
-            dest_x,
-            dest_y,
-            dest_z,
-            false,
-        );
-        broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
-
-        let (old_doors, old_ch_doors): (Vec<u32>, Vec<u32>) = state
-            .sessions
-            .get_mut(&conn_id)
-            .map(|s| {
-                let mut ch: Vec<u32> = s.known_ch_doors.drain().collect();
-                ch.extend(s.known_goe_doors.drain());
-                (s.known_doors.drain().collect(), ch)
-            })
-            .unwrap_or_default();
-        for door_id in old_doors.into_iter().chain(old_ch_doors) {
-            let del_door = encode_delete_ob(door_id as i32);
-            queue_send(&mut state.sessions, conn_id, &del_door, outbound);
-        }
-
-        refresh_all_aoi(
-            state,
-            self.opts.aoi_radius,
-            self.opts.show_monster_level,
-            outbound,
-        );
-        let now_ms = state.wall_clock.now_ms();
-        super::movement::sync_environmental_zones(
-            &self.world_data,
-            &self.store,
+        super::teleport::begin_outbound_teleport(
             state,
             conn_id,
+            char_id,
             dest_x,
             dest_y,
             dest_z,
-            now_ms,
+            head,
+            false,
             outbound,
         );
     }
