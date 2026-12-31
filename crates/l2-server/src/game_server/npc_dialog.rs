@@ -242,6 +242,7 @@ pub(super) enum BypassCommand {
     AdminFullBuff,
     AdminRestoreMp,
     AdminGiveItem,
+    AdminGiveSet,
     AdminGrantNoblesse,
     AdminSettleOlympiad,
     AdminPetLevel,
@@ -313,6 +314,7 @@ impl BypassCommand {
         Self::AdminFullBuff,
         Self::AdminRestoreMp,
         Self::AdminGiveItem,
+        Self::AdminGiveSet,
         Self::AdminGrantNoblesse,
         Self::AdminSettleOlympiad,
         Self::AdminPetLevel,
@@ -384,6 +386,7 @@ impl BypassCommand {
             "admin-full-buff" => Some(Self::AdminFullBuff),
             "admin-restore-mp" => Some(Self::AdminRestoreMp),
             "admin-give-item" => Some(Self::AdminGiveItem),
+            "admin-give-set" => Some(Self::AdminGiveSet),
             "admin-grant-noblesse" => Some(Self::AdminGrantNoblesse),
             "admin-settle-olympiad" => Some(Self::AdminSettleOlympiad),
             "admin-pet-level" => Some(Self::AdminPetLevel),
@@ -458,6 +461,7 @@ impl BypassCommand {
             Self::AdminFullBuff => "admin-full-buff",
             Self::AdminRestoreMp => "admin-restore-mp",
             Self::AdminGiveItem => "admin-give-item",
+            Self::AdminGiveSet => "admin-give-set",
             Self::AdminGrantNoblesse => "admin-grant-noblesse",
             Self::AdminSettleOlympiad => "admin-settle-olympiad",
             Self::AdminPetLevel => "admin-pet-level",
@@ -532,6 +536,7 @@ impl BypassCommand {
             Self::AdminFullBuff => super::admin::handle_bypass_admin_full_buff,
             Self::AdminRestoreMp => super::admin::handle_bypass_admin_restore_mp,
             Self::AdminGiveItem => super::admin::handle_bypass_admin_give_item,
+            Self::AdminGiveSet => super::admin::handle_bypass_admin_give_set,
             Self::AdminGrantNoblesse => super::admin::handle_bypass_admin_grant_noblesse,
             Self::AdminSettleOlympiad => super::admin::handle_bypass_admin_settle_olympiad,
             Self::AdminPetLevel => super::admin::handle_bypass_admin_pet_level,
@@ -1417,14 +1422,18 @@ fn handle_bypass_html(
         return;
     }
 
-    let Some(html) = runtime.world_data.html_pages.get(target) else {
+    let Some(html) = super::admin::load_admin_html_live(
+        &state.sim.config.data_dir,
+        &runtime.world_data,
+        target,
+    ) else {
         return;
     };
     let dialog_id = active_talk
         .as_ref()
         .map(|t| t.object_id)
         .unwrap_or(fallback_actor_id);
-    send_npc_html(&mut state.sessions, conn_id, dialog_id, html, outbound);
+    send_npc_html(&mut state.sessions, conn_id, dialog_id, &html, outbound);
 }
 
 impl GameRuntime {
@@ -2047,7 +2056,7 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 66);
+        assert_eq!(BypassCommand::ALL.len(), 67);
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");

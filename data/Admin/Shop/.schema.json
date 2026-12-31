@@ -12,7 +12,7 @@
                 },
                 {
                     "type": "string",
-                    "pattern": "^((armor|weapon):(none|d|c|b|a|s)|pet:(food|equipment|summons)|tattoo:dyes)$"
+                    "pattern": "^((armor:(none|d|c|b|a|s)(:(heavy|light|robe|helm|gloves|boots|shield|jewel|cloak|underwear|accessory))?)|(weapon:(none|d|c|b|a|s)(:((sa:)?(magic1h|magic2h|sword|greatsword|blunt1h|blunt2h|blunt|dagger|bow|pole|fist|dual)))?)|armorset:[0-9]+|weapon:(fishing|hero)|nonplayer:(weapons:(npc|misc)|armor:(npc|b-unused|cas-unused|cloak|underwear|formal))|pet:(food|equipment|summons)|tattoo:dyes(:(normal|greater))?)$"
                 }
             ]
         }
