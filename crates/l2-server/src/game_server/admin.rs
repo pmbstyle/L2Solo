@@ -380,32 +380,36 @@ pub(super) fn handle_bypass_admin_set_level(
     else {
         return;
     };
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    if super::progression::is_pending_appear(state, conn_id) {
+        super::progression::mark_pending_skills_list(state, conn_id);
+    } else {
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
 
-    if let Ok(st) = runtime.store.lock() {
-        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+        if let Ok(st) = runtime.store.lock() {
+            send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+        }
+
+        if level > prev_level {
+            let social = encode_social_action(char_id as i32, 15);
+            broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
+        }
+
+        send_full_status_update(
+            state,
+            conn_id,
+            &ch,
+            &view,
+            max_hp,
+            max_hp,
+            max_mp,
+            max_mp,
+            max_cp,
+            max_cp,
+            true,
+            outbound,
+        );
+        broadcast_char_info_to_viewers(state, conn_id, outbound);
     }
-
-    if level > prev_level {
-        let social = encode_social_action(char_id as i32, 15);
-        broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
-    }
-
-    send_full_status_update(
-        state,
-        conn_id,
-        &ch,
-        &view,
-        max_hp,
-        max_hp,
-        max_mp,
-        max_mp,
-        max_cp,
-        max_cp,
-        true,
-        outbound,
-    );
-    broadcast_char_info_to_viewers(state, conn_id, outbound);
 
     let msg = format!(
         "Level set to {level}. HP {}/{}, MP {}/{}, skills {}.",
@@ -499,7 +503,9 @@ pub(super) fn handle_bypass_admin_give_sp(
             outbound,
         )
     {
-        queue_send(&mut state.sessions, target_conn, &ui_pkt, outbound);
+        if !super::progression::is_pending_appear(state, target_conn) {
+            queue_send(&mut state.sessions, target_conn, &ui_pkt, outbound);
+        }
     }
     let speak = encode_speak(
         i32::try_from(target_char_id).unwrap_or(0),
@@ -2101,28 +2107,32 @@ fn promote_character_class_inner(
     else {
         return Err("refresh_failed");
     };
-    let social = encode_social_action(char_id as i32, 15);
-    broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
-    if let Ok(st) = store.lock() {
-        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+    if super::progression::is_pending_appear(state, conn_id) {
+        super::progression::mark_pending_skills_list(state, conn_id);
+    } else {
+        let social = encode_social_action(char_id as i32, 15);
+        broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
+        if let Ok(st) = store.lock() {
+            send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+        }
+        send_ex_storage_max_count(state, conn_id, outbound);
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+        send_full_status_update(
+            state,
+            conn_id,
+            &ch,
+            &view,
+            max_hp,
+            max_hp,
+            max_mp,
+            max_mp,
+            max_cp,
+            max_cp,
+            false,
+            outbound,
+        );
+        broadcast_char_info_to_viewers(state, conn_id, outbound);
     }
-    send_ex_storage_max_count(state, conn_id, outbound);
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
-    send_full_status_update(
-        state,
-        conn_id,
-        &ch,
-        &view,
-        max_hp,
-        max_hp,
-        max_mp,
-        max_mp,
-        max_cp,
-        max_cp,
-        false,
-        outbound,
-    );
-    broadcast_char_info_to_viewers(state, conn_id, outbound);
     Ok(())
 }
 
@@ -2172,26 +2182,30 @@ pub(super) fn refresh_character_class_skills(
     else {
         return Err("refresh_failed");
     };
-    if let Ok(st) = store.lock() {
-        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+    if super::progression::is_pending_appear(state, conn_id) {
+        super::progression::mark_pending_skills_list(state, conn_id);
+    } else {
+        if let Ok(st) = store.lock() {
+            send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+        }
+        send_ex_storage_max_count(state, conn_id, outbound);
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+        send_full_status_update(
+            state,
+            conn_id,
+            &ch,
+            &view,
+            ch.hp.clamp(0.0, max_hp),
+            max_hp,
+            ch.mp.clamp(0.0, max_mp),
+            max_mp,
+            ch.cp.clamp(0.0, max_cp),
+            max_cp,
+            false,
+            outbound,
+        );
+        broadcast_char_info_to_viewers(state, conn_id, outbound);
     }
-    send_ex_storage_max_count(state, conn_id, outbound);
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
-    send_full_status_update(
-        state,
-        conn_id,
-        &ch,
-        &view,
-        ch.hp.clamp(0.0, max_hp),
-        max_hp,
-        ch.mp.clamp(0.0, max_mp),
-        max_mp,
-        ch.cp.clamp(0.0, max_cp),
-        max_cp,
-        false,
-        outbound,
-    );
-    broadcast_char_info_to_viewers(state, conn_id, outbound);
     Ok(())
 }
 

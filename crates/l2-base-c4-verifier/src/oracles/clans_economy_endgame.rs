@@ -3235,7 +3235,7 @@ fn kill_char_for_arena_pk(
     killer.pump(Duration::from_millis(250));
     let victim_exp_after = read_char_ro(db_path, ARENA_VICTIM_CHAR)?.exp;
     let victim_exp_delta = victim_exp_after - victim_exp_before;
-    victim.restart_point(0)?;
+    restart_point_and_appear(victim, victim_id, 0, timeout)?;
     victim.pump(Duration::from_millis(300));
     let row = read_char_ro(db_path, killer_name)?;
     let killer_id = killer.actor_id().ok_or_else(|| "missing killer actor_id".to_string())?;
@@ -10801,7 +10801,7 @@ fn run_clan_war_full_lifecycle_e2e(
         }
 
         // Revive victim via RestartPoint(0) and wait for PLAYER_STANCE_IDLE_MS (15s) to clear combat stance.
-        wl2.request_restart_point(0)?;
+        restart_point_and_appear(&mut wl2, wl2_ui.actor_id, 0, timeout)?;
         wl2.pump(Duration::from_millis(400));
         std::thread::sleep(Duration::from_secs(22));
         wl1.pump(Duration::from_millis(300));
@@ -16592,9 +16592,10 @@ fn run_live_siege_hq_and_skills_e2e(
                 ));
             }
             let seq_vil = lead.next_seq();
-            lead.restart_point(0)?;
-            lead.wait_packet(seq_vil, timeout, |p| packet_is_revive_for(p, lead_id))
-                .map_err(|e| format!("village restart_point(0) missing Revive(0x07): {e}"))?;
+            restart_point_and_appear(&mut lead, lead_id, 0, timeout)?;
+            if !lead.packets_from(seq_vil).any(|p| packet_is_revive_for(p, lead_id)) {
+                return Err(format!("village restart_point(0) missing Revive(0x07) for {lead_id}"));
+            }
             let _ = admin_teleport_and_appear(
                 &mut lead,
                 SIEGE_GLUDIO_HQ_FIELD_SPOT.0,

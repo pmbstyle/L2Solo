@@ -5220,4 +5220,240 @@ pub(super) mod tests {
         super::super::arena::flush_pending_opponent_char_info(&mut state, 1, &mut flush_out);
         assert!(flush_out.is_empty(), "flush_pending_opponent_char_info must skip player outside arena");
     }
+
+    #[test]
+    fn progression_and_admin_changes_while_pending_appear_defer_packets_until_appearing() {
+        let decode_ui_level_exp_sp = |body: &[u8]| -> (i32, i32, i32) {
+            assert_eq!(body[0], 0x04);
+            let mut r = PacketReader::new(body);
+            for _ in 0..5 {
+                let _ = r.read_d().unwrap(); // locX, locY, locZ, boat, actorId
+            }
+            let _ = r.read_s().unwrap(); // name
+            let ints: Vec<i32> = (0..16).map(|_| r.read_d().unwrap()).collect();
+            (ints[3], ints[4], ints[15]) // level, exp, sp
+        };
+        let has_premature = |cmds: &[OutboundCmd]| -> bool {
+            packets_for(cmds, 1)
+                .iter()
+                .any(|p| matches!(p[0], 0x03 | 0x04 | 0x0e | 0x2d | 0x58 | 0xf3))
+        };
+
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "ProgPend1",
+            83_400,
+            147_943,
+            -3_404,
+            0,
+        );
+        state.sessions.get_mut(&1).unwrap().active_admin_panel = true;
+        let now_ms = state.wall_clock.now_ms();
+
+        // 1. Non-level-up EXP grant while pending_appear is active.
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_500,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp_out,
+        ));
+        assert!(state.sessions[&1].pending_appear.is_some());
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .record_experience(p1, 1, 42, 0, true)
+            .unwrap();
+        let mut exp_out = Vec::new();
+        super::super::progression::send_exp_change_actor_refresh(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            now_ms,
+            &mut exp_out,
+        );
+        assert!(
+            !has_premature(&exp_out),
+            "EXP refresh must suppress 0x04/0x0e/0x2d while pending_appear"
+        );
+        let mut app1 = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app1);
+        let ui1 = packets_for(&app1, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x04)
+            .expect("UserInfo (0x04) on Appearing after EXP grant");
+        assert_eq!(decode_ui_level_exp_sp(&ui1).1, 42);
+
+        // 2. Level-up sequence while pending_appear is active.
+        let mut tp2 = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_600,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp2,
+        ));
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .record_experience(p1, 5, 1_500, 100, true)
+            .unwrap();
+        let mut lvl_out = Vec::new();
+        assert!(super::super::progression::apply_level_up_sequence(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            0,
+            5,
+            &mut lvl_out,
+        ));
+        assert!(
+            !has_premature(&lvl_out),
+            "level-up must suppress 0x04/0x0e/0x2d/0x58/0xf3 while pending_appear"
+        );
+        assert!(
+            state.sessions[&1].pending_appear.as_ref().unwrap().needs_skills_list,
+            "level-up must mark needs_skills_list"
+        );
+        let mut app2 = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app2);
+        let app2_pkts = packets_for(&app2, 1);
+        let ui2 = app2_pkts
+            .iter()
+            .find(|p| p[0] == 0x04)
+            .expect("UserInfo (0x04) on Appearing after level-up");
+        assert_eq!(decode_ui_level_exp_sp(ui2).0, 5);
+        assert!(
+            app2_pkts.iter().any(|p| p[0] == 0x58),
+            "SkillsList (0x58) must flush on Appearing after level-up"
+        );
+
+        // 3. admin-set-level, admin-give-sp, and restore_on_resurrection while pending_appear is active.
+        let mut tp3 = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_700,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp3,
+        ));
+        let mut adm_out = Vec::new();
+        super::super::admin::handle_bypass_admin_set_level(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-set-level", "25"],
+            &mut adm_out,
+        );
+        assert!(
+            !has_premature(&adm_out),
+            "admin-set-level must suppress 0x03/0x04/0x0e/0x2d/0x58/0xf3 while pending_appear"
+        );
+        assert!(state.sessions[&1].pending_appear.as_ref().unwrap().needs_skills_list);
+
+        let mut sp_out = Vec::new();
+        super::super::admin::handle_bypass_admin_give_sp(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-give-sp", "ProgPend1", "5000"],
+            &mut sp_out,
+        );
+        assert!(
+            !has_premature(&sp_out),
+            "admin-give-sp must suppress 0x04 while pending_appear"
+        );
+
+        let mut res_out = Vec::new();
+        let _ = super::super::death::restore_on_resurrection(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            70.0,
+            &mut res_out,
+        );
+        assert!(
+            !has_premature(&res_out),
+            "restore_on_resurrection must suppress 0x04 while pending_appear"
+        );
+
+        let mut app3 = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app3);
+        let app3_pkts = packets_for(&app3, 1);
+        let ui3 = app3_pkts
+            .iter()
+            .find(|p| p[0] == 0x04)
+            .expect("UserInfo (0x04) on Appearing after admin changes");
+        let (lv3, _, sp3) = decode_ui_level_exp_sp(ui3);
+        assert_eq!(lv3, 25);
+        assert!(sp3 >= 5_000, "expected SP >= 5000 after admin-give-sp, got {sp3}");
+        assert!(
+            app3_pkts.iter().any(|p| p[0] == 0x58),
+            "SkillsList (0x58) must flush on Appearing after admin-set-level"
+        );
+
+        // Positive control: when NOT pending_appear, packets are emitted immediately.
+        let mut live_exp_out = Vec::new();
+        super::super::progression::send_exp_change_actor_refresh(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            now_ms,
+            &mut live_exp_out,
+        );
+        let live_exp_pkts = packets_for(&live_exp_out, 1);
+        assert!(live_exp_pkts.iter().any(|p| p[0] == 0x04));
+        assert!(live_exp_pkts.iter().any(|p| p[0] == 0x0e));
+
+        let mut live_adm_out = Vec::new();
+        super::super::admin::handle_bypass_admin_set_level(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-set-level", "26"],
+            &mut live_adm_out,
+        );
+        let live_adm_pkts = packets_for(&live_adm_out, 1);
+        assert!(live_adm_pkts.iter().any(|p| p[0] == 0x04));
+        assert!(live_adm_pkts.iter().any(|p| p[0] == 0x0e));
+        assert!(live_adm_pkts.iter().any(|p| p[0] == 0x2d));
+        assert!(live_adm_pkts.iter().any(|p| p[0] == 0x58));
+    }
 }

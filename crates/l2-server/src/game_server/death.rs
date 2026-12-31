@@ -663,7 +663,9 @@ fn refresh_actor_view_with_hot_vitals(
     else {
         return;
     };
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    if !super::progression::is_pending_appear(state, conn_id) {
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    }
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view);
     }

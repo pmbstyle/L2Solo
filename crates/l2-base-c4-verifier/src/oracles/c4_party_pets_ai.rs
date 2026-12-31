@@ -2896,7 +2896,7 @@ fn live_pk_kill(
             .map(|u| (u.actor_id, u.x, u.y, u.z, u.hp));
         return Err(format!("PK kill [{label}] timed out after {}ms (victim_hp={v_hp:?}, k_ui={k_ui:?}, v_ui={v_ui:?}, k_ops={k_ops:?})", start.elapsed().as_millis()));
     }
-    victim.restart_point(0)?;
+    restart_point_and_appear(victim, victim_id, 0, timeout)?;
     victim.pump(Duration::from_millis(350));
     Ok(())
 }
@@ -6886,11 +6886,15 @@ fn check_new_4_1_mob_aggro_scaling(
         }
 
         // Park ek2 and helper in mob-free PARTY_SPOT after Scenario C so mob_c cannot kill them during Scenario D retries.
-        let _ = ek2.restart_point(0);
-        ek2.pump(Duration::from_millis(120));
+        if latest_actor_hp(&ek2, ek2_id, 0) == Some(0) {
+            let _ = restart_point_and_appear(&mut ek2, ek2_id, 0, timeout);
+            ek2.pump(Duration::from_millis(120));
+        }
         admin_teleport_and_appear(&mut ek2, PARTY_SPOT.0, PARTY_SPOT.1, PARTY_SPOT.2, timeout).map_err(fail_msg)?;
-        let _ = helper.restart_point(0);
-        helper.pump(Duration::from_millis(120));
+        if latest_actor_hp(&helper, helper_id, 0) == Some(0) {
+            let _ = restart_point_and_appear(&mut helper, helper_id, 0, timeout);
+            helper.pump(Duration::from_millis(120));
+        }
         admin_teleport_and_appear(&mut helper, PARTY_SPOT.0, PARTY_SPOT.1, PARTY_SPOT.2, timeout).map_err(fail_msg)?;
 
         // Scenario D (positive control): Serenade of Eva (1273, aura 200u, aggroRemove)
@@ -7076,8 +7080,10 @@ fn check_new_4_1_mob_aggro_scaling(
 
         // Scenario E (positive control): Trick (11, aggroReduceChar) removes ONLY caster's hate,
         // preserving helper's hate so the mob switches back to helper. Retry boundedly on resist (139).
-        let _ = helper.restart_point(0);
-        helper.pump(Duration::from_millis(120));
+        if latest_actor_hp(&helper, helper_id, 0) == Some(0) {
+            let _ = restart_point_and_appear(&mut helper, helper_id, 0, timeout);
+            helper.pump(Duration::from_millis(120));
+        }
         admin_set_level(&mut helper, 15, timeout).map_err(fail_msg)?;
         admin_teleport_and_appear(&mut th, FELIM_SCOUT_SPOT.0, FELIM_SCOUT_SPOT.1, FELIM_SCOUT_SPOT.2, timeout).map_err(fail_msg)?;
         let mob_e = wait_for_mob(&mut th, FELIM_SCOUT_ID, false, &used_mobs, 3500.0, timeout)
@@ -7780,7 +7786,7 @@ fn run_raid_minion_lifecycle_on_port(
                     break;
                 }
                 if kiter_died_in_attempt {
-                    kiter.restart_point(0).map_err(fail_msg)?;
+                    restart_point_and_appear(&mut kiter, kiter_id, 0, timeout).map_err(fail_msg)?;
                     kiter.pump(Duration::from_millis(250));
                 }
                 admin_teleport_and_appear(&mut kiter, bx + 80, by, bz, timeout).map_err(fail_msg)?;
@@ -8088,7 +8094,10 @@ fn run_raid_minion_lifecycle_on_port(
             // npc_hate before restart_point(0) revives them inside a town peace zone (otherwise
             // combat.rs:7142 triggers raid_boss_leash_reset_home).
             client.pump(Duration::from_millis(1_000));
-            client.restart_point(0)?;
+            let actor_id = client
+                .actor_id()
+                .ok_or_else(|| "missing client actor_id".to_string())?;
+            restart_point_and_appear(client, actor_id, 0, timeout)?;
             client.pump(Duration::from_millis(250));
             Ok(())
         };
@@ -9303,7 +9312,7 @@ fn check_new_4_4_raid_strider_curse_4258(
         }
         let c7_id = c7.actor_id().ok_or_else(|| fail_msg("missing c7 actor_id"))?;
         if ui0.hp <= 0 {
-            let _ = c7.restart_point(0);
+            let _ = restart_point_and_appear(&mut c7, c7_id, 0, timeout);
             c7.pump(Duration::from_millis(300));
         }
         admin_set_level(&mut c7, 55, timeout).map_err(fail_msg)?;
@@ -9356,7 +9365,7 @@ fn check_new_4_4_raid_strider_curse_4258(
         c7.pump(Duration::from_millis(900));
         stop_auto_attack(&mut c7, (boss.x, boss.y, boss.z)).map_err(fail_msg)?;
         if latest_actor_hp(&c7, c7_id, 0) == Some(0) {
-            let _ = c7.restart_point(0);
+            let _ = restart_point_and_appear(&mut c7, c7_id, 0, timeout);
             c7.pump(Duration::from_millis(300));
             admin_full_buff(&mut c7, timeout).map_err(fail_msg)?;
             let _ = admin_teleport_and_appear(&mut c7, boss.x + 60, boss.y, boss.z, timeout).map_err(fail_msg)?;
@@ -9516,7 +9525,7 @@ fn check_new_4_4_raid_strider_curse_4258(
         // 4. Step clear of boss swing timer and cleanly dismount via RequestActionUse(38), decoding Ride (0x86).
         let c7_died_before_dismount = latest_actor_hp(&c7, c7_id, 0) == Some(0);
         if c7_died_before_dismount {
-            let _ = c7.restart_point(0);
+            let _ = restart_point_and_appear(&mut c7, c7_id, 0, timeout);
             c7.pump(Duration::from_millis(300));
             gaps.push("c7_died_during_mounted_attack_before_dismount".to_string());
         } else {
@@ -10626,7 +10635,7 @@ fn run_leash_and_peace_reset_with_client(
         }
     }
     if c1_died {
-        let _ = c1.restart_point(0);
+        let _ = restart_point_and_appear(c1, c1_id, 0, timeout);
         c1.pump(Duration::from_millis(300));
         gaps.push(format!(
             "raid_leash_kiter_died_before_1500u(c1_dist={c1_dist_from_spawn:.1},hp_before={hp_before:?})"
@@ -10671,8 +10680,8 @@ fn run_leash_and_peace_reset_with_client(
         ));
     }
     // Part 2: Live peace-zone pull-reset probe using real Giran Arena south gate into `giran_pvp_peace2`.
-    if c1_died {
-        let _ = c1.restart_point(0);
+    if latest_actor_hp(c1, c1_id, 0) == Some(0) {
+        let _ = restart_point_and_appear(c1, c1_id, 0, timeout);
         c1.pump(Duration::from_millis(300));
     }
     admin_set_level(c1, 28, timeout).map_err(fail_msg)?;

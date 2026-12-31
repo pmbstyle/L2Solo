@@ -13547,11 +13547,7 @@ fn measure_regen_in_hall(
         let atk_dead = attacker.packets_from(seq_atk_start).any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacker_oid))
             || victim.packets_from(seq_dmg).any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacker_oid));
         if atk_dead {
-            let seq_rp = attacker.next_seq();
-            attacker.restart_point(0).map_err(fail_msg)?;
-            let _ = attacker.wait_packet(seq_rp, timeout, |p| {
-                decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == attacker_oid)
-            });
+            restart_point_and_appear(attacker, attacker_oid, 0, timeout).map_err(fail_msg)?;
             attacker.pump(Duration::from_millis(250));
         }
         (max_hp_seen, max_mp_seen)

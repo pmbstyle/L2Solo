@@ -38,6 +38,23 @@ const SOCIAL_ACTION_LEVEL_UP: i32 = 15;
 /// Kill EXP/SP reward radius around the corpse (`NpcDied.PARTY_REWARD_RADIUS`).
 const KILL_REWARD_RADIUS: f64 = 2500.0;
 
+pub(super) fn is_pending_appear(state: &WorldState, conn_id: u64) -> bool {
+    state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| s.pending_appear.is_some())
+}
+
+pub(super) fn mark_pending_skills_list(state: &mut WorldState, conn_id: u64) {
+    if let Some(pending) = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| s.pending_appear.as_mut())
+    {
+        pending.needs_skills_list = true;
+    }
+}
+
 /// Takes the overhit context recorded by the killing hit for `npc_id` when it
 /// belongs to `attacker_id`; a mismatch (or no context) yields an ordinary hit.
 /// Consuming at the very start of the kill-reward path guarantees a stale
@@ -168,7 +185,10 @@ pub(super) fn send_exp_change_actor_refresh(
     else {
         return;
     };
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    let pending_appear = is_pending_appear(state, conn_id);
+    if !pending_appear {
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    }
     let (ch_hp_regen, ch_mp_regen) = super::clan_hall::scaled_regen_with_clan_hall(
         world_data,
         store,
@@ -192,20 +212,22 @@ pub(super) fn send_exp_change_actor_refresh(
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
     }
-    send_full_status_update(
-        state,
-        conn_id,
-        &ch_after,
-        &view,
-        ch_after.hp,
-        max_hp,
-        ch_after.mp,
-        max_mp,
-        ch_after.cp,
-        max_cp,
-        true,
-        outbound,
-    );
+    if !pending_appear {
+        send_full_status_update(
+            state,
+            conn_id,
+            &ch_after,
+            &view,
+            ch_after.hp,
+            max_hp,
+            ch_after.mp,
+            max_mp,
+            ch_after.cp,
+            max_cp,
+            true,
+            outbound,
+        );
+    }
 }
 
 /// Shared JS `LevelUp` sequence used by monster-kill and quest level-ups:
@@ -249,29 +271,33 @@ pub(super) fn apply_level_up_sequence(
     else {
         return false;
     };
-    let social = encode_social_action(char_id as i32, SOCIAL_ACTION_LEVEL_UP);
-    broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
     let level_up_pkt = encode_console_text(CONSOLE_LEVEL_UP, &[]);
     queue_send(&mut state.sessions, conn_id, &level_up_pkt, outbound);
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
-    if let Ok(st) = store.lock() {
-        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+    if is_pending_appear(state, conn_id) {
+        mark_pending_skills_list(state, conn_id);
+    } else {
+        let social = encode_social_action(char_id as i32, SOCIAL_ACTION_LEVEL_UP);
+        broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+        if let Ok(st) = store.lock() {
+            send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+        }
+        super::private_store::send_ex_storage_max_count(state, conn_id, outbound);
+        send_full_status_update(
+            state,
+            conn_id,
+            &ch_after,
+            &view,
+            max_hp,
+            max_hp,
+            max_mp,
+            max_mp,
+            max_cp,
+            max_cp,
+            true,
+            outbound,
+        );
     }
-    super::private_store::send_ex_storage_max_count(state, conn_id, outbound);
-    send_full_status_update(
-        state,
-        conn_id,
-        &ch_after,
-        &view,
-        max_hp,
-        max_hp,
-        max_mp,
-        max_mp,
-        max_cp,
-        max_cp,
-        true,
-        outbound,
-    );
     if auto_cm
         && !super::admin::eligible_auto_class_targets(world_data, class_id, new_level).is_empty()
     {
@@ -764,7 +790,10 @@ pub(super) fn grant_kill_experience(
     else {
         return;
     };
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    let pending_appear = is_pending_appear(state, conn_id);
+    if !pending_appear {
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    }
     let (ch_hp_regen, ch_mp_regen) = super::clan_hall::scaled_regen_with_clan_hall(
         world_data,
         store,
@@ -788,20 +817,22 @@ pub(super) fn grant_kill_experience(
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
     }
-    send_full_status_update(
-        state,
-        conn_id,
-        &ch_after,
-        &view,
-        ch_after.hp,
-        max_hp,
-        ch_after.mp,
-        max_mp,
-        ch_after.cp,
-        max_cp,
-        true,
-        outbound,
-    );
+    if !pending_appear {
+        send_full_status_update(
+            state,
+            conn_id,
+            &ch_after,
+            &view,
+            ch_after.hp,
+            max_hp,
+            ch_after.mp,
+            max_mp,
+            ch_after.cp,
+            max_cp,
+            true,
+            outbound,
+        );
+    }
 }
 
 /// Mirrors `Skillset.awardSkills` (non-downgrading upsert from `world_data.skill_trees`).
@@ -1151,6 +1182,8 @@ pub(super) fn refresh_actor_after_progression_change(
     // award_skills_for_class_and_level may have just taught Expertise, which can
     // clear an equipped-gear grade penalty, and level-ups change effective
     // CON/max load (Weight Penalty), so emit EtcStatusUpdate when either changes.
-    super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
+    if !is_pending_appear(state, conn_id) {
+        super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
+    }
     Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp))
 }

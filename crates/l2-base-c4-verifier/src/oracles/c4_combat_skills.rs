@@ -1319,7 +1319,7 @@ fn check_4_7_cast_interrupt_maxhp_and_level(
                     break;
                 }
                 if caster.packets_from(seq_hv).any(|p| p.opcode == Some(0x06)) {
-                    let _ = caster.restart_point(0);
+                    let _ = restart_point_and_appear(&mut caster, caster_id, 0, timeout);
                 }
                 let _ = admin_set_level(&mut caster, 35, timeout);
                 let _ = admin_teleport_and_appear(&mut caster, OPEN_SPOT.0, OPEN_SPOT.1, OPEN_SPOT.2, timeout);
@@ -2165,10 +2165,9 @@ fn check_live_pvp_pk_karma_wash(config: &OracleConfig, timeout: Duration) -> Res
                 ui_p1_a.pvp, ui_p1_a.pk, ui_p1_a.karma
             ));
         }
-        // Respawn p2 cleanly in town (Revive 0x07 or TeleportToLocation 0x28).
+        // Respawn p2 cleanly in town (TeleportToLocation 0x28 -> Appearing 0x30 -> UserInfo 0x04).
         let seq_resp_a = p2.next_seq();
-        p2.restart_point(0)?;
-        p2.wait_packet(seq_resp_a, timeout, |p| p.opcode == Some(0x07) || p.opcode == Some(0x28))?;
+        restart_point_and_appear(&mut p2, p2_id, 0, timeout)?;
         p2.pump(Duration::from_millis(300));
         let p2_alive_hp = latest_actor_hp(&p2, p2_id, seq_resp_a)
             .or_else(|| latest_user_info_for(&p2, p2_id, 0).and_then(|ui| u32::try_from(ui.hp).ok()));
@@ -2195,8 +2194,7 @@ fn check_live_pvp_pk_karma_wash(config: &OracleConfig, timeout: Duration) -> Res
             ));
         }
         let seq_resp_b = p2.next_seq();
-        p2.restart_point(0)?;
-        p2.wait_packet(seq_resp_b, timeout, |p| p.opcode == Some(0x07) || p.opcode == Some(0x28))?;
+        restart_point_and_appear(&mut p2, p2_id, 0, timeout)?;
         p2.pump(Duration::from_millis(300));
         let p2_resp_hp = latest_actor_hp(&p2, p2_id, seq_resp_b)
             .or_else(|| latest_user_info_for(&p2, p2_id, 0).and_then(|ui| u32::try_from(ui.hp).ok()));
@@ -2832,8 +2830,10 @@ fn check_4_15_raid_boss_curse(
 
         // Exact +9 boundary positive control (Lv34 vs Pan Dryad Lv25):
         // MUST apply 4515 Petrify (120s), block Attack (0x05), and lock out move & attack actions.
-        let _ = rc_a.restart_point(0);
-        rc_a.pump(Duration::from_millis(250));
+        if latest_actor_hp(&rc_a, a_id, 0) == Some(0) {
+            let _ = restart_point_and_appear(&mut rc_a, a_id, 0, timeout);
+            rc_a.pump(Duration::from_millis(250));
+        }
         admin_teleport_and_appear(
             &mut rc_a,
             GIRAN_PEACE_SPOT.0,
@@ -3118,8 +3118,10 @@ fn check_4_15_raid_boss_curse(
                 && (incoming_atk.iter().any(|(a, _)| *a != boss_m.object_id)
                     || incoming_cc.iter().any(|(a, _)| *a != boss_m.object_id));
             if non_boss_interrupt && neg_attempt < 3 {
-                let _ = rc_b.restart_point(0);
-                rc_b.pump(Duration::from_millis(250));
+                if latest_actor_hp(&rc_b, b_id, 0) == Some(0) {
+                    let _ = restart_point_and_appear(&mut rc_b, b_id, 0, timeout);
+                    rc_b.pump(Duration::from_millis(250));
+                }
                 admin_teleport_and_appear(
                     &mut rc_b,
                     GIRAN_PEACE_SPOT.0,
@@ -3145,8 +3147,10 @@ fn check_4_15_raid_boss_curse(
 
         // Exact +9 boundary positive control (Lv34 vs Pan Dryad Lv25):
         // MUST apply 4215 Silence (3600s), block 0x48, block subsequent skill casts, and still allow movement.
-        let _ = rc_b.restart_point(0);
-        rc_b.pump(Duration::from_millis(250));
+        if latest_actor_hp(&rc_b, b_id, 0) == Some(0) {
+            let _ = restart_point_and_appear(&mut rc_b, b_id, 0, timeout);
+            rc_b.pump(Duration::from_millis(250));
+        }
         // Wait out Wind Strike reuse safely in peace zone so Pan Dryad / minions cannot hit or kill rc_b.
         admin_teleport_and_appear(
             &mut rc_b,
@@ -4506,7 +4510,7 @@ fn check_new_1_5_resurrect_confirm_dlg(
         let instant_revive = victim.packets_from(seq_s1).any(|p| p.opcode == Some(0x07));
         let Some(dlg1) = strong_dlg else {
             gaps.push(format!("resurrect_1016_missing_ConfirmDlg_0xed(instant_revive={instant_revive})"));
-            let _ = victim.restart_point(0);
+            let _ = restart_point_and_appear(&mut victim, victim_id, 0, timeout);
             return Ok(());
         };
         if instant_revive {
@@ -6029,7 +6033,7 @@ fn verify_live_skill_mastery_330_334(
                             bishop.pump(Duration::from_millis(20));
                             match latest_actor_hp(tgt_c, tid, 0) {
                                 Some(0) => {
-                                    let _ = tgt_c.restart_point(0);
+                                    let _ = restart_point_and_appear(tgt_c, tid, 0, timeout);
                                     tgt_c.pump(Duration::from_millis(300));
                                     let _ = admin_teleport_and_appear(tgt_c, tspot.0, tspot.1, tspot.2, timeout);
                                     let _ = admin_full_buff(tgt_c, timeout);
