@@ -299,7 +299,7 @@ pub(super) fn is_assigned_to_olympiad_match(state: &WorldState, char_id: i64) ->
 }
 
 /// Clears active-matching hysteresis flags when queue depth drops below pairable count.
-fn reconcile_queue_flags(oly: &mut OlympiadState) {
+pub(super) fn reconcile_queue_flags(oly: &mut OlympiadState) {
     if oly.non_classed_queue.len() < 2 {
         oly.non_classed_matching_active = false;
     }
@@ -1764,7 +1764,7 @@ fn handle_register(
     }
 }
 
-fn first_free_stadium(matches: &[OlympiadMatch]) -> Option<usize> {
+pub(super) fn first_free_stadium(matches: &[OlympiadMatch]) -> Option<usize> {
     (0..OLYMPIAD_STADIUMS.len()).find(|&idx| !matches.iter().any(|m| m.stadium_idx == idx))
 }
 
@@ -1899,17 +1899,31 @@ fn send_olympiad_user_info(
     let Ok(subject_oid) = i32::try_from(subject_char_id) else {
         return;
     };
-    let Some(subject_conn) = state.char_to_conn.get(&subject_char_id).copied() else {
-        return;
-    };
-    let Some((name, class_id)) = state
-        .sessions
-        .get(&subject_conn)
-        .and_then(|s| s.actor.as_ref().map(|a| (a.name.clone(), a.class_id)))
-    else {
-        return;
-    };
-    let (cur_hp, max_hp, cur_cp, max_cp) = actor_vitals_tuple(state, subject_char_id);
+    let (name, class_id, cur_hp, max_hp, cur_cp, max_cp) =
+        if let Some(subject_conn) = state.char_to_conn.get(&subject_char_id).copied() {
+            let Some((name, class_id)) = state
+                .sessions
+                .get(&subject_conn)
+                .and_then(|s| s.actor.as_ref().map(|a| (a.name.clone(), a.class_id)))
+            else {
+                return;
+            };
+            let (cur_hp, max_hp, cur_cp, max_cp) = actor_vitals_tuple(state, subject_char_id);
+            (name, class_id, cur_hp, max_hp, cur_cp, max_cp)
+        } else {
+            #[cfg(feature = "bots")]
+            {
+                let Some(hud) = super::bots::cold_olympiad::bot_hud_snapshot(state, subject_char_id)
+                else {
+                    return;
+                };
+                hud
+            }
+            #[cfg(not(feature = "bots"))]
+            {
+                return;
+            }
+        };
     let pkt = encode_ex_olympiad_user_info(
         side,
         subject_oid,
@@ -1932,23 +1946,37 @@ fn send_olympiad_spelled_info(
     let Ok(subject_oid) = i32::try_from(subject_char_id) else {
         return;
     };
-    let Some(subject_conn) = state.char_to_conn.get(&subject_char_id).copied() else {
-        return;
-    };
-    let now_wall = state.wall_clock.now_ms();
-    let entries: Vec<(i32, u16, i32)> = state
-        .sessions
-        .get(&subject_conn)
-        .map(|s| {
-            let flat = super::effects::collect_packet_effect_triples(&s.effects, now_wall, false, 20);
-            flat.chunks_exact(3)
-                .map(|c| {
-                    let dat = u16::try_from(c[1].clamp(0, i32::from(u16::MAX))).unwrap_or(u16::MAX);
-                    (c[0], dat, c[2])
+    let entries: Vec<(i32, u16, i32)> =
+        if let Some(subject_conn) = state.char_to_conn.get(&subject_char_id).copied() {
+            let now_wall = state.wall_clock.now_ms();
+            state
+                .sessions
+                .get(&subject_conn)
+                .map(|s| {
+                    let flat =
+                        super::effects::collect_packet_effect_triples(&s.effects, now_wall, false, 20);
+                    flat.chunks_exact(3)
+                        .map(|c| {
+                            let dat =
+                                u16::try_from(c[1].clamp(0, i32::from(u16::MAX))).unwrap_or(u16::MAX);
+                            (c[0], dat, c[2])
+                        })
+                        .collect()
                 })
-                .collect()
-        })
-        .unwrap_or_default();
+                .unwrap_or_default()
+        } else {
+            #[cfg(feature = "bots")]
+            {
+                if !super::bots::cold_olympiad::is_hvb_bot_active(state, subject_char_id) {
+                    return;
+                }
+                Vec::new()
+            }
+            #[cfg(not(feature = "bots"))]
+            {
+                return;
+            }
+        };
     let pkt = encode_ex_olympiad_spelled_info(subject_oid, &entries);
     queue_send(&mut state.sessions, recipient_conn, &pkt, outbound);
 }
@@ -2027,6 +2055,7 @@ fn begin_stadium_prep(
     state: &mut WorldState,
     m: &mut OlympiadMatch,
     prep_seconds: i64,
+    now_ms: u64,
     aoi_radius: f64,
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
@@ -2053,6 +2082,9 @@ fn begin_stadium_prep(
     }
     let (ax, ay, az, bx, by, bz, _, _, _) = OLYMPIAD_STADIUMS[m.stadium_idx];
     let now_wall = state.wall_clock.now_ms();
+    // C4 protocol 656 does not reset skill reuse timers on Olympiad entry;
+    // buffs, summons, cubics, parties, mounts, and Hero weapons are cleared and
+    // HP/MP/CP are restored to full.
     cleanse_player_for_olympiad(world_data, store, state, m.char_a_id, outbound);
     cleanse_player_for_olympiad(world_data, store, state, m.char_b_id, outbound);
     for cid in [m.char_a_id, m.char_b_id] {
@@ -2067,7 +2099,28 @@ fn begin_stadium_prep(
     restore_full_vitals_and_revive(state, m.char_a_id, outbound);
     restore_full_vitals_and_revive(state, m.char_b_id, outbound);
     teleport_olympiad_actor(world_data, store, state, m.char_a_id, (ax, ay, az, 0), outbound);
-    teleport_olympiad_actor(world_data, store, state, m.char_b_id, (bx, by, bz, 32768), outbound);
+    #[cfg(feature = "bots")]
+    let b_is_hvb_bot = super::bots::cold_olympiad::is_hvb_bot_in_match(state, m.id, m.char_b_id);
+    #[cfg(not(feature = "bots"))]
+    let b_is_hvb_bot = false;
+    if b_is_hvb_bot {
+        #[cfg(feature = "bots")]
+        super::bots::cold_olympiad::prepare_hvb_bot_for_stadium(
+            world_data,
+            store,
+            state,
+            m.id,
+            m.char_b_id,
+            (bx, by, bz),
+            now_ms,
+            aoi_radius,
+            outbound,
+        );
+    } else {
+        teleport_olympiad_actor(world_data, store, state, m.char_b_id, (bx, by, bz, 32768), outbound);
+    }
+    #[cfg(not(feature = "bots"))]
+    let _ = now_ms;
     refresh_all_aoi(state, aoi_radius, show_monster_level, outbound);
     m.phase = OlympiadMatchPhase::Prep;
     m.last_countdown_sec = None;
@@ -2095,32 +2148,54 @@ fn build_fighter_hud_packets(
     char_id: i64,
     side: u8,
 ) -> Option<(Vec<u8>, Vec<u8>)> {
-    let conn_id = *state.char_to_conn.get(&char_id)?;
-    let session = state.sessions.get(&conn_id)?;
-    let actor = session.actor.as_ref()?;
-    let snap = state.hot_world.get_entity(char_id as u32)?;
-    let user_pkt = encode_ex_olympiad_user_info(
-        side,
-        char_id as i32,
-        &actor.name,
-        actor.class_id,
-        snap.hp.max(0.0).round() as i32,
-        snap.max_hp.max(1.0).round() as i32,
-        snap.cp.max(0.0).round() as i32,
-        snap.max_cp.max(0.0).round() as i32,
-    );
-    let now_u64 = state.wall_clock.now_ms();
-    let triples = collect_packet_effect_triples(&session.effects, now_u64, true, 24);
-    let mut effects = Vec::with_capacity(triples.len() / 3);
-    for chunk in triples.chunks_exact(3) {
-        effects.push((
-            chunk[0],
-            u16::try_from(chunk[1].clamp(0, i32::from(u16::MAX))).unwrap_or(u16::MAX),
-            chunk[2],
-        ));
+    if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
+        let session = state.sessions.get(&conn_id)?;
+        let actor = session.actor.as_ref()?;
+        let snap = state.hot_world.get_entity(char_id as u32)?;
+        let user_pkt = encode_ex_olympiad_user_info(
+            side,
+            char_id as i32,
+            &actor.name,
+            actor.class_id,
+            snap.hp.max(0.0).round() as i32,
+            snap.max_hp.max(1.0).round() as i32,
+            snap.cp.max(0.0).round() as i32,
+            snap.max_cp.max(0.0).round() as i32,
+        );
+        let now_u64 = state.wall_clock.now_ms();
+        let triples = collect_packet_effect_triples(&session.effects, now_u64, true, 24);
+        let mut effects = Vec::with_capacity(triples.len() / 3);
+        for chunk in triples.chunks_exact(3) {
+            effects.push((
+                chunk[0],
+                u16::try_from(chunk[1].clamp(0, i32::from(u16::MAX))).unwrap_or(u16::MAX),
+                chunk[2],
+            ));
+        }
+        let spelled_pkt = encode_ex_olympiad_spelled_info(char_id as i32, &effects);
+        return Some((user_pkt, spelled_pkt));
     }
-    let spelled_pkt = encode_ex_olympiad_spelled_info(char_id as i32, &effects);
-    Some((user_pkt, spelled_pkt))
+    #[cfg(feature = "bots")]
+    {
+        let (name, class_id, cur_hp, max_hp, cur_cp, max_cp) =
+            super::bots::cold_olympiad::bot_hud_snapshot(state, char_id)?;
+        let user_pkt = encode_ex_olympiad_user_info(
+            side,
+            char_id as i32,
+            &name,
+            class_id,
+            cur_hp,
+            max_hp,
+            cur_cp,
+            max_cp,
+        );
+        let spelled_pkt = encode_ex_olympiad_spelled_info(char_id as i32, &[]);
+        Some((user_pkt, spelled_pkt))
+    }
+    #[cfg(not(feature = "bots"))]
+    {
+        None
+    }
 }
 
 fn send_match_hud_to_conn(
@@ -2233,12 +2308,98 @@ fn start_match(
             state,
             &mut m,
             prep_secs,
+            now_ms,
             aoi_radius,
             show_monster_level,
             outbound,
         );
     }
     state.sim.olympiad.matches.push(m);
+}
+
+/// Starts a solo human-vs-bot Olympiad match through the same `OlympiadMatch`
+/// lifecycle (`PreNotice -> Prep -> Fighting`), registering bot state via
+/// `cold_olympiad::record_hvb_match_before_prep` before `begin_stadium_prep`.
+#[cfg(feature = "bots")]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn start_hvb_match(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    fight_type: &'static str,
+    human_char_id: i64,
+    bot_char_id: i64,
+    bot_return: (i32, i32, i32, i32),
+    stadium_idx: usize,
+    now_ms: u64,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<u64> {
+    let ret_a = player_pos_and_head(state, human_char_id)?;
+    let cycle = store
+        .lock()
+        .ok()
+        .and_then(|st| st.olympiad_current_cycle().ok())
+        .unwrap_or(1);
+    let match_id = state.sim.olympiad.next_match_id;
+    state.sim.olympiad.next_match_id = match_id.saturating_add(1);
+    let epoch_now = state.epoch_now_ms();
+    let pre_notice_secs = state.sim.config.olympiad.pre_notice_seconds.max(0);
+    let prep_secs = state.sim.config.olympiad.prep_seconds.max(0);
+    if !super::bots::cold_olympiad::record_hvb_match_before_prep(
+        state,
+        match_id,
+        human_char_id,
+        bot_char_id,
+        stadium_idx,
+        now_ms,
+    ) {
+        return None;
+    }
+    let mut m = OlympiadMatch {
+        id: match_id,
+        cycle,
+        fight_type,
+        stadium_idx,
+        char_a_id: human_char_id,
+        char_b_id: bot_char_id,
+        return_a: ret_a,
+        return_b: bot_return,
+        damage_a: 0.0,
+        damage_b: 0.0,
+        started_at_ms: now_ms,
+        started_epoch_ms: epoch_now,
+        phase: OlympiadMatchPhase::PreNotice,
+        defeated_char_id: None,
+        disconnected_char_id: None,
+        last_countdown_sec: None,
+        hud_dirty: false,
+        last_vitals_a: (0, 0, 0, 0),
+        last_vitals_b: (0, 0, 0, 0),
+    };
+    if pre_notice_secs > 0 {
+        let notice = format!(
+            "You will be moved to the Grand Olympiad Stadium in {pre_notice_secs} second(s)."
+        );
+        if let Some(&ca) = state.char_to_conn.get(&human_char_id) {
+            send_system_text(state, ca, &notice, outbound);
+        }
+    } else {
+        begin_stadium_prep(
+            world_data,
+            store,
+            state,
+            &mut m,
+            prep_secs,
+            now_ms,
+            aoi_radius,
+            show_monster_level,
+            outbound,
+        );
+    }
+    state.sim.olympiad.matches.push(m);
+    Some(match_id)
 }
 
 /// Atomically settles one Olympiad match (`classed` / `non_classed`) using the
@@ -2344,7 +2505,28 @@ fn settle_and_return_matches(
         }
         let end_pkt = encode_ex_olympiad_match_end();
         let exit_mode = encode_ex_olympiad_mode(0);
+        #[cfg(feature = "bots")]
+        let (is_hvb_match, hvb_bot_teleported) =
+            super::bots::cold_olympiad::restore_hvb_bot_after_match(
+                world_data,
+                store,
+                state,
+                m.id,
+                m.char_b_id,
+                entered_stadium,
+                aoi_radius,
+                outbound,
+            );
+        #[cfg(feature = "bots")]
+        if hvb_bot_teleported {
+            teleported = true;
+        }
+        #[cfg(not(feature = "bots"))]
+        let is_hvb_match = false;
         for (cid, ret) in [(m.char_a_id, m.return_a), (m.char_b_id, m.return_b)] {
+            if is_hvb_match && cid == m.char_b_id {
+                continue;
+            }
             if state.char_to_conn.contains_key(&cid) {
                 if entered_stadium {
                     restore_full_vitals_and_revive(state, cid, outbound);
@@ -2700,6 +2882,33 @@ pub(super) fn tick_olympiad(
         state.sim.olympiad.classed_matching_active.clear();
     }
 
+    // Human-vs-human pairing always runs first above. When a lone human remains
+    // waiting in a pool and bots are enabled, pair against an eligible Noblesse
+    // bot without stealing any human from a multi-human pool.
+    #[cfg(feature = "bots")]
+    super::bots::cold_olympiad::try_pair_solo_humans_with_bots(
+        world_data,
+        store,
+        state,
+        now_ms,
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
+
+    // Drive active human-vs-bot matches while `state.sim.olympiad.matches` is
+    // intact so combat hooks (`check_olympiad_interaction`, `on_player_damage`,
+    // `on_player_death`) see the live match.
+    #[cfg(feature = "bots")]
+    super::bots::cold_olympiad::tick_human_vs_bot_matches(
+        world_data,
+        store,
+        state,
+        now_ms,
+        aoi_radius,
+        outbound,
+    );
+
     let pre_ms = u64::try_from(cfg.pre_notice_seconds.max(0))
         .unwrap_or(0)
         .saturating_mul(1000);
@@ -2802,6 +3011,7 @@ pub(super) fn tick_olympiad(
             state,
             &mut m,
             cfg.prep_seconds.max(0),
+            now_ms,
             aoi_radius,
             show_monster_level,
             outbound,
@@ -4445,6 +4655,7 @@ mod tests {
             &mut state,
             &mut fake_m,
             50,
+            1_000,
             aoi_r,
             show_lvl,
             &mut out,

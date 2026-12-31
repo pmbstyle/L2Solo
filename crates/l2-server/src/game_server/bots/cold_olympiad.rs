@@ -14,18 +14,35 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
+use l2_c4_protocol::game_responses::{
+    encode_attack, encode_magic_skill_launched, encode_move_to_location, encode_skill_started,
+    encode_stop_move,
+};
+use l2_c4_protocol::wire::js_num_to_wire_i32;
 use l2_cold_world_core::rng::{ColdRng, FastRng};
+use l2_hot_combat_core::{
+    attack_times, calc_skill_hit_time, calc_skill_reuse_ms, distance_2d, is_facing,
+    is_within_range, magic_critical_rate, position_context, resolve_magic_skill_hit,
+    resolve_melee_hit, DamageTrait, MagicSkillAttacker, MagicSkillDefender, MeleeAttacker,
+    MeleeDefender, PvpDamageKind,
+};
+use l2_hot_world_core::FLAG_ALIVE;
 use l2_quest_core::third_profession::by_third_class;
 use l2_siege_core::olympiad::{
     olympiad_queue_can_start, NOBLESSE_DEFAULT_MIN_LEVEL, OLYMPIAD_CLASSED_PRIORITY_CAP,
     OLYMPIAD_NON_CLASSED_PRIORITY_CAP,
 };
+use l2_sim_clock::SimClock;
 
 use crate::data_loader::LoadedWorldData;
-use crate::game_server::olympiad;
-use crate::game_server::{OutboundCmd, WorldState};
+use crate::game_server::combat::{apply_damage_with_stats_flags, reflect_dam_for_entity};
+use crate::game_server::damage_modifiers::{combined_damage_modifier, target_hit_terms};
+use crate::game_server::olympiad::{self, OlympiadMatchPhase};
+use crate::game_server::stat_sources::is_game_night_now;
+use crate::game_server::{compute_l2_heading, f64_to_i32, ConnPhase, OutboundCmd, WorldState};
 use crate::persistence::{OlympiadNobleRow, WorldStore};
 
+use super::bot_visibility::{broadcast_bot_packet_in_state, sync_visible_bots};
 use super::living_world::{is_seated_bot, BotState};
 
 /// Default interval between autonomous cold Olympiad review passes (ms).
@@ -51,10 +68,50 @@ pub(super) struct ColdOlympiadMatch {
     pub damage_b: f64,
 }
 
+/// In-flight offensive magic cast owned by a bot fighting a human in Olympiad.
+#[derive(Clone, Debug)]
+pub(super) struct BotOlympiadPendingSkill {
+    pub target_id: u32,
+    pub target_char_id: i64,
+    pub target_level: i32,
+    pub target_m_def: f64,
+    pub land_at_ms: u64,
+    pub skill_id: u32,
+    pub level: i32,
+    pub trait_kind: DamageTrait,
+    pub power: f64,
+    pub magic_level: f64,
+    pub level_depend: f64,
+    pub rolls_magic: bool,
+}
+
+/// Runtime state and pre-match snapshot for a bot paired against a lone human
+/// in a real Olympiad stadium match (`OlympiadMatch::id` -> state).
+#[derive(Clone, Debug)]
+pub(super) struct HumanVsBotMatchState {
+    pub human_char_id: i64,
+    pub bot_char_id: i64,
+    pub stadium_idx: usize,
+    pub saved_phase: String,
+    pub saved_activity: String,
+    pub saved_loc: (i32, i32, i32),
+    pub saved_target: (i32, i32, i32),
+    pub saved_move_from: (i32, i32, i32),
+    pub saved_route: Vec<(i32, i32, i32)>,
+    pub saved_deaths: u64,
+    pub last_bot_hp: f64,
+    pub last_bot_cp: f64,
+    pub next_action_ms: u64,
+    pub last_move_step_ms: u64,
+    pub skill_ready_at_ms: u64,
+    pub pending_skill: Option<BotOlympiadPendingSkill>,
+}
+
 /// Persistent in-memory state owned by `LivingWorld` for cold Olympiad bots.
 #[derive(Clone, Debug)]
 pub(super) struct ColdOlympiadState {
     pub active_matches: Vec<ColdOlympiadMatch>,
+    pub hvb_matches: HashMap<u64, HumanVsBotMatchState>,
     pub next_match_id: u64,
     pub next_review_ms: i64,
     pub noblesse_cursor: usize,
@@ -67,6 +124,7 @@ impl Default for ColdOlympiadState {
     fn default() -> Self {
         Self {
             active_matches: Vec::new(),
+            hvb_matches: HashMap::new(),
             next_match_id: 1,
             next_review_ms: 0,
             noblesse_cursor: 0,
@@ -220,6 +278,1207 @@ pub(super) fn active_match_participants(matches: &[ColdOlympiadMatch]) -> HashSe
         set.insert(m.char_b_id);
     }
     set
+}
+
+fn active_hvb_bot_ids(state: &WorldState) -> HashSet<i64> {
+    state
+        .sim
+        .living
+        .cold_olympiad
+        .hvb_matches
+        .values()
+        .map(|m| m.bot_char_id)
+        .collect()
+}
+
+fn is_hvb_bot_base_eligible(
+    state: &WorldState,
+    bot: &BotState,
+    busy_cold: &HashSet<i64>,
+    busy_hvb: &HashSet<i64>,
+) -> bool {
+    !bot.dead
+        && bot.activity != "dead"
+        && !is_seated_bot(bot)
+        && !matches!(
+            bot.activity.as_str(),
+            "crafting" | "party_companion" | "siege" | "siege_defend" | "merchant" | "olympiad"
+        )
+        && bot.afk_shop.is_none()
+        && bot.merchant_title.is_none()
+        && bot.observing_raid.is_none()
+        && !state.char_to_conn.contains_key(&bot.id)
+        && !is_bot_in_human_party(state, bot)
+        && !busy_cold.contains(&bot.id)
+        && !busy_hvb.contains(&bot.id)
+        && !olympiad::is_queued(state, bot.id)
+        && !olympiad::is_assigned_to_olympiad_match(state, bot.id)
+        && !olympiad::is_spectating(state, bot.id)
+}
+
+pub(in crate::game_server) fn is_hvb_bot_in_match(
+    state: &WorldState,
+    match_id: u64,
+    char_id: i64,
+) -> bool {
+    state
+        .sim
+        .living
+        .cold_olympiad
+        .hvb_matches
+        .get(&match_id)
+        .is_some_and(|h| h.bot_char_id == char_id)
+}
+
+pub(in crate::game_server) fn is_hvb_bot_active(state: &WorldState, char_id: i64) -> bool {
+    state
+        .sim
+        .living
+        .cold_olympiad
+        .hvb_matches
+        .values()
+        .any(|h| h.bot_char_id == char_id)
+}
+
+/// Returns `(name, class_id, cur_hp, max_hp, cur_cp, max_cp)` for an active
+/// Olympiad bot opponent so the human client receives `ExOlympiadUserInfo`.
+pub(in crate::game_server) fn bot_hud_snapshot(
+    state: &WorldState,
+    bot_id: i64,
+) -> Option<(String, i32, i32, i32, i32, i32)> {
+    if !is_hvb_bot_active(state, bot_id) {
+        return None;
+    }
+    let &idx = state.sim.living.by_id.get(&bot_id)?;
+    let bot = state.sim.living.bots.get(idx)?;
+    let class_id = i32::try_from(bot.class_id).ok()?;
+    let entity = u32::try_from(bot_id).ok()?;
+    let (cur_hp, max_hp, cur_cp, max_cp) = if let Some(snap) = state.hot_world.get_entity(entity) {
+        let tracked_cp = state
+            .sim
+            .living
+            .bot_visibility
+            .tracked_cp(bot_id)
+            .map(|(cp, max_cp)| (cp, max_cp))
+            .unwrap_or((f64::from(snap.cp), f64::from(snap.max_cp)));
+        (
+            f64::from(snap.hp).max(0.0).round() as i32,
+            f64::from(snap.max_hp).max(1.0).round() as i32,
+            tracked_cp.0.max(0.0).round() as i32,
+            tracked_cp.1.max(0.0).round() as i32,
+        )
+    } else {
+        (
+            bot.hp.max(0.0).round() as i32,
+            bot.max_hp.max(1.0).round() as i32,
+            0,
+            0,
+        )
+    };
+    Some((bot.name.clone(), class_id, cur_hp, max_hp, cur_cp, max_cp))
+}
+
+fn snapshot_bot_for_hvb(
+    bot: &BotState,
+    human_char_id: i64,
+    stadium_idx: usize,
+    now_ms: u64,
+) -> HumanVsBotMatchState {
+    HumanVsBotMatchState {
+        human_char_id,
+        bot_char_id: bot.id,
+        stadium_idx,
+        saved_phase: bot.phase.clone(),
+        saved_activity: bot.activity.clone(),
+        saved_loc: (bot.loc_x, bot.loc_y, bot.loc_z),
+        saved_target: (bot.target_x, bot.target_y, bot.target_z),
+        saved_move_from: bot.move_from,
+        saved_route: bot.route.clone(),
+        saved_deaths: bot.deaths,
+        last_bot_hp: bot.hp,
+        last_bot_cp: 0.0,
+        next_action_ms: now_ms,
+        last_move_step_ms: now_ms,
+        skill_ready_at_ms: now_ms,
+        pending_skill: None,
+    }
+}
+
+/// Captures pre-match bot state right before `olympiad::begin_stadium_prep`.
+pub(in crate::game_server) fn record_hvb_match_before_prep(
+    state: &mut WorldState,
+    match_id: u64,
+    human_char_id: i64,
+    bot_char_id: i64,
+    stadium_idx: usize,
+    now_ms: u64,
+) -> bool {
+    let Some(&idx) = state.sim.living.by_id.get(&bot_char_id) else {
+        return false;
+    };
+    let Some(bot) = state.sim.living.bots.get(idx) else {
+        return false;
+    };
+    let snap = snapshot_bot_for_hvb(bot, human_char_id, stadium_idx, now_ms);
+    state
+        .sim
+        .living
+        .cold_olympiad
+        .hvb_matches
+        .insert(match_id, snap);
+    true
+}
+
+/// Runs a same-tick `sync_visible_bots` cycle with `bot_id` temporarily outside
+/// every player's AoI when `bot_visibility` holds a live retaliation entry, so
+/// stale open-world or Olympiad retaliation is dropped cleanly without leaving
+/// dangling combat targets after exit.
+fn clear_bot_retaliation_via_sync(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    bot_id: i64,
+    epoch_now_u64: u64,
+    aoi_radius: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !state.sim.living.bot_visibility.is_retaliating(bot_id)
+        || state.char_to_conn.contains_key(&bot_id)
+    {
+        return;
+    }
+    let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
+        return;
+    };
+    let (saved_x, saved_y, saved_z, saved_activity) = {
+        let bot = &mut state.sim.living.bots[idx];
+        let prev = (bot.loc_x, bot.loc_y, bot.loc_z, bot.activity.clone());
+        bot.loc_x = -1_000_000_000;
+        bot.loc_y = -1_000_000_000;
+        bot.activity = "olympiad".to_string();
+        prev
+    };
+    let _ = sync_visible_bots(world_data, store, state, epoch_now_u64, aoi_radius, outbound);
+    if let Some(&idx2) = state.sim.living.by_id.get(&bot_id) {
+        let bot = &mut state.sim.living.bots[idx2];
+        bot.loc_x = saved_x;
+        bot.loc_y = saved_y;
+        bot.loc_z = saved_z;
+        bot.activity = saved_activity;
+    }
+}
+
+/// Moves an H-vs-B bot into the assigned Olympiad stadium with full HP/MP/CP,
+/// cleared buffs/Hero weapons/retaliation, and a fresh real-gear view.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::game_server) fn prepare_hvb_bot_for_stadium(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    match_id: u64,
+    bot_id: i64,
+    dest: (i32, i32, i32),
+    now_ms: u64,
+    aoi_radius: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if state.char_to_conn.contains_key(&bot_id) {
+        return;
+    }
+    let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
+        return;
+    };
+    let epoch_now = state.epoch_now_ms();
+    let epoch_now_u64 = epoch_now.max(0) as u64;
+    // Re-capture current position/activity right before stadium entry so a bot
+    // that moved during PreNotice returns to its actual pre-match spot.
+    let (human_id, stadium_idx) = match state.sim.living.cold_olympiad.hvb_matches.get(&match_id) {
+        Some(h) if h.bot_char_id == bot_id => (h.human_char_id, h.stadium_idx),
+        _ => return,
+    };
+    let refreshed_snap = snapshot_bot_for_hvb(
+        &state.sim.living.bots[idx],
+        human_id,
+        stadium_idx,
+        now_ms,
+    );
+    clear_bot_retaliation_via_sync(
+        world_data,
+        store,
+        state,
+        bot_id,
+        epoch_now_u64,
+        aoi_radius,
+        outbound,
+    );
+    let unequipped_hero = store
+        .lock()
+        .ok()
+        .and_then(|mut st| st.unequip_hero_weapons_atomic(bot_id).ok())
+        .unwrap_or(false);
+    if unequipped_hero {
+        state.sim.living.bot_visibility.invalidate_view(bot_id);
+    }
+    state
+        .sim
+        .living
+        .bot_visibility
+        .companion_buffs
+        .remove(&bot_id);
+    state.sim.living.bot_visibility.pve.remove(&bot_id);
+    let (max_hp, max_mp, max_cp) = {
+        let Some(&cur_idx) = state.sim.living.by_id.get(&bot_id) else {
+            return;
+        };
+        let bot = &mut state.sim.living.bots[cur_idx];
+        let (_, _, max_cp) = world_data.vitals_for(bot.class_id, bot.level.max(1) as u32);
+        bot.phase = "hot".to_string();
+        bot.activity = "olympiad".to_string();
+        bot.loc_x = dest.0;
+        bot.loc_y = dest.1;
+        bot.loc_z = dest.2;
+        bot.target_x = dest.0;
+        bot.target_y = dest.1;
+        bot.target_z = dest.2;
+        bot.move_from = dest;
+        bot.move_started_ms = epoch_now;
+        bot.move_ends_ms = epoch_now;
+        bot.route.clear();
+        bot.dead = false;
+        bot.respawn_at_ms = 0;
+        bot.hp = bot.max_hp;
+        bot.mp = bot.max_mp;
+        bot.needs_geo_snap = false;
+        (bot.max_hp, bot.max_mp, max_cp)
+    };
+    let _ = sync_visible_bots(world_data, store, state, epoch_now_u64, aoi_radius, outbound);
+    if let Ok(entity) = u32::try_from(bot_id) {
+        let _ = state.hot_world.set_flags(
+            entity,
+            FLAG_ALIVE | l2_hot_world_core::FLAG_BOT,
+        );
+        let _ = state.hot_world.set_position(
+            entity,
+            dest.0 as f32,
+            dest.1 as f32,
+            dest.2 as f32,
+        );
+        let _ = state.hot_world.set_vitals(
+            entity,
+            max_hp as f32,
+            max_hp as f32,
+            max_mp as f32,
+            max_mp as f32,
+            max_cp as f32,
+            max_cp as f32,
+        );
+        state
+            .aoi_grid
+            .upsert(entity, f64::from(dest.0), f64::from(dest.1));
+    }
+    state
+        .sim
+        .living
+        .bot_visibility
+        .set_tracked_cp(bot_id, max_cp, max_cp);
+    state.sim.living.bot_visibility.set_tracked_head(bot_id, 32768);
+    let mut entry = refreshed_snap;
+    entry.last_bot_hp = max_hp;
+    entry.last_bot_cp = max_cp;
+    state
+        .sim
+        .living
+        .cold_olympiad
+        .hvb_matches
+        .insert(match_id, entry);
+}
+
+/// Restores a bot after an H-vs-B Olympiad match finishes (win, loss, draw,
+/// human disconnect, bot takeover, or cycle end). Returns `(is_hvb_match, bot_teleported)`
+/// so callers skip live-player return/restore for `char_b_id` on H-vs-B matches
+/// (including when the bot's account logged in as a real player mid-match).
+#[allow(clippy::too_many_arguments)]
+pub(in crate::game_server) fn restore_hvb_bot_after_match(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    match_id: u64,
+    bot_id: i64,
+    entered_stadium: bool,
+    aoi_radius: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> (bool, bool) {
+    let Some(hvb) = state.sim.living.cold_olympiad.hvb_matches.remove(&match_id) else {
+        return (false, false);
+    };
+    if hvb.bot_char_id != bot_id || !entered_stadium {
+        return (true, false);
+    }
+    // Never overwrite a real human session if the bot's account logged in mid-match.
+    if state.char_to_conn.contains_key(&bot_id) {
+        return (true, false);
+    }
+    let epoch_now = state.epoch_now_ms();
+    let epoch_now_u64 = epoch_now.max(0) as u64;
+    clear_bot_retaliation_via_sync(
+        world_data,
+        store,
+        state,
+        bot_id,
+        epoch_now_u64,
+        aoi_radius,
+        outbound,
+    );
+    state.sim.living.bot_visibility.pve.remove(&bot_id);
+    let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
+        return (true, false);
+    };
+    let max_cp = {
+        let bot = &mut state.sim.living.bots[idx];
+        let (_, _, max_cp) = world_data.vitals_for(bot.class_id, bot.level.max(1) as u32);
+        bot.phase = hvb.saved_phase;
+        bot.activity = hvb.saved_activity;
+        bot.loc_x = hvb.saved_loc.0;
+        bot.loc_y = hvb.saved_loc.1;
+        bot.loc_z = hvb.saved_loc.2;
+        bot.target_x = hvb.saved_target.0;
+        bot.target_y = hvb.saved_target.1;
+        bot.target_z = hvb.saved_target.2;
+        bot.move_from = hvb.saved_move_from;
+        bot.move_started_ms = epoch_now;
+        bot.move_ends_ms = epoch_now;
+        bot.route = hvb.saved_route;
+        bot.dead = false;
+        bot.respawn_at_ms = 0;
+        bot.deaths = hvb.saved_deaths;
+        // Restore full vitals on clean Olympiad exit (matching C4 EscapeOlympiad).
+        bot.hp = bot.max_hp;
+        bot.mp = bot.max_mp;
+        bot.needs_geo_snap = false;
+        super::living_world::reset_bot_resolve_window(bot, epoch_now);
+        max_cp
+    };
+    let _ = sync_visible_bots(world_data, store, state, epoch_now_u64, aoi_radius, outbound);
+    if state.sim.living.bot_visibility.is_tracked(bot_id) {
+        state
+            .sim
+            .living
+            .bot_visibility
+            .set_tracked_cp(bot_id, max_cp, max_cp);
+    }
+    (true, true)
+}
+
+/// Pairs a lone queued human against an eligible Noblesse bot when
+/// `bot_population.enabled` is true and no multi-human pool exists.
+///
+/// Strictly preserves H-vs-H priority: never touches `non_classed_queue` when
+/// `>= 2` humans are queued, and never touches any `classed_queue` class ID
+/// with `>= 2` queued humans. Also respects `config.olympiad.min_participants`
+/// by checking `olympiad_queue_can_start(1 + pool_eligible_count, false, min_p)`.
+pub(in crate::game_server) fn try_pair_solo_humans_with_bots(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    now_ms: u64,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !state.sim.config.bot_population.enabled || !olympiad::is_window_open(state) {
+        return;
+    }
+    // Check if any pool actually has a lone waiting human before locking SQLite.
+    let lone_nc = (state.sim.olympiad.non_classed_queue.len() == 1)
+        .then(|| state.sim.olympiad.non_classed_queue[0]);
+    let mut class_counts: BTreeMap<i32, Vec<i64>> = BTreeMap::new();
+    for &(cid, class_id) in &state.sim.olympiad.classed_queue {
+        class_counts.entry(class_id).or_default().push(cid);
+    }
+    let lone_classed: Vec<(i64, i32)> = class_counts
+        .into_iter()
+        .filter_map(|(class_id, ids)| (ids.len() == 1).then_some((ids[0], class_id)))
+        .collect();
+    if lone_nc.is_none() && lone_classed.is_empty() {
+        return;
+    }
+    let Some(nobles_map) = load_nobles_map(store) else {
+        return;
+    };
+    let min_p = state.sim.config.olympiad.min_participants.max(2);
+
+    // Non-classed solo human fallback.
+    if let Some(human_id) = lone_nc {
+        let active_nc = state
+            .sim
+            .olympiad
+            .matches
+            .iter()
+            .filter(|m| m.fight_type == "non_classed")
+            .count();
+        if active_nc < OLYMPIAD_NON_CLASSED_PRIORITY_CAP
+            && state.char_to_conn.contains_key(&human_id)
+            && !olympiad::is_assigned_to_olympiad_match(state, human_id)
+            && !olympiad::is_spectating(state, human_id)
+        {
+            if let Some(stadium_idx) = olympiad::first_free_stadium(&state.sim.olympiad.matches) {
+                let human_pts = nobles_map.get(&human_id).map_or(0, |r| r.olympiad_points);
+                let busy_cold =
+                    active_match_participants(&state.sim.living.cold_olympiad.active_matches);
+                let busy_hvb = active_hvb_bot_ids(state);
+                let mut candidates: Vec<(i64, i64, i64, (i32, i32, i32, i32))> = state
+                    .sim
+                    .living
+                    .bots
+                    .iter()
+                    .filter_map(|bot| {
+                        if !is_hvb_bot_base_eligible(state, bot, &busy_cold, &busy_hvb) {
+                            return None;
+                        }
+                        let row = nobles_map.get(&bot.id)?;
+                        let class_id = i32::try_from(bot.class_id).ok()?;
+                        if !olympiad::is_entry_row_eligible(state, bot.id, bot.level, class_id, row)
+                        {
+                            return None;
+                        }
+                        Some((
+                            row.competitions_done,
+                            (row.olympiad_points - human_pts).abs(),
+                            bot.id,
+                            (bot.loc_x, bot.loc_y, bot.loc_z, 0),
+                        ))
+                    })
+                    .collect();
+                if olympiad_queue_can_start(1 + candidates.len(), false, min_p) {
+                    candidates.sort_by_key(|c| (c.0, c.1, c.2));
+                    if let Some(&(_, _, bot_id, bot_ret)) = candidates.first() {
+                        state
+                            .sim
+                            .olympiad
+                            .non_classed_queue
+                            .retain(|&id| id != human_id);
+                        olympiad::reconcile_queue_flags(&mut state.sim.olympiad);
+                        if olympiad::start_hvb_match(
+                            world_data,
+                            store,
+                            state,
+                            "non_classed",
+                            human_id,
+                            bot_id,
+                            bot_ret,
+                            stadium_idx,
+                            now_ms,
+                            aoi_radius,
+                            show_monster_level,
+                            outbound,
+                        )
+                        .is_none()
+                        {
+                            state.sim.olympiad.non_classed_queue.push(human_id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Classed solo human fallback (strictly matching class ID).
+    for (human_id, human_class_id) in lone_classed {
+        let active_c = state
+            .sim
+            .olympiad
+            .matches
+            .iter()
+            .filter(|m| m.fight_type == "classed")
+            .count();
+        if active_c >= OLYMPIAD_CLASSED_PRIORITY_CAP {
+            break;
+        }
+        if !state.char_to_conn.contains_key(&human_id)
+            || olympiad::is_assigned_to_olympiad_match(state, human_id)
+            || olympiad::is_spectating(state, human_id)
+        {
+            continue;
+        }
+        let Some(stadium_idx) = olympiad::first_free_stadium(&state.sim.olympiad.matches) else {
+            break;
+        };
+        let human_pts = nobles_map.get(&human_id).map_or(0, |r| r.olympiad_points);
+        let busy_cold = active_match_participants(&state.sim.living.cold_olympiad.active_matches);
+        let busy_hvb = active_hvb_bot_ids(state);
+        let mut candidates: Vec<(i64, i64, i64, (i32, i32, i32, i32))> = state
+            .sim
+            .living
+            .bots
+            .iter()
+            .filter_map(|bot| {
+                if !is_hvb_bot_base_eligible(state, bot, &busy_cold, &busy_hvb) {
+                    return None;
+                }
+                let class_id = i32::try_from(bot.class_id).ok()?;
+                if class_id != human_class_id {
+                    return None;
+                }
+                let row = nobles_map.get(&bot.id)?;
+                if !olympiad::is_entry_row_eligible(state, bot.id, bot.level, class_id, row) {
+                    return None;
+                }
+                Some((
+                    row.competitions_done,
+                    (row.olympiad_points - human_pts).abs(),
+                    bot.id,
+                    (bot.loc_x, bot.loc_y, bot.loc_z, 0),
+                ))
+            })
+            .collect();
+        if !olympiad_queue_can_start(1 + candidates.len(), false, min_p) {
+            continue;
+        }
+        candidates.sort_by_key(|c| (c.0, c.1, c.2));
+        if let Some(&(_, _, bot_id, bot_ret)) = candidates.first() {
+            state
+                .sim
+                .olympiad
+                .classed_queue
+                .retain(|&(id, _)| id != human_id);
+            olympiad::reconcile_queue_flags(&mut state.sim.olympiad);
+            if olympiad::start_hvb_match(
+                world_data,
+                store,
+                state,
+                "classed",
+                human_id,
+                bot_id,
+                bot_ret,
+                stadium_idx,
+                now_ms,
+                aoi_radius,
+                show_monster_level,
+                outbound,
+            )
+            .is_none()
+            {
+                state
+                    .sim
+                    .olympiad
+                    .classed_queue
+                    .push((human_id, human_class_id));
+            }
+        }
+    }
+}
+
+/// Drives active human-vs-bot Olympiad matches: tracks real bot HP/CP damage
+/// attribution, handles bot takeover / disappear / death forfeits, moves the
+/// bot honestly using its real `run_speed`, and executes real melee/magic PvP
+/// combat via `l2-hot-combat-core` formulas (yielding swings to
+/// `bot_visibility` retaliation whenever active to avoid double-attacks).
+#[allow(clippy::too_many_arguments)]
+pub(in crate::game_server) fn tick_human_vs_bot_matches(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    now_ms: u64,
+    aoi_radius: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if state.sim.living.cold_olympiad.hvb_matches.is_empty() {
+        return;
+    }
+    let mut match_ids: Vec<u64> = state
+        .sim
+        .living
+        .cold_olympiad
+        .hvb_matches
+        .keys()
+        .copied()
+        .collect();
+    match_ids.sort_unstable();
+    let wall_now = state.wall_clock.now_ms();
+
+    for match_id in match_ids {
+        let Some(m_idx) = state
+            .sim
+            .olympiad
+            .matches
+            .iter()
+            .position(|m| m.id == match_id)
+        else {
+            state.sim.living.cold_olympiad.hvb_matches.remove(&match_id);
+            continue;
+        };
+        let (human_id, bot_id, phase) = {
+            let m = &state.sim.olympiad.matches[m_idx];
+            (m.char_a_id, m.char_b_id, m.phase)
+        };
+        // Safety forfeit if the bot account logged in as a human or vanished.
+        let bot_exists = state.sim.living.by_id.contains_key(&bot_id);
+        let bot_logged_in = state.char_to_conn.contains_key(&bot_id);
+        if !bot_exists || bot_logged_in {
+            if let Some(m) = state
+                .sim
+                .olympiad
+                .matches
+                .iter_mut()
+                .find(|m| m.id == match_id)
+            {
+                if m.disconnected_char_id.is_none() {
+                    m.disconnected_char_id = Some(bot_id);
+                }
+            }
+            continue;
+        }
+        // Human disconnect forfeits cleanly to the bot.
+        let human_conn = match state.char_to_conn.get(&human_id).copied() {
+            Some(c) => c,
+            None => {
+                if let Some(m) = state
+                    .sim
+                    .olympiad
+                    .matches
+                    .iter_mut()
+                    .find(|m| m.id == match_id)
+                {
+                    if m.disconnected_char_id.is_none() {
+                        m.disconnected_char_id = Some(human_id);
+                    }
+                }
+                continue;
+            }
+        };
+        // If the bot died during PreNotice before entering the stadium, forfeit cleanly.
+        if phase == OlympiadMatchPhase::PreNotice {
+            let bot_dead = state
+                .sim
+                .living
+                .by_id
+                .get(&bot_id)
+                .and_then(|&i| state.sim.living.bots.get(i))
+                .is_some_and(|b| b.dead);
+            if bot_dead {
+                if let Some(m) = state
+                    .sim
+                    .olympiad
+                    .matches
+                    .iter_mut()
+                    .find(|m| m.id == match_id)
+                {
+                    if m.disconnected_char_id.is_none() {
+                        m.disconnected_char_id = Some(bot_id);
+                    }
+                }
+            }
+            continue;
+        }
+        // Keep the bot pinned to Olympiad activity so living-world rallies never steal it.
+        if let Some(&b_idx) = state.sim.living.by_id.get(&bot_id) {
+            let bot = &mut state.sim.living.bots[b_idx];
+            if bot.activity != "olympiad" {
+                bot.activity = "olympiad".to_string();
+                bot.route.clear();
+            }
+            if bot.phase != "hot" {
+                bot.phase = "hot".to_string();
+            }
+        }
+        if phase == OlympiadMatchPhase::Prep {
+            if let Some(hvb) = state.sim.living.cold_olympiad.hvb_matches.get_mut(&match_id) {
+                hvb.last_move_step_ms = now_ms;
+                hvb.next_action_ms = now_ms;
+                hvb.pending_skill = None;
+            }
+            continue;
+        }
+
+        // Fighting phase: resolve real HP/CP loss attribution and death checks.
+        let (Ok(bot_u32), Ok(human_u32)) = (u32::try_from(bot_id), u32::try_from(human_id)) else {
+            continue;
+        };
+        if !state.sim.living.bot_visibility.is_tracked(bot_id) {
+            let epoch_now_u64 = state.epoch_now_ms().max(0) as u64;
+            let _ = sync_visible_bots(world_data, store, state, epoch_now_u64, aoi_radius, outbound);
+        }
+        let Some(bot_snap) = state.hot_world.get_entity(bot_u32) else {
+            continue;
+        };
+        let Some(human_snap) = state.hot_world.get_entity(human_u32) else {
+            continue;
+        };
+        let cur_bot_hp = f64::from(bot_snap.hp).max(0.0);
+        let cur_bot_cp = state
+            .sim
+            .living
+            .bot_visibility
+            .tracked_cp(bot_id)
+            .map(|(cp, _)| cp.max(0.0))
+            .unwrap_or_else(|| f64::from(bot_snap.cp).max(0.0));
+        let (lost_dmg, prev_move_ms, next_action_ms, skill_ready_at_ms, pending_skill) = {
+            let Some(hvb) = state.sim.living.cold_olympiad.hvb_matches.get_mut(&match_id) else {
+                continue;
+            };
+            let lost = (hvb.last_bot_hp - cur_bot_hp).max(0.0)
+                + (hvb.last_bot_cp - cur_bot_cp).max(0.0);
+            hvb.last_bot_hp = cur_bot_hp;
+            hvb.last_bot_cp = cur_bot_cp;
+            let prev_move = hvb.last_move_step_ms;
+            hvb.last_move_step_ms = now_ms;
+            (
+                lost,
+                prev_move,
+                hvb.next_action_ms,
+                hvb.skill_ready_at_ms,
+                hvb.pending_skill.clone(),
+            )
+        };
+        if lost_dmg >= 0.5 {
+            if let Some(m) = state
+                .sim
+                .olympiad
+                .matches
+                .iter_mut()
+                .find(|m| m.id == match_id)
+            {
+                m.damage_a += lost_dmg;
+                m.hud_dirty = true;
+            }
+        }
+        let bot_dead = state
+            .sim
+            .living
+            .by_id
+            .get(&bot_id)
+            .and_then(|&i| state.sim.living.bots.get(i))
+            .is_some_and(|b| b.dead)
+            || (bot_snap.flags & FLAG_ALIVE) == 0
+            || cur_bot_hp <= 0.0;
+        if bot_dead {
+            if let Some(m) = state
+                .sim
+                .olympiad
+                .matches
+                .iter_mut()
+                .find(|m| m.id == match_id)
+            {
+                if m.defeated_char_id.is_none() {
+                    m.defeated_char_id = Some(bot_id);
+                }
+            }
+            continue;
+        }
+        let human_dead = (human_snap.flags & FLAG_ALIVE) == 0 || human_snap.hp <= 0.0;
+        if human_dead {
+            if let Some(m) = state
+                .sim
+                .olympiad
+                .matches
+                .iter_mut()
+                .find(|m| m.id == match_id)
+            {
+                if m.defeated_char_id.is_none() {
+                    m.defeated_char_id = Some(human_id);
+                }
+            }
+            continue;
+        }
+
+        let Some(cached) = state.sim.living.bot_visibility.view_pve_snapshot(bot_id) else {
+            continue;
+        };
+        let Some(dmg_mods) = state
+            .sim
+            .living
+            .bot_visibility
+            .view_damage_modifiers(bot_id)
+            .copied()
+        else {
+            continue;
+        };
+        let Some(human_info) = state.sessions.get(&human_conn).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let a = s.actor.as_ref()?;
+            Some((
+                a.head,
+                a.radius,
+                a.level,
+                a.combat.p_def,
+                a.combat.evasion,
+                a.combat.shield_p_def,
+                a.combat.shield_rate,
+                a.combat.shield_def_angle,
+                a.combat.dex,
+                a.combat.m_def,
+                f64::from(human_snap.max_hp),
+            ))
+        }) else {
+            continue;
+        };
+        let (
+            human_head,
+            human_radius,
+            human_level,
+            human_p_def,
+            human_evasion,
+            human_shield_p_def,
+            human_shield_rate,
+            human_shield_def_angle,
+            human_dex,
+            human_m_def,
+            human_max_hp,
+        ) = human_info;
+
+        let bx = f64::from(bot_snap.x);
+        let by = f64::from(bot_snap.y);
+        let bz = f64::from(bot_snap.z);
+        let hx = f64::from(human_snap.x);
+        let hy = f64::from(human_snap.y);
+        let hz = f64::from(human_snap.z);
+        let dist = distance_2d(bx, by, hx, hy);
+        let head = compute_l2_heading(hx - bx, hy - by, 0);
+        state.sim.living.bot_visibility.set_tracked_head(bot_id, head);
+
+        let usable_magic = cached.skill.filter(|s| {
+            s.magic && f64::from(bot_snap.mp) >= s.mp_cost && now_ms >= skill_ready_at_ms
+        });
+        let engage_range = if let Some(skill) = usable_magic {
+            skill.range.max(150.0).min(900.0)
+        } else if cached.weapon_kind.is_bow() {
+            cached.attack_range.max(150.0)
+        } else {
+            (cached.radius + human_radius + cached.attack_range.max(40.0)).max(40.0)
+        };
+        let in_engage_range = if usable_magic.is_some() || cached.weapon_kind.is_bow() {
+            dist <= engage_range + 1.0
+        } else {
+            is_within_range(
+                bx,
+                by,
+                cached.radius,
+                hx,
+                hy,
+                human_radius,
+                cached.attack_range,
+            )
+        };
+
+        // Approach honestly at the bot's real run speed whenever out of range.
+        if !in_engage_range && dist > 1.0 {
+            let dt_sec = (now_ms.saturating_sub(prev_move_ms) as f64 / 1000.0).clamp(0.0, 1.0);
+            let max_step = f64::from(cached.run_speed.max(80)) * dt_sec;
+            let stop_dist = (engage_range * 0.90).max(24.0).min(engage_range);
+            let need = (dist - stop_dist).max(0.0);
+            let step = max_step.min(need);
+            if step > 0.5 {
+                let nx = bx + (hx - bx) * (step / dist);
+                let ny = by + (hy - by) * (step / dist);
+                let nz = bz + (hz - bz) * (step / dist);
+                let (nxi, nyi, nzi) = (f64_to_i32(nx), f64_to_i32(ny), f64_to_i32(nz));
+                let epoch_now = state.epoch_now_ms();
+                if let Some(&b_idx) = state.sim.living.by_id.get(&bot_id) {
+                    let bot = &mut state.sim.living.bots[b_idx];
+                    bot.loc_x = nxi;
+                    bot.loc_y = nyi;
+                    bot.loc_z = nzi;
+                    bot.target_x = nxi;
+                    bot.target_y = nyi;
+                    bot.target_z = nzi;
+                    bot.move_from = (nxi, nyi, nzi);
+                    bot.move_started_ms = epoch_now;
+                    bot.move_ends_ms = epoch_now;
+                }
+                let _ = state
+                    .hot_world
+                    .set_position(bot_u32, nx as f32, ny as f32, nz as f32);
+                state.aoi_grid.upsert(bot_u32, nx, ny);
+                state.sim.living.bot_visibility.set_tracked_pos_and_target(
+                    bot_id,
+                    (nxi, nyi, nzi),
+                    Some((nxi, nyi, nzi)),
+                    head,
+                );
+                let move_pkt = encode_move_to_location(
+                    bot_id as i32,
+                    nxi,
+                    nyi,
+                    nzi,
+                    f64_to_i32(bx),
+                    f64_to_i32(by),
+                    f64_to_i32(bz),
+                );
+                broadcast_bot_packet_in_state(state, bot_id, &move_pkt, outbound);
+            }
+            if step >= need && need > 0.0 {
+                let stop_pkt = encode_stop_move(
+                    bot_id as i32,
+                    f64_to_i32(bx + (hx - bx) * (step / dist)),
+                    f64_to_i32(by + (hy - by) * (step / dist)),
+                    f64_to_i32(bz + (hz - bz) * (step / dist)),
+                    head,
+                );
+                broadcast_bot_packet_in_state(state, bot_id, &stop_pkt, outbound);
+            }
+        }
+
+        // Yield attacks/casts when `bot_visibility` retaliation is already driving
+        // this bot against the human so the bot never double-swings.
+        if state.sim.living.bot_visibility.is_retaliating(bot_id) {
+            if let Some(hvb) = state.sim.living.cold_olympiad.hvb_matches.get_mut(&match_id) {
+                hvb.pending_skill = None;
+            }
+            continue;
+        }
+
+        // Resolve any in-flight magic spell cast whose hit time elapsed.
+        if let Some(pending) = pending_skill {
+            if now_ms < pending.land_at_ms {
+                continue;
+            }
+            if let Some(hvb) = state.sim.living.cold_olympiad.hvb_matches.get_mut(&match_id) {
+                hvb.pending_skill = None;
+            }
+            if pending.target_char_id != human_id {
+                continue;
+            }
+            let Some(target_terms) = target_hit_terms(state, pending.target_id, wall_now) else {
+                continue;
+            };
+            let modifier = combined_damage_modifier(
+                true,
+                true,
+                pending.trait_kind,
+                cached.weapon_kind,
+                true,
+                PvpDamageKind::Magic,
+                &dmg_mods,
+                &target_terms,
+            );
+            let m_crit_rate = magic_critical_rate(
+                cached.m_crit_rate_mul,
+                cached.m_crit_rate_add,
+                cached.wit,
+                cached.weapon_kind.is_armed(),
+            );
+            let outcome = resolve_magic_skill_hit(
+                &MagicSkillAttacker {
+                    level: cached.level,
+                    m_atk: cached.m_atk,
+                    m_crit_rate,
+                    spiritshot: false,
+                    blessed_spiritshot: false,
+                },
+                &MagicSkillDefender {
+                    level: pending.target_level,
+                    m_def: pending.target_m_def,
+                },
+                pending.power,
+                pending.magic_level,
+                pending.level_depend,
+                pending.rolls_magic,
+                modifier,
+                &mut state.npc_world.rng,
+            );
+            let launched_pkt = encode_magic_skill_launched(
+                bot_id as i32,
+                pending.skill_id as i32,
+                pending.level,
+                &[pending.target_id as i32],
+            );
+            broadcast_bot_packet_in_state(state, bot_id, &launched_pkt, outbound);
+            if outcome.damage > 0 {
+                apply_damage_with_stats_flags(
+                    world_data,
+                    store,
+                    state,
+                    bot_u32,
+                    pending.target_id,
+                    outcome.damage,
+                    wall_now,
+                    outcome.critical,
+                    true,
+                    outbound,
+                );
+            }
+            continue;
+        }
+
+        if now_ms < next_action_ms || !in_engage_range {
+            continue;
+        }
+
+        // Start a real magic cast when the bot has an offensive spell ready and enough MP.
+        if let Some(skill) = usable_magic {
+            let speed = f64::from(cached.cast_spd);
+            let hit_time = calc_skill_hit_time(
+                skill.base_hit_time,
+                speed,
+                true,
+                false,
+                skill.static_hit_time,
+            );
+            let reuse_ms =
+                calc_skill_reuse_ms(skill.base_reuse, speed, skill.static_reuse, 1.0, 1.0);
+            let started_pkt = encode_skill_started(
+                bot_id as i32,
+                human_id as i32,
+                skill.skill_id as i32,
+                skill.level,
+                js_num_to_wire_i32(hit_time),
+                reuse_ms.min(i32::MAX as u64) as i32,
+                f64_to_i32(bx),
+                f64_to_i32(by),
+                f64_to_i32(bz),
+            );
+            broadcast_bot_packet_in_state(state, bot_id, &started_pkt, outbound);
+            let new_mp = (f64::from(bot_snap.mp) - skill.mp_cost).max(0.0);
+            if let Some(&b_idx) = state.sim.living.by_id.get(&bot_id) {
+                let bot = &mut state.sim.living.bots[b_idx];
+                bot.mp = new_mp.min(bot.max_mp);
+            }
+            let _ = state.hot_world.set_vitals(
+                bot_u32,
+                bot_snap.hp,
+                bot_snap.max_hp,
+                new_mp as f32,
+                bot_snap.max_mp,
+                bot_snap.cp,
+                bot_snap.max_cp,
+            );
+            let land_at_ms = now_ms.saturating_add(hit_time.round().max(0.0) as u64);
+            let ready_at_ms = now_ms.saturating_add(reuse_ms);
+            if let Some(hvb) = state.sim.living.cold_olympiad.hvb_matches.get_mut(&match_id) {
+                hvb.pending_skill = Some(BotOlympiadPendingSkill {
+                    target_id: human_u32,
+                    target_char_id: human_id,
+                    target_level: human_level,
+                    target_m_def: human_m_def,
+                    land_at_ms,
+                    skill_id: skill.skill_id,
+                    level: skill.level,
+                    trait_kind: skill.trait_kind,
+                    power: skill.power,
+                    magic_level: skill.magic_level,
+                    level_depend: skill.level_depend,
+                    rolls_magic: skill.rolls_magic,
+                });
+                hvb.skill_ready_at_ms = ready_at_ms;
+                hvb.next_action_ms = land_at_ms.max(ready_at_ms);
+            }
+            continue;
+        }
+
+        // Real melee/bow swing using the bot's actual cached stats and weapon.
+        if !is_within_range(
+            bx,
+            by,
+            cached.radius,
+            hx,
+            hy,
+            human_radius,
+            cached.attack_range,
+        ) {
+            continue;
+        }
+        let Some(target_terms) = target_hit_terms(state, human_u32, wall_now) else {
+            continue;
+        };
+        let timing = attack_times(
+            f64::from(cached.atk_spd),
+            cached.weapon_kind.is_bow(),
+            cached.reuse_delay,
+            1.0,
+        );
+        let pos_ctx = position_context(bx, by, hx, hy, human_head, is_game_night_now());
+        let facing = is_facing(hx, hy, human_head, bx, by, human_shield_def_angle);
+        let modifier = combined_damage_modifier(
+            false,
+            false,
+            DamageTrait::None,
+            cached.weapon_kind,
+            true,
+            PvpDamageKind::Melee,
+            &dmg_mods,
+            &target_terms,
+        );
+        let outcome = resolve_melee_hit(
+            &MeleeAttacker {
+                p_atk: cached.p_atk,
+                p_atk_rnd: cached.p_atk_rnd,
+                accur: cached.accur,
+                crit_rate: cached.crit_rate,
+                crit_damage_mul: cached.crit_damage_mul,
+                crit_damage_add: cached.crit_damage_add,
+                critical_anger: 0.0,
+                bow: cached.weapon_kind.is_bow(),
+                soulshot: false,
+                soulshot_grade_flag: 0,
+            },
+            &MeleeDefender {
+                p_def: human_p_def,
+                evasion: human_evasion,
+                shield_p_def: human_shield_p_def,
+                shield_rate: human_shield_rate,
+                dex: human_dex,
+                max_hp: human_max_hp,
+                reflect_pct: reflect_dam_for_entity(state, human_u32, wall_now),
+            },
+            pos_ctx,
+            bz - hz,
+            facing,
+            modifier,
+            &mut state.npc_world.rng,
+        );
+        let atk_pkt = encode_attack(
+            bot_id as i32,
+            human_id as i32,
+            outcome.damage,
+            outcome.flags,
+            f64_to_i32(bx),
+            f64_to_i32(by),
+            f64_to_i32(bz),
+            &[],
+        );
+        broadcast_bot_packet_in_state(state, bot_id, &atk_pkt, outbound);
+        if outcome.landed {
+            if outcome.damage > 0 {
+                apply_damage_with_stats_flags(
+                    world_data,
+                    store,
+                    state,
+                    bot_u32,
+                    human_u32,
+                    outcome.damage,
+                    wall_now,
+                    outcome.critical,
+                    false,
+                    outbound,
+                );
+            }
+            if outcome.reflected > 0
+                && state
+                    .hot_world
+                    .get_entity(bot_u32)
+                    .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0)
+            {
+                apply_damage_with_stats_flags(
+                    world_data,
+                    store,
+                    state,
+                    human_u32,
+                    bot_u32,
+                    outcome.reflected,
+                    wall_now,
+                    false,
+                    false,
+                    outbound,
+                );
+            }
+        }
+        let cycle_ms = timing.cycle_ms.round().max(1.0) as u64;
+        if let Some(hvb) = state.sim.living.cold_olympiad.hvb_matches.get_mut(&match_id) {
+            hvb.next_action_ms = now_ms.saturating_add(cycle_ms);
+        }
+    }
 }
 
 fn reconcile_cold_queue_flags(
@@ -575,11 +1834,15 @@ pub(super) fn tick_cold_olympiad(
         return summary;
     };
 
-    let busy_ids = active_match_participants(&state.sim.living.cold_olympiad.active_matches);
+    let busy_cold = active_match_participants(&state.sim.living.cold_olympiad.active_matches);
+    let busy_hvb = active_hvb_bot_ids(state);
     let mut eligible_ids: Vec<i64> = Vec::new();
     let mut bot_class_by_id: HashMap<i64, i32> = HashMap::new();
     for bot in &state.sim.living.bots {
-        if busy_ids.contains(&bot.id) || !is_cold_bot_olympiad_base_eligible(state, bot) {
+        if busy_cold.contains(&bot.id)
+            || busy_hvb.contains(&bot.id)
+            || !is_cold_bot_olympiad_base_eligible(state, bot)
+        {
             continue;
         }
         let Some(row) = nobles_map.get(&bot.id) else {
@@ -1909,5 +3172,557 @@ mod tests {
             settlement.new_hero_ids.contains(&b1),
             "bot leveled 75 -> 76 in memory must not be disqualified at rollover"
         );
+    }
+
+    fn grant_test_noble(
+        runtime: &GameRuntime,
+        state: &mut WorldState,
+        char_id: i64,
+        class_id: i32,
+        name: &str,
+        level: i64,
+        out: &mut Vec<OutboundCmd>,
+    ) {
+        let (elig, granted) = olympiad::grant_noblesse_for_char_if_eligible(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            char_id,
+            class_id,
+            name,
+            level,
+            true,
+            out,
+        )
+        .expect("grant noblesse");
+        assert!(elig && granted, "expected noblesse grant for {name}");
+    }
+
+    fn has_ex_opcode(outbound: &[OutboundCmd], conn_id: u64, ex_sub: u16) -> bool {
+        outbound.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(cid, frame) if *cid == conn_id && frame.len() >= 5 => {
+                frame[2] == 0xfe && u16::from_le_bytes([frame[3], frame[4]]) == ex_sub
+            }
+            _ => false,
+        })
+    }
+
+    fn ex_olympiad_user_info_oids(outbound: &[OutboundCmd], conn_id: u64) -> Vec<i32> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(cid, frame) if *cid == conn_id && frame.len() >= 10 => {
+                    if frame[2] == 0xfe && u16::from_le_bytes([frame[3], frame[4]]) == 0x0029 {
+                        // frame[5] = side (u8), frame[6..10] = object_id (i32 LE)
+                        Some(i32::from_le_bytes([frame[6], frame[7], frame[8], frame[9]]))
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn seed_test_buff(state: &mut WorldState, conn_id: u64, skill_id: u32, now_ms: u64) {
+        let eff = crate::game_server::effects::ActiveEffect {
+            key: format!("skill:{skill_id}"),
+            id: skill_id,
+            level: 1,
+            name: "Might".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Buff,
+            category: "buff".to_string(),
+            stack_family: Some("pa_up".to_string()),
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: vec![("pAtkMul".to_string(), 1.08)],
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            source_playable: false,
+            expires_at_ms: Some(now_ms.saturating_add(1_200_000)),
+            sequence: 1,
+        };
+        state
+            .sessions
+            .get_mut(&conn_id)
+            .expect("session")
+            .effects
+            .push(eff);
+    }
+
+    #[test]
+    fn hvb_prioritizes_hvh_when_two_humans_queue_in_same_pool() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_priority");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let g = (147_472, -55_232, -2_728);
+
+        // Seed 5 eligible Noblesse bots (class 88).
+        let mut bots = Vec::new();
+        for i in 0..5 {
+            let b = seed_bot(
+                &runtime,
+                &mut state,
+                &format!("bot_prio_{i}"),
+                &format!("PrioBot{i}"),
+                76,
+                88,
+                "fighter",
+                "cold",
+                (83_400 + i * 20, 148_600, -3_400),
+            );
+            grant_test_noble(&runtime, &mut state, b, 88, &format!("PrioBot{i}"), 76, &mut out);
+            bots.push(b);
+        }
+
+        // Seed 2 humans (class 88).
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_p1", "HumP1", 76, 88, g);
+        let h2 = seed_human(&runtime, &mut state, 2, "hum_p2", "HumP2", 76, 88, g);
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumP1", 76, &mut out);
+        grant_test_noble(&runtime, &mut state, h2, 88, "HumP2", 76, &mut out);
+
+        // Under default min_participants=5, 2 queued humans MUST wait for H-vs-H
+        // and MUST NOT be stolen by H-vs-B fallback despite 5 eligible bots existing.
+        assert_eq!(
+            state.sim.config.olympiad.min_participants,
+            l2_siege_core::olympiad::OLYMPIAD_MIN_PARTICIPANTS
+        );
+        state.sim.olympiad.non_classed_queue = vec![h1, h2];
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 1_000, 3200.0, true, &mut out);
+        assert!(
+            state.sim.olympiad.matches.is_empty(),
+            "2 humans under default min_participants=5 must not be paired against bots"
+        );
+        assert!(state.sim.living.cold_olympiad.hvb_matches.is_empty());
+        assert_eq!(state.sim.olympiad.non_classed_queue.len(), 2);
+
+        // With min_participants=2, H-vs-H wins in non-classed pool (no bot pulled).
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 0;
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 2_000, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+        assert_eq!(state.sim.olympiad.matches[0].char_a_id, h1);
+        assert_eq!(state.sim.olympiad.matches[0].char_b_id, h2);
+        assert!(state.sim.living.cold_olympiad.hvb_matches.is_empty());
+        assert!(bots.iter().all(|&b| !olympiad::is_assigned_to_olympiad_match(&state, b)));
+
+        // Reset matches and verify H-vs-H priority in classed pool (same class 88).
+        state.sim.olympiad.matches.clear();
+        state.sim.olympiad.classed_queue = vec![(h1, 88), (h2, 88)];
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 3_000, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+        assert_eq!(state.sim.olympiad.matches[0].fight_type, "classed");
+        assert_eq!(state.sim.olympiad.matches[0].char_a_id, h1);
+        assert_eq!(state.sim.olympiad.matches[0].char_b_id, h2);
+        assert!(state.sim.living.cold_olympiad.hvb_matches.is_empty());
+    }
+
+    #[test]
+    fn hvb_pairs_lone_human_skips_ineligible_preserves_c4_cooldowns_and_fights_honestly() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_full");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let g = (147_472, -55_232, -2_728);
+        let t0 = 100_000u64;
+
+        // Keep default C4 min_participants=5 and [20:00, 24:00) window.
+        assert_eq!(state.sim.config.olympiad.min_participants, 5);
+        assert_eq!(state.sim.config.olympiad.window_start_hour, 20);
+        assert_eq!(state.sim.config.olympiad.window_end_hour, 24);
+        state.sim.config.olympiad.pre_notice_seconds = 5;
+        state.sim.config.olympiad.prep_seconds = 10;
+        state.sim.config.olympiad.match_seconds = 180;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_solo", "HumSolo", 76, 88, g);
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumSolo", 76, &mut out);
+        let h_pts_before = runtime.store.lock().unwrap().olympiad_noble(h1).unwrap().unwrap().olympiad_points;
+
+        // Seed an active buff (must be cleansed) AND both short (<15 min) and long (>15 min)
+        // skill cooldowns (NEITHER may be reset on entry per C4 protocol 656).
+        let now_wall = state.wall_clock.now_ms();
+        seed_test_buff(&mut state, 1, 1068, now_wall);
+        {
+            let sess = state.sessions.get_mut(&1).unwrap();
+            sess.skill_reuse_until.insert(1177, t0 + 300_000); // 5 min (<15 min)
+            sess.skill_reuse_duration_ms.insert(1177, 300_000);
+            sess.skill_reuse_level.insert(1177, 1);
+            sess.skill_reuse_until.insert(1308, t0 + 1_200_000); // 20 min (>15 min)
+            sess.skill_reuse_duration_ms.insert(1308, 1_200_000);
+            sess.skill_reuse_level.insert(1308, 1);
+        }
+
+        // Ineligible bots — ALL must be skipped!
+        let b_online = seed_bot(&runtime, &mut state, "bot_on", "OnlineBot", 76, 88, "fighter", "cold", (83_000, 148_000, -3_400));
+        grant_test_noble(&runtime, &mut state, b_online, 88, "OnlineBot", 76, &mut out);
+        state.char_to_conn.insert(b_online, 999);
+
+        let b_raid = seed_bot(&runtime, &mut state, "bot_raid", "RaidBot", 76, 88, "fighter", "cold", (83_000, 148_000, -3_400));
+        grant_test_noble(&runtime, &mut state, b_raid, 88, "RaidBot", 76, &mut out);
+        let raid_idx = *state.sim.living.by_id.get(&b_raid).unwrap();
+        state.sim.living.bots[raid_idx].observing_raid = Some(29001);
+
+        let b_matched = seed_bot(&runtime, &mut state, "bot_mat", "MatchBot", 76, 88, "fighter", "cold", (83_000, 148_000, -3_400));
+        grant_test_noble(&runtime, &mut state, b_matched, 88, "MatchBot", 76, &mut out);
+        state.sim.living.cold_olympiad.active_matches.push(ColdOlympiadMatch {
+            id: 77,
+            cycle: 1,
+            fight_type: "non_classed",
+            char_a_id: b_matched,
+            char_b_id: b_matched + 9999,
+            started_epoch_ms: 1,
+            finish_at_ms: i64::MAX,
+            damage_a: 0.0,
+            damage_b: 0.0,
+        });
+
+        let b_non_noble = seed_bot(&runtime, &mut state, "bot_nn", "NoNoble", 76, 88, "fighter", "cold", (83_000, 148_000, -3_400));
+
+        let b_lv75 = seed_bot(&runtime, &mut state, "bot_75", "Lv75Bot", 75, 88, "fighter", "cold", (83_000, 148_000, -3_400));
+        grant_test_noble(&runtime, &mut state, b_lv75, 88, "Lv75Bot", 75, &mut out);
+
+        // With 0 eligible bots, lone human stays queued.
+        state.sim.olympiad.non_classed_queue.push(h1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0, 3200.0, true, &mut out);
+        assert!(state.sim.olympiad.matches.is_empty(), "ineligible bots must never be paired");
+
+        // Seed 4 eligible Noblesse Lv76+ bots (1 human + 4 eligible bots = 5 = default min_participants!).
+        let mut eligible = Vec::new();
+        for i in 0..4 {
+            let loc = (83_400 + i * 25, 148_600, -3_400);
+            let b = seed_bot(&runtime, &mut state, &format!("bot_el_{i}"), &format!("EligBot{i}"), 76, 88, "fighter", "cold", loc);
+            grant_test_noble(&runtime, &mut state, b, 88, &format!("EligBot{i}"), 76, &mut out);
+            eligible.push((b, loc));
+        }
+        // Make sure human starts at full vitals and queue triggers pairing cleanly.
+        let _ = state.hot_world.set_vitals(h1 as u32, 3000.0, 3000.0, 1200.0, 1200.0, 1200.0, 1200.0);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + 100, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+        let paired_bot = state.sim.olympiad.matches[0].char_b_id;
+        assert!(
+            eligible.iter().any(|&(id, _)| id == paired_bot),
+            "must pair with an eligible bot, got {paired_bot}"
+        );
+        assert!(!matches!(paired_bot, x if x == b_online || x == b_raid || x == b_matched || x == b_non_noble || x == b_lv75));
+        assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::PreNotice);
+        let saved_bot_loc = eligible.iter().find(|&&(id, _)| id == paired_bot).unwrap().1;
+        let b_pts_before = runtime.store.lock().unwrap().olympiad_noble(paired_bot).unwrap().unwrap().olympiad_points;
+
+        // Advance past PreNotice (5s) -> enters Prep.
+        out.clear();
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + 5_200, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::Prep);
+        assert!(state.sessions.get(&1).unwrap().effects.is_empty(), "buffs must be cleansed on entry");
+        // Verify C4 protocol 656 rule: NEITHER <15m NOR >15m skill cooldown resets on entry.
+        assert_eq!(state.sessions.get(&1).unwrap().skill_reuse_until.get(&1177), Some(&(t0 + 300_000)));
+        assert_eq!(state.sessions.get(&1).unwrap().skill_reuse_until.get(&1308), Some(&(t0 + 1_200_000)));
+        // Human receives ExOlympiadUserInfo (0xfe:0x29) and ExOlympiadSpelledInfo (0xfe:0x2a) for bot opponent.
+        assert!(ex_olympiad_user_info_oids(&out, 1).contains(&(paired_bot as i32)));
+        assert!(has_ex_opcode(&out, 1, 0x002a));
+        assert!(has_ex_opcode(&out, 1, 0x002b));
+
+        // Capture initial stadium distance during Prep; bot must not move or damage during Prep.
+        let h_pos_prep = state.hot_world.get_entity(h1 as u32).unwrap();
+        let b_pos_prep = state.hot_world.get_entity(paired_bot as u32).unwrap();
+        let initial_dist = distance_2d(f64::from(b_pos_prep.x), f64::from(b_pos_prep.y), f64::from(h_pos_prep.x), f64::from(h_pos_prep.y));
+        assert!(initial_dist > 500.0, "expected separated stadium spawns, got {initial_dist}");
+        let h_total_prep = f64::from(h_pos_prep.hp) + f64::from(h_pos_prep.cp);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + 8_000, 3200.0, true, &mut out);
+        let b_still = state.hot_world.get_entity(paired_bot as u32).unwrap();
+        assert_eq!((b_still.x as i32, b_still.y as i32), (b_pos_prep.x as i32, b_pos_prep.y as i32));
+        let h_still = state.hot_world.get_entity(h1 as u32).unwrap();
+        assert_eq!(f64::from(h_still.hp) + f64::from(h_still.cp), h_total_prep);
+
+        // Advance past Prep (5s + 10s = 15s) -> enters Fighting.
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + 15_200, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::Fighting);
+
+        // Step Fighting ticks: bot must move steadily closer (real run speed, no teleport)
+        // and then deal real HP/CP damage to the human over real swings.
+        let mut saw_closer_intermediate = false;
+        let mut bot_dealt_dmg = false;
+        let mut tick_ms = t0 + 15_200;
+        for _ in 0..25 {
+            tick_ms += 1_000;
+            olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, tick_ms, 3200.0, true, &mut out);
+            let hs = state.hot_world.get_entity(h1 as u32).unwrap();
+            let bs = state.hot_world.get_entity(paired_bot as u32).unwrap();
+            let d = distance_2d(f64::from(bs.x), f64::from(bs.y), f64::from(hs.x), f64::from(hs.y));
+            if d < initial_dist - 20.0 && d > 100.0 {
+                saw_closer_intermediate = true;
+            }
+            if state.sim.olympiad.matches.first().is_some_and(|m| m.damage_b > 0.0) {
+                bot_dealt_dmg = true;
+                assert!(f64::from(hs.hp) + f64::from(hs.cp) < h_total_prep);
+                break;
+            }
+        }
+        assert!(saw_closer_intermediate, "bot must walk across stadium progressively, not teleport");
+        assert!(bot_dealt_dmg, "bot must deal real HP/CP damage during Fighting phase");
+
+        // Human deals real partial damage to bot through combat::apply_damage_with_stats.
+        let b_hp_before = f64::from(state.hot_world.get_entity(paired_bot as u32).unwrap().hp);
+        let b_cp_before = state.sim.living.bot_visibility.tracked_cp(paired_bot).unwrap().0;
+        crate::game_server::combat::apply_damage_with_stats(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            h1 as u32,
+            paired_bot as u32,
+            200,
+            now_wall,
+            &mut out,
+        );
+        tick_ms += 500;
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, tick_ms, 3200.0, true, &mut out);
+        assert!(
+            state.sim.olympiad.matches[0].damage_a >= 199.0,
+            "human damage onto bot must be attributed to damage_a (got {})",
+            state.sim.olympiad.matches[0].damage_a
+        );
+        let b_hp_after = f64::from(state.hot_world.get_entity(paired_bot as u32).unwrap().hp);
+        let b_cp_after = state.sim.living.bot_visibility.tracked_cp(paired_bot).unwrap().0;
+        assert!(b_hp_after + b_cp_after < b_hp_before + b_cp_before);
+
+        // Deal lethal hit to bot through real combat path; verify atomic settlement & restore.
+        let remaining_ehp = (b_hp_after + b_cp_after).ceil() as i32 + 50;
+        crate::game_server::combat::apply_damage_with_stats(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            h1 as u32,
+            paired_bot as u32,
+            remaining_ehp,
+            now_wall,
+            &mut out,
+        );
+        out.clear();
+        tick_ms += 100;
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, tick_ms, 3200.0, true, &mut out);
+
+        assert!(state.sim.olympiad.matches.is_empty());
+        assert!(state.sim.living.cold_olympiad.hvb_matches.is_empty());
+        assert!(has_ex_opcode(&out, 1, 0x002c), "expected ExOlympiadMatchEnd");
+        assert!(has_ex_opcode(&out, 1, 0x002b), "expected ExOlympiadMode(0)");
+        let (delta, exp_w, exp_l) = olympiad_point_transfer(h_pts_before, b_pts_before, state.sim.olympiad.divisor);
+        assert!(delta > 0);
+        let st = runtime.store.lock().unwrap();
+        let h_row = st.olympiad_noble(h1).unwrap().unwrap();
+        let b_row = st.olympiad_noble(paired_bot).unwrap().unwrap();
+        assert_eq!(h_row.olympiad_points, exp_w);
+        assert_eq!(b_row.olympiad_points, exp_l);
+        assert_eq!(h_row.olympiad_points + b_row.olympiad_points, h_pts_before + b_pts_before);
+        let passes: i64 = st
+            .character_by_id(h1)
+            .unwrap()
+            .items
+            .into_iter()
+            .filter(|i| i.self_id == NOBLESSE_GATE_PASS_ITEM_ID)
+            .map(|i| i.amount)
+            .sum();
+        assert_eq!(passes, OLYMPIAD_NON_CLASSED_WIN_GATE_PASSES);
+        drop(st);
+
+        // Verify both participants restored cleanly.
+        let h_final = state.hot_world.get_entity(h1 as u32).unwrap();
+        assert_eq!((h_final.x.round() as i32, h_final.y.round() as i32, h_final.z.round() as i32), g);
+        assert_eq!(h_final.hp, h_final.max_hp);
+        assert_eq!(h_final.cp, h_final.max_cp);
+        let b_final = &state.sim.living.bots[*state.sim.living.by_id.get(&paired_bot).unwrap()];
+        assert_eq!((b_final.loc_x, b_final.loc_y, b_final.loc_z), saved_bot_loc);
+        assert_eq!(b_final.activity, "hunting");
+        assert_eq!(b_final.phase, "cold");
+        assert!(!b_final.dead);
+        assert_eq!(b_final.deaths, 0);
+        assert_eq!(b_final.hp, b_final.max_hp);
+        assert!(!state.sim.living.bot_visibility.is_retaliating(paired_bot));
+    }
+
+    #[test]
+    fn hvb_classed_pool_skips_wrong_class_and_matches_same_class() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_classed");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let g = (147_472, -55_232, -2_728);
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 0;
+        state.sim.config.olympiad.prep_seconds = 0;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_cls", "HumCls", 76, 88, g);
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumCls", 76, &mut out);
+        let wrong_cls = seed_bot(&runtime, &mut state, "bot_wc", "WrongCls", 76, 90, "fighter", "cold", (83_000, 148_000, -3_400));
+        grant_test_noble(&runtime, &mut state, wrong_cls, 90, "WrongCls", 76, &mut out);
+
+        state.sim.olympiad.classed_queue.push((h1, 88));
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, true, &mut out);
+        assert!(state.sim.olympiad.matches.is_empty(), "classed pool must reject wrong-class bot");
+
+        let right_cls = seed_bot(&runtime, &mut state, "bot_rc", "RightCls", 76, 88, "fighter", "cold", (83_000, 148_000, -3_400));
+        grant_test_noble(&runtime, &mut state, right_cls, 88, "RightCls", 76, &mut out);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 11_000, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+        assert_eq!(state.sim.olympiad.matches[0].fight_type, "classed");
+        assert_eq!(state.sim.olympiad.matches[0].char_b_id, right_cls);
+
+        // Human defeats bot; verify classed win awards 0 Gate Passes.
+        state.sim.olympiad.matches[0].defeated_char_id = Some(right_cls);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 12_000, 3200.0, true, &mut out);
+        let st = runtime.store.lock().unwrap();
+        let passes: i64 = st
+            .character_by_id(h1)
+            .unwrap()
+            .items
+            .into_iter()
+            .filter(|i| i.self_id == NOBLESSE_GATE_PASS_ITEM_ID)
+            .map(|i| i.amount)
+            .sum();
+        assert_eq!(passes, 0, "classed match win must award 0 Gate Passes");
+    }
+
+    #[test]
+    fn hvb_human_disconnect_awards_bot_victory_and_clears_retaliation() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_dc");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        // Place bot right next to human in Giran so post-match cleanup must clear
+        // retaliation even while both actors remain inside the same AoI radius.
+        let g = (147_472, -55_232, -2_728);
+        let bot_home = (147_520, -55_232, -2_728);
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 0;
+        state.sim.config.olympiad.prep_seconds = 0;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_dc", "HumDc", 76, 88, g);
+        let b1 = seed_bot(&runtime, &mut state, "bot_dc", "BotDc", 76, 88, "fighter", "hot", bot_home);
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumDc", 76, &mut out);
+        grant_test_noble(&runtime, &mut state, b1, 88, "BotDc", 76, &mut out);
+        let h_pts_before = runtime.store.lock().unwrap().olympiad_noble(h1).unwrap().unwrap().olympiad_points;
+        let b_pts_before = runtime.store.lock().unwrap().olympiad_noble(b1).unwrap().unwrap().olympiad_points;
+
+        state.sim.olympiad.non_classed_queue.push(h1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 20_000, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+        // Step once into Fighting.
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 20_100, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::Fighting);
+
+        // Non-lethal human hit activates bot_visibility retaliation map.
+        let now_wall = state.wall_clock.now_ms();
+        crate::game_server::combat::apply_damage_with_stats(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            h1 as u32,
+            b1 as u32,
+            50,
+            now_wall,
+            &mut out,
+        );
+        assert!(state.sim.living.bot_visibility.is_retaliating(b1));
+
+        // Disconnect human and settle.
+        olympiad::on_session_removed(&mut state, 1);
+        state.char_to_conn.remove(&h1);
+        state.sessions.remove(&1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 20_500, 3200.0, true, &mut out);
+
+        assert!(state.sim.olympiad.matches.is_empty());
+        assert!(state.sim.living.cold_olympiad.hvb_matches.is_empty());
+        assert!(!state.sim.living.bot_visibility.is_retaliating(b1), "retaliation must be cleared after exit even inside AoI");
+        let (delta, exp_w, exp_l) = olympiad_point_transfer(b_pts_before, h_pts_before, state.sim.olympiad.divisor);
+        assert!(delta > 0);
+        let st = runtime.store.lock().unwrap();
+        let b_row = st.olympiad_noble(b1).unwrap().unwrap();
+        let h_row = st.olympiad_noble(h1).unwrap().unwrap();
+        assert_eq!(b_row.olympiad_points, exp_w);
+        assert_eq!(h_row.olympiad_points, exp_l);
+        assert_eq!(b_row.competitions_won, 1);
+        assert_eq!(h_row.competitions_lost, 1);
+        let b_passes: i64 = st
+            .character_by_id(b1)
+            .unwrap()
+            .items
+            .into_iter()
+            .filter(|i| i.self_id == NOBLESSE_GATE_PASS_ITEM_ID)
+            .map(|i| i.amount)
+            .sum();
+        assert_eq!(b_passes, OLYMPIAD_NON_CLASSED_WIN_GATE_PASSES);
+        drop(st);
+
+        let b_final = &state.sim.living.bots[*state.sim.living.by_id.get(&b1).unwrap()];
+        assert_eq!((b_final.loc_x, b_final.loc_y, b_final.loc_z), bot_home);
+        assert_eq!(b_final.activity, "hunting");
+        assert!(!b_final.dead);
+    }
+
+    #[test]
+    fn hvb_timeout_draw_and_bot_relogin_forfeit_clean_up() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_draw_takeover");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let g = (147_472, -55_232, -2_728);
+        let b_home = (83_400, 148_600, -3_400);
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 0;
+        state.sim.config.olympiad.prep_seconds = 10;
+        state.sim.config.olympiad.match_seconds = 10;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_dt", "HumDt", 76, 88, g);
+        let b1 = seed_bot(&runtime, &mut state, "bot_dt", "BotDt", 76, 88, "fighter", "cold", b_home);
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumDt", 76, &mut out);
+        grant_test_noble(&runtime, &mut state, b1, 88, "BotDt", 76, &mut out);
+        let h_pts_0 = runtime.store.lock().unwrap().olympiad_noble(h1).unwrap().unwrap().olympiad_points;
+        let b_pts_0 = runtime.store.lock().unwrap().olympiad_noble(b1).unwrap().unwrap().olympiad_points;
+
+        // (a) Equal damage (0 vs 0) timeout -> draw with 0 point transfer & 0 Gate Passes.
+        state.sim.olympiad.non_classed_queue.push(h1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 50_000, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 70_000, 3200.0, true, &mut out);
+        assert!(state.sim.olympiad.matches.is_empty());
+        assert!(state.sim.living.cold_olympiad.hvb_matches.is_empty());
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(st.olympiad_noble(h1).unwrap().unwrap().olympiad_points, h_pts_0);
+            assert_eq!(st.olympiad_noble(b1).unwrap().unwrap().olympiad_points, b_pts_0);
+            let passes: i64 = st
+                .character_by_id(h1)
+                .unwrap()
+                .items
+                .into_iter()
+                .filter(|i| i.self_id == NOBLESSE_GATE_PASS_ITEM_ID)
+                .map(|i| i.amount)
+                .sum();
+            assert_eq!(passes, 0);
+        }
+        let b_after_draw = &state.sim.living.bots[*state.sim.living.by_id.get(&b1).unwrap()];
+        assert_eq!((b_after_draw.loc_x, b_after_draw.loc_y, b_after_draw.loc_z), b_home);
+        assert_eq!(b_after_draw.activity, "hunting");
+
+        // (b) Bot account logs into char_to_conn mid-match -> forfeit to human without
+        // overwriting the newly logged-in player's hot_world position.
+        state.sim.olympiad.non_classed_queue.push(h1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 80_000, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+        let takeover_pos = (100_000.0f32, 100_000.0f32, -3_000.0f32);
+        let _ = state.hot_world.set_position(b1 as u32, takeover_pos.0, takeover_pos.1, takeover_pos.2);
+        state.char_to_conn.insert(b1, 2);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 81_000, 3200.0, true, &mut out);
+        assert!(state.sim.olympiad.matches.is_empty());
+        assert!(state.sim.living.cold_olympiad.hvb_matches.is_empty());
+        let after_pos = state.hot_world.get_entity(b1 as u32).unwrap();
+        assert_eq!(
+            (after_pos.x, after_pos.y, after_pos.z),
+            takeover_pos,
+            "restore_hvb_bot_after_match must never overwrite a live player session position"
+        );
+        let st = runtime.store.lock().unwrap();
+        assert!(st.olympiad_noble(h1).unwrap().unwrap().olympiad_points > h_pts_0);
+        assert!(st.olympiad_noble(b1).unwrap().unwrap().olympiad_points < b_pts_0);
     }
 }
