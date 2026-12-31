@@ -16,17 +16,19 @@
 //!    (`8584`) and Warehouse Keeper Lietta (`8267`), and repeat loop until a Tateossian
 //!    70% recipe (`6847`/`6849`/`6851`) is earned live.
 //! 3. `Q619` (Relics of the Old Empire): Lv73 negative control, `8538.html` header check,
-//!    accept at `8538`, real live melee kill of spawned Imperial Tomb `1432` dropping
-//!    Broken Relic Part (`7254`), `< 1000` turn-in refusal, and `1000 -> S-weapon 60%`
-//!    turn-in wire check (remaining bulk stack topped up via `.admin` after proving real drop).
+//!    accept at `8538`, real live kill of spawned Imperial Tomb `1432` (Strong Type 6x HP;
+//!    `RelicHero` melee + persistent 8-archer party) dropping Broken Relic Part (`7254`),
+//!    `< 1000` turn-in refusal, and `1000 -> S-weapon 60%` turn-in wire check (remaining bulk
+//!    stack topped up via `.admin` after proving real drop).
 //! 4. `Q620` (Four Goblets): Lv73 negative control, `8453.html` header check, accept at
-//!    `8453`, `8454` Ghost of Wigoth escort + `8454-quest` menu coexistence, real live melee
-//!    kill of spawned Sepulcher mob `12976` dropping Sealed Box (`7255`), live `open_box`
-//!    at `8454` (verifying HTML outcome and exact inventory delta), live TCP kills of all
-//!    four Shadow of Halisha bosses (`10339`, `10342`, `10346`, `10349`) by an unseeded
-//!    Lv78 Sagittarius bow raid party dropping all four goblets (`7256..=7259`), 4-goblet turn-in at `8453`
-//!    -> Antique Brooch (`7262`) + `QuestList (0x80)` `cond = 2`, and chosen `recipe_7580`
-//!    exchange at `8454` (bulk 1,000 relic stack topped up via `.admin`).
+//!    `8453`, `8454` Ghost of Wigoth escort + `8454-quest` menu coexistence, real live kill
+//!    of spawned Sepulcher mob `12976` (Strong Type 4x HP; `RelicHero` melee + 8-archer party)
+//!    dropping Sealed Box (`7255`), live `open_box` at `8454` (verifying HTML outcome and
+//!    live TCP kills of all four Shadow of Halisha bosses (`10339`, `10342`, `10346`,
+//!    `10349`) by a fresh full-HP Lv78 Sagittarius 8-archer bow party per boss + 36
+//!    three-stage retreating assist archers dropping all four goblets (`7256..=7259`),
+//!    4-goblet turn-in at `8453` -> Antique Brooch (`7262`) + `QuestList (0x80)` `cond = 2`,
+//!    and chosen `recipe_7580` exchange at `8454` (bulk 1,000 relic stack topped up via `.admin`).
 //! 5. Every `QuestList (0x80)` packet captured during the session is strictly validated
 //!    against the NA/EN C4 656 progress IDs for `Q619..=Q622`.
 
@@ -233,8 +235,7 @@ fn open_db_ro(db_path: &Path) -> Connection {
     .expect("open SQLite read-only")
 }
 
-fn db_item_amount(db_path: &Path, char_name: &str, self_id: i32) -> i64 {
-    let conn = open_db_ro(db_path);
+fn db_item_amount(conn: &Connection, char_name: &str, self_id: i32) -> i64 {
     conn.query_row(
         "SELECT COALESCE(SUM(i.amount), 0) FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name = ?1 AND i.selfId = ?2",
         rusqlite::params![char_name, self_id],
@@ -243,10 +244,9 @@ fn db_item_amount(db_path: &Path, char_name: &str, self_id: i32) -> i64 {
     .expect("query db_item_amount")
 }
 
-fn db_item_totals_excluding(db_path: &Path, char_name: &str, excluded_self_id: i32) -> HashMap<i32, i64> {
-    let conn = open_db_ro(db_path);
+fn db_item_totals_excluding(conn: &Connection, char_name: &str, excluded_self_id: i32) -> HashMap<i32, i64> {
     let mut stmt = conn
-        .prepare(
+        .prepare_cached(
             "SELECT i.selfId, SUM(i.amount) FROM items i \
              JOIN characters c ON c.id = i.characterId \
              WHERE c.name = ?1 AND i.selfId != ?2 \
@@ -273,8 +273,7 @@ fn decode_attack_pkt(pkt: &[u8]) -> Option<(i32, i32, i32, u8)> {
     Some((attacker, target, dmg, flags))
 }
 
-fn db_item_equipped(db_path: &Path, char_name: &str, self_id: i32) -> i32 {
-    let conn = open_db_ro(db_path);
+fn db_item_equipped(conn: &Connection, char_name: &str, self_id: i32) -> i32 {
     conn.query_row(
         "SELECT COALESCE(MAX(i.equipped), 0) FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name = ?1 AND i.selfId = ?2",
         rusqlite::params![char_name, self_id],
@@ -283,8 +282,7 @@ fn db_item_equipped(db_path: &Path, char_name: &str, self_id: i32) -> i32 {
     .expect("query db_item_equipped")
 }
 
-fn db_first_item_obj_id(db_path: &Path, char_name: &str, self_id: i32) -> Option<i32> {
-    let conn = open_db_ro(db_path);
+fn db_first_item_obj_id(conn: &Connection, char_name: &str, self_id: i32) -> Option<i32> {
     conn.query_row(
         "SELECT i.id FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name = ?1 AND i.selfId = ?2 ORDER BY i.id LIMIT 1",
         rusqlite::params![char_name, self_id],
@@ -292,6 +290,23 @@ fn db_first_item_obj_id(db_path: &Path, char_name: &str, self_id: i32) -> Option
     )
     .ok()
     .map(|id| id as i32)
+}
+
+fn db_item_obj_ids_for_char(conn: &Connection, char_name: &str) -> HashMap<i32, i32> {
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT i.selfId, MIN(i.id) FROM items i \
+             JOIN characters c ON c.id = i.characterId \
+             WHERE c.name = ?1 \
+             GROUP BY i.selfId",
+        )
+        .expect("prepare db_item_obj_ids_for_char");
+    let rows = stmt
+        .query_map(rusqlite::params![char_name], |r| {
+            Ok((r.get::<_, i32>(0)?, r.get::<_, i64>(1)? as i32))
+        })
+        .expect("query db_item_obj_ids_for_char");
+    rows.map(|r| r.expect("item obj id row")).collect()
 }
 
 fn decode_user_info_actor_id(pkt: &[u8]) -> Option<i32> {
@@ -419,6 +434,8 @@ fn dist_2d(x1: i32, y1: i32, x2: i32, y2: i32) -> f64 {
 
 struct LiveClient {
     stream: TcpStream,
+    nonblocking: bool,
+    read_timeout: Option<Duration>,
     xor: C4XorCipher,
     actor_id: i32,
     char_name: String,
@@ -432,14 +449,15 @@ struct LiveClient {
 impl LiveClient {
     fn login_direct(game_port: u16, account: &str, char_name: &str, race: i32, class_id: i32) -> Self {
         let mut stream = TcpStream::connect(("127.0.0.1", game_port)).expect("connect game");
-        stream.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+        let init_timeout = Duration::from_millis(200);
+        stream.set_read_timeout(Some(init_timeout)).unwrap();
         stream.set_nodelay(true).unwrap();
 
         let mut pv = PacketWriter::new(0x00);
         pv.write_d(GAME_PROTOCOL);
         Self::write_raw_frame(&mut stream, &pv.finish(true));
 
-        let init = Self::read_raw_frame(&mut stream, IO_TIMEOUT).expect("KeyPacket (0x00)");
+        let init = Self::read_raw_frame(&mut stream, IO_TIMEOUT, false, Some(init_timeout)).0.expect("KeyPacket (0x00)");
         let mut key = [0u8; 8];
         key.copy_from_slice(&init[2..10]);
         let mut xor = C4XorCipher::new(key);
@@ -449,6 +467,8 @@ impl LiveClient {
 
         let mut client = Self {
             stream,
+            nonblocking: false,
+            read_timeout: Some(init_timeout),
             xor,
             actor_id: 0,
             char_name: char_name.to_string(),
@@ -543,7 +563,7 @@ impl LiveClient {
         client.send(&PacketWriter::new(0x03).finish(false));
         let ui = client.wait_opcode(0x04, IO_TIMEOUT).expect("UserInfo (0x04)");
         client.actor_id = decode_user_info_actor_id(&ui).expect("decode actor_id");
-        client.pump(Duration::from_millis(200));
+        client.drain_nonblocking();
         client
     }
 
@@ -552,19 +572,64 @@ impl LiveClient {
         stream.write_all(&framed).expect("write");
     }
 
-    fn read_raw_frame(stream: &mut TcpStream, timeout: Duration) -> Option<Vec<u8>> {
+    fn read_raw_frame(
+        stream: &mut TcpStream,
+        timeout: Duration,
+        mut nonblocking: bool,
+        mut read_timeout: Option<Duration>,
+    ) -> (Option<Vec<u8>>, bool, Option<Duration>) {
+        if timeout.is_zero() {
+            if !nonblocking {
+                stream.set_nonblocking(true).expect("set_nonblocking(true)");
+                nonblocking = true;
+            }
+        } else {
+            if nonblocking {
+                stream.set_nonblocking(false).expect("set_nonblocking(false)");
+                nonblocking = false;
+            }
+            let clamped = timeout.clamp(Duration::from_millis(1), Duration::from_millis(200));
+            if read_timeout != Some(clamped) {
+                stream.set_read_timeout(Some(clamped)).expect("set_read_timeout");
+                read_timeout = Some(clamped);
+            }
+        }
         let deadline = Instant::now() + timeout;
         let mut hdr = [0u8; 2];
         let mut got = 0;
         while got < 2 {
-            if Instant::now() >= deadline {
-                return None;
+            if got > 0 && nonblocking {
+                // Switch to bounded blocking mode once a frame header starts so partial reads complete.
+                stream.set_nonblocking(false).expect("set_nonblocking(false)");
+                nonblocking = false;
+                let partial_to = Duration::from_millis(50);
+                if read_timeout != Some(partial_to) {
+                    stream.set_read_timeout(Some(partial_to)).expect("set_read_timeout");
+                    read_timeout = Some(partial_to);
+                }
+            }
+            if got == 0 && !timeout.is_zero() && Instant::now() >= deadline {
+                return (None, nonblocking, read_timeout);
             }
             match stream.read(&mut hdr[got..]) {
-                Ok(0) => return None,
+                Ok(0) => return (None, nonblocking, read_timeout),
                 Ok(n) => got += n,
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                    if got == 0 && (timeout.is_zero() || Instant::now() >= deadline) {
+                        return (None, nonblocking, read_timeout);
+                    }
+                    continue;
+                }
                 Err(e) => panic!("read header: {e}"),
+            }
+        }
+        if nonblocking {
+            stream.set_nonblocking(false).expect("set_nonblocking(false)");
+            nonblocking = false;
+            let body_to = Duration::from_millis(50);
+            if read_timeout != Some(body_to) {
+                stream.set_read_timeout(Some(body_to)).expect("set_read_timeout");
+                read_timeout = Some(body_to);
             }
         }
         let len = u16::from_le_bytes(hdr) as usize;
@@ -574,16 +639,16 @@ impl LiveClient {
         let body_deadline = deadline.max(Instant::now() + Duration::from_secs(2));
         while off < body.len() {
             if Instant::now() >= body_deadline {
-                return None;
+                return (None, nonblocking, read_timeout);
             }
             match stream.read(&mut body[off..]) {
-                Ok(0) => return None,
+                Ok(0) => return (None, nonblocking, read_timeout),
                 Ok(n) => off += n,
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
                 Err(e) => panic!("read body: {e}"),
             }
         }
-        Some(body)
+        (Some(body), nonblocking, read_timeout)
     }
 
     fn send(&mut self, body: &[u8]) {
@@ -592,8 +657,7 @@ impl LiveClient {
         Self::write_raw_frame(&mut self.stream, &buf);
     }
 
-    fn read_one(&mut self, timeout: Duration) -> Option<Vec<u8>> {
-        let mut buf = Self::read_raw_frame(&mut self.stream, timeout)?;
+    fn ingest_frame(&mut self, mut buf: Vec<u8>) -> Vec<u8> {
         self.xor.decrypt_in_place(&mut buf);
         if let Some((obj, sid, x, y, z)) = decode_npc_info(&buf) {
             self.npcs.insert(obj, (sid, x, y, z));
@@ -611,7 +675,19 @@ impl LiveClient {
             self.latest_quests = rows;
         }
         self.logged.push(buf.clone());
-        Some(buf)
+        buf
+    }
+
+    fn read_one(&mut self, timeout: Duration) -> Option<Vec<u8>> {
+        let (frame, nb, rt) =
+            Self::read_raw_frame(&mut self.stream, timeout, self.nonblocking, self.read_timeout);
+        self.nonblocking = nb;
+        self.read_timeout = rt;
+        frame.map(|buf| self.ingest_frame(buf))
+    }
+
+    fn drain_nonblocking(&mut self) {
+        while self.read_one(Duration::ZERO).is_some() {}
     }
 
     fn pump(&mut self, dur: Duration) {
@@ -724,7 +800,7 @@ impl LiveClient {
         let from = self.logged.len();
         self.say_all(".admin");
         let _ = self.wait_opcode_from(from, 0x0f, IO_TIMEOUT).expect(".admin HTML");
-        let _ = self.wait_opcode_from(from, 0x25, Duration::from_millis(30));
+        self.drain_nonblocking();
     }
 
     fn admin_set_level(&mut self, level: i32) {
@@ -732,7 +808,7 @@ impl LiveClient {
         let from = self.logged.len();
         self.send_bypass(&format!("admin-set-level {level}"));
         let _ = self.wait_opcode_from(from, 0x04, IO_TIMEOUT).expect("UserInfo after set-level");
-        self.pump(Duration::from_millis(20));
+        self.drain_nonblocking();
     }
 
     fn admin_change_class(&mut self, class_id: i32) {
@@ -740,7 +816,7 @@ impl LiveClient {
         let from = self.logged.len();
         self.send_bypass(&format!("change-class {class_id}"));
         let _ = self.wait_opcode_from(from, 0x04, IO_TIMEOUT).expect("UserInfo after change-class");
-        self.pump(Duration::from_millis(20));
+        self.drain_nonblocking();
     }
 
     fn admin_full_buff(&mut self) {
@@ -748,7 +824,7 @@ impl LiveClient {
         let from = self.logged.len();
         self.send_bypass("admin-full-buff");
         let _ = self.wait_opcode_from(from, 0x04, IO_TIMEOUT).expect("UserInfo after full-buff");
-        self.pump(Duration::from_millis(20));
+        self.drain_nonblocking();
     }
 
     fn admin_give_adena(&mut self, amount: i64) {
@@ -758,10 +834,32 @@ impl LiveClient {
         let _ = self.wait_opcode_from(from, 0x1b, IO_TIMEOUT).expect("ItemsList after give-adena");
     }
 
-    fn admin_give_item_open(&mut self, self_id: i32, amount: i64) {
+    fn admin_give_items_open(&mut self, items: &[(i32, i64)]) {
         let from = self.logged.len();
-        self.send_bypass(&format!("admin-give-item {} {self_id} {amount}", self.char_name));
-        let _ = self.wait_opcode_from(from, 0x1b, IO_TIMEOUT).expect("ItemsList after give-item");
+        for &(self_id, amount) in items {
+            self.send_bypass(&format!("admin-give-item {} {self_id} {amount}", self.char_name));
+        }
+        let mut seen = 0usize;
+        let mut scan = from;
+        let deadline = Instant::now() + IO_TIMEOUT;
+        while seen < items.len() {
+            while scan < self.logged.len() {
+                if self.logged[scan].first().copied() == Some(0x1b) {
+                    seen += 1;
+                }
+                scan += 1;
+            }
+            if seen >= items.len() {
+                break;
+            }
+            let rem = deadline.saturating_duration_since(Instant::now());
+            assert!(!rem.is_zero(), "timed out waiting for {}/{} ItemsList (0x1b)", seen, items.len());
+            let _ = self.read_one(rem.min(Duration::from_millis(120)));
+        }
+    }
+
+    fn admin_give_item_open(&mut self, self_id: i32, amount: i64) {
+        self.admin_give_items_open(&[(self_id, amount)]);
     }
 
     fn admin_give_item(&mut self, self_id: i32, amount: i64) {
@@ -812,7 +910,7 @@ impl LiveClient {
         let app_from = self.logged.len();
         self.send(&PacketWriter::new(0x30).finish(false));
         let _ = self.wait_opcode_from(app_from, 0x04, IO_TIMEOUT).expect("UserInfo after Appear");
-        self.pump(Duration::from_millis(80));
+        self.drain_nonblocking();
     }
 
     fn find_npc_obj(&mut self, self_id: i32, x: i32, y: i32) -> i32 {
@@ -849,7 +947,7 @@ impl LiveClient {
             decode_html(p).is_some_and(|(o, _)| o == obj) || p.first().copied() == Some(0xa6)
         }) {
             if let Some(html) = decode_html(&p) {
-                self.pump(Duration::from_millis(20));
+                self.drain_nonblocking();
                 return html;
             }
         }
@@ -860,7 +958,7 @@ impl LiveClient {
                 decode_html(p).is_some_and(|(o, _)| o == obj)
             })
             .unwrap_or_else(|| panic!("NPC {self_id} (obj={obj}) did not emit NpcHtml (0x0f)"));
-        self.pump(Duration::from_millis(20));
+        self.drain_nonblocking();
         decode_html(&p).expect("html")
     }
 
@@ -870,9 +968,28 @@ impl LiveClient {
         let p = self
             .wait_opcode_from(from, 0x0f, IO_TIMEOUT)
             .unwrap_or_else(|| panic!("bypass {cmd:?} did not emit NpcHtml (0x0f)"));
-        self.pump(Duration::from_millis(25));
+        self.drain_nonblocking();
         let (_, html) = decode_html(&p).expect("decode html");
         html
+    }
+
+    fn wait_quest_cond(&mut self, qid: i32, expected: Option<i32>) {
+        if self.quest_cond(qid) == expected {
+            return;
+        }
+        let deadline = Instant::now() + IO_TIMEOUT;
+        while self.quest_cond(qid) != expected {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                break;
+            }
+            let _ = self.read_one(rem.min(Duration::from_millis(50)));
+        }
+        assert_eq!(
+            self.quest_cond(qid),
+            expected,
+            "Q{qid} cond did not reach {expected:?}"
+        );
     }
 
     fn quest_cond(&self, qid: i32) -> Option<i32> {
@@ -882,19 +999,26 @@ impl LiveClient {
             .map(|&(_, c)| c)
     }
 
-    fn kill_mob_melee(&mut self, obj: i32, shot_obj: Option<i32>, pot_obj: Option<i32>) {
+    fn kill_mob_with_party(
+        &mut self,
+        obj: i32,
+        pot_obj: Option<i32>,
+        party: &mut [(LiveClient, Option<i32>, (i32, i32, i32), String)],
+    ) {
         let &(sid, mx, my, mz) = self.npcs.get(&obj).expect("mob cached");
         let start_len = self.logged.len();
         self.send_action(obj, mx, my, mz);
-        self.pump(Duration::from_millis(80));
-        if let Some(s_obj) = shot_obj {
-            self.send_use_item(s_obj);
-        }
+        self.pump(Duration::from_millis(20));
         self.send_attack(obj, mx, my, mz);
+        for (m, _, _, _) in party.iter_mut() {
+            if !m.dead_npcs.contains(&m.actor_id) {
+                m.send_action(obj, mx, my, mz);
+                m.send_attack(obj, mx, my, mz);
+            }
+        }
         let mut last_atk = Instant::now();
         let mut last_pot = Instant::now() - Duration::from_secs(5);
-        let mut last_seen_len = self.logged.len();
-        let deadline = Instant::now() + Duration::from_secs(120);
+        let deadline = Instant::now() + Duration::from_secs(60);
         while !self.dead_npcs.contains(&obj) {
             if Instant::now() >= deadline {
                 let decoded_atks = self.logged[start_len..]
@@ -903,12 +1027,12 @@ impl LiveClient {
                     .collect::<Vec<_>>();
                 let player_dmg: i64 = decoded_atks
                     .iter()
-                    .filter(|&&(att, tgt, _, _)| att == self.actor_id && tgt == obj)
+                    .filter(|&&(_, tgt, _, _)| tgt == obj)
                     .map(|&(_, _, dmg, _)| i64::from(dmg))
                     .sum();
                 let player_dead = self.dead_npcs.contains(&self.actor_id);
                 panic!(
-                    "timed out killing mob obj={obj} sid={sid} actor={} player_dead={player_dead} total_0x05={} player_dmg={player_dmg} last5={:?}",
+                    "timed out killing mob obj={obj} sid={sid} actor={} player_dead={player_dead} total_0x05={} dmg={player_dmg} last5={:?}",
                     self.actor_id,
                     decoded_atks.len(),
                     decoded_atks.iter().rev().take(5).collect::<Vec<_>>()
@@ -917,30 +1041,38 @@ impl LiveClient {
             if self.dead_npcs.contains(&self.actor_id) {
                 panic!("player died while fighting mob obj={obj} sid={sid}");
             }
-            // Re-arm Soulshot (S) immediately after each player swing for consistent DPS.
-            if self.logged[last_seen_len..]
-                .iter()
-                .any(|p| decode_attack_pkt(p).is_some_and(|(att, _, _, _)| att == self.actor_id))
-            {
-                if let Some(s_obj) = shot_obj {
-                    self.send_use_item(s_obj);
-                }
-            }
-            last_seen_len = self.logged.len();
-            if last_pot.elapsed() >= Duration::from_secs(2) {
+            if last_pot.elapsed() >= Duration::from_millis(850) {
                 if let Some(p_obj) = pot_obj {
                     self.send_use_item(p_obj);
+                }
+                for (m, mp_pot, _, _) in party.iter_mut() {
+                    if !m.dead_npcs.contains(&m.actor_id) {
+                        if let Some(p_obj) = *mp_pot {
+                            m.send_use_item(p_obj);
+                        }
+                    }
                 }
                 last_pot = Instant::now();
             }
             if last_atk.elapsed() >= Duration::from_millis(800) {
                 let &(_, cx, cy, cz) = self.npcs.get(&obj).unwrap_or(&(sid, mx, my, mz));
                 self.send_attack(obj, cx, cy, cz);
+                for (m, _, _, _) in party.iter_mut() {
+                    if !m.dead_npcs.contains(&m.actor_id) {
+                        m.send_attack(obj, cx, cy, cz);
+                    }
+                }
                 last_atk = Instant::now();
             }
-            self.pump(Duration::from_millis(80));
+            self.pump(Duration::from_millis(20));
+            for (m, _, _, _) in party.iter_mut() {
+                m.drain_nonblocking();
+            }
         }
-        self.pump(Duration::from_millis(80));
+        self.drain_nonblocking();
+        for (m, _, _, _) in party.iter_mut() {
+            m.drain_nonblocking();
+        }
     }
 
     fn logout(mut self) {
@@ -950,7 +1082,7 @@ impl LiveClient {
     }
 }
 
-fn do_delivery_round(c: &mut LiveClient, run_q622: bool, db_path: &Path) -> (i64, i64, i64) {
+fn do_delivery_round(c: &mut LiveClient, run_q622: bool, db_ro: &Connection) -> (i64, i64, i64) {
     let (_oid, _hdr) = c.talk_npc_at(NPC_JEREMY);
     let qmenu = c.bypass_expect_html("html 8521-quest");
     assert!(qmenu.contains("quest 621 "), "Q621 missing on Jeremy menu: {qmenu}");
@@ -959,13 +1091,13 @@ fn do_delivery_round(c: &mut LiveClient, run_q622: bool, db_path: &Path) -> (i64
         assert!(qmenu.contains("quest 623 "), "Q623 must coexist on Jeremy menu: {qmenu}");
     }
     c.bypass_expect_html("quest 621 start");
-    assert_eq!(c.quest_cond(621), Some(1));
-    assert_eq!(db_item_amount(db_path, &c.char_name, ITEM_BOILED_EGGS), 5);
+    c.wait_quest_cond(621, Some(1));
+    assert_eq!(db_item_amount(db_ro, &c.char_name, ITEM_BOILED_EGGS), 5);
 
     if run_q622 {
         c.bypass_expect_html("quest 622 start");
-        assert_eq!(c.quest_cond(622), Some(1));
-        assert_eq!(db_item_amount(db_path, &c.char_name, ITEM_SPECIAL_DRINK), 5);
+        c.wait_quest_cond(622, Some(1));
+        assert_eq!(db_item_amount(db_ro, &c.char_name, ITEM_SPECIAL_DRINK), 5);
 
         // Out-of-order negative controls before step 1 delivery.
         let (_, _) = c.talk_npc_at(NPC_NAFF);
@@ -989,15 +1121,15 @@ fn do_delivery_round(c: &mut LiveClient, run_q622: bool, db_path: &Path) -> (i64
         assert!(hdr.contains(expected_hdr), "NPC {} HTML missing {expected_hdr}: {hdr}", npc.0);
         let _ = c.bypass_expect_html(&format!("html {}-quest", npc.0));
         let _ = c.bypass_expect_html("quest 621 deliver");
-        assert_eq!(c.quest_cond(621), Some(next_cond));
+        c.wait_quest_cond(621, Some(next_cond));
         if run_q622 && idx == 4 {
             // While already standing next to Beorin (8547), start Q622's reverse chain (step 1).
             let _ = c.bypass_expect_html("html 8547-quest");
             let _ = c.bypass_expect_html("quest 622 deliver");
-            assert_eq!(c.quest_cond(622), Some(2));
+            c.wait_quest_cond(622, Some(2));
         }
     }
-    assert_eq!(db_item_amount(db_path, &c.char_name, ITEM_FEE_EGG), 5);
+    assert_eq!(db_item_amount(db_ro, &c.char_name, ITEM_FEE_EGG), 5);
 
     if run_q622 {
         for (npc, expected_hdr, next_cond) in [
@@ -1010,49 +1142,49 @@ fn do_delivery_round(c: &mut LiveClient, run_q622: bool, db_path: &Path) -> (i64
             assert!(hdr.contains(expected_hdr), "NPC {} HTML missing {expected_hdr}: {hdr}", npc.0);
             let _ = c.bypass_expect_html(&format!("html {}-quest", npc.0));
             let _ = c.bypass_expect_html("quest 622 deliver");
-            assert_eq!(c.quest_cond(622), Some(next_cond));
+            c.wait_quest_cond(622, Some(next_cond));
         }
-        assert_eq!(db_item_amount(db_path, &c.char_name, ITEM_FEE_DRINK), 5);
+        assert_eq!(db_item_amount(db_ro, &c.char_name, ITEM_FEE_DRINK), 5);
     }
 
     // Jeremy takes 5 fees -> internal cond 7, client QuestList (0x80) MUST remain 6!
     let _ = c.talk_npc_at(NPC_JEREMY);
     let _ = c.bypass_expect_html("html 8521-quest");
     let _ = c.bypass_expect_html("quest 621 deliver_fees");
-    assert_eq!(c.quest_cond(621), Some(6), "Q621 must emit NA C4 cond 6, never 7");
+    c.wait_quest_cond(621, Some(6));
     if run_q622 {
         let _ = c.bypass_expect_html("html 8521-quest");
         let _ = c.bypass_expect_html("quest 622 deliver_fees");
-        assert_eq!(c.quest_cond(622), Some(6), "Q622 must emit NA C4 cond 6, never 7");
+        c.wait_quest_cond(622, Some(6));
     }
 
     let recipes_before: i64 = TATEOSSIAN_RECIPES_70
         .iter()
-        .map(|&id| db_item_amount(db_path, &c.char_name, id))
+        .map(|&id| db_item_amount(db_ro, &c.char_name, id))
         .sum();
-    let haste_before = db_item_amount(db_path, &c.char_name, HASTE_POTION_ID);
-    let adena_before = db_item_amount(db_path, &c.char_name, ADENA_ID);
+    let haste_before = db_item_amount(db_ro, &c.char_name, HASTE_POTION_ID);
+    let adena_before = db_item_amount(db_ro, &c.char_name, ADENA_ID);
 
     // Brewer Valentine (8584) pays out Q621.
     let _ = c.talk_npc_at(NPC_VALENTINE);
     let _ = c.bypass_expect_html("html 8584-quest");
     let _ = c.bypass_expect_html("quest 621 reward");
-    assert_eq!(c.quest_cond(621), None, "Q621 must reset after payout");
+    c.wait_quest_cond(621, None);
 
     // Warehouse Keeper Lietta (8267) pays out Q622.
     if run_q622 {
         let _ = c.talk_npc_at(NPC_LIETTA);
         let _ = c.bypass_expect_html("html 8267-quest");
         let _ = c.bypass_expect_html("quest 622 reward");
-        assert_eq!(c.quest_cond(622), None, "Q622 must reset after payout");
+        c.wait_quest_cond(622, None);
     }
 
     let recipes_after: i64 = TATEOSSIAN_RECIPES_70
         .iter()
-        .map(|&id| db_item_amount(db_path, &c.char_name, id))
+        .map(|&id| db_item_amount(db_ro, &c.char_name, id))
         .sum();
-    let haste_after = db_item_amount(db_path, &c.char_name, HASTE_POTION_ID);
-    let adena_after = db_item_amount(db_path, &c.char_name, ADENA_ID);
+    let haste_after = db_item_amount(db_ro, &c.char_name, HASTE_POTION_ID);
+    let adena_after = db_item_amount(db_ro, &c.char_name, ADENA_ID);
     (
         recipes_after - recipes_before,
         haste_after - haste_before,
@@ -1065,6 +1197,8 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
     let dir = TempDirGuard::new("main");
     let db_path = dir.path.join("world.sqlite");
     let srv = ServerGuard::spawn("main", &dir, db_path.clone(), BASE_GAME_INI);
+    let db_ro = open_db_ro(&db_path);
+    let pre_halisha_start = Instant::now();
 
     let mut c = LiveClient::login_direct(srv.game_port, "acc_s_recipe", "RelicHero", 0, 0);
 
@@ -1125,7 +1259,7 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
 
     // 3. Q621 & Q622 full live delivery chains + repeat until a Tateossian 70% recipe drops.
     c.admin_set_level(75);
-    let (r0, h0, a0) = do_delivery_round(&mut c, true, &db_path);
+    let (r0, h0, a0) = do_delivery_round(&mut c, true, &db_ro);
     assert!(
         (r0 == 2 && h0 == 0)
             || (r0 == 1 && h0 == 1 && a0 >= 18_800)
@@ -1133,11 +1267,13 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
         "unexpected Q621+Q622 payout delta: recipes={r0}, haste={h0}, adena={a0}"
     );
     let mut got_tateossian = r0 > 0;
+    let mut extra_rounds = 0usize;
     for _ in 0..35 {
         if got_tateossian {
             break;
         }
-        let (dr, dh, da) = do_delivery_round(&mut c, false, &db_path);
+        extra_rounds += 1;
+        let (dr, dh, da) = do_delivery_round(&mut c, false, &db_ro);
         assert!(dr == 1 || (dh == 1 && da >= 18_800));
         if dr > 0 {
             got_tateossian = true;
@@ -1147,6 +1283,11 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
         got_tateossian,
         "expected at least one Tateossian 70% recipe reward across live delivery rounds"
     );
+    eprintln!(
+        "[e2e] Q621/Q622 + newbie phase done in {:.1}s ({} extra rounds)",
+        pre_halisha_start.elapsed().as_secs_f64(),
+        extra_rounds
+    );
 
     // 4. Q619 (Relics of the Old Empire): accept -> real live melee kill drop -> <1000 reject -> recipe turn-in.
     c.admin_set_level(78);
@@ -1155,41 +1296,152 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
     c.admin_change_class(88); // Duelist (Lv78) for fast melee kill
     c.admin_give_adena(200_000_000);
     let weap_id = c.admin_shop_buy_first("weapon-s", Some(6364), 1);
-    let weap_obj = db_first_item_obj_id(&db_path, &c.char_name, weap_id).expect("weapon row");
+    let weap_obj = db_first_item_obj_id(&db_ro, &c.char_name, weap_id).expect("weapon row");
     c.send_use_item(weap_obj);
-    c.pump(Duration::from_millis(120));
+    c.pump(Duration::from_millis(40));
     assert_eq!(
-        db_item_equipped(&db_path, &c.char_name, weap_id),
+        db_item_equipped(&db_ro, &c.char_name, weap_id),
         1,
         "Forgotten Blade ({weap_id}) must be equipped"
     );
     for armor_id in [6373, 6374, 6375, 6376, 6378] {
         let aid = c.admin_shop_buy_first("armor-s", Some(armor_id), 1);
-        if let Some(aobj) = db_first_item_obj_id(&db_path, &c.char_name, aid) {
+        if let Some(aobj) = db_first_item_obj_id(&db_ro, &c.char_name, aid) {
             c.send_use_item(aobj);
-            c.pump(Duration::from_millis(40));
+            c.drain_nonblocking();
         }
     }
-    let shot_id = c.admin_shop_buy_first("supply-soulshots", Some(1467), 500);
-    let shot_obj = db_first_item_obj_id(&db_path, &c.char_name, shot_id);
+    let _shot_id = c.admin_shop_buy_first("supply-soulshots", Some(1467), 500);
+    c.send_auto_soulshot(1467, true);
     // Keep Quick Healing Potion (1540, mass=180) stack light under max_load.
     c.admin_give_item(1540, 40);
-    let pot_obj = db_first_item_obj_id(&db_path, &c.char_name, 1540);
+    let pot_obj = db_first_item_obj_id(&db_ro, &c.char_name, 1540);
     // Equip Tateossian S-grade jewelry (1x necklace, 1x earring, 1x ring) for Halisha magic defense.
     for jid in [920, 858, 889] {
         c.admin_give_item(jid, 1);
-        if let Some(jobj) = db_first_item_obj_id(&db_path, &c.char_name, jid) {
+        if let Some(jobj) = db_first_item_obj_id(&db_ro, &c.char_name, jid) {
             c.send_use_item(jobj);
-            c.pump(Duration::from_millis(40));
+            c.drain_nonblocking();
         }
     }
-    c.pump(Duration::from_millis(120));
+    c.pump(Duration::from_millis(40));
     c.admin_full_buff();
 
+    // Shared Sagittarius bow raid spawner: used for the 8-archer party
+    // (across Q619 1432, Q620 12976, and fresh per Halisha boss) and the 36
+    // three-stage retreating assist archers.
+    const PARTY_BOWS: usize = 8;
+    const ASSIST_BOWS: usize = 36;
+    const ASSIST_WAVE1_END: usize = 24;
+    const ASSIST_WAVE2_END: usize = 32;
+    let spawn_raid_bow = |acct: &str, name: &str, home: (i32, i32, i32)| -> (LiveClient, Option<i32>, (i32, i32, i32)) {
+        let mut m = LiveClient::login_direct(srv.game_port, acct, name, 0, 0);
+        m.open_admin();
+        let lv_from = m.logged.len();
+        m.send_bypass("admin-set-level 78");
+        let _ = m.wait_opcode_from(lv_from, 0x04, IO_TIMEOUT).expect("UserInfo after set-level");
+        for cls in [7, 9, 92] {
+            let cf = m.logged.len();
+            m.send_bypass(&format!("change-class {cls}"));
+            let _ = m.wait_opcode_from(cf, 0x04, IO_TIMEOUT).expect("UserInfo after change-class");
+        }
+        // Grant full Sagittarius bow raid kit in one pipelined burst over the open .admin session.
+        m.admin_give_items_open(&[
+            (7575, 1i64),   // Draconic Bow
+            (1345, 5_000),  // Shining Arrows (S)
+            (6379, 1),      // Draconic Leather Armor
+            (6380, 1),      // Draconic Leather Gloves
+            (6381, 1),      // Draconic Leather Boots
+            (6382, 1),      // Draconic Leather Helmet
+            (920, 1),       // Tateossian Necklace
+            (858, 1),       // Tateossian Earring
+            (889, 1),       // Tateossian Ring
+            (1467, 5_000),  // Soulshot (S)
+            (1540, 40),     // Quick Healing Potion
+        ]);
+        let obj_ids = db_item_obj_ids_for_char(&db_ro, name);
+        for eq_id in [7575, 1345, 6379, 6380, 6381, 6382, 920, 858, 889] {
+            if let Some(&obj) = obj_ids.get(&eq_id) {
+                m.send_use_item(obj);
+            }
+        }
+        m.send_auto_soulshot(1467, true);
+        let m_pot_obj = obj_ids.get(&1540).copied();
+        let bf = m.logged.len();
+        m.send_bypass("admin-full-buff");
+        let _ = m.wait_opcode_from(bf, 0x04, IO_TIMEOUT).expect("UserInfo after full-buff");
+        let tpf = m.logged.len();
+        m.send_bypass(&format!("admin-teleport {} {} {}", home.0, home.1, home.2));
+        let aid = m.actor_id;
+        let _ = m.wait_pred_from(tpf, IO_TIMEOUT, |p| decode_teleport(p).is_some_and(|(t, _, _, _)| t == aid));
+        m.send(&PacketWriter::new(0x30).finish(false));
+        let _ = m.wait_opcode_from(tpf, 0x04, IO_TIMEOUT);
+        (m, m_pot_obj, home)
+    };
+    let teleport_party_to = |party: &mut [(LiveClient, Option<i32>, (i32, i32, i32), String)],
+                             base: (i32, i32, i32),
+                             spread_x: i32,
+                             offset_y: i32| {
+        let mut marks = Vec::with_capacity(party.len());
+        for (p_idx, (m, _, home, _)) in party.iter_mut().enumerate() {
+            let dest = (
+                base.0 + 20 + ((p_idx % 4) as i32) * spread_x,
+                base.1 + offset_y + ((p_idx / 4) as i32) * 12,
+                base.2,
+            );
+            *home = dest;
+            let tpf = m.logged.len();
+            m.send_bypass(&format!("admin-teleport {} {} {}", dest.0, dest.1, dest.2));
+            marks.push((p_idx, tpf));
+        }
+        for (p_idx, tpf) in marks {
+            let m = &mut party[p_idx].0;
+            let aid = m.actor_id;
+            let _ = m.wait_pred_from(tpf, IO_TIMEOUT, |p| {
+                decode_teleport(p).is_some_and(|(t, _, _, _)| t == aid)
+            });
+            m.send(&PacketWriter::new(0x30).finish(false));
+            let _ = m.wait_opcode_from(tpf, 0x04, IO_TIMEOUT);
+            m.drain_nonblocking();
+        }
+    };
+
+    let t_party_setup = Instant::now();
+    let mut party_archers: Vec<(LiveClient, Option<i32>, (i32, i32, i32), String)> =
+        Vec::with_capacity(PARTY_BOWS);
+    let mut party_actor_ids: std::collections::HashSet<i32> = std::collections::HashSet::new();
+    party_actor_ids.insert(c.actor_id);
+    for p_idx in 1..=PARTY_BOWS {
+        let acct = format!("rp{p_idx}");
+        let name = format!("RaidP{p_idx}");
+        let home = (
+            NPC_ADVENTURER_GHOST.1 + 20 + (((p_idx - 1) % 4) as i32) * 10,
+            NPC_ADVENTURER_GHOST.2 + (((p_idx - 1) / 4) as i32) * 12,
+            NPC_ADVENTURER_GHOST.3,
+        );
+        let (mut m, m_pot_obj, home) = spawn_raid_bow(&acct, &name, home);
+        let c_party_from = c.logged.len();
+        let inv_from = m.logged.len();
+        c.invite_party(&name, 0);
+        let _ = m.wait_opcode_from(inv_from, 0x39, IO_TIMEOUT).expect("AskJoinParty (0x39)");
+        m.answer_party_invite(true);
+        let _ = c
+            .wait_pred_from(c_party_from, IO_TIMEOUT, |p| {
+                matches!(p.first().copied(), Some(0x4e | 0x4f))
+            })
+            .expect("PartySmallWindowAll/Add on RelicHero");
+        party_actor_ids.insert(m.actor_id);
+        party_archers.push((m, m_pot_obj, home, name));
+    }
+    eprintln!(
+        "[e2e] Q619 gear+buff + {PARTY_BOWS} party bows done in {:.1}s (party={:.1}s)",
+        pre_halisha_start.elapsed().as_secs_f64(),
+        t_party_setup.elapsed().as_secs_f64()
+    );
     let _ = c.talk_npc_at(NPC_ADVENTURER_GHOST);
     let _ = c.bypass_expect_html("html 8538-quest");
     c.bypass_expect_html("quest 619 start");
-    assert_eq!(c.quest_cond(619), Some(1));
+    c.wait_quest_cond(619, Some(1));
 
     // Confirm real pre-spawned Imperial Tomb mob 1432 exists in the world, then fight 1v1 at
     // Ghost of Adventurer's hallway to avoid multi-room tomb_clan social aggro pile-ons.
@@ -1210,8 +1462,13 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
         NPC_ADVENTURER_GHOST.2,
         NPC_ADVENTURER_GHOST.3,
     );
-    c.kill_mob_melee(mob_1432, shot_obj, pot_obj);
-    let real_relics = db_item_amount(&db_path, &c.char_name, ITEM_BROKEN_RELIC_PART);
+    let t_k1432 = Instant::now();
+    c.kill_mob_with_party(mob_1432, pot_obj, &mut party_archers);
+    eprintln!(
+        "[e2e] Q619 kill 1432 done in {:.1}s",
+        t_k1432.elapsed().as_secs_f64()
+    );
+    let real_relics = db_item_amount(&db_ro, &c.char_name, ITEM_BROKEN_RELIC_PART);
     assert!(
         real_relics >= 1,
         "killing real spawned 1432 with Q619 active must drop Broken Relic Part (7254), got {real_relics}"
@@ -1228,11 +1485,11 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
     let q619_ready = c.bypass_expect_html("html 8538-quest");
     assert!(q619_ready.contains("quest 619 reward"));
     c.bypass_expect_html("quest 619 reward");
-    assert_eq!(db_item_amount(&db_path, &c.char_name, ITEM_BROKEN_RELIC_PART), 0);
+    assert_eq!(db_item_amount(&db_ro, &c.char_name, ITEM_BROKEN_RELIC_PART), 0);
     assert_eq!(c.quest_cond(619), Some(1), "Q619 stays repeatable at cond=1");
     let q619_recipes: i64 = S_WEAPON_RECIPES_60
         .iter()
-        .map(|&id| db_item_amount(&db_path, &c.char_name, id))
+        .map(|&id| db_item_amount(&db_ro, &c.char_name, id))
         .sum();
     assert_eq!(q619_recipes, 1, "Q619 must award exactly 1 S-grade weapon 60% recipe");
 
@@ -1241,24 +1498,38 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
     let _ = c.talk_npc_at(NPC_NAMELESS_SOUL);
     let _ = c.bypass_expect_html("html 8453-quest");
     c.bypass_expect_html("quest 620 start");
-    assert_eq!(c.quest_cond(620), Some(1));
+    c.wait_quest_cond(620, Some(1));
 
     // Ghost of Wigoth (8454) serves both Sepulcher escort links and Quest link.
     let (_, wigoth_html) = c.talk_npc_at(NPC_WIGOTH_GHOST);
     assert!(wigoth_html.contains("sepulcher tp_hub"), "8454 missing escort link: {wigoth_html}");
     assert!(wigoth_html.contains("html 8454-quest"), "8454 missing Quest link: {wigoth_html}");
 
-    // Kill real spawned Sepulcher mob 12976 (90% Sealed Box) via live melee until >=1 Sealed Box drops.
+    // Bring the persistent 8-archer party to Ghost of Wigoth (8454) for Q620 12976 + Halisha.
+    teleport_party_to(
+        &mut party_archers,
+        (NPC_WIGOTH_GHOST.1 + 30, NPC_WIGOTH_GHOST.2, NPC_WIGOTH_GHOST.3),
+        14,
+        40,
+    );
+
+    // Kill real spawned Sepulcher mob 12976 (90% Sealed Box) live until >=1 Sealed Box drops.
     let mut got_box = false;
-    for _ in 0..8 {
+    for attempt in 0..8 {
         let oid = c.admin_spawn(
             12976,
             NPC_WIGOTH_GHOST.1 + 30,
             NPC_WIGOTH_GHOST.2,
             NPC_WIGOTH_GHOST.3,
         );
-        c.kill_mob_melee(oid, shot_obj, pot_obj);
-        if db_item_amount(&db_path, &c.char_name, ITEM_SEALED_BOX) >= 1 {
+        let t_k12976 = Instant::now();
+        c.kill_mob_with_party(oid, pot_obj, &mut party_archers);
+        let boxes_now = db_item_amount(&db_ro, &c.char_name, ITEM_SEALED_BOX);
+        eprintln!(
+            "[e2e] Q620 kill 12976 #{attempt} done in {:.1}s (boxes={boxes_now})",
+            t_k12976.elapsed().as_secs_f64()
+        );
+        if boxes_now >= 1 {
             got_box = true;
             break;
         }
@@ -1266,13 +1537,13 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
     assert!(got_box, "killing Sepulcher mob 12976 with Q620 active must drop Sealed Box (7255)");
 
     // Open the real dropped Sealed Box at Ghost of Wigoth (8454) and verify HTML + exact delta.
-    let boxes_before = db_item_amount(&db_path, &c.char_name, ITEM_SEALED_BOX);
-    let items_before = db_item_totals_excluding(&db_path, &c.char_name, ITEM_SEALED_BOX);
+    let boxes_before = db_item_amount(&db_ro, &c.char_name, ITEM_SEALED_BOX);
+    let items_before = db_item_totals_excluding(&db_ro, &c.char_name, ITEM_SEALED_BOX);
     let _ = c.talk_npc_at(NPC_WIGOTH_GHOST);
     let _ = c.bypass_expect_html("html 8454-quest");
     let box_html = c.bypass_expect_html("quest 620 open_box");
-    assert_eq!(db_item_amount(&db_path, &c.char_name, ITEM_SEALED_BOX), boxes_before - 1);
-    let items_after = db_item_totals_excluding(&db_path, &c.char_name, ITEM_SEALED_BOX);
+    assert_eq!(db_item_amount(&db_ro, &c.char_name, ITEM_SEALED_BOX), boxes_before - 1);
+    let items_after = db_item_totals_excluding(&db_ro, &c.char_name, ITEM_SEALED_BOX);
     let gained_any = items_after
         .iter()
         .any(|(&sid, &qty)| qty > items_before.get(&sid).copied().unwrap_or(0));
@@ -1291,60 +1562,29 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
             "empty Sealed Box HTML must not grant items: {box_html}"
         );
     }
+    eprintln!(
+        "[e2e] pre-Halisha total done in {:.1}s",
+        pre_halisha_start.elapsed().as_secs_f64()
+    );
+
+    // Dissolve the Q619/Q620 party cleanly so every Halisha boss gets a fresh full-HP
+    // 8-archer party (0.3-0.5s per boss, eliminating carried-over HP damage / wipeout risk).
+    let dis_from = c.logged.len();
+    c.send(&PacketWriter::new(0x2b).finish(false));
+    let _ = c.wait_opcode_from(dis_from, 0x50, IO_TIMEOUT);
+    c.drain_nonblocking();
+    for (m, _, _, _) in party_archers {
+        m.logout();
+    }
+    drop(party_actor_ids);
 
     // Kill all four Shadow of Halisha bosses (10339, 10342, 10346, 10349) live over TCP
     // with an unseeded Lv78 Sagittarius bow raid: 36 persistent unpartied assist archers
-    // batch-teleport out of bow range at <= 13k boss HP while a fresh full-HP party of 8
-    // archers per boss lands the killing blow with RelicHero (Halisha has Resist Full Magic
-    // Attack skill 4045; zero admin_give_item for goblets).
+    // retreat in three non-blocking waves (24 at <= 15k HP, 8 at <= 7k HP, final 4 at
+    // <= 2.8k HP) while a fresh full-HP party of 8 Sagittarius archers per boss with
+    // RelicHero (kept out of boss aggro at 560u) lands every killing blow (Halisha has
+    // Resist Full Magic Attack skill 4045; zero admin_give_item for goblets).
     assert_eq!(c.quest_cond(620), Some(1), "Q620 must be active at cond=1 before Halisha raid");
-    const PARTY_BOWS: usize = 8;
-    const ASSIST_BOWS: usize = 36;
-    let spawn_raid_bow = |acct: &str, name: &str, home: (i32, i32, i32)| -> (LiveClient, Option<i32>, (i32, i32, i32)) {
-        let mut m = LiveClient::login_direct(srv.game_port, acct, name, 0, 0);
-        m.open_admin();
-        let lv_from = m.logged.len();
-        m.send_bypass("admin-set-level 78");
-        let _ = m.wait_opcode_from(lv_from, 0x04, IO_TIMEOUT).expect("UserInfo after set-level");
-        for cls in [7, 9, 92] {
-            let cf = m.logged.len();
-            m.send_bypass(&format!("change-class {cls}"));
-            let _ = m.wait_opcode_from(cf, 0x04, IO_TIMEOUT).expect("UserInfo after change-class");
-        }
-        // Grant full Sagittarius bow raid kit using single .admin session (zero extra open_admin).
-        for (iid, qty) in [
-            (7575, 1i64),   // Draconic Bow
-            (1345, 5_000),  // Shining Arrows (S)
-            (6379, 1),      // Draconic Leather Armor
-            (6380, 1),      // Draconic Leather Gloves
-            (6381, 1),      // Draconic Leather Boots
-            (6382, 1),      // Draconic Leather Helmet
-            (920, 1),       // Tateossian Necklace
-            (858, 1),       // Tateossian Earring
-            (889, 1),       // Tateossian Ring
-            (1467, 5_000),  // Soulshot (S)
-            (1540, 40),     // Quick Healing Potion
-        ] {
-            m.admin_give_item_open(iid, qty);
-        }
-        for eq_id in [7575, 1345, 6379, 6380, 6381, 6382, 920, 858, 889] {
-            if let Some(obj) = db_first_item_obj_id(&db_path, name, eq_id) {
-                m.send_use_item(obj);
-            }
-        }
-        m.send_auto_soulshot(1467, true);
-        let m_pot_obj = db_first_item_obj_id(&db_path, name, 1540);
-        let bf = m.logged.len();
-        m.send_bypass("admin-full-buff");
-        let _ = m.wait_opcode_from(bf, 0x04, IO_TIMEOUT).expect("UserInfo after full-buff");
-        let tpf = m.logged.len();
-        m.send_bypass(&format!("admin-teleport {} {} {}", home.0, home.1, home.2));
-        let aid = m.actor_id;
-        let _ = m.wait_pred_from(tpf, IO_TIMEOUT, |p| decode_teleport(p).is_some_and(|(t, _, _, _)| t == aid));
-        m.send(&PacketWriter::new(0x30).finish(false));
-        let _ = m.wait_opcode_from(tpf, 0x04, IO_TIMEOUT);
-        (m, m_pot_obj, home)
-    };
 
     let setup_start = Instant::now();
     let mut assist_archers: Vec<(LiveClient, Option<i32>, (i32, i32, i32))> =
@@ -1374,16 +1614,17 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
     .into_iter()
     .enumerate()
     {
+        // Replenish QHP (1540) stacks for RelicHero and surviving assist archers, and
+        // batch-return surviving assist archers for bosses 2-4.
+        let c_cur = db_item_amount(&db_ro, &c.char_name, 1540);
+        if c_cur < 35 {
+            c.admin_give_item(1540, 40 - c_cur);
+        }
         if boss_idx > 0 {
-            // Replenish QHP (1540) stacks and batch-return surviving assist archers for the next boss.
-            let c_cur = db_item_amount(&db_path, &c.char_name, 1540);
-            if c_cur < 35 {
-                c.admin_give_item(1540, 40 - c_cur);
-            }
             let mut return_marks: Vec<(usize, usize)> = Vec::new();
             for (idx, (m, _, home)) in assist_archers.iter_mut().enumerate() {
                 if !m.dead_npcs.contains(&m.actor_id) {
-                    let cur = db_item_amount(&db_path, &format!("RaidAst{}", idx + 1), 1540);
+                    let cur = db_item_amount(&db_ro, &format!("RaidAst{}", idx + 1), 1540);
                     if cur < 35 {
                         m.admin_give_item_open(1540, 40 - cur);
                     }
@@ -1400,11 +1641,14 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
                 });
                 m.send(&PacketWriter::new(0x30).finish(false));
                 let _ = m.wait_opcode_from(tpf, 0x04, IO_TIMEOUT);
+                m.drain_nonblocking();
             }
         }
-        // Build a fresh full-HP party of 8 Sagittarius archers for each Halisha boss so party
-        // killing-blow DPS never decays across bosses 2-4.
-        let mut party_archers: Vec<(LiveClient, Option<i32>, (i32, i32, i32))> =
+        // Build a fresh full-HP party of 8 Sagittarius archers for each Halisha boss so
+        // party killing-blow DPS never decays across bosses 2-4. Park them just outside
+        // Halisha's 500u atkRadius and hold their fire until boss HP <= 22k so the 36
+        // assist archers tank all early boss hits while the party stays 8/8 full HP.
+        let mut party_archers: Vec<(LiveClient, Option<i32>, (i32, i32, i32), String)> =
             Vec::with_capacity(PARTY_BOWS);
         let mut party_actor_ids: std::collections::HashSet<i32> = std::collections::HashSet::new();
         party_actor_ids.insert(c.actor_id);
@@ -1412,7 +1656,7 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
             let acct = format!("rp{boss_idx}x{p_idx}");
             let name = format!("RaidP{boss_idx}n{p_idx}");
             let home = (
-                NPC_WIGOTH_GHOST.1 + 50 + (p_idx as i32) * 14,
+                NPC_WIGOTH_GHOST.1 + 30 + (p_idx as i32) * 4,
                 NPC_WIGOTH_GHOST.2 + 40,
                 NPC_WIGOTH_GHOST.3,
             );
@@ -1428,7 +1672,7 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
                 })
                 .expect("PartySmallWindowAll/Add on RelicHero");
             party_actor_ids.insert(m.actor_id);
-            party_archers.push((m, m_pot_obj, home));
+            party_archers.push((m, m_pot_obj, home, name));
         }
 
         let boss_start = Instant::now();
@@ -1440,7 +1684,7 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
         );
         let &(bsid, bx, by, bz) = c.npcs.get(&boss_oid).expect("spawned Halisha cached");
         c.send_action(boss_oid, bx, by, bz);
-        for (m, _, _) in party_archers.iter_mut().chain(assist_archers.iter_mut()) {
+        for (m, _, _) in &mut assist_archers {
             if !m.dead_npcs.contains(&m.actor_id) {
                 m.send_action(boss_oid, bx, by, bz);
                 m.send_attack(boss_oid, bx, by, bz);
@@ -1453,21 +1697,50 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
         let mut last_diag = Instant::now();
         let mut boss_dmg_total = 0i64;
         let mut boss_cur_hp: Option<i32> = None;
-        let mut assist_stopped = false;
+        let mut party_engaged = false;
+        let mut assist_stage: u8 = 0;
         let mut retreat_marks: Vec<(usize, usize)> = Vec::new();
         let mut last_boss_att: Option<i32> = None;
         let mut recent_hits: Vec<(i32, i32)> = Vec::new();
         let mut scan_off = c.logged.len();
+        let retreat_range = |archers: &mut [(LiveClient, Option<i32>, (i32, i32, i32))],
+                             start: usize,
+                             end: usize,
+                             marks: &mut Vec<(usize, usize)>|
+         -> usize {
+            let mut sent = 0usize;
+            for idx in start..end {
+                let (m, _, home) = &mut archers[idx];
+                if !m.dead_npcs.contains(&m.actor_id) {
+                    let mut mv = PacketWriter::new(0x01);
+                    mv.write_d(home.0 - 60)
+                        .write_d(home.1)
+                        .write_d(home.2)
+                        .write_d(home.0)
+                        .write_d(home.1)
+                        .write_d(home.2);
+                    m.send(&mv.finish(false));
+                    let tpf = m.logged.len();
+                    m.send_bypass(&format!(
+                        "admin-teleport {} {} {}",
+                        retreat_pos.0, retreat_pos.1, retreat_pos.2
+                    ));
+                    marks.push((idx, tpf));
+                    sent += 1;
+                }
+            }
+            sent
+        };
         while !c.dead_npcs.contains(&boss_oid) {
             if Instant::now() >= boss_deadline {
-                let alive_p = party_archers.iter().filter(|(m, _, _)| !m.dead_npcs.contains(&m.actor_id)).count();
+                let alive_p = party_archers.iter().filter(|(m, _, _, _)| !m.dead_npcs.contains(&m.actor_id)).count();
                 let alive_a = assist_archers.iter().filter(|(m, _, _)| !m.dead_npcs.contains(&m.actor_id)).count();
-                panic!("timed out killing Halisha boss {boss_self_id} (oid={boss_oid}, sid={bsid}, dmg={boss_dmg_total}, hp={boss_cur_hp:?}, alive_party={alive_p}, alive_assist={alive_a})");
+                panic!("timed out killing Halisha boss {boss_self_id} (oid={boss_oid}, sid={bsid}, dmg={boss_dmg_total}, hp={boss_cur_hp:?}, stage={assist_stage}, alive_party={alive_p}, alive_assist={alive_a})");
             }
             if c.dead_npcs.contains(&c.actor_id) {
                 panic!("quest holder died fighting Halisha boss {boss_self_id} after {:.1}s (dmg={boss_dmg_total}, hp={boss_cur_hp:?})", boss_start.elapsed().as_secs_f64());
             }
-            c.pump(Duration::from_millis(20));
+            c.pump(Duration::from_millis(12));
             while scan_off < c.logged.len() {
                 let pkt = &c.logged[scan_off];
                 scan_off += 1;
@@ -1500,50 +1773,64 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
                     }
                 }
             }
-            let stop_assist = boss_cur_hp.is_some_and(|hp| hp <= 13_000)
-                || (boss_cur_hp.is_none() && boss_dmg_total >= 81_000);
-            if !assist_stopped && stop_assist {
-                assist_stopped = true;
-                // Send non-blocking cancel + admin-teleport to all living assist archers
-                // immediately so they vanish out of range before arrows can steal the kill;
-                // drain their TeleportToLocation/Appear acknowledgments right after boss death.
-                for (idx, (m, _, home)) in assist_archers.iter_mut().enumerate() {
+            let engage_party = boss_cur_hp.is_some_and(|hp| hp <= 22_000)
+                || (boss_cur_hp.is_none() && boss_dmg_total >= 70_000);
+            if !party_engaged && engage_party {
+                party_engaged = true;
+                let &(_, cx, cy, cz) = c.npcs.get(&boss_oid).unwrap_or(&(bsid, bx, by, bz));
+                for (m, _, _, _) in &mut party_archers {
                     if !m.dead_npcs.contains(&m.actor_id) {
-                        let mut mv = PacketWriter::new(0x01);
-                        mv.write_d(home.0 - 60)
-                            .write_d(home.1)
-                            .write_d(home.2)
-                            .write_d(home.0)
-                            .write_d(home.1)
-                            .write_d(home.2);
-                        m.send(&mv.finish(false));
-                        let tpf = m.logged.len();
-                        m.send_bypass(&format!(
-                            "admin-teleport {} {} {}",
-                            retreat_pos.0, retreat_pos.1, retreat_pos.2
-                        ));
-                        retreat_marks.push((idx, tpf));
+                        m.send_action(boss_oid, cx, cy, cz);
+                        m.send_attack(boss_oid, cx, cy, cz);
                     }
                 }
                 eprintln!(
-                    "[e2e] Halisha {boss_self_id}: assist retreat sent at {:.1}s (hp={boss_cur_hp:?}, dmg={boss_dmg_total}, retreating={})",
-                    boss_start.elapsed().as_secs_f64(),
-                    retreat_marks.len()
+                    "[e2e] Halisha {boss_self_id}: party engaged at {:.1}s (hp={boss_cur_hp:?}, dmg={boss_dmg_total})",
+                    boss_start.elapsed().as_secs_f64()
                 );
             }
+            let trigger_wave1 = boss_cur_hp.is_some_and(|hp| hp <= 15_000)
+                || (boss_cur_hp.is_none() && boss_dmg_total >= 78_000);
+            if assist_stage == 0 && trigger_wave1 {
+                assist_stage = 1;
+                let sent = retreat_range(&mut assist_archers, 0, ASSIST_WAVE1_END, &mut retreat_marks);
+                eprintln!(
+                    "[e2e] Halisha {boss_self_id}: assist wave1 retreat sent at {:.1}s (hp={boss_cur_hp:?}, dmg={boss_dmg_total}, retreating={sent})",
+                    boss_start.elapsed().as_secs_f64()
+                );
+            }
+            let trigger_wave2 = boss_cur_hp.is_some_and(|hp| hp <= 7_000)
+                || (boss_cur_hp.is_none() && boss_dmg_total >= 88_000);
+            if assist_stage == 1 && trigger_wave2 {
+                assist_stage = 2;
+                let sent = retreat_range(&mut assist_archers, ASSIST_WAVE1_END, ASSIST_WAVE2_END, &mut retreat_marks);
+                eprintln!(
+                    "[e2e] Halisha {boss_self_id}: assist wave2 retreat sent at {:.1}s (hp={boss_cur_hp:?}, dmg={boss_dmg_total}, retreating={sent})",
+                    boss_start.elapsed().as_secs_f64()
+                );
+            }
+            let trigger_wave3 = boss_cur_hp.is_some_and(|hp| hp <= 3_200)
+                || (boss_cur_hp.is_none() && boss_dmg_total >= 92_500);
+            if assist_stage == 2 && trigger_wave3 {
+                assist_stage = 3;
+                let sent = retreat_range(&mut assist_archers, ASSIST_WAVE2_END, ASSIST_BOWS, &mut retreat_marks);
+                eprintln!(
+                    "[e2e] Halisha {boss_self_id}: assist wave3 retreat sent at {:.1}s (hp={boss_cur_hp:?}, dmg={boss_dmg_total}, retreating={sent})",
+                    boss_start.elapsed().as_secs_f64()
+                );
+            }
+            let assist_start = match assist_stage {
+                0 => 0,
+                1 => ASSIST_WAVE1_END,
+                2 => ASSIST_WAVE2_END,
+                _ => ASSIST_BOWS,
+            };
             if last_pot.elapsed() >= Duration::from_millis(850) {
                 if let Some(p_obj) = pot_obj {
                     c.send_use_item(p_obj);
                 }
-                for (m, mp_pot, _) in &mut party_archers {
-                    if !m.dead_npcs.contains(&m.actor_id) {
-                        if let Some(p_obj) = *mp_pot {
-                            m.send_use_item(p_obj);
-                        }
-                    }
-                }
-                if !assist_stopped {
-                    for (m, mp_pot, _) in &mut assist_archers {
+                if party_engaged {
+                    for (m, mp_pot, _, _) in &mut party_archers {
                         if !m.dead_npcs.contains(&m.actor_id) {
                             if let Some(p_obj) = *mp_pot {
                                 m.send_use_item(p_obj);
@@ -1551,39 +1838,44 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
                         }
                     }
                 }
+                for (m, mp_pot, _) in &mut assist_archers[assist_start..] {
+                    if !m.dead_npcs.contains(&m.actor_id) {
+                        if let Some(p_obj) = *mp_pot {
+                            m.send_use_item(p_obj);
+                        }
+                    }
+                }
                 last_pot = Instant::now();
             }
             if last_atk.elapsed() >= Duration::from_millis(900) {
                 let &(_, cx, cy, cz) = c.npcs.get(&boss_oid).unwrap_or(&(bsid, bx, by, bz));
-                for (m, _, _) in &mut party_archers {
-                    if !m.dead_npcs.contains(&m.actor_id) {
-                        m.send_attack(boss_oid, cx, cy, cz);
-                    }
-                }
-                if !assist_stopped {
-                    for (m, _, _) in &mut assist_archers {
+                if party_engaged {
+                    for (m, _, _, _) in &mut party_archers {
                         if !m.dead_npcs.contains(&m.actor_id) {
                             m.send_attack(boss_oid, cx, cy, cz);
                         }
                     }
                 }
+                for (m, _, _) in &mut assist_archers[assist_start..] {
+                    if !m.dead_npcs.contains(&m.actor_id) {
+                        m.send_attack(boss_oid, cx, cy, cz);
+                    }
+                }
                 last_atk = Instant::now();
             }
-            if last_archer_pump.elapsed() >= Duration::from_millis(250) {
-                for (m, _, _) in &mut party_archers {
-                    m.pump(Duration::from_millis(1));
+            if last_archer_pump.elapsed() >= Duration::from_millis(100) {
+                for (m, _, _, _) in &mut party_archers {
+                    m.drain_nonblocking();
                 }
-                if !assist_stopped {
-                    for (m, _, _) in &mut assist_archers {
-                        m.pump(Duration::from_millis(1));
-                    }
+                for (m, _, _) in &mut assist_archers[assist_start..] {
+                    m.drain_nonblocking();
                 }
                 last_archer_pump = Instant::now();
             }
             if last_diag.elapsed() >= Duration::from_secs(10) {
-                let alive_p = party_archers.iter().filter(|(m, _, _)| !m.dead_npcs.contains(&m.actor_id)).count();
+                let alive_p = party_archers.iter().filter(|(m, _, _, _)| !m.dead_npcs.contains(&m.actor_id)).count();
                 let alive_a = assist_archers.iter().filter(|(m, _, _)| !m.dead_npcs.contains(&m.actor_id)).count();
-                eprintln!("[e2e] Halisha {boss_self_id}: {:.1}s elapsed, dmg={boss_dmg_total}, hp={boss_cur_hp:?}, assist_stopped={assist_stopped}, alive_party={alive_p}, alive_assist={alive_a}, last_att={last_boss_att:?}", boss_start.elapsed().as_secs_f64());
+                eprintln!("[e2e] Halisha {boss_self_id}: {:.1}s elapsed, dmg={boss_dmg_total}, hp={boss_cur_hp:?}, stage={assist_stage}, alive_party={alive_p}, alive_assist={alive_a}, last_att={last_boss_att:?}", boss_start.elapsed().as_secs_f64());
                 last_diag = Instant::now();
             }
         }
@@ -1596,23 +1888,27 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
             });
             m.send(&PacketWriter::new(0x30).finish(false));
             let _ = m.wait_opcode_from(tpf, 0x04, IO_TIMEOUT);
+            m.drain_nonblocking();
         }
         let killer_in_party = last_boss_att.is_some_and(|a| party_actor_ids.contains(&a));
+        let assist_stopped = assist_stage == 3;
         eprintln!(
-            "[e2e] Halisha {boss_self_id} defeated live in {:.1}s (dmg={boss_dmg_total}, assist_stopped={assist_stopped}, hp={boss_cur_hp:?}, last_att={last_boss_att:?}, in_party={killer_in_party}, recent={recent_hits:?})",
+            "[e2e] Halisha {boss_self_id} defeated live in {:.1}s (dmg={boss_dmg_total}, assist_stopped={assist_stopped}, stage={assist_stage}, hp={boss_cur_hp:?}, last_att={last_boss_att:?}, in_party={killer_in_party}, recent={recent_hits:?})",
             boss_start.elapsed().as_secs_f64()
         );
-        c.pump(Duration::from_millis(150));
+        c.pump(Duration::from_millis(80));
         assert_eq!(
-            db_item_amount(&db_path, &c.char_name, goblet_id),
+            db_item_amount(&db_ro, &c.char_name, goblet_id),
             1,
             "killing live Halisha boss {boss_self_id} must grant goblet {goblet_id} (last_att={last_boss_att:?}, in_party={killer_in_party}, cond={:?}, recent={recent_hits:?})",
             c.quest_cond(620)
         );
         // Dissolve this boss's party cleanly and log out its 8 archers before the next boss.
+        let dis_from = c.logged.len();
         c.send(&PacketWriter::new(0x2b).finish(false));
-        c.pump(Duration::from_millis(80));
-        for (m, _, _) in party_archers {
+        let _ = c.wait_opcode_from(dis_from, 0x50, IO_TIMEOUT);
+        c.drain_nonblocking();
+        for (m, _, _, _) in party_archers {
             m.logout();
         }
     }
@@ -1622,17 +1918,17 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
     let _ = c.talk_npc_at(NPC_NAMELESS_SOUL);
     let _ = c.bypass_expect_html("html 8453-quest");
     c.bypass_expect_html("quest 620 goblets");
-    assert_eq!(db_item_amount(&db_path, &c.char_name, ITEM_ANTIQUE_BROOCH), 1);
-    assert_eq!(c.quest_cond(620), Some(2), "Q620 must advance to NA C4 cond=2");
+    assert_eq!(db_item_amount(&db_ro, &c.char_name, ITEM_ANTIQUE_BROOCH), 1);
+    c.wait_quest_cond(620, Some(2));
 
     // Chosen S-grade weapon recipe (Draconic Bow 60%, 7580) at Ghost of Wigoth (8454).
-    let draconic_before = db_item_amount(&db_path, &c.char_name, 7580);
+    let draconic_before = db_item_amount(&db_ro, &c.char_name, 7580);
     c.admin_give_item(ITEM_BROKEN_RELIC_PART, 1_000);
     let _ = c.talk_npc_at(NPC_WIGOTH_GHOST);
     let wig_q = c.bypass_expect_html("html 8454-quest");
     assert!(wig_q.contains("quest 620 recipe_7580"));
     c.bypass_expect_html("quest 620 recipe_7580");
-    assert_eq!(db_item_amount(&db_path, &c.char_name, 7580), draconic_before + 1);
+    assert_eq!(db_item_amount(&db_ro, &c.char_name, 7580), draconic_before + 1);
     assert_eq!(c.quest_cond(620), Some(2));
 
     // Verify exact observed NA/EN C4 656 QuestList (0x80) condition sets across the whole run.

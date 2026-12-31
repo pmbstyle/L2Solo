@@ -1295,12 +1295,21 @@ maxBots = 80
         )
         .expect("read post-combat human exp")
     };
-    let snap_after = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
-    let combat_bot_exp_after = find_bot_in_snapshot(&snap_after, |b| {
-        b.get("id").and_then(Value::as_i64) == Some(i64::from(combat_bot.id))
-    })
-    .map(|b| b.exp)
-    .unwrap_or(combat_bot_exp_before);
+    // Observer snapshots serve cached live state for up to OBSERVER_STALE_AFTER (1.5s)
+    // and republish every 500ms, so poll briefly for the post-kill bot EXP update.
+    let bot_exp_deadline = Instant::now() + Duration::from_millis(2_500);
+    let combat_bot_exp_after = loop {
+        let snap_after = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
+        let exp = find_bot_in_snapshot(&snap_after, |b| {
+            b.get("id").and_then(Value::as_i64) == Some(i64::from(combat_bot.id))
+        })
+        .map(|b| b.exp)
+        .unwrap_or(combat_bot_exp_before);
+        if exp > combat_bot_exp_before || Instant::now() >= bot_exp_deadline {
+            break exp;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
     let human_gain = human_exp_after - human_exp_before;
     let bot_gain = combat_bot_exp_after - combat_bot_exp_before;
     let combined_gain = human_gain + bot_gain;
@@ -1396,17 +1405,51 @@ maxBots = 80
         );
         std::thread::sleep(Duration::from_millis(500));
     };
-    let _ = client.teleport(shopper.x, shopper.y, shopper.z);
+    let tp_errand = client.teleport(shopper.x, shopper.y, shopper.z);
+    let mut saw_shopper_ci = false;
+    let mut e_scan = tp_errand;
+    let ci_deadline = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < ci_deadline && !saw_shopper_ci {
+        while e_scan < client.logged.len() {
+            if decode_char_info_id(&client.logged[e_scan]) == Some(shopper.id) {
+                saw_shopper_ci = true;
+                break;
+            }
+            e_scan += 1;
+        }
+        if !saw_shopper_ci {
+            client.pump(Duration::from_millis(120));
+        }
+    }
+    assert!(
+        saw_shopper_ci,
+        "client must observe CharInfo (0x03) for shopping/town bot {} ({})",
+        shopper.name, shopper.id
+    );
     let e_from = client.logged.len();
     client.invite_party(&shopper.name, 0);
-    assert_eq!(
-        client
-            .wait_opcode_from(e_from, 0x3a, IO_TIMEOUT)
-            .and_then(|p| decode_join_party(&p)),
-        Some(1),
-        "shopping/town bot {} must accept human party invite",
-        shopper.name
-    );
+    let join_resp = client
+        .wait_opcode_from(e_from, 0x3a, IO_TIMEOUT)
+        .and_then(|p| decode_join_party(&p));
+    if join_resp != Some(1) {
+        client.pump(Duration::from_millis(150));
+        let diag: Vec<String> = client.logged[e_from..]
+            .iter()
+            .filter_map(|p| match p.first().copied() {
+                Some(0x64) if p.len() >= 5 => Some(format!(
+                    "sysmsg:{}",
+                    i32::from_le_bytes([p[1], p[2], p[3], p[4]])
+                )),
+                Some(0x4a) => decode_say2(p)
+                    .map(|(oid, kind, spk, body)| format!("say2:{oid}:{kind}:{spk}:{body}")),
+                _ => None,
+            })
+            .collect();
+        panic!(
+            "shopping/town bot {} must accept human party invite: got {join_resp:?} (diag={diag:?})",
+            shopper.name
+        );
+    }
     client.pump(Duration::from_millis(1200));
     let saw_live_errand_prompt = client.logged[e_from..].iter().any(|p| {
         decode_say2(p).is_some_and(|(oid, kind, _, body)| {

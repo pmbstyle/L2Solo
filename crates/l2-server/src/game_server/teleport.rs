@@ -749,6 +749,17 @@ pub(super) fn teleport_to_with_deps(
         );
     }
 
+    // Emit bots around the destination immediately instead of waiting up to
+    // 1s for the next living-world tick before AOI refresh and bot interactions.
+    let epoch_now = state.epoch_now_ms().max(0) as u64;
+    super::bots::sync_visible_bots(
+        world_data,
+        store,
+        state,
+        epoch_now,
+        aoi_radius,
+        outbound,
+    );
     refresh_all_aoi(state, aoi_radius, show_monster_level, outbound);
     let now_ms = state.wall_clock.now_ms();
     super::movement::sync_water_state(
@@ -3749,6 +3760,86 @@ pub(super) mod tests {
         assert!(
             rb_html.contains("Active Raid Bosses in the world"),
             "bypass -h adventurer on 8775 must render raid boss info: {rb_html}"
+        );
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn teleport_syncs_cold_shopping_bot_for_immediate_party_invite() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let (dest_x, dest_y, dest_z) = (83_400, 147_943, -3_405);
+        // Start far away from Giran so the destination shopping bot is cold & untracked.
+        let _leader = add_player_in_world(
+            &runtime,
+            &mut state,
+            1,
+            "tp_bot_acct",
+            "TpInviteHero",
+            0,
+            0,
+            0,
+            0,
+        );
+        let mut bot = super::super::bots::bot_visibility::tests::make_test_bot(
+            &runtime.world_data,
+            0,
+            dest_x,
+            dest_y,
+            dest_z,
+        );
+        let bot_id = 2_000_777;
+        bot.id = bot_id;
+        bot.name = "TpShopper".to_string();
+        bot.phase = "cold".to_string();
+        bot.activity = "shopping".to_string();
+        bot.merchant_title = None;
+        bot.afk_shop = None;
+        bot.party_id = None;
+        state.sim.living.add_bot(bot);
+        assert!(state.hot_world.get_entity(bot_id as u32).is_none());
+        assert!(!state.sessions[&1].known_bots.contains(&bot_id));
+
+        let mut tp_out = Vec::new();
+        let ok = teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            dest_x,
+            dest_y,
+            dest_z,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp_out,
+        );
+        assert!(ok, "teleport to destination must succeed");
+        assert!(
+            state.sessions[&1].known_bots.contains(&bot_id),
+            "teleport must immediately sync cold bot into known_bots without waiting for 1s tick"
+        );
+        let saw_char_info = packets_for(&tp_out, 1).iter().any(|p| {
+            p.first().copied() == Some(0x03)
+                && p.len() >= 21
+                && i32::from_le_bytes([p[17], p[18], p[19], p[20]]) == bot_id as i32
+        });
+        assert!(
+            saw_char_info,
+            "teleport must immediately emit CharInfo (0x03) for destination bot"
+        );
+
+        let mut invite_out = Vec::new();
+        runtime.on_ask_for_team_up(&mut state, 1, "TpShopper", 0, &mut invite_out);
+        let join_code = packets_for(&invite_out, 1).iter().find_map(|p| {
+            (p.first().copied() == Some(0x3a) && p.len() >= 5)
+                .then(|| i32::from_le_bytes([p[1], p[2], p[3], p[4]]))
+        });
+        assert_eq!(
+            join_code,
+            Some(1),
+            "immediate party invite after teleport must receive JoinParty(1)"
         );
     }
 }

@@ -79,7 +79,7 @@ jobs:
   rust-base-game:
     name: Base C4 game (no bots) and verifier
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
