@@ -70,6 +70,16 @@ const SKILL_EXPAND_INVENTORY: u32 = 1372;
 pub(super) const BLOODED_FABRIC_ITEM_ID: u32 = 4_295;
 /// Minimum raid-group size required to attempt Baium (`12372`) or Zaken (`12374`).
 pub(super) const KEY_GATED_MIN_PARTY_SIZE: usize = 7;
+/// Maximum C4 party / raid-squad size assembled for key-gated Grand Bosses.
+pub(super) const KEY_GATED_MAX_PARTY_SIZE: usize = 9;
+/// Minimum character level required for Q348 (`An Arrogant Search`, Blooded Fabric `4295`).
+/// Public ref: https://l2hub.info/c4/quests/348
+pub(super) const Q348_MIN_LEVEL: i32 = 60;
+/// Cooldown (ms) before a bot that earned `Blooded Fabric (4295)` via autonomous
+/// cold Q348 may repeat the quest (6 real hours).
+pub(super) const Q348_COOLDOWN_MS: i64 = 6 * 3_600_000;
+/// Maximum autonomous cold Q348 completions executed per review tick.
+pub(super) const Q348_MAX_PER_REVIEW: usize = 2;
 /// Reference fight horizon (seconds) used for key-gated regen-aware DPS gating.
 /// - Baium (`790,857` HP, `222.9 HP/s` regen): requires `1,101.7` DPS (7+ Lv75
 ///   fighters clear in ~`562s`, 9 in ~`422s`; 4-6 member squads rejected).
@@ -143,6 +153,7 @@ pub(super) struct KeyGatedEpicFight {
     pub boss_self_id: u32,
     pub boss_level: i32,
     pub party_id: String,
+    pub source_party_ids: Vec<String>,
     pub members: Vec<i64>,
     pub entered_lair: bool,
     pub started_at_ms: i64,
@@ -157,6 +168,9 @@ pub(super) struct ColdEpicState {
     pub active_key_gated_fights: Vec<KeyGatedEpicFight>,
     /// Failed `raid_boss_state` upserts awaiting retry: `self_id -> (respawn_at_ms, updated_at_ms)`.
     pub pending_rb_saves: HashMap<u32, (i64, i64)>,
+    /// Per-bot cooldown deadlines (epoch ms) for autonomous cold Q348 (`Blooded Fabric 4295`).
+    pub q348_cooldown_until_ms: HashMap<i64, i64>,
+    pub q348_cursor: usize,
     pub next_review_ms: i64,
     pub rng_seq: u64,
 }
@@ -362,6 +376,131 @@ fn has_blooded_fabric_in_store(st: &WorldStore, bot_id: i64) -> bool {
     })
 }
 
+/// Returns `true` when `bot_id` holds any positive stack of `Blooded Fabric (4295)`.
+fn has_any_blooded_fabric_in_store(st: &WorldStore, bot_id: i64) -> bool {
+    st.character_by_id(bot_id).is_some_and(|ch| {
+        ch.items
+            .iter()
+            .any(|it| it.self_id == BLOODED_FABRIC_ITEM_ID && it.amount > 0)
+    })
+}
+
+/// Autonomous cold `Q348` (`An Arrogant Search`) completion step for eligible
+/// Lv60+ hunting bots that hold zero `Blooded Fabric (4295)`.
+///
+/// Enforces:
+/// - level `>= Q348_MIN_LEVEL` (60; Lv59 and below refused),
+/// - eligible cold hunting activity, not seated, not in a raid or Olympiad match,
+/// - healthy HP/MP ratios matching `cold_state.policy`,
+/// - per-bot cooldown `Q348_COOLDOWN_MS` (6 real hours),
+/// - hard cap of `1` fabric held per bot (checked in SQLite before awarding),
+/// - available inventory slot before persisting atomically via `add_items_atomic`,
+/// - bounded batch `Q348_MAX_PER_REVIEW` per tick with rotating cursor.
+pub(super) fn tick_cold_q348_fabrics(
+    _world: &LoadedWorldData,
+    config: &SimulationConfig,
+    store: &Arc<Mutex<WorldStore>>,
+    cold_state: &mut ColdEpicState,
+    bots: &[BotState],
+    olympiad_busy_ids: &HashSet<i64>,
+    epoch_now_ms: i64,
+) -> usize {
+    if !(config.bot_population.enabled && config.bot_population.opportunistic_raids_enabled) {
+        return 0;
+    }
+    let bot_count = bots.len();
+    if bot_count == 0 {
+        return 0;
+    }
+    let policy = cold_state.policy;
+    let start = cold_state.q348_cursor % bot_count;
+    let mut scanned = 0usize;
+    let mut awarded = 0usize;
+
+    let Ok(mut st) = store.lock() else {
+        eprintln!("[cold-epics] store lock poisoned during cold Q348 fabric tick");
+        return 0;
+    };
+
+    while scanned < bot_count && awarded < Q348_MAX_PER_REVIEW {
+        let idx = (start + scanned) % bot_count;
+        scanned += 1;
+        let bot = &bots[idx];
+        if bot.level < Q348_MIN_LEVEL
+            || bot.activity != "hunting"
+            || !is_bot_raid_activity_eligible(bot)
+            || bot.observing_raid.is_some()
+            || olympiad_busy_ids.contains(&bot.id)
+        {
+            continue;
+        }
+        let hp_ok = bot.max_hp.is_finite()
+            && bot.max_hp > 0.0
+            && bot.hp.is_finite()
+            && bot.hp / bot.max_hp >= policy.min_hp_ratio;
+        let mp_ok = bot.max_mp.is_finite()
+            && bot.max_mp > 0.0
+            && bot.mp.is_finite()
+            && bot.mp / bot.max_mp >= policy.min_mp_ratio;
+        if !hp_ok || !mp_ok {
+            continue;
+        }
+        if epoch_now_ms
+            < cold_state
+                .q348_cooldown_until_ms
+                .get(&bot.id)
+                .copied()
+                .unwrap_or(0)
+        {
+            continue;
+        }
+        if has_any_blooded_fabric_in_store(&st, bot.id) {
+            continue;
+        }
+        let Some(ch) = st.character_by_id(bot.id) else {
+            continue;
+        };
+        let expand_level = ch
+            .passive_skills
+            .iter()
+            .find(|&&(sid, _)| sid == SKILL_EXPAND_INVENTORY)
+            .map_or(0, |&(_, lv)| lv);
+        let capacity = inventory_capacity(ch.race, expand_level);
+        let used_slots = ch.items.iter().filter(|it| it.amount > 0).count();
+        if used_slots >= capacity {
+            continue;
+        }
+        let spec = [(
+            bot.id,
+            AddItemSpec {
+                self_id: BLOODED_FABRIC_ITEM_ID,
+                name: "Blooded Fabric".to_string(),
+                amount: 1,
+                enchant: 0,
+                slot: 0,
+                stackable: true,
+            },
+        )];
+        match st.add_items_atomic(&spec) {
+            Ok(()) => {
+                cold_state
+                    .q348_cooldown_until_ms
+                    .insert(bot.id, epoch_now_ms.saturating_add(Q348_COOLDOWN_MS));
+                awarded += 1;
+            }
+            Err(err) => {
+                eprintln!(
+                    "[cold-epics] cold Q348 add_items_atomic failed for bot {}: {err}",
+                    bot.id
+                );
+            }
+        }
+    }
+
+    cold_state.q348_cursor = (start + scanned) % bot_count;
+    awarded
+}
+
 /// Atomically verifies and consumes `1x Blooded Fabric (4295)` from every bot
 /// in `members` while holding the store lock continuously; refunds all prior
 /// debits if any member fails to consume.
@@ -433,8 +572,16 @@ fn is_bot_level_eligible(bot_level: i32, boss_level: i32, policy: &ColdEpicPolic
     bot_level >= min_level && bot_level <= max_level
 }
 
-fn is_bot_eligible_to_join(bot: &BotState, boss_level: i32, policy: &ColdEpicPolicy) -> bool {
-    if !is_bot_raid_activity_eligible(bot) || bot.observing_raid.is_some() {
+fn is_bot_eligible_to_join(
+    bot: &BotState,
+    boss_level: i32,
+    policy: &ColdEpicPolicy,
+    olympiad_busy_ids: &HashSet<i64>,
+) -> bool {
+    if !is_bot_raid_activity_eligible(bot)
+        || bot.observing_raid.is_some()
+        || olympiad_busy_ids.contains(&bot.id)
+    {
         return false;
     }
     if !is_bot_level_eligible(bot.level, boss_level, policy) {
@@ -866,6 +1013,7 @@ pub(super) fn tick_cold_epics<F>(
     bots: &mut [BotState],
     by_id: &HashMap<i64, usize>,
     parties: &[SimParty],
+    olympiad_busy_ids: &HashSet<i64>,
     snapshots: &[OpenWorldGrandBossSnapshot],
     epoch_now_ms: i64,
     mut try_kill: F,
@@ -1037,6 +1185,12 @@ where
             .iter()
             .map(|f| f.party_id.clone())
             .collect();
+        for f in &cold_state.active_key_gated_fights {
+            busy_party_ids.insert(f.party_id.clone());
+            for pid in &f.source_party_ids {
+                busy_party_ids.insert(pid.clone());
+            }
+        }
         let mut sorted_snaps: Vec<&OpenWorldGrandBossSnapshot> = snapshots
             .iter()
             .filter(|s| {
@@ -1073,7 +1227,7 @@ where
                     let Some(bot) = bots.get(idx) else {
                         continue;
                     };
-                    if !is_bot_eligible_to_join(bot, snap.level, &policy) {
+                    if !is_bot_eligible_to_join(bot, snap.level, &policy, olympiad_busy_ids) {
                         continue;
                     }
                     total_dps += estimated_bot_dps(bot.level, &bot.role);
@@ -1132,6 +1286,190 @@ where
 ///   its aggregate DPS genuinely overcomes night regen.
 /// - `Antharas (12211)` and `Valakas (12899)` are explicitly counted in
 ///   `skipped_alliance_epics` and never started or killed by a single party.
+#[derive(Clone)]
+struct KeyGatedPartyCandidate {
+    id: String,
+    clan_id: i64,
+    eligible: Vec<i64>,
+}
+
+/// Selects a `min_party_size..=KEY_GATED_MAX_PARTY_SIZE` raid squad for a
+/// key-gated Grand Boss. Prefers a single eligible party when one already meets
+/// `min_party_size`; otherwise composes an ephemeral 7–9 member squad from
+/// compatible non-busy living-world parties (which `LivingWorld::form_parties`
+/// intentionally caps at 6), preferring same-clan partners first.
+#[allow(clippy::too_many_arguments)]
+fn select_key_gated_raid_squad(
+    sorted_parties: &[&SimParty],
+    busy_party_ids: &HashSet<String>,
+    bots: &[BotState],
+    by_id: &HashMap<i64, usize>,
+    olympiad_busy_ids: &HashSet<i64>,
+    store: &Arc<Mutex<WorldStore>>,
+    snap: &KeyGatedGrandBossSnapshot,
+    policy: &ColdEpicPolicy,
+    needs_fabric: bool,
+    min_party_size: usize,
+    min_day_dps: f64,
+    day_regen: f64,
+    min_fight_ms: i64,
+    max_fight_ms: i64,
+    epoch_now_ms: i64,
+) -> Option<(String, Vec<String>, Vec<i64>, Option<i64>)> {
+    let max_party_size = KEY_GATED_MAX_PARTY_SIZE.max(min_party_size);
+    let mut party_cands: Vec<KeyGatedPartyCandidate> = Vec::new();
+    let fabric_guard = if needs_fabric {
+        match store.lock() {
+            Ok(st) => Some(st),
+            Err(_) => {
+                eprintln!(
+                    "[cold-epics] store lock poisoned while checking Blooded Fabric (4295) eligibility"
+                );
+                return None;
+            }
+        }
+    } else {
+        None
+    };
+
+    for party in sorted_parties {
+        if busy_party_ids.contains(&party.id) {
+            continue;
+        }
+        let mut seen = HashSet::with_capacity(party.members.len());
+        let mut eligible = Vec::with_capacity(party.members.len());
+        let mut malformed = false;
+        let mut clan_id = 0i64;
+        for &id in &party.members {
+            if !seen.insert(id) {
+                malformed = true;
+                break;
+            }
+            let Some(&idx) = by_id.get(&id) else {
+                continue;
+            };
+            let Some(bot) = bots.get(idx) else {
+                continue;
+            };
+            if !is_bot_eligible_to_join(bot, snap.level, policy, olympiad_busy_ids) {
+                continue;
+            }
+            if let Some(st) = fabric_guard.as_deref() {
+                if !has_blooded_fabric_in_store(st, id) {
+                    continue;
+                }
+            }
+            if clan_id == 0 && bot.clan_id != 0 {
+                clan_id = bot.clan_id;
+            }
+            eligible.push(id);
+        }
+        if malformed || eligible.is_empty() {
+            continue;
+        }
+        party_cands.push(KeyGatedPartyCandidate {
+            id: party.id.clone(),
+            clan_id,
+            eligible,
+        });
+    }
+    drop(fabric_guard);
+
+    let finish_for = |members: &[i64]| -> Option<Option<i64>> {
+        if members.len() < min_party_size {
+            return None;
+        }
+        let total_dps: f64 = members
+            .iter()
+            .filter_map(|id| by_id.get(id).and_then(|&idx| bots.get(idx)))
+            .map(|b| estimated_bot_dps(b.level, &b.role))
+            .sum();
+        if total_dps < min_day_dps {
+            return None;
+        }
+        let day_dur = key_gated_fight_duration_ms(
+            snap.max_hp,
+            day_regen,
+            total_dps,
+            min_fight_ms,
+            max_fight_ms,
+        )?;
+        let finish_at_ms = if snap.is_night_buffed && snap.self_id == ZAKEN_SELF_ID {
+            key_gated_fight_duration_ms(
+                snap.max_hp,
+                snap.hp_regen_per_sec,
+                total_dps,
+                min_fight_ms,
+                max_fight_ms,
+            )
+            .map(|dur| epoch_now_ms.saturating_add(dur))
+        } else {
+            Some(epoch_now_ms.saturating_add(day_dur))
+        };
+        Some(finish_at_ms)
+    };
+
+    // Pass 1: single party already holding >= min_party_size eligible members.
+    for cand in &party_cands {
+        if cand.eligible.len() < min_party_size {
+            continue;
+        }
+        let members: Vec<i64> = cand.eligible.iter().copied().take(max_party_size).collect();
+        if let Some(finish_at_ms) = finish_for(&members) {
+            return Some((cand.id.clone(), vec![cand.id.clone()], members, finish_at_ms));
+        }
+    }
+
+    // Pass 2: assemble an ephemeral 7–9 member raid squad across compatible parties.
+    for (anchor_idx, anchor) in party_cands.iter().enumerate() {
+        let mut seen: HashSet<i64> = HashSet::with_capacity(max_party_size);
+        let mut members: Vec<i64> = Vec::with_capacity(max_party_size);
+        let mut source_party_ids: Vec<String> = vec![anchor.id.clone()];
+        for &id in anchor.eligible.iter().take(max_party_size) {
+            if seen.insert(id) {
+                members.push(id);
+            }
+        }
+        let mut partner_order: Vec<usize> = (0..party_cands.len())
+            .filter(|&j| j != anchor_idx)
+            .collect();
+        partner_order.sort_by_key(|&j| {
+            let p = &party_cands[j];
+            let clan_rank = if anchor.clan_id != 0 && p.clan_id == anchor.clan_id {
+                0u8
+            } else {
+                1u8
+            };
+            (clan_rank, p.id.as_str())
+        });
+        for j in partner_order {
+            if members.len() >= max_party_size {
+                break;
+            }
+            let partner = &party_cands[j];
+            let mut added = 0usize;
+            for &id in &partner.eligible {
+                if members.len() >= max_party_size {
+                    break;
+                }
+                if seen.insert(id) {
+                    members.push(id);
+                    added += 1;
+                }
+            }
+            if added > 0 {
+                source_party_ids.push(partner.id.clone());
+            }
+        }
+        if let Some(finish_at_ms) = finish_for(&members) {
+            let squad_id = source_party_ids.join("+");
+            return Some((squad_id, source_party_ids, members, finish_at_ms));
+        }
+    }
+
+    None
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tick_key_gated_epics<F>(
     world: &LoadedWorldData,
@@ -1141,6 +1479,7 @@ pub(super) fn tick_key_gated_epics<F>(
     bots: &mut [BotState],
     by_id: &HashMap<i64, usize>,
     parties: &[SimParty],
+    olympiad_busy_ids: &HashSet<i64>,
     snapshots: &[KeyGatedGrandBossSnapshot],
     epoch_now_ms: i64,
     mut try_kill: F,
@@ -1369,11 +1708,13 @@ where
             .iter()
             .map(|f| f.boss_npc_id)
             .collect();
-        let mut busy_party_ids: HashSet<String> = cold_state
-            .active_key_gated_fights
-            .iter()
-            .map(|f| f.party_id.clone())
-            .collect();
+        let mut busy_party_ids: HashSet<String> = HashSet::new();
+        for f in &cold_state.active_key_gated_fights {
+            busy_party_ids.insert(f.party_id.clone());
+            for pid in &f.source_party_ids {
+                busy_party_ids.insert(pid.clone());
+            }
+        }
         for f in &cold_state.active_fights {
             busy_party_ids.insert(f.party_id.clone());
         }
@@ -1406,77 +1747,24 @@ where
                 required_key_gated_dps(snap.max_hp, day_regen, KEY_GATED_POWER_HORIZON_SEC);
             let needs_fabric = snap.self_id == BAIUM_SELF_ID;
 
-            let chosen = sorted_parties.iter().find_map(|party| {
-                if busy_party_ids.contains(&party.id) || party.members.len() < min_party_size {
-                    return None;
-                }
-                let mut seen = HashSet::with_capacity(party.members.len());
-                let mut members = Vec::with_capacity(party.members.len());
-                let mut total_dps = 0.0;
-                for &id in &party.members {
-                    if !seen.insert(id) {
-                        return None;
-                    }
-                    let Some(&idx) = by_id.get(&id) else {
-                        continue;
-                    };
-                    let Some(bot) = bots.get(idx) else {
-                        continue;
-                    };
-                    if !is_bot_eligible_to_join(bot, snap.level, &policy) {
-                        continue;
-                    }
-                    total_dps += estimated_bot_dps(bot.level, &bot.role);
-                    members.push(id);
-                }
-                if needs_fabric {
-                    if members.len() < min_party_size || total_dps < min_day_dps {
-                        return None;
-                    }
-                    let Ok(st) = store.lock() else {
-                        return None;
-                    };
-                    let mut keyed_members = Vec::with_capacity(members.len());
-                    let mut keyed_dps = 0.0;
-                    for id in members {
-                        if has_blooded_fabric_in_store(&st, id) {
-                            if let Some(&idx) = by_id.get(&id) {
-                                if let Some(b) = bots.get(idx) {
-                                    keyed_dps += estimated_bot_dps(b.level, &b.role);
-                                    keyed_members.push(id);
-                                }
-                            }
-                        }
-                    }
-                    drop(st);
-                    members = keyed_members;
-                    total_dps = keyed_dps;
-                }
-                if members.len() < min_party_size || total_dps < min_day_dps {
-                    return None;
-                }
-                let day_dur = key_gated_fight_duration_ms(
-                    snap.max_hp,
-                    day_regen,
-                    total_dps,
-                    min_fight_ms,
-                    max_fight_ms,
-                )?;
-                let finish_at_ms = if snap.is_night_buffed && snap.self_id == ZAKEN_SELF_ID {
-                    key_gated_fight_duration_ms(
-                        snap.max_hp,
-                        snap.hp_regen_per_sec,
-                        total_dps,
-                        min_fight_ms,
-                        max_fight_ms,
-                    )
-                    .map(|dur| epoch_now_ms.saturating_add(dur))
-                } else {
-                    Some(epoch_now_ms.saturating_add(day_dur))
-                };
-                Some((party.id.clone(), members, finish_at_ms))
-            });
-            let Some((party_id, members, finish_at_ms)) = chosen else {
+            let chosen = select_key_gated_raid_squad(
+                &sorted_parties,
+                &busy_party_ids,
+                bots,
+                by_id,
+                olympiad_busy_ids,
+                store,
+                snap,
+                &policy,
+                needs_fabric,
+                min_party_size,
+                min_day_dps,
+                day_regen,
+                min_fight_ms,
+                max_fight_ms,
+                epoch_now_ms,
+            );
+            let Some((party_id, source_party_ids, members, finish_at_ms)) = chosen else {
                 continue;
             };
             if needs_fabric {
@@ -1497,11 +1785,15 @@ where
             }
             busy_boss_ids.insert(snap.npc_id);
             busy_party_ids.insert(party_id.clone());
+            for pid in &source_party_ids {
+                busy_party_ids.insert(pid.clone());
+            }
             cold_state.active_key_gated_fights.push(KeyGatedEpicFight {
                 boss_npc_id: snap.npc_id,
                 boss_self_id: snap.self_id,
                 boss_level: snap.level,
                 party_id,
+                source_party_ids,
                 members,
                 entered_lair: true,
                 started_at_ms: epoch_now_ms,
@@ -1801,6 +2093,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[party_ok.clone()],
+            &HashSet::new(),
             &key_gated,
             now,
             |_| panic!("must not kill key-gated boss"),
@@ -1814,6 +2107,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[party_ok.clone()],
+            &HashSet::new(),
             &qa_engaged,
             now,
             |_| panic!("must not kill engaged boss"),
@@ -1839,6 +2133,7 @@ mod tests {
             &mut bots,
             &by_id,
             &rejected_parties,
+            &HashSet::new(),
             &qa_open,
             now,
             |_| panic!("must not kill with ineligible party"),
@@ -1856,6 +2151,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[party_ok.clone()],
+            &HashSet::new(),
             &qa_open,
             now,
             |_| panic!("must not kill when disabled"),
@@ -1871,6 +2167,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[party_ok],
+            &HashSet::new(),
             &qa_open,
             now,
             |_| panic!("must not instant-kill on tick 0"),
@@ -1890,6 +2187,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[],
+            &HashSet::new(),
             &qa_open,
             now + 1_000,
             |_| panic!("must abort when disabled"),
@@ -1933,6 +2231,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[party],
+            &HashSet::new(),
             &qa_open,
             now,
             |_| panic!("must not kill on start tick"),
@@ -1949,6 +2248,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[],
+            &HashSet::new(),
             &qa_open,
             finish_at,
             |_| None,
@@ -2039,6 +2339,7 @@ mod tests {
                 &mut bots,
                 &by_id,
                 &[party],
+                &HashSet::new(),
                 &snap,
                 now,
                 |_| panic!("must not kill on start tick"),
@@ -2056,6 +2357,7 @@ mod tests {
                 &mut bots,
                 &by_id,
                 &[],
+                &HashSet::new(),
                 &snap,
                 finish_at,
                 |id| {
@@ -2337,6 +2639,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[party.clone()],
+            &HashSet::new(),
             &[qa_wounded.clone()],
             now,
             |_| panic!("must not kill wounded boss"),
@@ -2350,6 +2653,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[party.clone()],
+            &HashSet::new(),
             &[qa_nan],
             now,
             |_| panic!("must not kill non-finite-HP boss"),
@@ -2365,6 +2669,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[party],
+            &HashSet::new(),
             &[qa_full],
             now,
             |_| panic!("must not instant-kill on start tick"),
@@ -2379,6 +2684,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[],
+            &HashSet::new(),
             &[qa_wounded],
             now + 1_000,
             |_| panic!("must abort active fight when boss becomes wounded"),
@@ -2423,6 +2729,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_under],
+            &HashSet::new(),
             &qa_open,
             now,
             |_| panic!("under-strength eligible subset must not start"),
@@ -2443,6 +2750,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_five],
+            &HashSet::new(),
             &qa_open,
             now + 1_000,
             |_| panic!("must not instant-kill on start tick"),
@@ -2583,6 +2891,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_seven.clone()],
+            &HashSet::new(),
             &[baium_snap.clone()],
             now,
             |_| panic!("Baium must not be killed without Blooded Fabric"),
@@ -2608,6 +2917,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_small, p_low, p_seven],
+            &HashSet::new(),
             &[baium_snap.clone()],
             now,
             |_| panic!("ineligible party must not start or consume fabric"),
@@ -2635,6 +2945,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_eight],
+            &HashSet::new(),
             &[baium_snap.clone()],
             now,
             |_| panic!("must not instant-kill Baium on tick 0"),
@@ -2672,6 +2983,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[],
+            &HashSet::new(),
             &[baium_snap],
             finish_at,
             |id| {
@@ -2759,6 +3071,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_retry],
+            &HashSet::new(),
             &[suppressed_snap],
             finish_at + 60_000,
             |_| panic!("already-killed Baium must never be double-killed"),
@@ -2824,6 +3137,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_nine.clone()],
+            &HashSet::new(),
             &[closed_snap],
             now,
             |_| panic!("Zaken must be blocked when Devil_006 (21240006) is closed"),
@@ -2840,6 +3154,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_six, p_over],
+            &HashSet::new(),
             &[open_night_snap.clone()],
             now,
             |_| panic!("ineligible party must not enter Zaken"),
@@ -2855,6 +3170,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_nine],
+            &HashSet::new(),
             &[open_night_snap],
             now,
             |_| panic!("9-man Lv60 party cannot out-DPS Zaken 20x night regen"),
@@ -2873,6 +3189,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[],
+            &HashSet::new(),
             &[closed_night_snap.clone()],
             now + 600_000,
             |_| panic!("Zaken must not be killed while 20x night regen exceeds party DPS"),
@@ -2892,6 +3209,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[],
+            &HashSet::new(),
             &[closed_day_snap.clone()],
             day_time,
             |_| panic!("must not instant-kill Zaken on first daytime tick"),
@@ -2911,6 +3229,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[],
+            &HashSet::new(),
             &[closed_day_snap],
             finish_at,
             |id| {
@@ -2984,6 +3303,7 @@ mod tests {
                 &mut bots,
                 &by_id,
                 &[p_timeout],
+                &HashSet::new(),
                 &[open_night_2],
                 now,
                 |_| panic!("must wait during night"),
@@ -2999,6 +3319,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[],
+            &HashSet::new(),
             &[closed_night_snap],
             now + KEY_GATED_MAX_NIGHT_WAIT_MS + 1,
             |_| panic!("must abort instead of killing on night-wait timeout"),
@@ -3053,6 +3374,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_nine],
+            &HashSet::new(),
             &snaps,
             now,
             |_| panic!("Antharas and Valakas must never be downed by a single party"),
@@ -3091,6 +3413,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[p_seven],
+            &HashSet::new(),
             &[baium_snap.clone()],
             now,
             |_| panic!("must not kill on start tick"),
@@ -3106,6 +3429,7 @@ mod tests {
             &mut bots,
             &by_id,
             &[],
+            &HashSet::new(),
             &[baium_snap],
             finish_at,
             |_| None,
@@ -3117,5 +3441,404 @@ mod tests {
         assert!(state.active_key_gated_fights.is_empty());
         assert!(bots.iter().all(|b| b.observing_raid.is_none() && b.exp == 0 && b.sp == 0));
         assert!(env.store.lock().unwrap().load_raid_boss_respawns().unwrap().is_empty());
+    }
+
+    #[test]
+    fn autonomous_cold_q348_acquires_max_one_fabric_enforces_level_cooldown_and_olympiad() {
+        let env = test_env("cold_q348");
+        let now = 1_700_000_000_000i64;
+        let cfg = enabled_cfg();
+        let mut state = ColdEpicState::default();
+
+        let lv59 = spawn_bot(&env, "q348_lo59", 59, "cold", "hunting", now);
+        let olymp = spawn_bot(&env, "q348_olymp", 75, "cold", "hunting", now);
+        let town = spawn_bot(&env, "q348_town", 75, "cold", "shopping", now);
+        let has_one = spawn_bot(&env, "q348_has1", 75, "cold", "hunting", now);
+        let full_inv = spawn_bot(&env, "q348_full", 75, "cold", "hunting", now);
+        let ok1 = spawn_bot(&env, "q348_ok1", 60, "cold", "hunting", now); // exact min level 60
+        let ok2 = spawn_bot(&env, "q348_ok2", 75, "cold", "hunting", now);
+        let ok3 = spawn_bot(&env, "q348_ok3", 75, "cold", "hunting", now);
+
+        grant_blooded_fabric(&env, has_one.id, 1);
+        {
+            let mut st = env.store.lock().unwrap();
+            let ch = st.character_by_id(full_inv.id).expect("full_inv char");
+            let cap = inventory_capacity(ch.race, 0);
+            for slot_i in 0..cap {
+                st.add_item(
+                    full_inv.id,
+                    AddItemSpec {
+                        self_id: 20_000 + slot_i as u32,
+                        name: format!("Filler {slot_i}"),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .expect("fill inventory slot");
+            }
+        }
+
+        let bots = vec![lv59, olymp, town, has_one, full_inv, ok1, ok2, ok3];
+        let mut olympiad_busy = HashSet::new();
+        olympiad_busy.insert(bots[1].id);
+
+        // Disabled config must grant zero fabrics.
+        let mut disabled = cfg.clone();
+        disabled.bot_population.opportunistic_raids_enabled = false;
+        assert_eq!(
+            tick_cold_q348_fabrics(&env.world, &disabled, &env.store, &mut state, &bots, &olympiad_busy, now),
+            0
+        );
+
+        // Tick 1: bounded batch Q348_MAX_PER_REVIEW = 2 -> ok1 (Lv60) & ok2 (Lv75) only.
+        assert_eq!(
+            tick_cold_q348_fabrics(&env.world, &cfg, &env.store, &mut state, &bots, &olympiad_busy, now),
+            Q348_MAX_PER_REVIEW
+        );
+        // Tick 2: ok3 acquires 1 fabric; ok1/ok2/has_one stay capped at 1; ineligible bots stay at 0.
+        assert_eq!(
+            tick_cold_q348_fabrics(&env.world, &cfg, &env.store, &mut state, &bots, &olympiad_busy, now + 30_000),
+            1
+        );
+        // Tick 3: nothing left to award.
+        assert_eq!(
+            tick_cold_q348_fabrics(&env.world, &cfg, &env.store, &mut state, &bots, &olympiad_busy, now + 60_000),
+            0
+        );
+        {
+            let st = env.store.lock().unwrap();
+            assert_eq!(fabric_count(&st, bots[0].id), 0, "Lv59 must be refused");
+            assert_eq!(fabric_count(&st, bots[1].id), 0, "Olympiad bot must be refused");
+            assert_eq!(fabric_count(&st, bots[2].id), 0, "non-hunting bot must be refused");
+            assert_eq!(fabric_count(&st, bots[3].id), 1, "bot already holding 4295 must stay capped at 1");
+            assert_eq!(fabric_count(&st, bots[4].id), 0, "full-inventory bot must be skipped");
+            assert_eq!(fabric_count(&st, bots[5].id), 1, "Lv60 bot must earn 1 fabric");
+            assert_eq!(fabric_count(&st, bots[6].id), 1, "Lv75 bot must earn 1 fabric");
+            assert_eq!(fabric_count(&st, bots[7].id), 1, "third eligible bot earns 1 on next tick");
+        }
+
+        // Consume ok1's fabric and verify cooldown strictly blocks re-earning until +Q348_COOLDOWN_MS.
+        env.store
+            .lock()
+            .unwrap()
+            .consume_item_atomic(bots[5].id, BLOODED_FABRIC_ITEM_ID, 1)
+            .expect("consume ok1 fabric");
+        assert_eq!(
+            tick_cold_q348_fabrics(
+                &env.world,
+                &cfg,
+                &env.store,
+                &mut state,
+                &bots,
+                &olympiad_busy,
+                now + Q348_COOLDOWN_MS - 1
+            ),
+            0,
+            "Q348 cooldown must block re-earning before expiry"
+        );
+        assert_eq!(
+            tick_cold_q348_fabrics(
+                &env.world,
+                &cfg,
+                &env.store,
+                &mut state,
+                &bots,
+                &olympiad_busy,
+                now + Q348_COOLDOWN_MS
+            ),
+            1,
+            "eligible bot may re-earn 1 fabric once Q348 cooldown expires"
+        );
+        assert_eq!(fabric_count(&env.store.lock().unwrap(), bots[5].id), 1);
+
+        // Verify Olympiad-busy exclusion also blocks open-world and key-gated raid joins.
+        let mut qa_bots: Vec<BotState> = (0..4)
+            .map(|i| spawn_bot(&env, &format!("ol_qa_{i}"), 40, "cold", "hunting", now))
+            .collect();
+        let qa_by_id = make_index(&qa_bots);
+        let qa_party = SimParty {
+            id: "qa_ol".to_string(),
+            members: qa_bots.iter().map(|b| b.id).collect(),
+        };
+        let mut qa_busy = HashSet::new();
+        qa_busy.insert(qa_bots[0].id);
+        let qa_snap = [make_snap(1_000_501, QUEEN_ANT_SELF_ID, 40, 60_000.0, true, false)];
+        let mut qa_state = ColdEpicState::default();
+        assert_eq!(
+            tick_cold_epics(
+                &env.world,
+                &cfg,
+                &env.store,
+                &mut qa_state,
+                &mut qa_bots,
+                &qa_by_id,
+                &[qa_party],
+                &qa_busy,
+                &qa_snap,
+                now,
+                |_| panic!("must not start raid with Olympiad participant"),
+            )
+            .fights_started,
+            0
+        );
+
+        let mut zk_bots: Vec<BotState> = (0..7)
+            .map(|i| spawn_bot(&env, &format!("ol_zk_{i}"), 60, "cold", "hunting", now))
+            .collect();
+        let zk_by_id = make_index(&zk_bots);
+        let zk_party = SimParty {
+            id: "zk_ol".to_string(),
+            members: zk_bots.iter().map(|b| b.id).collect(),
+        };
+        let mut zk_busy = HashSet::new();
+        zk_busy.insert(zk_bots[0].id);
+        let zk_day_regen = (env.world.npc_templates.get(&ZAKEN_SELF_ID).unwrap().rev_hp / 3.0).max(0.0);
+        let zk_snap = [make_key_snap(&env.world, 1_000_502, ZAKEN_SELF_ID, zk_day_regen, false, true, 0, false)];
+        let mut zk_state = ColdEpicState::default();
+        assert_eq!(
+            tick_key_gated_epics(
+                &env.world,
+                &cfg,
+                &env.store,
+                &mut zk_state,
+                &mut zk_bots,
+                &zk_by_id,
+                &[zk_party],
+                &zk_busy,
+                &zk_snap,
+                now,
+                |_| panic!("must not start Zaken raid with Olympiad participant"),
+            )
+            .fights_started,
+            0
+        );
+    }
+
+    #[test]
+    fn living_world_form_parties_feeds_zaken_and_baium_key_gated_raids() {
+        use super::super::living_world::LivingWorld;
+
+        let env = test_env("lw_form_parties_epics");
+        let now = 1_700_000_000_000i64;
+        let cfg = enabled_cfg();
+
+        // 1. Zaken (12374): real LivingWorld::form_parties() yields two 4-member parties
+        //    (<= 6 cap each); tick_key_gated_epics composes an 8-man raid squad automatically.
+        let mut z_living = LivingWorld::default();
+        for i in 0..8 {
+            let mut b = spawn_bot(&env, &format!("lw_z_{i}"), 60, "cold", "hunting", now);
+            b.spot_id = "zaken_spot".to_string();
+            b.clan_id = if i < 4 { 10 } else { 20 };
+            z_living.add_bot(b);
+        }
+        z_living.form_parties();
+        assert_eq!(z_living.parties.len(), 2);
+        assert!(
+            z_living.parties.iter().all(|p| p.members.len() <= 6 && p.members.len() == 4),
+            "LivingWorld::form_parties must keep 6-member hunting cap, got {:?}",
+            z_living.parties
+        );
+
+        let zaken_tmpl = env.world.npc_templates.get(&ZAKEN_SELF_ID).expect("Zaken template");
+        let day_regen = (zaken_tmpl.rev_hp / 3.0).max(0.0);
+        let night_regen = day_regen * crate::game_server::npc_world::ZAKEN_NIGHT_HP_REGEN_MUL;
+        let open_night = make_key_snap(&env.world, 1_000_600, ZAKEN_SELF_ID, night_regen, true, true, 0, false);
+        let open_day = make_key_snap(&env.world, 1_000_600, ZAKEN_SELF_ID, day_regen, false, true, 0, false);
+        let second_zaken = make_key_snap(&env.world, 1_000_601, ZAKEN_SELF_ID, day_regen, false, true, 0, false);
+        let mut z_state = ColdEpicState::default();
+        let empty_busy = HashSet::new();
+
+        let z_start = tick_key_gated_epics(
+            &env.world,
+            &cfg,
+            &env.store,
+            &mut z_state,
+            &mut z_living.bots,
+            &z_living.by_id,
+            &z_living.parties,
+            &empty_busy,
+            &[open_night],
+            now,
+            |_| panic!("8-man Lv60 squad must wait during Zaken night regen"),
+        );
+        assert_eq!(z_start.fights_started, 1);
+        assert_eq!(z_start.fights_waiting_day, 1);
+        assert_eq!(z_state.active_key_gated_fights[0].members.len(), 8);
+        assert_eq!(z_state.active_key_gated_fights[0].source_party_ids.len(), 2);
+
+        // Neither source party may be double-booked into a second raid while active.
+        let z_dup = tick_key_gated_epics(
+            &env.world,
+            &cfg,
+            &env.store,
+            &mut z_state,
+            &mut z_living.bots,
+            &z_living.by_id,
+            &z_living.parties,
+            &empty_busy,
+            &[make_key_snap(&env.world, 1_000_600, ZAKEN_SELF_ID, night_regen, true, false, 0, false), second_zaken],
+            now + 60_000,
+            |_| panic!("source parties must stay busy until Zaken raid ends"),
+        );
+        assert_eq!(z_dup.fights_started, 0);
+
+        // Daybreak arms timer and completes Zaken kill cleanly.
+        let day_ms = now + 3_000_000;
+        let z_day = tick_key_gated_epics(
+            &env.world,
+            &cfg,
+            &env.store,
+            &mut z_state,
+            &mut z_living.bots,
+            &z_living.by_id,
+            &[],
+            &empty_busy,
+            &[open_day.clone()],
+            day_ms,
+            |_| panic!("must not instant-kill Zaken on daybreak tick"),
+        );
+        assert_eq!(z_day.kills_completed, 0);
+        let z_finish = z_state.active_key_gated_fights[0].finish_at_ms.expect("Zaken finish timer");
+        let z_respawn = z_finish + compute_grand_boss_respawn_delay_ms(ZAKEN_SELF_ID, 0.5).unwrap() as i64;
+        let z_done = tick_key_gated_epics(
+            &env.world,
+            &cfg,
+            &env.store,
+            &mut z_state,
+            &mut z_living.bots,
+            &z_living.by_id,
+            &[],
+            &empty_busy,
+            &[open_day],
+            z_finish,
+            |id| {
+                assert_eq!(id, 1_000_600);
+                Some(OpenWorldGrandBossKill {
+                    npc_id: 1_000_600,
+                    self_id: ZAKEN_SELF_ID,
+                    level: 60,
+                    name: "Zaken".to_string(),
+                    x: 55_275,
+                    y: 218_880,
+                    z: -3_217,
+                    respawn_at_ms: z_respawn,
+                })
+            },
+        );
+        assert_eq!(z_done.kills_completed, 1);
+        assert!(z_living.bots.iter().all(|b| b.observing_raid.is_none()));
+
+        // 2. Baium (12372): real LivingWorld::form_parties() yields two 5-member parties;
+        //    autonomous cold Q348 earns Blooded Fabric (4295) with ZERO manual grants;
+        //    tick_key_gated_epics composes a 9-man squad (C4 cap!), consumes 9 fabrics, and kills Baium.
+        let mut b_living = LivingWorld::default();
+        for i in 0..10 {
+            let mut b = spawn_bot(&env, &format!("lw_b_{i}"), 75, "cold", "hunting", now);
+            b.spot_id = "baium_spot".to_string();
+            b.clan_id = if i < 5 { 30 } else { 40 };
+            b_living.add_bot(b);
+        }
+        b_living.form_parties();
+        assert_eq!(b_living.parties.len(), 2);
+        assert!(
+            b_living.parties.iter().all(|p| p.members.len() == 5),
+            "expected two 5-bot parties from form_parties, got {:?}",
+            b_living.parties
+        );
+
+        let mut b_state = ColdEpicState::default();
+        let mut total_q348 = 0usize;
+        for step in 0..5 {
+            total_q348 += tick_cold_q348_fabrics(
+                &env.world,
+                &cfg,
+                &env.store,
+                &mut b_state,
+                &b_living.bots,
+                &empty_busy,
+                now + step * 30_000,
+            );
+        }
+        assert_eq!(total_q348, 10, "each eligible Lv75 hunting bot earns exactly 1 fabric");
+
+        let baium_regen = (env.world.npc_templates.get(&BAIUM_SELF_ID).unwrap().rev_hp / 3.0).max(0.0);
+        let baium_snap = make_key_snap(&env.world, 1_000_700, BAIUM_SELF_ID, baium_regen, false, false, 5, false);
+        let b_start = tick_key_gated_epics(
+            &env.world,
+            &cfg,
+            &env.store,
+            &mut b_state,
+            &mut b_living.bots,
+            &b_living.by_id,
+            &b_living.parties,
+            &empty_busy,
+            &[baium_snap.clone()],
+            now + 180_000,
+            |_| panic!("must not instant-kill Baium on start tick"),
+        );
+        assert_eq!(b_start.fights_started, 1);
+        assert_eq!(b_start.fabrics_consumed, KEY_GATED_MAX_PARTY_SIZE);
+        assert_eq!(b_state.active_key_gated_fights[0].members.len(), KEY_GATED_MAX_PARTY_SIZE);
+        assert_eq!(b_state.active_key_gated_fights[0].source_party_ids.len(), 2);
+
+        let participants: HashSet<i64> =
+            b_state.active_key_gated_fights[0].members.iter().copied().collect();
+        {
+            let st = env.store.lock().unwrap();
+            let mut spare_kept = 0usize;
+            for b in &b_living.bots {
+                if participants.contains(&b.id) {
+                    assert_eq!(fabric_count(&st, b.id), 0, "participant must consume 1 fabric");
+                } else {
+                    assert_eq!(fabric_count(&st, b.id), 1, "10th bench bot must keep its 1 fabric");
+                    assert_eq!(b.observing_raid, None);
+                    spare_kept += 1;
+                }
+            }
+            assert_eq!(spare_kept, 1);
+        }
+
+        let b_finish = b_state.active_key_gated_fights[0].finish_at_ms.expect("Baium finish timer");
+        let b_respawn = b_finish + compute_grand_boss_respawn_delay_ms(BAIUM_SELF_ID, 0.5).unwrap() as i64;
+        let b_done = tick_key_gated_epics(
+            &env.world,
+            &cfg,
+            &env.store,
+            &mut b_state,
+            &mut b_living.bots,
+            &b_living.by_id,
+            &[],
+            &empty_busy,
+            &[baium_snap],
+            b_finish,
+            |id| {
+                assert_eq!(id, 1_000_700);
+                Some(OpenWorldGrandBossKill {
+                    npc_id: 1_000_700,
+                    self_id: BAIUM_SELF_ID,
+                    level: 75,
+                    name: "Baium".to_string(),
+                    x: 115_213,
+                    y: 16_623,
+                    z: 10_080,
+                    respawn_at_ms: b_respawn,
+                })
+            },
+        );
+        assert_eq!(b_done.kills_completed, 1);
+        assert!(b_done.awarded_drops.iter().any(|&(_, item_id, amt)| item_id == 6658 && amt == 1));
+        assert!(b_living.bots.iter().all(|b| b.observing_raid.is_none()));
+        let loaded: HashMap<u32, i64> = env
+            .store
+            .lock()
+            .unwrap()
+            .load_raid_boss_respawns()
+            .unwrap()
+            .into_iter()
+            .collect();
+        assert_eq!(loaded.get(&BAIUM_SELF_ID).copied(), Some(b_respawn));
+        assert_eq!(loaded.get(&ZAKEN_SELF_ID).copied(), Some(z_respawn));
     }
 }

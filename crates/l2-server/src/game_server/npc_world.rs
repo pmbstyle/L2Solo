@@ -2977,12 +2977,6 @@ pub(super) fn kill_key_gated_grand_boss_with_sessions(
     epoch_now_ms: i64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<OpenWorldGrandBossKill> {
-    if npc_world
-        .validate_key_gated_grand_boss_kill(hot_world, npc_id)
-        .is_none()
-    {
-        return None;
-    }
     let minion_ids = npc_world
         .minions_by_leader
         .get(&npc_id)

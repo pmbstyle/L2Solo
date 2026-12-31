@@ -4189,7 +4189,7 @@ impl LivingWorld {
         self.revision = self.revision.wrapping_add(1);
     }
 
-    fn form_parties(&mut self) {
+    pub(super) fn form_parties(&mut self) {
         if !self.parties.is_empty() {
             // Drop dissolved parties whose members left hunting and clear the
             // stale party/raid pointers so those bots can join a new party.

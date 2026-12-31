@@ -213,7 +213,7 @@ fn load_nobles_map(store: &Arc<Mutex<WorldStore>>) -> Option<HashMap<i64, Olympi
         .map(|rows| rows.into_iter().map(|r| (r.char_id, r)).collect())
 }
 
-fn active_match_participants(matches: &[ColdOlympiadMatch]) -> HashSet<i64> {
+pub(super) fn active_match_participants(matches: &[ColdOlympiadMatch]) -> HashSet<i64> {
     let mut set = HashSet::with_capacity(matches.len() * 2);
     for m in matches {
         set.insert(m.char_a_id);
@@ -520,24 +520,32 @@ pub(super) fn tick_cold_olympiad(
 
     // Step 3: activate standby bot Heroes at the Monument of Heroes via the real
     // `olympiad::activate_hero_for_char` path (never touching human Heroes).
-    let standby_bot_heroes: Vec<i64> = store
-        .lock()
-        .ok()
-        .and_then(|st| st.list_heroes().ok())
-        .into_iter()
-        .flatten()
-        .filter(|h| h.stand_by && !h.abilities_active)
-        .filter(|h| {
-            state
-                .sim
-                .living
-                .by_id
-                .get(&h.char_id)
-                .and_then(|&i| state.sim.living.bots.get(i))
-                .is_some_and(|b| is_cold_bot_olympiad_base_eligible(state, b))
-        })
-        .map(|h| h.char_id)
-        .collect();
+    let standby_bot_heroes: Vec<i64> = match store.lock() {
+        Ok(st) => match st.list_heroes() {
+            Ok(heroes) => heroes
+                .into_iter()
+                .filter(|h| h.stand_by && !h.abilities_active)
+                .filter(|h| {
+                    state
+                        .sim
+                        .living
+                        .by_id
+                        .get(&h.char_id)
+                        .and_then(|&i| state.sim.living.bots.get(i))
+                        .is_some_and(|b| is_cold_bot_olympiad_base_eligible(state, b))
+                })
+                .map(|h| h.char_id)
+                .collect(),
+            Err(err) => {
+                eprintln!("[cold-olympiad] failed to list heroes for standby activation: {err}");
+                Vec::new()
+            }
+        },
+        Err(_) => {
+            eprintln!("[cold-olympiad] store lock poisoned while listing standby heroes");
+            Vec::new()
+        }
+    };
     for bot_hero_id in standby_bot_heroes {
         match olympiad::activate_hero_for_char(store, state, bot_hero_id, epoch_now_ms) {
             Ok(row) if row.abilities_active => {

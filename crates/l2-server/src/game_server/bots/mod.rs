@@ -365,6 +365,8 @@ mod imp {
         } = state;
         let snapshots = npc_world.open_world_grand_boss_snapshots(hot_world);
         let living = &mut sim.living;
+        let olympiad_busy_ids =
+            cold_olympiad::active_match_participants(&living.cold_olympiad.active_matches);
         let summary = cold_epics::tick_cold_epics(
             world_data,
             &sim.config,
@@ -373,6 +375,7 @@ mod imp {
             &mut living.bots,
             &living.by_id,
             &living.parties,
+            &olympiad_busy_ids,
             &snapshots,
             epoch_now_ms,
             |npc_id| {
@@ -403,6 +406,23 @@ mod imp {
                 4,
             );
         }
+        let q348_awarded = cold_epics::tick_cold_q348_fabrics(
+            world_data,
+            &sim.config,
+            store,
+            &mut living.cold_epics,
+            &living.bots,
+            &olympiad_busy_ids,
+            epoch_now_ms,
+        );
+        if q348_awarded > 0 {
+            living.push_event(
+                "epic",
+                format!("Q348 An Arrogant Search: {q348_awarded} bot(s) obtained Blooded Fabric (4295)"),
+                epoch_now_ms,
+                3,
+            );
+        }
         let key_snapshots = npc_world.key_gated_grand_boss_snapshots(hot_world, epoch_now_ms);
         let key_summary = cold_epics::tick_key_gated_epics(
             world_data,
@@ -412,6 +432,7 @@ mod imp {
             &mut living.bots,
             &living.by_id,
             &living.parties,
+            &olympiad_busy_ids,
             &key_snapshots,
             epoch_now_ms,
             |npc_id| {
