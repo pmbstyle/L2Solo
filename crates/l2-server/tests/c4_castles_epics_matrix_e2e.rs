@@ -65,6 +65,16 @@ fn data_dir() -> PathBuf {
     repo_root().join("data")
 }
 
+fn harness_env() -> HashMap<String, String> {
+    let mut env = HashMap::new();
+    if let Ok(geo_dir) = std::env::var("L2NODE_GEODATA_DIR")
+        && !geo_dir.is_empty()
+    {
+        env.insert("L2NODE_GEODATA_DIR".to_string(), geo_dir);
+    }
+    env
+}
+
 fn server_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_l2-server"))
 }
@@ -652,7 +662,7 @@ fn all_seven_c4_castles_live_tcp_matrix_and_c5_exclusion() {
             ..HarnessOptions::default()
         },
         STARTUP_TIMEOUT,
-        &HashMap::new(),
+        &harness_env(),
     )
     .expect("spawn peacetime castle matrix server");
     let game_port = harness.game_port();
@@ -877,7 +887,7 @@ fn all_seven_c4_castles_live_tcp_matrix_and_c5_exclusion() {
             ..HarnessOptions::default()
         },
         STARTUP_TIMEOUT,
-        &HashMap::new(),
+        &harness_env(),
     )
     .expect("spawn active-siege castle matrix server");
     let (mut ca, _aid) = login_or_create(active_harness.game_port(), "headless_2", "SiegeArtProbe");
@@ -1261,7 +1271,7 @@ fn all_seven_grand_epic_bosses_live_tcp_matrix_and_respawn_persistence() {
             ..HarnessOptions::default()
         },
         STARTUP_TIMEOUT,
-        &HashMap::new(),
+        &harness_env(),
     )
     .expect("spawn grand epic matrix server");
     let game_port = harness.game_port();

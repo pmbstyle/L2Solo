@@ -408,7 +408,7 @@ mod imp {
                 4,
             );
         }
-        let q348_awarded = cold_epics::tick_cold_q348_fabrics(
+        let (q348_awarded, fabric_ownership) = cold_epics::tick_cold_q348_fabrics_with_snapshot(
             world_data,
             &sim.config,
             store,
@@ -426,7 +426,7 @@ mod imp {
             );
         }
         let key_snapshots = npc_world.key_gated_grand_boss_snapshots(hot_world, epoch_now_ms);
-        let key_summary = cold_epics::tick_key_gated_epics(
+        let key_summary = cold_epics::tick_key_gated_epics_with_fabric_snapshot(
             world_data,
             &sim.config,
             store,
@@ -436,6 +436,7 @@ mod imp {
             &living.parties,
             &unavailable_ids,
             &key_snapshots,
+            fabric_ownership,
             epoch_now_ms,
             |npc_id| {
                 crate::game_server::npc_world::kill_key_gated_grand_boss_with_sessions(
@@ -466,6 +467,46 @@ mod imp {
                 ),
                 epoch_now_ms,
                 4,
+            );
+        }
+        let alliance_summary = cold_epics::tick_alliance_epics(
+            world_data,
+            &sim.config,
+            store,
+            &mut living.cold_epics,
+            &mut living.bots,
+            &living.by_id,
+            &living.parties,
+            &unavailable_ids,
+            &key_snapshots,
+            epoch_now_ms,
+            |npc_id| {
+                crate::game_server::npc_world::kill_alliance_grand_boss_with_sessions(
+                    npc_world,
+                    hot_world,
+                    aoi_grid,
+                    sessions,
+                    npc_id,
+                    mono_now_ms,
+                    epoch_now_ms,
+                    outbound,
+                )
+            },
+        );
+        if alliance_summary.kills_completed > 0 || alliance_summary.fights_started > 0 {
+            living.push_event(
+                "epic",
+                format!(
+                    "Alliance Grand Bosses: started={}, killed={}, stones={}, items={}, adena={}, race_aborts={}",
+                    alliance_summary.fights_started,
+                    alliance_summary.kills_completed,
+                    alliance_summary.stones_consumed,
+                    alliance_summary.items_awarded,
+                    alliance_summary.adena_awarded,
+                    alliance_summary.race_aborts
+                ),
+                epoch_now_ms,
+                5,
             );
         }
     }

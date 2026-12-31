@@ -52,12 +52,21 @@ pub(super) const KEY_GATED_GRAND_BOSS_IDS: [u32; 4] = [
 /// Key-gated Grand Bosses eligible for autonomous single-party/raid-group cold
 /// raids once their C4 entry gate passes (`Blooded Fabric 4295` for Baium;
 /// `Devil_006 21240006` midnight door + daytime `1x` regen window for Zaken).
-/// `Antharas (12211, 13.09M HP)` and `Valakas (12899, 16.66M HP)` remain
-/// explicitly gated/skipped for honest multi-party alliance scaling.
+/// `Antharas (12211, 13.09M HP)` and `Valakas (12899, 16.66M HP)` are strictly
+/// excluded here and routed through the multi-party alliance kill bridge.
 #[cfg(any(feature = "bots", test))]
 pub(super) const RAIDABLE_KEY_GATED_GRAND_BOSS_IDS: [u32; 2] = [
     l2_world_data::spawn::BAIUM_SELF_ID,
     l2_world_data::spawn::ZAKEN_SELF_ID,
+];
+
+/// Alliance-scale Grand Bosses eligible strictly for multi-party cold alliance
+/// raids (`Antharas 12211` with Portal Stone `3865`; `Valakas 12899` with
+/// Floating Stone `7267`).
+#[cfg(any(feature = "bots", test))]
+pub(super) const ALLIANCE_GRAND_BOSS_IDS: [u32; 2] = [
+    l2_world_data::spawn::ANTHARAS_SELF_ID,
+    l2_world_data::spawn::VALAKAS_SELF_ID,
 ];
 
 /// Returns `true` strictly for open-world Grand Bosses (`12001`, `12052`, `12169`).
@@ -75,11 +84,19 @@ pub(super) fn is_key_gated_grand_boss(self_id: u32) -> bool {
 }
 
 /// Returns `true` strictly for key-gated Grand Bosses enabled for autonomous
-/// cold raids (`Baium 12372`, `Zaken 12374`).
+/// single-party/raid-group cold raids (`Baium 12372`, `Zaken 12374`).
 #[cfg(any(feature = "bots", test))]
 #[inline]
 pub(super) fn is_raidable_key_gated_grand_boss(self_id: u32) -> bool {
     RAIDABLE_KEY_GATED_GRAND_BOSS_IDS.contains(&self_id)
+}
+
+/// Returns `true` strictly for alliance-scale Grand Bosses (`Antharas 12211`,
+/// `Valakas 12899`).
+#[cfg(any(feature = "bots", test))]
+#[inline]
+pub(super) fn is_alliance_grand_boss(self_id: u32) -> bool {
+    ALLIANCE_GRAND_BOSS_IDS.contains(&self_id)
 }
 
 /// Read-only snapshot of an open-world Grand Boss instance present in `NpcWorld`.
@@ -1213,14 +1230,15 @@ impl NpcWorld {
     }
 
     #[cfg(any(feature = "bots", test))]
-    fn validate_key_gated_grand_boss_kill(
+    fn validate_grand_boss_kill_with_predicate(
         &self,
         hot_world: &HotWorldEngine,
         npc_id: u32,
+        allow: fn(u32) -> bool,
     ) -> Option<(u32, i32, String, i32, i32, i32, Arc<SpawnBlueprint>)> {
         let npc = self.npcs.get(&npc_id)?;
         let self_id = npc.template.self_id;
-        if !is_raidable_key_gated_grand_boss(self_id)
+        if !allow(self_id)
             || npc.dead
             || self.suppressed_boss_spawns.contains(&self_id)
         {
@@ -1251,6 +1269,19 @@ impl NpcWorld {
         ))
     }
 
+    #[cfg(any(feature = "bots", test))]
+    fn validate_key_gated_grand_boss_kill(
+        &self,
+        hot_world: &HotWorldEngine,
+        npc_id: u32,
+    ) -> Option<(u32, i32, String, i32, i32, i32, Arc<SpawnBlueprint>)> {
+        self.validate_grand_boss_kill_with_predicate(
+            hot_world,
+            npc_id,
+            is_raidable_key_gated_grand_boss,
+        )
+    }
+
     /// Single-owner kill/despawn/respawn transition for an unengaged,
     /// non-suppressed raidable key-gated Grand Boss (`Baium 12372` or
     /// `Zaken 12374`). Strictly rejects `Antharas (12211)`, `Valakas (12899)`,
@@ -1268,6 +1299,26 @@ impl NpcWorld {
         epoch_now_ms: i64,
     ) -> Option<OpenWorldGrandBossKill> {
         let validated = self.validate_key_gated_grand_boss_kill(hot_world, npc_id)?;
+        self.execute_grand_boss_kill(hot_world, aoi_grid, npc_id, validated, true, mono_now_ms, epoch_now_ms)
+    }
+
+    /// Single-owner kill/despawn/respawn transition strictly for alliance-scale
+    /// Grand Bosses (`Antharas 12211`, `Valakas 12899`). Rejects open-world
+    /// bosses, Baium/Zaken, minions, suppressed/pending bosses, and engaged bosses.
+    #[cfg(any(feature = "bots", test))]
+    pub(super) fn kill_alliance_grand_boss(
+        &mut self,
+        hot_world: &mut HotWorldEngine,
+        aoi_grid: &mut SpatialGrid2D,
+        npc_id: u32,
+        mono_now_ms: u64,
+        epoch_now_ms: i64,
+    ) -> Option<OpenWorldGrandBossKill> {
+        let validated = self.validate_grand_boss_kill_with_predicate(
+            hot_world,
+            npc_id,
+            is_alliance_grand_boss,
+        )?;
         self.execute_grand_boss_kill(hot_world, aoi_grid, npc_id, validated, true, mono_now_ms, epoch_now_ms)
     }
 
@@ -2983,6 +3034,39 @@ pub(super) fn kill_key_gated_grand_boss_with_sessions(
         .cloned()
         .unwrap_or_default();
     let kill = npc_world.kill_key_gated_grand_boss(
+        hot_world,
+        aoi_grid,
+        npc_id,
+        mono_now_ms,
+        epoch_now_ms,
+    )?;
+    cleanup_sessions_for_despawned_npc(sessions, npc_id, outbound);
+    for mid in minion_ids {
+        cleanup_sessions_for_despawned_npc(sessions, mid, outbound);
+    }
+    Some(kill)
+}
+
+/// Split-borrow single-owner kill bridge used by autonomous multi-party
+/// alliance raids (`Antharas 12211`, `Valakas 12899`).
+#[cfg(any(feature = "bots", test))]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn kill_alliance_grand_boss_with_sessions(
+    npc_world: &mut NpcWorld,
+    hot_world: &mut HotWorldEngine,
+    aoi_grid: &mut SpatialGrid2D,
+    sessions: &mut HashMap<u64, ConnSession>,
+    npc_id: u32,
+    mono_now_ms: u64,
+    epoch_now_ms: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<OpenWorldGrandBossKill> {
+    let minion_ids = npc_world
+        .minions_by_leader
+        .get(&npc_id)
+        .cloned()
+        .unwrap_or_default();
+    let kill = npc_world.kill_alliance_grand_boss(
         hot_world,
         aoi_grid,
         npc_id,
@@ -7992,5 +8076,52 @@ mod random_spawn_tests {
                 .is_none(),
             "killed Baium must never be double-killed"
         );
+
+        // Alliance-only kill bridge rejects Zaken/Queen Ant and accepts unengaged Antharas/Valakas.
+        for bad_oid in [zaken_oid, qa_oid] {
+            assert!(
+                nw.kill_alliance_grand_boss(&mut hot, &mut grid, bad_oid, 11_000, midnight_ms)
+                    .is_none(),
+                "oid {bad_oid} must be rejected by alliance kill bridge"
+            );
+        }
+        let mut a_outbound = Vec::new();
+        let a_kill = kill_alliance_grand_boss_with_sessions(
+            &mut nw,
+            &mut hot,
+            &mut grid,
+            &mut sessions,
+            antharas_oid,
+            12_000,
+            midnight_ms,
+            &mut a_outbound,
+        )
+        .expect("kill unengaged Antharas via alliance bridge");
+        assert_eq!(a_kill.self_id, l2_world_data::spawn::ANTHARAS_SELF_ID);
+        let a_delay = a_kill.respawn_at_ms - midnight_ms;
+        assert_eq!(a_delay % 3_600_000, 0);
+        assert!((192 * 3_600_000..=336 * 3_600_000).contains(&a_delay));
+        assert!(nw.suppressed_boss_spawns.contains(&l2_world_data::spawn::ANTHARAS_SELF_ID));
+        assert!(
+            nw.kill_alliance_grand_boss(&mut hot, &mut grid, antharas_oid, 13_000, midnight_ms)
+                .is_none(),
+            "killed Antharas must never be double-killed"
+        );
+        let v_kill = kill_alliance_grand_boss_with_sessions(
+            &mut nw,
+            &mut hot,
+            &mut grid,
+            &mut sessions,
+            valakas_oid,
+            14_000,
+            midnight_ms,
+            &mut a_outbound,
+        )
+        .expect("kill unengaged Valakas via alliance bridge");
+        assert_eq!(v_kill.self_id, l2_world_data::spawn::VALAKAS_SELF_ID);
+        let v_delay = v_kill.respawn_at_ms - midnight_ms;
+        assert_eq!(v_delay % 3_600_000, 0);
+        assert!((192 * 3_600_000..=336 * 3_600_000).contains(&v_delay));
+        assert!(nw.suppressed_boss_spawns.contains(&l2_world_data::spawn::VALAKAS_SELF_ID));
     }
 }

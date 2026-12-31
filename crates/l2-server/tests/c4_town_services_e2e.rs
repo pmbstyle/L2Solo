@@ -102,6 +102,10 @@ impl ServerGuard {
         let ready_file = dir.path.join(format!("{tag}.ready.json"));
         let stderr_path = dir.path.join(format!("{tag}.stderr.log"));
         let no_geodata_dir = dir.path.join("__no_geodata__");
+        let geodata_dir = std::env::var_os("L2NODE_GEODATA_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or(no_geodata_dir);
         let _ = fs::remove_file(&ready_file);
         fs::write(&override_ini, ini_body).expect("write override ini");
         let stderr_file = fs::File::create(&stderr_path).expect("create stderr log");
@@ -109,7 +113,7 @@ impl ServerGuard {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_l2-server"));
         cmd.env_remove("L2NODE_SHARED_CONFIG_FILE")
             .env("L2NODE_CONFIG_FILE", &override_ini)
-            .env("L2NODE_GEODATA_DIR", &no_geodata_dir)
+            .env("L2NODE_GEODATA_DIR", &geodata_dir)
             .arg("--config")
             .arg(&default_ini)
             .arg("--data-dir")
