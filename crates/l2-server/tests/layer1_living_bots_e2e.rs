@@ -544,8 +544,11 @@ autoClassMaster = false
 [BotPopulation]
 enabled = true
 backgroundResolverEnabled = true
-starterBotsPerRace = 8
-maxBots = 48
+; With ~50/50 starter-village vs Giran merchant routing, 8/race (40 starters)
+; yields only 5 merchants total (2 in Giran); 20/race (100 starters) gives 6 in
+; Giran alongside starter-village merchants, still below default.ini's 30/race.
+starterBotsPerRace = 20
+maxBots = 100
 "#;
     let srv = ServerGuard::spawn("bots", &dir, ini);
     let mut client = LiveClient::login_direct(srv.game_port, "headless_1", "HeadlessChar1");
@@ -947,7 +950,21 @@ maxBots = 48
         })
         .collect();
     assert!(!hunters.is_empty(), "expected active hunting bots in fresh world");
-    let (_, hx, hy, hz) = hunters[0];
+    // Pick the least crowded hunting spot (fewest peer hunters within 1200u) so a
+    // mob isn't burst down by 3+ bots before it can swing back in retaliation.
+    let &(_, hx, hy, hz) = hunters
+        .iter()
+        .min_by_key(|&&(id, x, y, _)| {
+            let peers = hunters
+                .iter()
+                .filter(|&&(oid, ox, oy, _)| {
+                    oid != id
+                        && i64::from(ox - x).pow(2) + i64::from(oy - y).pow(2) <= 1_200i64 * 1_200
+                })
+                .count();
+            (peers, id)
+        })
+        .expect("hunter");
     let hunt_from = client.teleport(hx, hy, hz);
     let mut scan_idx = hunt_from;
     let mut saw_bot_ids: HashSet<i32> = HashSet::new();
