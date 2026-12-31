@@ -207,6 +207,8 @@ fn move_member_entity(
         session.active_multisell = None;
         session.in_rift = in_rift;
     }
+    let tp_now_ms = state.wall_clock.now_ms();
+    super::teleport::mark_teleport_pending(state, conn_id, tp_now_ms);
     let tp_pkt = encode_teleport_to_location(player_id as i32, dest.0, dest.1, dest.2, false);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
     true
@@ -2107,6 +2109,7 @@ mod tests {
                 title: String::new(),
             });
             out.clear();
+            let before_enter_ms = state.wall_clock.now_ms();
             let room = try_enter_rift(
                 &runtime.world_data,
                 &runtime.store,
@@ -2124,6 +2127,13 @@ mod tests {
             assert_eq!(room.bracket, RiftBracket::Recruit);
             assert!(state.sessions[&c1].in_rift);
             assert!(state.sessions[&c2].in_rift);
+            for (cid, label) in [(c1, "leader"), (c2, "member")] {
+                assert!(
+                    state.sessions[&cid].teleport_pending_until_ms
+                        >= before_enter_ms + super::super::teleport::TELEPORT_PENDING_TIMEOUT_MS,
+                    "Rift entry teleport must arm teleport_pending_until_ms for {label}"
+                );
+            }
             assert!(
                 state.sessions[&c1].active_npc_talk.is_none(),
                 "Rift entry teleport must clear stale active_npc_talk"

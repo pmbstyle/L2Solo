@@ -614,6 +614,8 @@ fn move_char_to(
         session.active_merchant_trade = None;
         session.active_enchant_item = None;
     }
+    let tp_now_ms = state.wall_clock.now_ms();
+    super::teleport::mark_teleport_pending(state, conn_id, tp_now_ms);
     let tp_pkt = encode_teleport_to_location(entity_id as i32, dest.0, dest.1, dest.2, false);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
     true
@@ -2578,8 +2580,14 @@ mod tests {
         // Give member 4 pass -> enter succeeds and debits all 4 passes atomically -> Used Grave Pass.
         let pass_spec = item_spec(&rt.world_data, ITEM_ENTRANCE_PASS, 1);
         rt.store.lock().unwrap().exchange_items(c4, &[], &[pass_spec]).unwrap();
+        let before_enter_ms = state.wall_clock.now_ms();
         handle_bypass_sepulcher(&rt, &mut state, 1, &["sepulcher", "enter", "0"], &mut out);
         assert!(state.sim.sepulchers.wings[wing_idx].is_some());
+        assert!(
+            state.sessions[&1].teleport_pending_until_ms
+                >= before_enter_ms + super::super::teleport::TELEPORT_PENDING_TIMEOUT_MS,
+            "Sepulcher entry teleport must arm teleport_pending_until_ms"
+        );
         for &m in &members {
             assert_eq!(item_count(&rt.store, m, ITEM_ENTRANCE_PASS), 0);
             assert_eq!(item_count(&rt.store, m, ITEM_USED_PASS), 1);

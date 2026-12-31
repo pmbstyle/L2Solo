@@ -489,6 +489,9 @@ struct ConnSession {
     /// `ValidatePosition` fall cooldown deadline (`actor.fallingUntil`). Like JS
     /// `actor.fallingUntil` it is not reset by restart.
     falling_until_ms: u64,
+    /// Deadline (ms) while a post-teleport `Appeared` (`0x30`) is awaited;
+    /// suppresses stale pre-teleport `ValidatePosition` / `StopMove` packets.
+    teleport_pending_until_ms: u64,
     /// Whether the player is currently submerged inside a C4 water zone.
     in_water: bool,
     /// Wall-clock deadline when the current underwater breath gauge expires.
@@ -610,6 +613,7 @@ impl ConnSession {
             pvp_flag_wire: 0,
             weight_penalty: 0,
             falling_until_ms: 0,
+            teleport_pending_until_ms: 0,
             in_water: false,
             drown_at_ms: None,
             next_drown_tick_ms: None,

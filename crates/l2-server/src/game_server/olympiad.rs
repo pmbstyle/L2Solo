@@ -1861,13 +1861,14 @@ fn teleport_olympiad_actor(
                 )
             })
             .unwrap_or_default();
+        let wall_now_ms = l2_sim_clock::SimClock::now_ms(&state.wall_clock);
+        super::teleport::mark_teleport_pending(state, conn_id, wall_now_ms);
         let pkt = encode_teleport_to_location(entity_id as i32, dest.0, dest.1, dest.2, false);
         broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
         for door_id in old_doors.into_iter().chain(old_ch_doors) {
             let del_door = super::encode_delete_ob(door_id as i32);
             queue_send(&mut state.sessions, conn_id, &del_door, outbound);
         }
-        let wall_now_ms = l2_sim_clock::SimClock::now_ms(&state.wall_clock);
         super::movement::sync_environmental_zones(
             world_data,
             store,
@@ -4811,6 +4812,13 @@ mod tests {
         out.clear();
         handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "observe-end"], &mut out);
         assert!(!is_spectator(&state, spec_char));
+        assert!(
+            state.sessions[&1].teleport_pending_until_ms
+                >= l2_sim_clock::SimClock::now_ms(&state.wall_clock) + 1
+        );
+        // Real C4 clients follow TeleportToLocation (0x28) with Appeared (0x30).
+        runtime.on_appeared(&mut state, 1, &mut out);
+        assert_eq!(state.sessions[&1].teleport_pending_until_ms, 0);
 
         out.clear();
         runtime.on_move_to_location(&mut state, 1, return_pos.0 + 100, return_pos.1, return_pos.2, &mut out);

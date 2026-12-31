@@ -5133,6 +5133,262 @@ fn validate_position_fall_damage_and_modifiers() {
     assert_eq!(w.state.sessions[&1].falling_until_ms, 0);
 }
 
+fn two_layer_test_geodata_region(lower_z: i16, upper_z: i16) -> (Vec<i32>, Vec<u8>) {
+    let enc_cell = |z: i16, nswe: u8| -> [u8; 2] {
+        ((((z << 1) as u16) & 0xFFF0) | u16::from(nswe)).to_le_bytes()
+    };
+    let mut bytes = Vec::with_capacity(1 + 64 * 5);
+    bytes.push(2u8); // multilayer block
+    for _ in 0..64 {
+        bytes.push(2u8);
+        bytes.extend_from_slice(&enc_cell(lower_z, 15));
+        bytes.extend_from_slice(&enc_cell(upper_z, 15));
+    }
+    (vec![0i32; 256 * 256], bytes)
+}
+
+#[test]
+fn teleport_pending_blocks_stale_packets_and_unblocks_safely() {
+    let mut w = build_world("teleport_pending_race", base_spec());
+    let (idx, bytes) = two_layer_test_geodata_region(-400, 0);
+    w.state.geodata.register_test_region(20, 18, idx, bytes).unwrap();
+    assert_eq!(w.state.geodata.floor_z(5000, 5000, -400), Some(-400));
+    assert_eq!(w.state.geodata.floor_z(5000, 5000, 0), Some(0));
+    let rt = test_runtime(&w);
+    let max_hp = 1000.0_f32;
+    let reset_vitals = |w: &mut CombatWorld| {
+        let _ = w.state.hot_world.set_vitals(w.player_id, max_hp, max_hp, 100.0, 100.0, 0.0, 0.0);
+        w.state.sessions.get_mut(&1).unwrap().falling_until_ms = 0;
+    };
+    let tp_to = |w: &mut CombatWorld, x: i32, y: i32, z: i32| {
+        let before = w.state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        assert!(teleport::teleport_to_with_deps(
+            &w.world_data,
+            &w.store,
+            &mut w.state,
+            1,
+            x,
+            y,
+            z,
+            0,
+            false,
+            2000.0,
+            false,
+            &mut out,
+        ));
+        assert!(
+            w.state.sessions[&1].teleport_pending_until_ms
+                >= before + teleport::TELEPORT_PENDING_TIMEOUT_MS,
+            "teleport must arm teleport_pending_until_ms"
+        );
+        out
+    };
+    let appear = |w: &mut CombatWorld| {
+        let mut out = Vec::new();
+        rt.on_appeared(&mut w.state, 1, &mut out);
+        assert_eq!(w.state.sessions[&1].teleport_pending_until_ms, 0);
+    };
+
+    // (a) Stale upward ValidatePosition race: (5000, 5000, -400) -> (5000, 5000, 0).
+    reset_vitals(&mut w);
+    let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, -400.0);
+    tp_to(&mut w, 5000, 5000, 0);
+    let hp_before = w.state.hot_world.get_entity(w.player_id).unwrap().hp;
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -400);
+    assert!(pkts.is_empty(), "stale upward ValidatePosition must be ignored while pending");
+    assert!(console_int_messages(&pkts).is_empty());
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, hp_before);
+    assert_eq!(w.state.sessions[&1].falling_until_ms, 0);
+    assert_eq!(player_position(&w).2, 0);
+
+    // (b) Stale downward ValidatePosition race: (5000, 5000, 0) -> (5000, 5000, -400).
+    reset_vitals(&mut w);
+    let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, 0.0);
+    tp_to(&mut w, 5000, 5000, -400);
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, 0);
+    assert!(pkts.is_empty(), "stale downward ValidatePosition must be ignored while pending");
+    assert_eq!(player_position(&w).2, -400);
+    appear(&mut w);
+    let hp_before = w.state.hot_world.get_entity(w.player_id).unwrap().hp;
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -400);
+    assert_eq!(validate_locations(&pkts), vec![(5000, 5000, -400, 77)]);
+    assert!(console_int_messages(&pkts).is_empty());
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, hp_before);
+    assert_eq!(w.state.sessions[&1].falling_until_ms, 0);
+
+    // (c) Stale downward StopMove race: (5000, 5000, 0) -> (5000, 5000, -400).
+    reset_vitals(&mut w);
+    let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, 0.0);
+    tp_to(&mut w, 5000, 5000, -400);
+    let mut stop_out = Vec::new();
+    rt.on_stop_move(&mut w.state, 1, 5000, 5000, 0, 77, &mut stop_out);
+    assert!(stop_out.is_empty(), "stale StopMove must be ignored while pending");
+    assert_eq!(player_position(&w).2, -400);
+    appear(&mut w);
+    let hp_before = w.state.hot_world.get_entity(w.player_id).unwrap().hp;
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -400);
+    assert!(console_int_messages(&pkts).is_empty());
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, hp_before);
+    assert_eq!(w.state.sessions[&1].falling_until_ms, 0);
+
+    // (d) Non-deadlock: (i) Appeared clears gate immediately within 1000ms.
+    tp_to(&mut w, 5000, 5000, -400);
+    appear(&mut w);
+    let pkts = validate_at(&mut w, &rt, 5040, 5000, -400);
+    assert_eq!(validate_locations(&pkts), vec![(5040, 5000, -400, 77)]);
+    assert_eq!(player_position(&w).0, 5040);
+
+    // (d) Non-deadlock: (ii) expired TTL clears gate even without Appeared.
+    tp_to(&mut w, 5000, 5000, -400);
+    w.state.sessions.get_mut(&1).unwrap().teleport_pending_until_ms = w.state.wall_clock.now_ms();
+    let pkts = validate_at(&mut w, &rt, 5080, 5000, -400);
+    assert_eq!(validate_locations(&pkts), vec![(5080, 5000, -400, 77)]);
+    assert_eq!(player_position(&w).0, 5080);
+    assert_eq!(w.state.sessions[&1].teleport_pending_until_ms, 0);
+
+    // (e) Positive control: real 334u cliff fall after Appeared deals floor(334 * maxHp / 1000).
+    let (idx, bytes) = flat_test_geodata_region(-400);
+    w.state.geodata.register_test_region(20, 18, idx, bytes).unwrap();
+    reset_vitals(&mut w);
+    tp_to(&mut w, 5000, 5000, -66);
+    appear(&mut w);
+    let snap = w.state.hot_world.get_entity(w.player_id).unwrap();
+    let expected_dmg = (334.0 * f64::from(snap.max_hp) / 1000.0).floor() as i32;
+    let before_ms = w.state.wall_clock.now_ms();
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -400);
+    assert_eq!(console_int_messages(&pkts), vec![(296, vec![expected_dmg])]);
+    assert_eq!(
+        w.state.hot_world.get_entity(w.player_id).unwrap().hp,
+        (f64::from(snap.hp) - f64::from(expected_dmg)).max(1.0) as f32
+    );
+    assert!(w.state.sessions[&1].falling_until_ms >= before_ms + 10_000);
+
+    // 333u drop after Appeared deals 0 damage.
+    reset_vitals(&mut w);
+    tp_to(&mut w, 5000, 5000, -67);
+    appear(&mut w);
+    let hp_before = w.state.hot_world.get_entity(w.player_id).unwrap().hp;
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -400);
+    assert!(console_int_messages(&pkts).is_empty());
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, hp_before);
+    assert_eq!(w.state.sessions[&1].falling_until_ms, 0);
+
+    // Real 334u cliff fall after expired TTL (no Appeared) still fires.
+    reset_vitals(&mut w);
+    tp_to(&mut w, 5000, 5000, -66);
+    w.state.sessions.get_mut(&1).unwrap().teleport_pending_until_ms = w.state.wall_clock.now_ms();
+    let snap = w.state.hot_world.get_entity(w.player_id).unwrap();
+    let expected_dmg = (334.0 * f64::from(snap.max_hp) / 1000.0).floor() as i32;
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -400);
+    assert_eq!(console_int_messages(&pkts), vec![(296, vec![expected_dmg])]);
+    assert_eq!(
+        w.state.hot_world.get_entity(w.player_id).unwrap().hp,
+        (f64::from(snap.hp) - f64::from(expected_dmg)).max(1.0) as f32
+    );
+    assert_eq!(w.state.sessions[&1].teleport_pending_until_ms, 0);
+
+    // (f) Bypass emitter coverage: RestartPoint arms teleport_pending_until_ms without resetting falling_until_ms.
+    let flags = w.state.hot_world.get_entity(w.player_id).unwrap().flags;
+    let _ = w.state.hot_world.set_flags(w.player_id, flags & !FLAG_ALIVE);
+    let falling_before = w.state.wall_clock.now_ms() + 42_000;
+    w.state.sessions.get_mut(&1).unwrap().falling_until_ms = falling_before;
+    w.state.sessions.get_mut(&1).unwrap().teleport_pending_until_ms = 0;
+    let before_restart = w.state.wall_clock.now_ms();
+    let mut restart_out = Vec::new();
+    rt.on_restart_point(&mut w.state, 1, 0, &mut restart_out);
+    assert!(
+        w.state.sessions[&1].teleport_pending_until_ms
+            >= before_restart + teleport::TELEPORT_PENDING_TIMEOUT_MS,
+        "RestartPoint bypass emitter must arm teleport_pending_until_ms"
+    );
+    assert_eq!(
+        w.state.sessions[&1].falling_until_ms, falling_before,
+        "RestartPoint must not reset falling_until_ms"
+    );
+}
+
+#[test]
+fn teleport_pending_scales_with_wall_clock_and_resets_on_restart() {
+    let mut w = build_world("teleport_pending_scale_restart", base_spec());
+    let rt = test_runtime(&w);
+
+    // Scaled wall clock (10x): 1,000 real ms requires >= 10,000 scaled ms.
+    w.state.wall_clock = l2_sim_clock::WallClock::with_scale(10.0);
+    let before_10x = w.state.wall_clock.now_ms();
+    let mut out = Vec::new();
+    assert!(teleport::teleport_to_with_deps(
+        &w.world_data,
+        &w.store,
+        &mut w.state,
+        1,
+        5000,
+        5000,
+        -100,
+        0,
+        false,
+        2000.0,
+        false,
+        &mut out,
+    ));
+    let after_10x = w.state.wall_clock.now_ms();
+    let armed_10x = w.state.sessions[&1].teleport_pending_until_ms;
+    assert!(
+        armed_10x >= before_10x.saturating_add(10_000)
+            && armed_10x <= after_10x.saturating_add(10_000),
+        "10x wall clock must arm 10,000 scaled ms (1,000 real ms): before={before_10x} after={after_10x} armed={armed_10x}"
+    );
+
+    // Fractional scale (1.0004x): ceil rounds 1,000.4 ms up to 1,001 ms instead of truncating.
+    w.state.wall_clock = l2_sim_clock::WallClock::with_scale(1.0004);
+    let before_frac = w.state.wall_clock.now_ms();
+    teleport::mark_teleport_pending(&mut w.state, 1, before_frac);
+    assert_eq!(
+        w.state.sessions[&1].teleport_pending_until_ms,
+        before_frac.saturating_add(1_001),
+        "fractional wall clock scale must round up via ceil()"
+    );
+
+    // on_restart clears teleport_pending_until_ms while preserving falling_until_ms.
+    let falling_before = w.state.wall_clock.now_ms() + 42_000;
+    let pending_before = w.state.wall_clock.now_ms() + 50_000;
+    {
+        let session = w.state.sessions.get_mut(&1).unwrap();
+        session.falling_until_ms = falling_before;
+        session.teleport_pending_until_ms = pending_before;
+    }
+    out.clear();
+    rt.on_restart(&mut w.state, 1, &mut out);
+    assert_eq!(w.state.sessions[&1].phase, ConnPhase::Lobby);
+    assert_eq!(
+        w.state.sessions[&1].teleport_pending_until_ms, 0,
+        "on_restart must clear teleport_pending_until_ms"
+    );
+    assert_eq!(
+        w.state.sessions[&1].falling_until_ms, falling_before,
+        "on_restart must preserve falling_until_ms"
+    );
+
+    // Reusing the same ConnSession in on_enter_world also clears teleport_pending_until_ms
+    // while preserving falling_until_ms.
+    {
+        let session = w.state.sessions.get_mut(&1).unwrap();
+        session.selected_char_id = Some(i64::from(w.player_id));
+        session.teleport_pending_until_ms = pending_before;
+    }
+    out.clear();
+    rt.on_enter_world(&mut w.state, 1, &mut out);
+    assert_eq!(w.state.sessions[&1].phase, ConnPhase::InWorld);
+    assert_eq!(
+        w.state.sessions[&1].teleport_pending_until_ms, 0,
+        "on_enter_world must clear teleport_pending_until_ms"
+    );
+    assert_eq!(
+        w.state.sessions[&1].falling_until_ms, falling_before,
+        "on_enter_world must preserve falling_until_ms"
+    );
+}
+
 #[test]
 fn boost_breath_and_doom_sets_grant_millisecond_breath_add() {
     let lv1 = resolve_rule(195, 1, "Boost Breath", 0.0, 0.0, false, 0.0);

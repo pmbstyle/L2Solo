@@ -396,13 +396,14 @@ impl GameRuntime {
         conn_id: u64,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let in_world = state
+        let Some(session) = state
             .sessions
-            .get(&conn_id)
-            .is_some_and(|s| s.phase == ConnPhase::InWorld && s.actor.is_some());
-        if !in_world {
+            .get_mut(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld && s.actor.is_some())
+        else {
             return;
-        }
+        };
+        session.teleport_pending_until_ms = 0;
         let _ = refresh_actor_equipment_and_stats(
             &self.world_data,
             &self.store,

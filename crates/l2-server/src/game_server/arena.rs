@@ -1350,6 +1350,8 @@ fn teleport_player(
         session.pickup_approach = None;
         session.combat.reset();
     }
+    let tp_now_ms = state.wall_clock.now_ms();
+    super::teleport::mark_teleport_pending(state, conn_id, tp_now_ms);
     let tp_pkt = encode_teleport_to_location(player_id as i32, dest.0, dest.1, dest.2, false);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
     refresh_all_aoi(
@@ -1937,7 +1939,13 @@ mod tests {
         let mut out = Vec::new();
 
         handle_bypass_arena(&runtime, &mut state, c1, &["arena", "select"], &mut out);
+        let before_enter_ms = state.wall_clock.now_ms();
         handle_bypass_arena(&runtime, &mut state, c1, &["arena", "enter"], &mut out);
+        assert!(
+            state.sessions[&c1].teleport_pending_until_ms
+                >= before_enter_ms + super::super::teleport::TELEPORT_PENDING_TIMEOUT_MS,
+            "arena enter must arm teleport_pending_until_ms"
+        );
         let opp_id = state.arena_duel.as_ref().unwrap().opponent_id;
         handle_bypass_arena(&runtime, &mut state, c1, &["arena", "go"], &mut out);
 
@@ -1955,7 +1963,14 @@ mod tests {
         assert!(decode_html(&out).contains("Restart to Town"));
 
         // RestartPoint(0) routes to GIRAN_ARENA_RESTART and releases the duel.
+        state.sessions.get_mut(&c1).unwrap().teleport_pending_until_ms = 0;
+        let before_restart_ms = state.wall_clock.now_ms();
         runtime.on_restart_point(&mut state, c1, 0, &mut out);
+        assert!(
+            state.sessions[&c1].teleport_pending_until_ms
+                >= before_restart_ms + super::super::teleport::TELEPORT_PENDING_TIMEOUT_MS,
+            "arena RestartPoint must arm teleport_pending_until_ms"
+        );
         assert!(state.arena_duel.is_none());
         assert!(state.hot_world.get_entity(opp_id).is_none());
         let after = state.hot_world.get_entity(p1_id).unwrap();
