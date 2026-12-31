@@ -284,8 +284,8 @@ test('presentation hides the requested settings, groups related fields and prese
     assert.deepEqual(keys('GameServer'), ['hostname','port','advertisedHostname','playerWarehouseSlots']);
     assert.deepEqual(keys('AuthServer'), ['hostname','port','autoCreate']);
     assert.deepEqual(keys('Database'), ['path']);
-    assert.deepEqual(keys('Enchant'), ['weaponChance','blessedWeaponChance','mageWeaponChance','blessedMageWeaponChance','maxWeapon','armorChance','blessedArmorChance','maxArmor',
-        'accessoryChance','blessedAccessoryChance','maxAccessory','safeMax','safeMaxFull']);
+    assert.deepEqual(keys('Enchant'), ['weaponChance','blessedWeaponChance','mageWeaponChance','blessedMageWeaponChance','maxWeapon','maxArmor',
+        'maxAccessory','safeMax','safeMaxFull']);
     assert.deepEqual(keys('ClanWars'), ['enabled','hostilityThreshold','minHarmEpisodes','quietWithdrawMs','redeclareCooldownMs',
         'minMembers','maxMembers','maxActiveOperations','operationMs','operationCooldownMs','lossWindowMs','counterattackCooldownMs']);
     const crest = fields('AI').find(field => field.key === 'localCrestGenerationEnabled');

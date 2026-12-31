@@ -105,69 +105,69 @@ def MAGE_WEAPON_ENCHANT_CHANCE_PCT : Std.U32 := 40#u32
 def ACCESSORY_ENCHANT_CHANCE_PCT : Std.U32 := 67#u32
 
 /-- [l2_c4_rules_verified::RAID_CURSE_MAX_LEVEL_DIFF]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 37:0-37:45
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 38:0-38:45
     Visibility: public -/
 @[global_simps, irreducible] def RAID_CURSE_MAX_LEVEL_DIFF : Std.I32 := 8#i32
 
 /-- [l2_c4_rules_verified::PET_HUNGER_THRESHOLD_PCT]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 40:0-40:45
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 41:0-41:45
     Visibility: public -/
 @[global_simps, irreducible] def PET_HUNGER_THRESHOLD_PCT : Std.U32 := 55#u32
 
 /-- [l2_c4_rules_verified::PET_HUNGRY_COMBAT_STAT_PCT]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 41:0-41:47
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 42:0-42:47
     Visibility: public -/
 @[global_simps, irreducible] def PET_HUNGRY_COMBAT_STAT_PCT : Std.U32 := 50#u32
 
 /-- [l2_c4_rules_verified::GRADE_NONE]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 44:0-44:29
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 45:0-45:29
     Visibility: public -/
 @[global_simps, irreducible] def GRADE_NONE : Std.U8 := 0#u8
 
 /-- [l2_c4_rules_verified::GRADE_D]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 45:0-45:26
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 46:0-46:26
     Visibility: public -/
 @[global_simps, irreducible] def GRADE_D : Std.U8 := 1#u8
 
 /-- [l2_c4_rules_verified::GRADE_C]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 46:0-46:26
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 47:0-47:26
     Visibility: public -/
 @[global_simps, irreducible] def GRADE_C : Std.U8 := 2#u8
 
 /-- [l2_c4_rules_verified::GRADE_B]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 47:0-47:26
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 48:0-48:26
     Visibility: public -/
 @[global_simps, irreducible] def GRADE_B : Std.U8 := 3#u8
 
 /-- [l2_c4_rules_verified::GRADE_A]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 48:0-48:26
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 49:0-49:26
     Visibility: public -/
 @[global_simps, irreducible] def GRADE_A : Std.U8 := 4#u8
 
 /-- [l2_c4_rules_verified::GRADE_S]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 49:0-49:26
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 50:0-50:26
     Visibility: public -/
 @[global_simps, irreducible] def GRADE_S : Std.U8 := 5#u8
 
 /-- [l2_c4_rules_verified::ENCHANT_CLASS_ONE_HAND_OR_STAFF]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 52:0-52:50
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 55:0-55:50
     Visibility: public -/
 @[global_simps, irreducible]
 def ENCHANT_CLASS_ONE_HAND_OR_STAFF : Std.U8 := 0#u8
 
 /-- [l2_c4_rules_verified::ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 53:0-53:56
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 56:0-56:56
     Visibility: public -/
 @[global_simps, irreducible]
 def ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE : Std.U8 := 1#u8
 
 /-- [l2_c4_rules_verified::ENCHANT_CLASS_BOW]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 54:0-54:36
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 57:0-57:36
     Visibility: public -/
 @[global_simps, irreducible] def ENCHANT_CLASS_BOW : Std.U8 := 2#u8
 
 /-- [l2_c4_rules_verified::STR_BONUS_PCT]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 58:0-64:2
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 61:0-67:2
     Visibility: public -/
 @[global_simps, irreducible]
 def STR_BONUS_PCT : Array Std.I16 100#usize :=
@@ -189,7 +189,7 @@ def STR_BONUS_PCT : Array Std.I16 100#usize :=
     ]
 
 /-- [l2_c4_rules_verified::DEX_BONUS_PCT]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 66:0-72:2
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 69:0-75:2
     Visibility: public -/
 @[global_simps, irreducible]
 def DEX_BONUS_PCT : Array Std.I16 100#usize :=
@@ -209,7 +209,7 @@ def DEX_BONUS_PCT : Array Std.I16 100#usize :=
     ]
 
 /-- [l2_c4_rules_verified::CON_BONUS_PCT]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 74:0-80:2
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 77:0-83:2
     Visibility: public -/
 @[global_simps, irreducible]
 def CON_BONUS_PCT : Array Std.I16 100#usize :=
@@ -231,7 +231,7 @@ def CON_BONUS_PCT : Array Std.I16 100#usize :=
     ]
 
 /-- [l2_c4_rules_verified::INT_BONUS_PCT]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 82:0-88:2
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 85:0-91:2
     Visibility: public -/
 @[global_simps, irreducible]
 def INT_BONUS_PCT : Array Std.I16 100#usize :=
@@ -253,7 +253,7 @@ def INT_BONUS_PCT : Array Std.I16 100#usize :=
     ]
 
 /-- [l2_c4_rules_verified::WIT_BONUS_PCT]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 90:0-97:2
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 93:0-100:2
     Visibility: public -/
 @[global_simps, irreducible]
 def WIT_BONUS_PCT : Array Std.I16 100#usize :=
@@ -275,7 +275,7 @@ def WIT_BONUS_PCT : Array Std.I16 100#usize :=
     ]
 
 /-- [l2_c4_rules_verified::MEN_BONUS_PCT]
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 99:0-105:2
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 102:0-108:2
     Visibility: public -/
 @[global_simps, irreducible]
 def MEN_BONUS_PCT : Array Std.I16 100#usize :=
@@ -295,7 +295,7 @@ def MEN_BONUS_PCT : Array Std.I16 100#usize :=
     ]
 
 /-- [l2_c4_rules_verified::clamp_base_stat_index]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 109:0-117:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 112:0-120:1
     Visibility: public -/
 def clamp_base_stat_index (stat_val : Std.I32) : Result Std.Usize := do
   if stat_val <= 1#i32
@@ -306,7 +306,7 @@ def clamp_base_stat_index (stat_val : Std.I32) : Result Std.Usize := do
     else ok (IScalar.hcast .Usize stat_val)
 
 /-- [l2_c4_rules_verified::base_stat_bonus_pct]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 122:0-133:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 125:0-136:1
     Visibility: public -/
 def base_stat_bonus_pct
   (stat_kind : Std.U8) (stat_val : Std.I32) : Result Std.I16 := do
@@ -321,31 +321,31 @@ def base_stat_bonus_pct
   | _ => ok 0#i16
 
 /-- [l2_c4_rules_verified::clamp_crit_rate]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 136:0-138:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 139:0-141:1
     Visibility: public -/
 def clamp_crit_rate (val : Std.I32) : Result Std.I32 := do
   core.cmp.impls.OrdI32.clamp val 0#i32 MAX_CRIT_RATE
 
 /-- [l2_c4_rules_verified::clamp_patk_spd]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 141:0-143:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 144:0-146:1
     Visibility: public -/
 def clamp_patk_spd (val : Std.I32) : Result Std.I32 := do
   core.cmp.impls.OrdI32.clamp val 1#i32 MAX_PATK_SPD
 
 /-- [l2_c4_rules_verified::clamp_cast_spd]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 146:0-148:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 149:0-151:1
     Visibility: public -/
 def clamp_cast_spd (val : Std.I32) : Result Std.I32 := do
   core.cmp.impls.OrdI32.clamp val 1#i32 MAX_CAST_SPD
 
 /-- [l2_c4_rules_verified::clamp_run_spd]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 151:0-153:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 154:0-156:1
     Visibility: public -/
 def clamp_run_spd (val : Std.I32) : Result Std.I32 := do
   core.cmp.impls.OrdI32.clamp val 0#i32 MAX_RUN_SPD
 
 /-- [l2_c4_rules_verified::enchant_bonus_steps]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 162:0-170:1 -/
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 165:0-173:1 -/
 def enchant_bonus_steps
   (enchant_level : Std.I32) (over_multiplier : Std.I64) : Result Std.I64 := do
   if enchant_level <= 0#i32
@@ -360,7 +360,7 @@ def enchant_bonus_steps
       3#i64 + i2
 
 /-- [l2_c4_rules_verified::clamp_enchant_bonus_i32]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 174:0-180:1 -/
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 177:0-183:1 -/
 def clamp_enchant_bonus_i32 (value : Std.I64) : Result Std.I32 := do
   let i ← lift (IScalar.cast .I64 core.num.I32.MAX)
   if value > i
@@ -368,7 +368,7 @@ def clamp_enchant_bonus_i32 (value : Std.I64) : Result Std.I32 := do
   else ok (IScalar.cast .I32 value)
 
 /-- [l2_c4_rules_verified::weapon_enchant_patk_bonus]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 191:0-221:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 191:0-219:1
     Visibility: public -/
 def weapon_enchant_patk_bonus
   (grade_id : Std.U8) (weapon_class : Std.U8) (enchant_level : Std.I32) :
@@ -408,7 +408,7 @@ def weapon_enchant_patk_bonus
     clamp_enchant_bonus_i32 i1
 
 /-- [l2_c4_rules_verified::weapon_enchant_matk_bonus]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 225:0-237:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 223:0-234:1
     Visibility: public -/
 def weapon_enchant_matk_bonus
   (grade_id : Std.U8) (enchant_level : Std.I32) : Result Std.I32 := do
@@ -428,7 +428,7 @@ def weapon_enchant_matk_bonus
     clamp_enchant_bonus_i32 i1
 
 /-- [l2_c4_rules_verified::armor_enchant_def_bonus]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 222:0-227:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 238:0-243:1
     Visibility: public -/
 def armor_enchant_def_bonus (enchant_level : Std.I32) : Result Std.I32 := do
   if enchant_level <= 0#i32
@@ -438,7 +438,7 @@ def armor_enchant_def_bonus (enchant_level : Std.I32) : Result Std.I32 := do
     clamp_enchant_bonus_i32 i
 
 /-- [l2_c4_rules_verified::default_weapon_enchant_chance_pct]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 231:0-237:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 247:0-253:1
     Visibility: public -/
 def default_weapon_enchant_chance_pct
   (is_magic_weapon : Bool) : Result Std.U32 := do
@@ -447,7 +447,7 @@ def default_weapon_enchant_chance_pct
   else ok FIGHTER_WEAPON_ENCHANT_CHANCE_PCT
 
 /-- [l2_c4_rules_verified::death_exp_loss_bps]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 246:0-259:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 262:0-275:1
     Visibility: public -/
 def death_exp_loss_bps
   (level : Std.U32) (quarter_penalty : Bool) : Result Std.U32 := do
@@ -462,7 +462,7 @@ def death_exp_loss_bps
   else ok base_bps
 
 /-- [l2_c4_rules_verified::death_exp_loss]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 273:0-279:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 289:0-295:1
     Visibility: public -/
 def death_exp_loss
   (interval : Std.U64) (bps : Std.U32) : Result (Option Std.U64) := do
@@ -480,7 +480,7 @@ def death_exp_loss
       ok (some i3)
 
 /-- [l2_c4_rules_verified::weight_penalty_grade]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 288:0-305:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 304:0-321:1
     Visibility: public -/
 def weight_penalty_grade
   (load : Std.U64) (max_load : Std.U64) : Result Std.U8 := do
@@ -510,7 +510,7 @@ def weight_penalty_grade
                else ok 0#u8
 
 /-- [l2_c4_rules_verified::weight_penalty_run_spd_pct]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 309:0-315:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 325:0-331:1
     Visibility: public -/
 def weight_penalty_run_spd_pct (grade : Std.U8) : Result Std.U32 := do
   match grade with
@@ -521,7 +521,7 @@ def weight_penalty_run_spd_pct (grade : Std.U8) : Result Std.U32 := do
   | _ => ok 0#u32
 
 /-- [l2_c4_rules_verified::weight_penalty_regen_pct]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 319:0-325:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 335:0-341:1
     Visibility: public -/
 def weight_penalty_regen_pct (grade : Std.U8) : Result Std.U32 := do
   match grade with
@@ -532,19 +532,19 @@ def weight_penalty_regen_pct (grade : Std.U8) : Result Std.U32 := do
   | _ => ok 10#u32
 
 /-- [l2_c4_rules_verified::weight_penalty_blocks_combat]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 329:0-331:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 345:0-347:1
     Visibility: public -/
 def weight_penalty_blocks_combat (grade : Std.U8) : Result Bool := do
   ok (grade >= 3#u8)
 
 /-- [l2_c4_rules_verified::weight_penalty_blocks_move]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 335:0-337:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 351:0-353:1
     Visibility: public -/
 def weight_penalty_blocks_move (grade : Std.U8) : Result Bool := do
   ok (grade >= 4#u8)
 
 /-- [l2_c4_rules_verified::servitor_exp_penalty_pct]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 342:0-351:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 358:0-367:1
     Visibility: public -/
 def servitor_exp_penalty_pct (skill_id : Std.U32) : Result Std.U8 := do
   if 1331#u32 <= skill_id
@@ -623,7 +623,7 @@ def servitor_exp_penalty_pct (skill_id : Std.U32) : Result Std.U8 := do
       | _ => ok 0#u8
 
 /-- [l2_c4_rules_verified::henna_slots_for_lineage_len]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 358:0-366:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 374:0-382:1
     Visibility: public -/
 def henna_slots_for_lineage_len (lineage_len : Std.U32) : Result Std.U8 := do
   if lineage_len <= 1#u32
@@ -633,13 +633,13 @@ def henna_slots_for_lineage_len (lineage_len : Std.U32) : Result Std.U8 := do
        else ok 3#u8
 
 /-- [l2_c4_rules_verified::henna_cancel_fee]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 370:0-372:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 386:0-388:1
     Visibility: public -/
 def henna_cancel_fee (wear_fee : Std.U64) : Result Std.U64 := do
   wear_fee / 5#u64
 
 /-- [l2_c4_rules_verified::raid_curse_applies]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 377:0-379:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 393:0-395:1
     Visibility: public -/
 def raid_curse_applies
   (attacker_level : Std.I32) (boss_level : Std.I32) : Result Bool := do
@@ -648,7 +648,7 @@ def raid_curse_applies
   ok (attacker_level > i)
 
 /-- [l2_c4_rules_verified::npc_buy_price]:
-    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 383:0-394:1
+    Source: 'crates/l2-c4-rules-verified/src/lib.rs', lines 399:0-410:1
     Visibility: public -/
 def npc_buy_price (base_price : Std.I64) : Result Std.I64 := do
   if base_price <= 0#i64
