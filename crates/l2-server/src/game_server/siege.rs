@@ -2052,6 +2052,7 @@ pub(super) struct SiegeHqState {
     pub y: f64,
     pub z: f64,
     pub alive: bool,
+    pub clan_name: String,
 }
 
 /// Runtime state for a castle Holy Artifact (Seal of Ruler target).
@@ -2109,6 +2110,8 @@ pub(super) struct SiegeRuntimeState {
     pub pending_mass_teleports: HashMap<u32, PendingMassTeleport>,
     /// Active siege golems/cannons (`i_register_siege_golem`): `summon_object_id -> (castle_id, clan_id)`.
     pub registered_siege_golems: HashMap<u32, (u32, i64)>,
+    /// Control tower OIDs killed since the last tick, awaiting dead-state `0x8c` broadcast.
+    pub pending_dead_tower_broadcasts: Vec<u32>,
     pub next_tick_ms: u64,
 }
 
@@ -2133,6 +2136,7 @@ impl Default for SiegeRuntimeState {
             active_castles: HashSet::new(),
             pending_mass_teleports: HashMap::new(),
             registered_siege_golems: HashMap::new(),
+            pending_dead_tower_broadcasts: Vec::new(),
             next_tick_ms: 0,
         }
     }
@@ -3542,7 +3546,14 @@ pub(super) fn reset_castle_doors(
 /// Updates tower, HQ, or siege guard state when a siege NPC dies.
 pub(super) fn on_siege_npc_killed(state: &mut WorldState, npc_object_id: u32, now_ms: u64) {
     if let Some(tower) = state.npc_world.siege_runtime.towers.get_mut(&npc_object_id) {
-        tower.alive = false;
+        if tower.alive {
+            tower.alive = false;
+            state
+                .npc_world
+                .siege_runtime
+                .pending_dead_tower_broadcasts
+                .push(npc_object_id);
+        }
     }
     if let Some((castle_id, clan_id)) = state
         .npc_world
@@ -3887,12 +3898,11 @@ pub(super) fn is_registered_siege_golem(state: &WorldState, summon_object_id: u3
 /// Builds a `SiegeNpcInfo` (`0x8c`, `cddSdddddffffdddd`) packet for a Siege HQ,
 /// Life/Flame Control Tower, or Holy Artifact. Returns `None` for regular NPCs/guards,
 /// which continue to use `NpcInfo` (`0x16`).
-fn build_siege_npc_info_packet(
+pub(super) fn build_siege_npc_info_packet(
     state: &WorldState,
     oid: u32,
     viewer_clan_id: i64,
     viewer_pos: (f64, f64, f64),
-    hq_clan_name: Option<&str>,
 ) -> Option<Vec<u8>> {
     let npc = state.npc_world.npcs.get(&oid)?;
     let snap = state.hot_world.get_entity(oid)?;
@@ -3905,18 +3915,18 @@ fn build_siege_npc_info_packet(
     if let Some(&(castle_id, owner_clan_id)) =
         state.npc_world.siege_runtime.hq_by_object_id.get(&oid)
     {
-        let alive = (snap.flags & FLAG_ALIVE) != 0
-            && state
-                .npc_world
-                .siege_runtime
-                .hqs
-                .get(&(castle_id, owner_clan_id))
-                .is_some_and(|hq| hq.alive);
+        let hq = state
+            .npc_world
+            .siege_runtime
+            .hqs
+            .get(&(castle_id, owner_clan_id));
+        let alive = (snap.flags & FLAG_ALIVE) != 0 && hq.is_some_and(|h| h.alive);
+        let clan_name = hq.map_or("", |h| h.clan_name.as_str());
         let is_attackable = i32::from(alive && viewer_clan_id != owner_clan_id);
         return Some(encode_siege_npc_info(&SiegeNpcInfo {
             object_id: oid as i32,
             npc_id: npc.template.disp_self_id(),
-            name: hq_clan_name.unwrap_or(""),
+            name: clan_name,
             is_attackable,
             x,
             y,
@@ -3941,6 +3951,7 @@ fn build_siege_npc_info_packet(
         } else {
             (FLAME_CONTROL_TOWER_DEAD_NPC_ID as i32).wrapping_add(1_000_000)
         };
+        let tower_cur_hp = if tower.alive { cur_hp } else { 0 };
         let is_attackable = i32::from(
             tower.alive
                 && is_castle_siege_active(state, tower.castle_id)
@@ -3965,7 +3976,7 @@ fn build_siege_npc_info_packet(
             collision_radius: CONTROL_TOWER_COLLISION_RADIUS,
             collision_height: CONTROL_TOWER_COLLISION_HEIGHT,
             max_hp,
-            cur_hp,
+            cur_hp: tower_cur_hp,
             unit_kind: SIEGE_UNIT_KIND_CONTROL_TOWER,
             show_name: 0,
         }));
@@ -4002,13 +4013,12 @@ fn build_siege_npc_info_packet(
 
 /// Sends `SiegeNpcInfo` (`0x8c`) to every online player within `aoi_radius`
 /// when a Siege HQ, Life/Flame Control Tower, or Holy Artifact spawns.
-fn notify_siege_structure_spawned_to_nearby(
+pub(super) fn notify_siege_structure_spawned_to_nearby(
     state: &mut WorldState,
     oid: u32,
     npc_x: f64,
     npc_y: f64,
     aoi_radius: f64,
-    hq_clan_name: Option<&str>,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let Some(npc_z) = state.hot_world.get_entity(oid).map(|s| f64::from(s.z)) else {
@@ -4039,18 +4049,54 @@ fn notify_siege_structure_spawned_to_nearby(
         .collect();
 
     for (conn_id, viewer_clan_id, viewer_pos) in viewers {
-        let Some(pkt) = build_siege_npc_info_packet(
-            state,
-            oid,
-            viewer_clan_id,
-            viewer_pos,
-            hq_clan_name,
-        ) else {
+        let Some(pkt) = build_siege_npc_info_packet(state, oid, viewer_clan_id, viewer_pos) else {
             continue;
         };
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.known_npcs.insert(oid);
+        }
+    }
+}
+
+/// Broadcasts dead-state `SiegeNpcInfo` (`0x8c`) for any Control Tower destroyed
+/// since the previous tick to all in-world viewers tracking that tower.
+fn flush_pending_dead_tower_broadcasts(state: &mut WorldState, outbound: &mut Vec<OutboundCmd>) {
+    if state
+        .npc_world
+        .siege_runtime
+        .pending_dead_tower_broadcasts
+        .is_empty()
+    {
+        return;
+    }
+    let dead_oids = std::mem::take(
+        &mut state
+            .npc_world
+            .siege_runtime
+            .pending_dead_tower_broadcasts,
+    );
+    for oid in dead_oids {
+        let viewers: Vec<(u64, i64, (f64, f64, f64))> = state
+            .sessions
+            .iter()
+            .filter_map(|(&conn_id, s)| {
+                if s.phase != ConnPhase::InWorld || !s.known_npcs.contains(&oid) {
+                    return None;
+                }
+                let actor = s.actor.as_ref()?;
+                let psnap = state.hot_world.get_entity(actor.char_id as u32)?;
+                Some((
+                    conn_id,
+                    actor.clan_id,
+                    (f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z)),
+                ))
+            })
+            .collect();
+        for (conn_id, viewer_clan_id, viewer_pos) in viewers {
+            if let Some(pkt) = build_siege_npc_info_packet(state, oid, viewer_clan_id, viewer_pos) {
+                queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+            }
         }
     }
 }
@@ -4123,6 +4169,12 @@ pub(super) fn place_siege_hq(
         true,
         Some(hq_hp as f64),
     );
+    let hq_clan_name = store
+        .lock()
+        .ok()
+        .and_then(|st| st.clan_by_id(clan_id))
+        .map(|c| c.name)
+        .unwrap_or_default();
     let oid = spawn_siege_entity(state, tmpl, px, py, pz, 0, 0, 0.0, None);
     state.npc_world.siege_runtime.hq_by_object_id.insert(oid, (castle_id, clan_id));
     state.npc_world.siege_runtime.hqs.insert(
@@ -4132,23 +4184,11 @@ pub(super) fn place_siege_hq(
             y: py,
             z: pz,
             alive: true,
+            clan_name: hq_clan_name,
         },
     );
     let aoi_radius = state.npc_world.aoi_radius;
-    let hq_clan_name = store
-        .lock()
-        .ok()
-        .and_then(|st| st.clan_by_id(clan_id))
-        .map(|c| c.name);
-    notify_siege_structure_spawned_to_nearby(
-        state,
-        oid,
-        px,
-        py,
-        aoi_radius,
-        hq_clan_name.as_deref(),
-        outbound,
-    );
+    notify_siege_structure_spawned_to_nearby(state, oid, px, py, aoi_radius, outbound);
     Ok(oid)
 }
 
@@ -4726,6 +4766,7 @@ pub(super) fn tick_siege_structures(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    flush_pending_dead_tower_broadcasts(state, outbound);
     if now_ms < state.npc_world.siege_runtime.next_tick_ms {
         return;
     }
@@ -4843,7 +4884,7 @@ pub(super) fn tick_siege_structures(
             .filter_map(|g| Some((g.object_id?, g.x, g.y)))
             .collect();
         for (oid, sx, sy) in spawned_struct_oids {
-            notify_siege_structure_spawned_to_nearby(state, oid, sx, sy, aoi_radius, None, outbound);
+            notify_siege_structure_spawned_to_nearby(state, oid, sx, sy, aoi_radius, outbound);
         }
         for (oid, sx, sy) in spawned_guard_oids {
             super::aoi::notify_npc_spawned_to_nearby(
@@ -8714,38 +8755,40 @@ mod tests {
             Some(info)
         };
 
-        let collect_opcode_map = |target_conn: u64, op: u8| -> std::collections::HashSet<u32> {
-            out.iter()
-                .filter_map(|cmd| match cmd {
-                    OutboundCmd::Send(c, frame) if *c == target_conn => {
-                        let body = l2_c4_protocol::unframe_body(frame).ok()?;
-                        if body.len() >= 5 && body[0] == op {
-                            Some(u32::from_le_bytes([body[1], body[2], body[3], body[4]]))
-                        } else {
-                            None
+        let collect_opcode_map =
+            |cmds: &[OutboundCmd], target_conn: u64, op: u8| -> std::collections::HashSet<u32> {
+                cmds.iter()
+                    .filter_map(|cmd| match cmd {
+                        OutboundCmd::Send(c, frame) if *c == target_conn => {
+                            let body = l2_c4_protocol::unframe_body(frame).ok()?;
+                            if body.len() >= 5 && body[0] == op {
+                                Some(u32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+                            } else {
+                                None
+                            }
                         }
-                    }
-                    _ => None,
-                })
-                .collect()
-        };
-        let siege_info_by_oid = |target_conn: u64| -> HashMap<u32, DecodedSiegeNpcInfo> {
-            out.iter()
-                .filter_map(|cmd| match cmd {
-                    OutboundCmd::Send(c, frame) if *c == target_conn => {
-                        let body = l2_c4_protocol::unframe_body(frame).ok()?;
-                        let decoded = decode_0x8c(body)?;
-                        Some((decoded.object_id, decoded))
-                    }
-                    _ => None,
-                })
-                .collect()
-        };
+                        _ => None,
+                    })
+                    .collect()
+            };
+        let siege_info_by_oid =
+            |cmds: &[OutboundCmd], target_conn: u64| -> HashMap<u32, DecodedSiegeNpcInfo> {
+                cmds.iter()
+                    .filter_map(|cmd| match cmd {
+                        OutboundCmd::Send(c, frame) if *c == target_conn => {
+                            let body = l2_c4_protocol::unframe_body(frame).ok()?;
+                            let decoded = decode_0x8c(body)?;
+                            Some((decoded.object_id, decoded))
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            };
 
-        let near_0x16_oids = collect_opcode_map(conn_near, 0x16);
-        let far_0x16_oids = collect_opcode_map(conn_far, 0x16);
-        let near_0x8c = siege_info_by_oid(conn_near);
-        let far_0x8c = siege_info_by_oid(conn_far);
+        let near_0x16_oids = collect_opcode_map(&out, conn_near, 0x16);
+        let far_0x16_oids = collect_opcode_map(&out, conn_far, 0x16);
+        let near_0x8c = siege_info_by_oid(&out, conn_near);
+        let far_0x8c = siege_info_by_oid(&out, conn_far);
 
         let artifact_oids: std::collections::HashSet<u32> = state
             .npc_world
@@ -8876,35 +8919,40 @@ mod tests {
             "regular Siege Guard must not emit 0x8c SiegeNpcInfo"
         );
 
-        // Verify dead Life/Flame Control Tower 0x8c encoding uses dead display IDs and is non-attackable.
-        for (&oid, expected_dead_id) in life_tower_oids
+        // Verify killing live Life/Flame Control Towers via on_siege_npc_killed queues
+        // and flushes dead-state 0x8c (1012315 / 1012343, cur_hp = 0, is_attackable = 0)
+        // on the very next tick (even before the 1s throttle elapses).
+        let killed_towers: Vec<(u32, i32)> = life_tower_oids
             .iter()
             .take(1)
-            .zip([1_012_315].iter())
-            .chain(flame_tower_oids.iter().take(1).zip([1_012_343].iter()))
-        {
-            state.npc_world.siege_runtime.towers.get_mut(&oid).unwrap().alive = false;
-            if let Some(ent) = state.hot_world.get_entity(oid) {
-                let _ = state.hot_world.set_vitals(
-                    oid,
-                    0.0,
-                    ent.max_hp,
-                    ent.mp,
-                    ent.max_mp,
-                    ent.cp,
-                    ent.max_cp,
-                );
-            }
-            let dead_pkt = build_siege_npc_info_packet(
-                &state,
-                oid,
-                0,
-                (pos.loc_x, pos.loc_y, pos.loc_z),
-                None,
+            .copied()
+            .map(|oid| (oid, 1_012_315))
+            .chain(
+                flame_tower_oids
+                    .iter()
+                    .take(1)
+                    .copied()
+                    .map(|oid| (oid, 1_012_343)),
             )
-            .expect("dead tower must encode 0x8c");
-            let dead_info = decode_0x8c(&dead_pkt).expect("valid dead tower 0x8c");
-            assert_eq!(dead_info.npc_id, *expected_dead_id);
+            .collect();
+        out.clear();
+        for &(oid, _) in &killed_towers {
+            on_siege_npc_killed(&mut state, oid, tick_ms + 10);
+        }
+        tick_siege_structures(&world, &store, &mut state, tick_ms + 10, &mut out);
+        let dead_near_0x8c = siege_info_by_oid(&out, conn_near);
+        let dead_far_0x8c = siege_info_by_oid(&out, conn_far);
+        let dead_near_0x16 = collect_opcode_map(&out, conn_near, 0x16);
+        assert!(dead_far_0x8c.is_empty(), "out-of-AOI player must not receive dead tower 0x8c");
+        for (oid, expected_dead_id) in killed_towers {
+            assert!(
+                !dead_near_0x16.contains(&oid),
+                "killed Control Tower must emit 0x8c, never 0x16"
+            );
+            let dead_info = dead_near_0x8c
+                .get(&oid)
+                .expect("in-AOI viewer tracking tower must receive dead-state 0x8c");
+            assert_eq!(dead_info.npc_id, expected_dead_id);
             assert_eq!(dead_info.is_attackable, 0);
             assert_eq!(dead_info.cur_hp, 0);
             assert_eq!(dead_info.unit_kind, 2);
