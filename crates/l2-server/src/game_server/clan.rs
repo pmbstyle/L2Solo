@@ -337,8 +337,8 @@ pub(super) fn handle_bypass_clan(
     };
     match action {
         "create" => {
-            let name = parts.get(2).copied().unwrap_or("");
-            create_clan(runtime, state, conn_id, name, outbound);
+            let name = parts.get(2..).map(|rest| rest.join(" ")).unwrap_or_default();
+            create_clan(runtime, state, conn_id, &name, outbound);
         }
         "dissolve" => dissolve_clan(runtime, state, conn_id, outbound),
         "cancel-dissolve" => cancel_dissolve_clan(runtime, state, conn_id, outbound),
@@ -369,10 +369,20 @@ pub(super) fn handle_bypass_clan(
         "create-form" => clan_html(
             state,
             conn_id,
-            "Create Clan:<br>Enter Clan Name:<br><a action=\"bypass -h clan create $name\">Create</a>",
+            "Create Clan:<br>Enter Clan Name:<br>\
+             <edit var=\"name\" width=160 height=16 length=16><br>\
+             <a action=\"bypass -h clan create $name\">Create</a>",
             outbound,
         ),
-        "dissolve-confirm" => clan_html(state, conn_id, "Dissolve this clan?", outbound),
+        "dissolve-confirm" => clan_html(
+            state,
+            conn_id,
+            "Dissolve this clan?<br>\
+             Dissolution takes 7 days and starts a 10-day clan creation cooldown.<br>\
+             <a action=\"bypass -h clan dissolve\">Dissolve</a> | \
+             <a action=\"bypass -h clan menu\">Cancel</a>",
+            outbound,
+        ),
         "members" => clan_html(state, conn_id, "Clan Members", outbound),
         "level-info" => clan_level_info(runtime, state, conn_id, outbound),
         "ally-menu" => clan_html(
@@ -392,8 +402,8 @@ pub(super) fn handle_bypass_clan(
             outbound,
         ),
         "ally-create" => {
-            let name = parts.get(2).copied().unwrap_or("");
-            create_alliance(runtime, state, conn_id, name, outbound);
+            let name = parts.get(2..).map(|rest| rest.join(" ")).unwrap_or_default();
+            create_alliance(runtime, state, conn_id, &name, outbound);
         }
         "ally-invite" => {
             let target = parts.get(2).copied().unwrap_or("");
@@ -5786,5 +5796,140 @@ pub(super) mod tests {
             .expect("conn 2 missing RelationChanged 0xce for old leader");
         let rel_old_bits = i32::from_le_bytes([rel_to_new[5], rel_to_new[6], rel_to_new[7], rel_to_new[8]]);
         assert_eq!(rel_old_bits & 0x80, 0, "old leader must lose leader relation bit 0x80");
+    }
+
+    #[test]
+    fn clan_create_form_and_dissolve_confirm_dialogs_work() {
+        let (_temp, runtime) = setup_clan_runtime("create_and_dissolve_forms");
+        let mut state = runtime.state.lock().unwrap();
+        let leader = spawn_clan_player(&runtime, &mut state, 1, "headless_1", "ClanFormLead", 10);
+        let member = spawn_clan_player(&runtime, &mut state, 2, "headless_2", "ClanFormMate", 10);
+
+        let npc_html_for = |outbound: &[OutboundCmd], cid: u64| -> String {
+            let pkt = pkts_for(outbound, cid)
+                .into_iter()
+                .find(|p| p.first() == Some(&0x0f))
+                .expect("expected NpcHtmlMessage (0x0f)");
+            let mut r = l2_c4_protocol::PacketReader::new(&pkt);
+            let _ = r.read_d().unwrap();
+            r.read_s().unwrap()
+        };
+
+        // Menu exposes both create-form and dissolve-confirm bypasses.
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "clan menu", &mut out);
+        let menu_html = npc_html_for(&out, 1);
+        assert!(menu_html.contains(r#"<a action="bypass -h clan create-form">Create Clan</a>"#));
+        assert!(menu_html.contains(r#"<a action="bypass -h clan dissolve-confirm">Dissolve Clan</a>"#));
+
+        // Create form renders the name edit field and matching submit bypass.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan create-form", &mut out);
+        let create_form_html = npc_html_for(&out, 1);
+        assert!(
+            create_form_html.contains(r#"<edit var="name" width=160 height=16 length=16>"#),
+            "create-form missing name input: {create_form_html}"
+        );
+        assert!(
+            create_form_html.contains(r#"<a action="bypass -h clan create $name">Create</a>"#),
+            "create-form missing create link: {create_form_html}"
+        );
+
+        // Negative controls via real on_html_link (`split(' ')`): empty and multi-word names fail cleanly
+        // without silently truncating "Dark Knights" to "Dark".
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan create ", &mut out);
+        assert!(npc_html_for(&out, 1).contains("Invalid clan name."));
+        assert_eq!(runtime.store.lock().unwrap().character_by_id(leader).unwrap().clan_id, 0);
+
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan create Dark Knights", &mut out);
+        assert!(npc_html_for(&out, 1).contains("Invalid clan name."));
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(st.character_by_id(leader).unwrap().clan_id, 0);
+            assert!(st.clan_by_name("Dark").is_none());
+            assert!(st.clan_by_name("Dark Knights").is_none());
+        }
+
+        // Positive control: leading spaces from `split(' ')` join back into "  MyClan" and normalize cleanly.
+        let trimmer = spawn_clan_player(&runtime, &mut state, 3, "headless_3", "ClanFormTrim", 10);
+        out.clear();
+        runtime.on_html_link(&mut state, 3, "clan create   MyClan", &mut out);
+        let trimmed_html = npc_html_for(&out, 3);
+        assert!(trimmed_html.contains("MyClan"), "missing trimmed clan name in html: {trimmed_html}");
+        assert!(trimmed_html.contains("has been created"), "missing success text: {trimmed_html}");
+        {
+            let st = runtime.store.lock().unwrap();
+            let trimmed_clan = st.clan_by_name("MyClan").expect("clan MyClan persisted");
+            assert_eq!(trimmed_clan.leader_id, trimmer);
+        }
+
+        // Positive control: eligible Lv10+ clanless player creates clan via on_html_link.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan create MyTestClan", &mut out);
+        let created_html = npc_html_for(&out, 1);
+        assert!(created_html.contains("MyTestClan"), "missing clan name in html: {created_html}");
+        assert!(created_html.contains("has been created"), "missing success text: {created_html}");
+        let clan_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.clan_by_name("MyTestClan").expect("clan MyTestClan persisted");
+            assert_eq!(clan.leader_id, leader);
+            assert_eq!(st.character_by_id(leader).unwrap().clan_id, clan.id);
+            assert_eq!(clan.dissolving_expiry_time, 0);
+            assert!(st.add_clan_member(member, clan.id, 0).unwrap());
+            clan.id
+        };
+        assert_eq!(state.sessions[&1].actor.as_ref().unwrap().clan_id, clan_id);
+        let _ = refresh_actor_equipment_and_stats(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            2,
+            false,
+            false,
+            false,
+            &mut Vec::new(),
+        );
+
+        // Matching multi-word rejection on ally-create (no silent truncation to "Dark").
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-create Dark Ally", &mut out);
+        assert!(npc_html_for(&out, 1).contains("Invalid alliance name."));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().ally_id, 0);
+
+        // Dissolve confirm notes cooldowns and renders both dissolve and cancel links.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan dissolve-confirm", &mut out);
+        let dissolve_confirm_html = npc_html_for(&out, 1);
+        assert!(dissolve_confirm_html.contains("7 days"), "missing 7-day note: {dissolve_confirm_html}");
+        assert!(dissolve_confirm_html.contains("10-day"), "missing 10-day note: {dissolve_confirm_html}");
+        assert!(
+            dissolve_confirm_html.contains(r#"<a action="bypass -h clan dissolve">Dissolve</a>"#),
+            "dissolve-confirm missing dissolve link: {dissolve_confirm_html}"
+        );
+        assert!(
+            dissolve_confirm_html.contains(r#"<a action="bypass -h clan menu">Cancel</a>"#),
+            "dissolve-confirm missing cancel link: {dissolve_confirm_html}"
+        );
+
+        // Negative control: non-leader cannot dissolve clan.
+        out.clear();
+        runtime.on_html_link(&mut state, 2, "clan dissolve", &mut out);
+        assert!(pkts_for(&out, 2).iter().any(|p| p.first() == Some(&0x25)));
+        assert!(npc_html_for(&out, 2).contains("Only the clan leader"));
+        assert_eq!(
+            runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().dissolving_expiry_time,
+            0
+        );
+
+        // Positive control: leader schedules dissolution via on_html_link.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan dissolve", &mut out);
+        let dissolved_html = npc_html_for(&out, 1);
+        assert!(dissolved_html.contains("will dissolve in 7 days"), "unexpected html: {dissolved_html}");
+        assert!(
+            runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().dissolving_expiry_time > 0
+        );
     }
 }
