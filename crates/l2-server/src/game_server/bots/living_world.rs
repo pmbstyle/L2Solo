@@ -2025,6 +2025,7 @@ const PARTY_CO_PROMOTION_RANGE_SQ: f64 = 1_500.0 * 1_500.0;
 fn is_party_copromote_eligible(bot: &BotState) -> bool {
     !bot.dead
         && bot.activity != "dead"
+        && bot.activity != "party_companion"
         && !is_non_hunting_town_activity(&bot.activity)
         && !is_seated_bot(bot)
         && bot.merchant_title.is_none()
@@ -4423,6 +4424,9 @@ impl LivingWorld {
                 let Some(pid) = self.party_id_for_bot(trigger_bot.id) else {
                     continue;
                 };
+                if trigger_bot.party_id.as_deref() != Some(pid) {
+                    continue;
+                }
                 let Some(party) = self.party_by_id(pid) else {
                     continue;
                 };
@@ -4439,7 +4443,9 @@ impl LivingWorld {
                         continue;
                     }
                     let mate = &self.bots[mate_idx];
-                    if !is_party_copromote_eligible(mate) {
+                    if !is_party_copromote_eligible(mate)
+                        || mate.party_id.as_deref() != Some(pid)
+                    {
                         continue;
                     }
                     let dx = f64::from(mate.loc_x) - tx;
@@ -7961,7 +7967,6 @@ impl LivingWorld {
             return;
         };
         let bot_id = self.bots[bot_idx].id;
-        self.bot_to_party.remove(&bot_id);
         if !self.party_by_id.contains_key(&party_id) {
             self.rebuild_party_indexes();
         }
@@ -7974,6 +7979,9 @@ impl LivingWorld {
             .is_some_and(|m| m.leader_id == bot_id)
             || self.parties[party_idx].members.first().copied() == Some(bot_id);
         self.parties[party_idx].members.retain(|&id| id != bot_id);
+        if self.bot_to_party.get(&bot_id).map(String::as_str) == Some(party_id.as_str()) {
+            self.bot_to_party.remove(&bot_id);
+        }
         if self.parties[party_idx].members.len() < 2 {
             self.dissolve_party_at(party_idx);
         } else if was_leader {
@@ -17200,6 +17208,44 @@ mod tests {
         assert_eq!(living.bots[living.by_id[&3]].party_id, None);
         assert!(living.party_for_bot(3).is_none());
         assert_eq!(living.party_loot_cursor("p_detach"), 0);
+    }
+
+    #[test]
+    fn detach_bot_from_party_clears_bot_to_party_after_stale_index_rebuild() {
+        let mut living = LivingWorld::default();
+        let make = |id: i64, role: &str, level: i32| {
+            let mut b = cold_progress_bot(level, f64::from(level), 100.0, 10.0);
+            b.id = id;
+            b.role = role.to_string();
+            b.activity = "hunting".to_string();
+            b.spot_id = "shared_spot".to_string();
+            b.party_id = Some("p_stale".to_string());
+            b
+        };
+        living.add_bot(make(1, "tank", 40));
+        living.add_bot(make(2, "dd", 45));
+        living.add_bot(make(3, "dd", 30));
+        living.parties.push(SimParty {
+            id: "p_stale".to_string(),
+            members: vec![1, 2, 3],
+        });
+        living.rebuild_party_indexes();
+        assert_party_indexes_consistent(&living);
+
+        // Simulate a stale/missing party_by_id entry on a 3-member party before detaching leader.
+        living.party_by_id.clear();
+        let idx1 = living.by_id[&1];
+        living.detach_bot_from_party(idx1);
+
+        assert_party_indexes_consistent(&living);
+        assert_eq!(living.bots[idx1].party_id, None);
+        assert_eq!(living.bot_to_party.get(&1), None);
+        assert_eq!(living.party_id_for_bot(1), None);
+        assert!(living.party_for_bot(1).is_none());
+        assert_eq!(living.parties[0].members, vec![2, 3]);
+        assert_eq!(living.party_leader("p_stale"), Some(2));
+        assert_eq!(living.bot_to_party.get(&2).map(String::as_str), Some("p_stale"));
+        assert_eq!(living.bot_to_party.get(&3).map(String::as_str), Some("p_stale"));
     }
 
     #[test]
