@@ -1838,6 +1838,8 @@ impl GameRuntime {
             }
         }
 
+        let tp_now_ms = state.wall_clock.now_ms();
+        super::teleport::mark_teleport_pending(state, conn_id, tp_now_ms);
         let tp_pkt = encode_teleport_to_location(
             char_id as i32,
             dest_x,

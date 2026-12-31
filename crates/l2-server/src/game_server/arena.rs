@@ -1350,6 +1350,8 @@ fn teleport_player(
         session.pickup_approach = None;
         session.combat.reset();
     }
+    let tp_now_ms = state.wall_clock.now_ms();
+    super::teleport::mark_teleport_pending(state, conn_id, tp_now_ms);
     let tp_pkt = encode_teleport_to_location(player_id as i32, dest.0, dest.1, dest.2, false);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
     refresh_all_aoi(

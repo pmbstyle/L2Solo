@@ -1329,6 +1329,13 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
+        let now_ms = state.wall_clock.now_ms();
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            if session.teleport_pending_until_ms > now_ms {
+                return;
+            }
+            session.teleport_pending_until_ms = 0;
+        }
         let cur_x = f64_to_i32(f64::from(snap.x));
         let cur_y = f64_to_i32(f64::from(snap.y));
         let cur_z = f64_to_i32(f64::from(snap.z));
@@ -1388,7 +1395,6 @@ impl GameRuntime {
             self.opts.show_monster_level,
             outbound,
         );
-        let now_ms = state.wall_clock.now_ms();
         sync_water_state(
             &self.world_data,
             state,
@@ -1482,27 +1488,44 @@ impl GameRuntime {
         // C4 `ValidatePosition.consume` pre-checks: teleport pending, immobile
         // (dead/seated/private store/Fake Death/root/disable/immobile effect and
         // the player Weight Penalty Lv4 `immobile` effect) and the fall cooldown.
-        // Native teleports are synchronous; Wyvern mounts set `flying = true`.
-        let (dead, fake_dead, effects_can_move, seated, private_store, falling_until_ms, is_flying) =
-            match state.sessions.get(&conn_id) {
-                Some(session) => {
-                    let actor = session.actor.as_ref();
-                    (
-                        (snap.flags & FLAG_ALIVE) == 0,
-                        super::toggle_skills::is_fake_dead(session),
-                        l2_hot_combat_core::can_move(&super::effects::player_impairments(
-                            session, now_ms,
-                        )),
-                        actor.is_some_and(|a| a.seated),
-                        actor.is_some_and(|a| a.private_store_type != 0),
-                        session.falling_until_ms,
-                        is_flying_mount(session),
-                    )
-                }
-                None => return,
-            };
+        // `teleport_pending_until_ms` suppresses stale pre-teleport packets until
+        // `Appeared` (`0x30`) arrives or the 1 s TTL expires; Wyvern mounts set
+        // `flying = true`.
+        let (
+            teleport_pending,
+            dead,
+            fake_dead,
+            effects_can_move,
+            seated,
+            private_store,
+            falling_until_ms,
+            is_flying,
+        ) = match state.sessions.get_mut(&conn_id) {
+            Some(session) => {
+                let teleport_pending = if session.teleport_pending_until_ms > now_ms {
+                    true
+                } else {
+                    session.teleport_pending_until_ms = 0;
+                    false
+                };
+                let actor = session.actor.as_ref();
+                (
+                    teleport_pending,
+                    (snap.flags & FLAG_ALIVE) == 0,
+                    super::toggle_skills::is_fake_dead(session),
+                    l2_hot_combat_core::can_move(&super::effects::player_impairments(
+                        session, now_ms,
+                    )),
+                    actor.is_some_and(|a| a.seated),
+                    actor.is_some_and(|a| a.private_store_type != 0),
+                    session.falling_until_ms,
+                    is_flying_mount(session),
+                )
+            }
+            None => return,
+        };
         let gates = l2_world_data::movement::ValidatePositionGates {
-            teleport_pending: false,
+            teleport_pending,
             dead,
             fake_dead,
             effects_can_move,

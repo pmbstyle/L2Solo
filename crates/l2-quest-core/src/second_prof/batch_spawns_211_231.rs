@@ -2039,7 +2039,7 @@ fn q231_on_event(ctx: &SecondProfContext, event: &str) -> SecondProfOutcome {
             }
             out.h_step(step);
             if cond == 8 {
-                out.teleport([140352, -194133, -2028]);
+                out.teleport([140352, -194133, -3144]);
             }
         }
         return out.with_retalk(talk_id);
@@ -2280,6 +2280,22 @@ mod tests {
             ctx.item_counts.insert(id, qty);
         }
         ctx
+    }
+
+    #[test]
+    fn q231_cond8_teleports_to_ground_floor_z() {
+        let mut ctx = ctx_with_cond(8, &[(2871, 1)]);
+        ctx.active_npc_talk_id = 7556;
+        let out = q231_on_event(&ctx, "handin");
+        let teleports: Vec<[i32; 3]> = out
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                crate::second_prof::SecondProfAction::Teleport(coords) => Some(*coords),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(teleports, vec![[140352, -194133, -3144]]);
     }
 
     #[test]

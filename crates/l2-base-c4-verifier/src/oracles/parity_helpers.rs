@@ -275,6 +275,11 @@ pub(crate) fn admin_teleport_and_appear(
             tp.x, tp.y, tp.z
         ));
     }
+    let seq_app = client.next_seq();
+    client.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+    client
+        .wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| format!("Appeared(0x30) after teleport did not return UserInfo(0x04): {e}"))?;
     client.pump(Duration::from_millis(350));
     Ok(tp_pkt.seq.saturating_add(1))
 }

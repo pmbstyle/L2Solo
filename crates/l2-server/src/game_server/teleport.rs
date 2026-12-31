@@ -618,6 +618,17 @@ fn refuse_karma_teleport(
     true
 }
 
+/// Duration (ms) during which stale pre-teleport `ValidatePosition` (`0x48`) and
+/// `StopMove` (`0x36`) packets are ignored until `Appeared` (`0x30`) clears the gate.
+pub(super) const TELEPORT_PENDING_TIMEOUT_MS: u64 = 1_000;
+
+/// Arms the post-teleport stale-packet suppression window for `conn_id`.
+pub(super) fn mark_teleport_pending(state: &mut WorldState, conn_id: u64, now_ms: u64) {
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.teleport_pending_until_ms = now_ms.saturating_add(TELEPORT_PENDING_TIMEOUT_MS);
+    }
+}
+
 /// Teleports `conn_id` to `(loc_x, loc_y, loc_z, head)` mirroring `Actor/Generics/TeleportTo.js`,
 /// `UpdatePosition.js`, and `UpdateEnvironment.js`.
 ///
@@ -713,6 +724,8 @@ pub(super) fn teleport_to_with_deps(
     let _ = super::vehicles::on_player_teleported(state, conn_id, outbound);
     super::trade::cancel_active_trade_for_char(state, char_id, outbound);
 
+    let tp_now_ms = state.wall_clock.now_ms();
+    mark_teleport_pending(state, conn_id, tp_now_ms);
     let tp_pkt = encode_teleport_to_location(char_id as i32, loc_x, loc_y, loc_z, false);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
 
