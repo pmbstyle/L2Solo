@@ -145,6 +145,14 @@ function validate(section, key, value, label) {
         }
         return trimmed;
     }
+    if (section === 'GameServer' && (key === 'buffLimit' || key === 'debuffReservedSlots')) {
+        const trimmed = value.trim();
+        const [min, max] = key === 'buffLimit' ? [1, 30] : [0, 29];
+        if (!/^\d+$/.test(trimmed) || Number(trimmed) < min || Number(trimmed) > max) {
+            throw new Error(`${key} must be a whole number between ${min} and ${max}.`);
+        }
+        return trimmed;
+    }
     if (section === 'Sieges' && Object.hasOwn(siegeTimeUnits, key)) {
         const { storedMinutes, displayMinutes } = siegeTimeUnits[key];
         const minutes = Number(value) * displayMinutes;
@@ -182,6 +190,15 @@ function validatedIniChanges(root, changes) {
         const values = { ...readConfig(root).Sieges, ...Object.fromEntries(schedule.map(edit => [edit.key, edit.value])) };
         if (Number(values.intervalDays) * 1440 <= Number(values.registrationLeadMinutes) + Number(values.durationMinutes)) {
             throw new Error('The siege interval must leave time to register after the previous siege ends. Increase the interval or reduce the registration lead or siege duration.');
+        }
+    }
+    const effectSlots = edits.filter(edit => edit.section === 'GameServer' && ['buffLimit', 'debuffReservedSlots'].includes(edit.key));
+    if (effectSlots.length) {
+        const values = { ...readConfig(root).GameServer, ...Object.fromEntries(effectSlots.map(edit => [edit.key, edit.value])) };
+        const buffLimit = values.buffLimit?.trim() ? Number(values.buffLimit) : 20;
+        const debuffReservedSlots = values.debuffReservedSlots?.trim() ? Number(values.debuffReservedSlots) : 0;
+        if (buffLimit + debuffReservedSlots > 30) {
+            throw new Error('buffLimit plus debuffReservedSlots must not exceed 30.');
         }
     }
     return edits;

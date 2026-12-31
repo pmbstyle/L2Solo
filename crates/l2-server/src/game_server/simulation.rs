@@ -44,6 +44,9 @@ pub struct SimulationConfig {
     /// warehouse capacity override (1..=1000). `None` keeps the C4
     /// race/Expand Storage (1371) capacity policy.
     pub player_warehouse_slots: Option<u16>,
+    /// Normalized `[GameServer]` active-effect slot pool limits (`buffLimit`,
+    /// `debuffReservedSlots`), defaulting to canonical C4 `(20, 0)`.
+    pub effect_slot_limits: l2_hot_combat_core::EffectSlotLimits,
 }
 
 impl std::fmt::Debug for SimulationConfig {
@@ -60,6 +63,7 @@ impl std::fmt::Debug for SimulationConfig {
             .field("observer", &self.observer.is_some())
             .field("world_time_scale", &self.world_time_scale)
             .field("player_warehouse_slots", &self.player_warehouse_slots)
+            .field("effect_slot_limits", &self.effect_slot_limits)
             .finish()
     }
 }
@@ -98,6 +102,7 @@ impl Default for SimulationConfig {
             status_file: None,
             world_time_scale: l2_sim_clock::MIN_WALL_TIME_SCALE,
             player_warehouse_slots: None,
+            effect_slot_limits: l2_hot_combat_core::EffectSlotLimits::CANONICAL_C4,
         }
     }
 }
@@ -125,6 +130,7 @@ impl SimulationConfig {
             status_file: config.runtime.status_file.clone(),
             world_time_scale: config.runtime.world_time_scale,
             player_warehouse_slots: config.game.player_warehouse_slots,
+            effect_slot_limits: config.game.effect_slot_limits(),
         }
     }
 
@@ -246,5 +252,20 @@ mod tests {
         let sim = SimulationConfig::from_server(&cfg);
         assert_eq!(sim.progression.content_cap, Some(40));
         assert_eq!(sim.effective_max_level(), 40);
+    }
+
+    #[test]
+    fn from_server_threads_effect_slot_limits() {
+        let mut cfg = ServerConfig::default();
+        assert_eq!(
+            SimulationConfig::from_server(&cfg).effect_slot_limits,
+            l2_hot_combat_core::EffectSlotLimits::CANONICAL_C4
+        );
+        cfg.game.buff_limit = 20;
+        cfg.game.debuff_reserved_slots = 10;
+        assert_eq!(
+            SimulationConfig::from_server(&cfg).effect_slot_limits,
+            l2_hot_combat_core::EffectSlotLimits::clamped(20, 10)
+        );
     }
 }

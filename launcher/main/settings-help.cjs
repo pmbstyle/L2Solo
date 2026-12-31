@@ -26,7 +26,9 @@ const help = {
         id: 'Server identifier sent in the client server list. Keep it stable for this world; it does not change the world database.',
         maxOnline: 'Player capacity advertised in the client server list. It is separate from the dynamic-bot target and does not enlarge the launcher bot-population bar.',
         pvp: 'PvP flag advertised for this server in the client server list. This flag is not a control for autonomous bot aggression.',
-        playerWarehouseSlots: 'Personal warehouse slots shared by characters on one player account. Leave blank to use the C4 race/Expand Storage formula (100 slots, dwarf 120, plus 6 per Expand Storage skill level, max 148/168). Enter a whole number from 1 to 1000 to override it with a flat capacity (the pre-cutover default was 300). Bot warehouses remain separate.'
+        playerWarehouseSlots: 'Personal warehouse slots shared by characters on one player account. Leave blank to use the C4 race/Expand Storage formula (100 slots, dwarf 120, plus 6 per Expand Storage skill level, max 148/168). Enter a whole number from 1 to 1000 to override it with a flat capacity (the pre-cutover default was 300). Bot warehouses remain separate.',
+        buffLimit: 'Maximum counted buffs in the active-effect pool (default 20 for Chronicle 4 protocol 656). Enter a whole number from 1 to 30; buffLimit plus debuffReservedSlots cannot exceed 30 (the self-packet display limit). The party window always shows at most 20 effects.',
+        debuffReservedSlots: 'Extra slots reserved for debuffs beyond buffLimit (default 0 for Chronicle 4, where buffs and debuffs share 20 slots). Enter a whole number from 0 to 29; buffLimit plus debuffReservedSlots cannot exceed 30 (for example, 20 and 10 reserve 10 debuff slots). The party window always shows at most 20 effects.'
     },
     General: {
         protocol: 'Game-client protocol version accepted by the server. Chronicle 4 uses 656; a mismatching client cannot enter the world.',

@@ -136,6 +136,22 @@ pub struct GameConfig {
     /// warehouse capacity override (1..=1000, matching pre-cutover JS).
     /// `None` (blank/unset in INI) uses the C4 race/Expand Storage formula.
     pub player_warehouse_slots: Option<u16>,
+    /// `[GameServer] buffLimit`: maximum counted buffs (default `20`).
+    /// Canonical C4 protocol 656 uses `buffLimit = 20`, `debuffReservedSlots = 0`;
+    /// valid integers are clamped to `1..=30` with `buffLimit + debuffReservedSlots <= 30`
+    /// (`SELF_PACKET_LIMIT`). The C4 party UI window (`PARTY_PACKET_LIMIT`) stays `20`.
+    pub buff_limit: usize,
+    /// `[GameServer] debuffReservedSlots`: debuff slots reserved beyond
+    /// `buffLimit` inside the 30-slot self packet (default `0`).
+    pub debuff_reserved_slots: usize,
+}
+
+impl GameConfig {
+    /// Returns the normalized [`l2_hot_combat_core::EffectSlotLimits`].
+    #[inline]
+    pub fn effect_slot_limits(&self) -> l2_hot_combat_core::EffectSlotLimits {
+        l2_hot_combat_core::EffectSlotLimits::clamped(self.buff_limit, self.debuff_reserved_slots)
+    }
 }
 
 impl Default for GameConfig {
@@ -151,6 +167,8 @@ impl Default for GameConfig {
             xor_key: [0u8; 8],
             allow_direct_zero_auth: false,
             player_warehouse_slots: None,
+            buff_limit: l2_hot_combat_core::BUFF_LIMIT,
+            debuff_reserved_slots: l2_hot_combat_core::DEBUFF_RESERVED_SLOTS,
         }
     }
 }
@@ -835,6 +853,17 @@ fn parse_u32(section: &str, key: &str, raw: &str) -> Result<u32, ConfigError> {
         })
 }
 
+fn parse_usize(section: &str, key: &str, raw: &str) -> Result<usize, ConfigError> {
+    raw.trim()
+        .parse::<usize>()
+        .map_err(|err| ConfigError::InvalidValue {
+            section: section.to_string(),
+            key: key.to_string(),
+            value: raw.to_string(),
+            reason: err.to_string(),
+        })
+}
+
 fn parse_i64(section: &str, key: &str, raw: &str) -> Result<i64, ConfigError> {
     raw.trim()
         .parse::<i64>()
@@ -984,6 +1013,18 @@ fn build_server_config(
         }
         cfg.game.player_warehouse_slots = Some(slots);
     }
+    if let Some(v) = get_opt(ini, "GameServer", "buffLimit") {
+        cfg.game.buff_limit = parse_usize("GameServer", "buffLimit", v)?;
+    }
+    if let Some(v) = get_opt(ini, "GameServer", "debuffReservedSlots") {
+        cfg.game.debuff_reserved_slots = parse_usize("GameServer", "debuffReservedSlots", v)?;
+    }
+    let clamped_slots = l2_hot_combat_core::EffectSlotLimits::clamped(
+        cfg.game.buff_limit,
+        cfg.game.debuff_reserved_slots,
+    );
+    cfg.game.buff_limit = clamped_slots.buff_limit;
+    cfg.game.debuff_reserved_slots = clamped_slots.debuff_reserved_slots;
     if let Some(v) = get_opt(ini, "GameServer", "allowDirectZeroAuth") {
         cfg.game.allow_direct_zero_auth = parse_bool("GameServer", "allowDirectZeroAuth", v)?;
     }
@@ -1575,6 +1616,12 @@ mod tests {
         assert_eq!(cfg.game.xor_key, [0u8; 8]);
         assert!(!cfg.game.allow_direct_zero_auth);
         assert_eq!(cfg.game.player_warehouse_slots, None);
+        assert_eq!(cfg.game.buff_limit, 20);
+        assert_eq!(cfg.game.debuff_reserved_slots, 0);
+        assert_eq!(
+            cfg.game.effect_slot_limits(),
+            l2_hot_combat_core::EffectSlotLimits::CANONICAL_C4
+        );
 
         assert_eq!(cfg.general.max_level, 78);
         assert_eq!(cfg.general.progression_preset, "x1");
@@ -1598,6 +1645,74 @@ mod tests {
         assert_eq!(cfg.storage.checkpoint_interval_ms, 5000);
         assert_eq!(cfg.runtime.tick_hz, 32);
         assert_eq!(cfg.runtime.world_time_scale, 1.0);
+    }
+
+    #[test]
+    fn parses_buff_limit_and_debuff_reserved_slots_policy() {
+        let dir = make_temp_dir("effect_slot_limits");
+        let ini = dir.join("slots.ini");
+
+        // Unset keeps canonical C4 (20, 0).
+        fs::write(&ini, "[GameServer]\n").expect("write ini");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load default effect slot limits");
+        assert_eq!(cfg.game.buff_limit, 20);
+        assert_eq!(cfg.game.debuff_reserved_slots, 0);
+        assert_eq!(
+            cfg.game.effect_slot_limits(),
+            l2_hot_combat_core::EffectSlotLimits::CANONICAL_C4
+        );
+
+        // Custom (20, 10) and out-of-range clamping.
+        for (body, expected) in [
+            ("buffLimit = 20\ndebuffReservedSlots = 10\n", (20, 10)),
+            ("buffLimit = 99\n", (30, 0)),
+            ("buffLimit = 25\ndebuffReservedSlots = 20\n", (25, 5)),
+            ("buffLimit = 0\n", (1, 0)),
+        ] {
+            fs::write(&ini, format!("[GameServer]\n{body}")).expect("write ini");
+            let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+                .expect("load clamped effect slot limits");
+            assert_eq!(
+                (cfg.game.buff_limit, cfg.game.debuff_reserved_slots),
+                expected,
+                "body {body:?}"
+            );
+            assert_eq!(
+                (
+                    cfg.game.effect_slot_limits().buff_limit,
+                    cfg.game.effect_slot_limits().debuff_reserved_slots,
+                ),
+                expected,
+                "helper mismatch for {body:?}"
+            );
+        }
+
+        // Invalid non-integer / negative strings are rejected with ConfigError::InvalidValue.
+        for (key, value) in [
+            ("buffLimit", "-1"),
+            ("buffLimit", "abc"),
+            ("buffLimit", "20.5"),
+            ("debuffReservedSlots", "-1"),
+            ("debuffReservedSlots", "xyz"),
+            ("debuffReservedSlots", "10.5"),
+        ] {
+            fs::write(&ini, format!("[GameServer]\n{key} = {value}\n")).expect("write ini");
+            let err = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+                .expect_err("invalid effect slot limit must be rejected");
+            match err {
+                ConfigError::InvalidValue {
+                    section,
+                    key: err_key,
+                    ..
+                } => {
+                    assert_eq!(section, "GameServer");
+                    assert_eq!(err_key, key);
+                }
+                other => panic!("unexpected error for {key}={value:?}: {other:?}"),
+            }
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1175,6 +1175,92 @@ pub fn ordered_effect_indices(effects: &[EffectStackMeta<'_>]) -> Vec<usize> {
     out
 }
 
+/// Configurable active-effect slot pool limits.
+///
+/// Chronicle 4 protocol 656 displays at most [`SELF_PACKET_LIMIT`] (30) effects
+/// to self and [`PARTY_PACKET_LIMIT`] (20) effects in the party window. Canonical
+/// C4 uses `(BUFF_LIMIT = 20, DEBUFF_RESERVED_SLOTS = 0)` — a single shared
+/// 20-slot pool for buffs and debuffs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EffectSlotLimits {
+    pub buff_limit: usize,
+    pub debuff_reserved_slots: usize,
+}
+
+impl EffectSlotLimits {
+    /// Canonical Chronicle 4 effect slot limits (`20` shared slots, `0` debuff-reserved).
+    pub const CANONICAL_C4: Self = Self {
+        buff_limit: BUFF_LIMIT,
+        debuff_reserved_slots: DEBUFF_RESERVED_SLOTS,
+    };
+
+    /// Normalizes limits so `1 <= buff_limit <= SELF_PACKET_LIMIT` and
+    /// `buff_limit + debuff_reserved_slots <= SELF_PACKET_LIMIT` without
+    /// panicking or underflowing.
+    #[inline]
+    pub const fn clamped(buff_limit: usize, debuff_reserved_slots: usize) -> Self {
+        let buff_limit = if buff_limit < 1 {
+            1
+        } else if buff_limit > SELF_PACKET_LIMIT {
+            SELF_PACKET_LIMIT
+        } else {
+            buff_limit
+        };
+        let max_reserved = SELF_PACKET_LIMIT - buff_limit;
+        let debuff_reserved_slots = if debuff_reserved_slots > max_reserved {
+            max_reserved
+        } else {
+            debuff_reserved_slots
+        };
+        Self {
+            buff_limit,
+            debuff_reserved_slots,
+        }
+    }
+
+    /// Total combined pool size (`buff_limit + debuff_reserved_slots`), always
+    /// clamped within [`SELF_PACKET_LIMIT`] (equals `20` for `(20, 0)` and `30`
+    /// for `(20, 10)`).
+    #[inline]
+    pub fn total_pool(&self) -> usize {
+        let limits = Self::clamped(self.buff_limit, self.debuff_reserved_slots);
+        limits.buff_limit + limits.debuff_reserved_slots
+    }
+}
+
+impl Default for EffectSlotLimits {
+    fn default() -> Self {
+        Self::CANONICAL_C4
+    }
+}
+
+/// Returns `true` when `incoming` is a buff competing for the configured effect
+/// pool and at least `limits.total_pool()` debuffs survive after removing
+/// `displaced_indices`.
+///
+/// Limits are normalized via [`EffectSlotLimits::clamped`]. Under canonical C4
+/// `(20, 0)`, all 20 slots are shared; under `(20, 10)`, incoming buffs remain
+/// allowed until 30 debuffs occupy the entire self-packet pool.
+pub fn incoming_blocked_by_debuff_cap_with_limits(
+    existing: &[EffectStackMeta<'_>],
+    displaced_indices: &[usize],
+    incoming: &EffectStackMeta<'_>,
+    limits: EffectSlotLimits,
+) -> bool {
+    let limits = EffectSlotLimits::clamped(limits.buff_limit, limits.debuff_reserved_slots);
+    if !included_in_buff_count(incoming) {
+        return false;
+    }
+    let surviving_debuffs = existing
+        .iter()
+        .enumerate()
+        .filter(|(idx, entry)| {
+            entry.kind == EffectKind::Debuff && !displaced_indices.contains(idx)
+        })
+        .count();
+    surviving_debuffs >= limits.total_pool()
+}
+
 /// Returns `true` when `incoming` is a buff competing for the 20-slot pool
 /// and at least `BUFF_LIMIT` debuffs survive after removing `displaced_indices`.
 ///
@@ -1187,29 +1273,30 @@ pub fn incoming_blocked_by_debuff_cap(
     displaced_indices: &[usize],
     incoming: &EffectStackMeta<'_>,
 ) -> bool {
-    if !included_in_buff_count(incoming) {
-        return false;
-    }
-    let surviving_debuffs = existing
-        .iter()
-        .enumerate()
-        .filter(|(idx, entry)| {
-            entry.kind == EffectKind::Debuff && !displaced_indices.contains(idx)
-        })
-        .count();
-    surviving_debuffs >= BUFF_LIMIT
+    incoming_blocked_by_debuff_cap_with_limits(
+        existing,
+        displaced_indices,
+        incoming,
+        EffectSlotLimits::CANONICAL_C4,
+    )
 }
 
 /// Selects oldest buff (and overflowing debuff) indices to evict to satisfy
-/// `BUFF_LIMIT` and `DEBUFF_RESERVED_SLOTS` in the shared Chronicle 4 effect pool.
-pub fn select_slot_evictions(effects: &[EffectStackMeta<'_>]) -> Vec<usize> {
+/// `limits` (normalized via [`EffectSlotLimits::clamped`]).
+pub fn select_slot_evictions_with_limits(
+    effects: &[EffectStackMeta<'_>],
+    limits: EffectSlotLimits,
+) -> Vec<usize> {
+    let limits = EffectSlotLimits::clamped(limits.buff_limit, limits.debuff_reserved_slots);
     let ordered = ordered_effect_indices(effects);
     let debuff_count = ordered
         .iter()
         .filter(|&&idx| effects[idx].kind == EffectKind::Debuff)
         .count();
-    let allowed_buffs = BUFF_LIMIT.saturating_sub(debuff_count.saturating_sub(DEBUFF_RESERVED_SLOTS));
-    let debuff_excess = debuff_count.saturating_sub(BUFF_LIMIT);
+    let allowed_buffs = limits
+        .buff_limit
+        .saturating_sub(debuff_count.saturating_sub(limits.debuff_reserved_slots));
+    let debuff_excess = debuff_count.saturating_sub(limits.total_pool());
     let mut evictions: Vec<usize> = ordered
         .iter()
         .copied()
@@ -1226,6 +1313,12 @@ pub fn select_slot_evictions(effects: &[EffectStackMeta<'_>]) -> Vec<usize> {
         );
     }
     evictions
+}
+
+/// Selects oldest buff (and overflowing debuff) indices to evict to satisfy
+/// `BUFF_LIMIT` and `DEBUFF_RESERVED_SLOTS` in the shared Chronicle 4 effect pool.
+pub fn select_slot_evictions(effects: &[EffectStackMeta<'_>]) -> Vec<usize> {
+    select_slot_evictions_with_limits(effects, EffectSlotLimits::CANONICAL_C4)
 }
 
 /// Limits packet-visible effects to `capacity` via circular overwrite (`EffectStore.js::limitPacketEffects`).
@@ -1465,6 +1558,104 @@ mod tests {
         buffs20_plus_music.push(mk_buff(264, 21));
         buffs20_plus_music.push(mk_buff(274, 22));
         assert_eq!(select_slot_evictions(&buffs20_plus_music), vec![0, 1]);
+    }
+
+    #[test]
+    fn configurable_effect_slot_limits_and_clamping() {
+        let mk_buff = |id: u32, seq: u64| EffectStackMeta {
+            key: "b",
+            id,
+            level: 1,
+            kind: EffectKind::Buff,
+            toggle: false,
+            stack_family: None,
+            stack_order: 1.0,
+            sequence: seq,
+        };
+        let mk_debuff = |id: u32, seq: u64| EffectStackMeta {
+            key: "d",
+            id,
+            level: 1,
+            kind: EffectKind::Debuff,
+            toggle: false,
+            stack_family: None,
+            stack_order: 1.0,
+            sequence: seq,
+        };
+
+        // Defaults stay strictly canonical C4 (20, 0).
+        let canonical = EffectSlotLimits::default();
+        assert_eq!(canonical, EffectSlotLimits::CANONICAL_C4);
+        assert_eq!(canonical.buff_limit, 20);
+        assert_eq!(canonical.debuff_reserved_slots, 0);
+        assert_eq!(canonical.total_pool(), 20);
+
+        // Canonical (20, 0): 20 buffs + 1 stun evicts oldest buff; 20 debuffs blocks buff; 21 debuffs evicts oldest.
+        let mut buffs20_plus_stun: Vec<EffectStackMeta<'_>> =
+            (0..20u32).map(|i| mk_buff(1000 + i, u64::from(i + 1))).collect();
+        buffs20_plus_stun.push(mk_debuff(2000, 21));
+        assert_eq!(select_slot_evictions_with_limits(&buffs20_plus_stun, canonical), vec![0]);
+        assert_eq!(select_slot_evictions(&buffs20_plus_stun), vec![0]);
+
+        let debuffs20: Vec<EffectStackMeta<'_>> =
+            (0..20u32).map(|i| mk_debuff(2000 + i, u64::from(i + 1))).collect();
+        let incoming_buff = mk_buff(1999, 100);
+        assert!(incoming_blocked_by_debuff_cap_with_limits(&debuffs20, &[], &incoming_buff, canonical));
+        assert!(incoming_blocked_by_debuff_cap(&debuffs20, &[], &incoming_buff));
+
+        let mut debuffs21 = debuffs20.clone();
+        debuffs21.push(mk_debuff(2020, 21));
+        assert_eq!(select_slot_evictions_with_limits(&debuffs21, canonical), vec![0]);
+
+        // Custom (20, 10): 20 buffs + 1 stun and 20 buffs + 10 debuffs keep all 20 buffs.
+        let expanded = EffectSlotLimits::clamped(20, 10);
+        assert_eq!(expanded.buff_limit, 20);
+        assert_eq!(expanded.debuff_reserved_slots, 10);
+        assert_eq!(expanded.total_pool(), 30);
+        assert_eq!(select_slot_evictions_with_limits(&buffs20_plus_stun, expanded), Vec::<usize>::new());
+
+        let mut buffs20_debuffs10: Vec<EffectStackMeta<'_>> =
+            (0..20u32).map(|i| mk_buff(1000 + i, u64::from(i + 1))).collect();
+        for i in 0..10u32 {
+            buffs20_debuffs10.push(mk_debuff(2000 + i, u64::from(100 + i)));
+        }
+        assert_eq!(select_slot_evictions_with_limits(&buffs20_debuffs10, expanded), Vec::<usize>::new());
+
+        // 20 buffs + 11 debuffs evicts oldest 1 buff.
+        let mut buffs20_debuffs11 = buffs20_debuffs10.clone();
+        buffs20_debuffs11.push(mk_debuff(2010, 110));
+        assert_eq!(select_slot_evictions_with_limits(&buffs20_debuffs11, expanded), vec![0]);
+
+        // 21 buffs + 10 debuffs evicts oldest 1 buff.
+        let mut buffs21_debuffs10 = buffs20_debuffs10;
+        buffs21_debuffs10.push(mk_buff(1020, 21));
+        assert_eq!(select_slot_evictions_with_limits(&buffs21_debuffs10, expanded), vec![0]);
+
+        // 20 debuffs does NOT block incoming buff under (20, 10); 30 debuffs DOES block; 31 evicts oldest debuff.
+        assert!(!incoming_blocked_by_debuff_cap_with_limits(&debuffs20, &[], &incoming_buff, expanded));
+        let debuffs30: Vec<EffectStackMeta<'_>> =
+            (0..30u32).map(|i| mk_debuff(2000 + i, u64::from(i + 1))).collect();
+        assert!(incoming_blocked_by_debuff_cap_with_limits(&debuffs30, &[], &incoming_buff, expanded));
+        let mut debuffs31 = debuffs30;
+        debuffs31.push(mk_debuff(2030, 31));
+        assert_eq!(select_slot_evictions_with_limits(&debuffs31, expanded), vec![0]);
+
+        // Clamping invariants (zero panic / underflow).
+        assert_eq!(EffectSlotLimits::clamped(0, 0), EffectSlotLimits { buff_limit: 1, debuff_reserved_slots: 0 });
+        assert_eq!(EffectSlotLimits::clamped(99, 0), EffectSlotLimits { buff_limit: 30, debuff_reserved_slots: 0 });
+        assert_eq!(EffectSlotLimits::clamped(25, 20), EffectSlotLimits { buff_limit: 25, debuff_reserved_slots: 5 });
+        assert_eq!(
+            EffectSlotLimits::clamped(usize::MAX, usize::MAX),
+            EffectSlotLimits { buff_limit: 30, debuff_reserved_slots: 0 }
+        );
+        // Unclamped struct passed directly is re-normalized safely.
+        let raw_huge = EffectSlotLimits {
+            buff_limit: usize::MAX,
+            debuff_reserved_slots: usize::MAX,
+        };
+        assert_eq!(raw_huge.total_pool(), SELF_PACKET_LIMIT);
+        assert!(incoming_blocked_by_debuff_cap_with_limits(&debuffs31[..30], &[], &incoming_buff, raw_huge));
+        assert_eq!(select_slot_evictions_with_limits(&debuffs31, raw_huge), vec![0]);
     }
 
     #[test]

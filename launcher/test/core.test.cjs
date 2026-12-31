@@ -184,6 +184,34 @@ test('player warehouse slots accept blank or 1..1000 and reject invalid override
     assert.equal(readConfig(root).GameServer.playerWarehouseSlots, '');
 });
 
+test('buffLimit and debuffReservedSlots default to C4 20/0 and enforce combined cap 30', async () => {
+    const root = await installed();
+    await put(root, 'config/default.ini', await fs.promises.readFile(path.resolve(__dirname, '../../config/default.ini'), 'utf8'));
+    assert.equal(readConfig(root).GameServer.buffLimit, '20');
+    assert.equal(readConfig(root).GameServer.debuffReservedSlots, '0');
+    const change = (key, value) => ({ section: 'GameServer', key, value });
+    assert.equal(previewConfig(root, [change('debuffReservedSlots', '10')]).GameServer.debuffReservedSlots, '10');
+    assert.equal(previewConfig(root, [change('buffLimit', ' 1 '), change('debuffReservedSlots', ' 29 ')]).GameServer.debuffReservedSlots, '29');
+    for (const [key, value] of [
+        ['buffLimit', ''], ['buffLimit', '0'], ['buffLimit', '31'], ['buffLimit', '-1'],
+        ['buffLimit', '20.0'], ['buffLimit', '1e1'], ['buffLimit', 'abc'],
+        ['debuffReservedSlots', ''], ['debuffReservedSlots', '-1'], ['debuffReservedSlots', '30'],
+        ['debuffReservedSlots', '10.5'], ['debuffReservedSlots', '1e1'], ['debuffReservedSlots', 'xyz']
+    ]) {
+        assert.throws(() => previewConfig(root, [change(key, value)]), new RegExp(key));
+        await assert.rejects(saveSettings(root, [change(key, value)]), new RegExp(key));
+    }
+    assert.throws(() => previewConfig(root, [change('debuffReservedSlots', '11')]), /exceed 30/);
+    assert.throws(() => previewConfig(root, [change('buffLimit', '25'), change('debuffReservedSlots', '10')]), /exceed 30/);
+    await saveSettings(root, [change('buffLimit', '20'), change('debuffReservedSlots', '10')]);
+    assert.equal(readConfig(root).GameServer.buffLimit, '20');
+    assert.equal(readConfig(root).GameServer.debuffReservedSlots, '10');
+    await assert.rejects(saveSettings(root, [change('buffLimit', '21')]), /exceed 30/);
+    await saveSettings(root, [change('buffLimit', '20'), change('debuffReservedSlots', '0')]);
+    assert.equal(readConfig(root).GameServer.buffLimit, '20');
+    assert.equal(readConfig(root).GameServer.debuffReservedSlots, '0');
+});
+
 test('Seven Signs settings survive a save and reject invalid cycles and party sizes', async () => {
     const root = await installed();
     await put(root, 'config/default.ini', await fs.promises.readFile(path.resolve(__dirname, '../../config/default.ini'), 'utf8'));
@@ -281,7 +309,7 @@ test('presentation hides the requested settings, groups related fields and prese
         'pvpAggression','knowledgeErrorsEnabled','speechLanguage','ambientScenesEnabled','ambientSceneCooldownMs','ambientPairCooldownMs','ambientSceneTtlMs','devLogPlayerChat']);
     assert.deepEqual(keys('General'), ['maxLevel','progressionPreset','expRate','spRate','adenaRate','dropChanceRate','epicDropChanceRate',
         'spoilRate','newbieRewardPolicy','pkDeathDropChance','showMonsterLevel','autoLearnSkills','autoClassMaster']);
-    assert.deepEqual(keys('GameServer'), ['hostname','port','advertisedHostname','playerWarehouseSlots']);
+    assert.deepEqual(keys('GameServer'), ['hostname','port','advertisedHostname','playerWarehouseSlots','buffLimit','debuffReservedSlots']);
     assert.deepEqual(keys('AuthServer'), ['hostname','port','autoCreate']);
     assert.deepEqual(keys('Database'), ['path']);
     assert.deepEqual(keys('Enchant'), ['weaponChance','blessedWeaponChance','mageWeaponChance','blessedMageWeaponChance','maxWeapon','maxArmor',

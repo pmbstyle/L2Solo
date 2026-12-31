@@ -90,7 +90,8 @@ const groups = {
     ],
     GameServer: [
         ['Network', ['hostname', 'port', 'advertisedHostname']],
-        ['Player storage', ['playerWarehouseSlots']]
+        ['Player storage', ['playerWarehouseSlots']],
+        ['Active effects', ['buffLimit', 'debuffReservedSlots']]
     ],
     AuthServer: [
         ['Network', ['hostname', 'port']],
