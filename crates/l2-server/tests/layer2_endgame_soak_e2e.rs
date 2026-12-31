@@ -12,8 +12,9 @@
 //!   (c) Manor state / castle leader config (honoring the authentic UTC open and
 //!       lockout windows without faking wall time);
 //!   (d) dynamic castle siege defender rallying and non-trivial siege scoring;
-//!   (e) open-world Grand Boss (`12001`/`12052`/`12169`) snapshot coverage and
-//!       key-gated epic (`12372`/`12374`/`12211`/`12899`) exclusion;
+//!   (e) open-world Grand Boss (`12001`/`12052`/`12169`) snapshot coverage,
+//!       key-gated cold epic (`12372`/`12374`) respawn bounds & persistence, and
+//!       alliance-gated epic (`12211`/`12899`) exclusion;
 //!   (f) `VmRSS < 1.5 GiB`, bounded WAL, `PRAGMA integrity_check == "ok"`, zero
 //!       forbidden stderr lines, and clean reboot persistence.
 //!
@@ -41,7 +42,8 @@ use serde_json::Value;
 
 const ADENA_ITEM_ID: i64 = 57;
 const OPEN_WORLD_GRAND_BOSS_IDS: [i64; 3] = [12001, 12052, 12169];
-const KEY_GATED_GRAND_BOSS_IDS: [i64; 4] = [12372, 12374, 12211, 12899];
+const KEY_GATED_COLD_GRAND_BOSS_IDS: [i64; 2] = [12372, 12374];
+const ALLIANCE_GATED_GRAND_BOSS_IDS: [i64; 2] = [12211, 12899];
 
 const MAX_VM_RSS_BYTES: u64 = 1_536 * 1024 * 1024;
 const MAX_WAL_BYTES: u64 = 256 * 1024 * 1024;
@@ -905,7 +907,8 @@ struct DbSnapshot {
     clan_war_pairs: BTreeSet<(i64, i64)>,
     raid_boss_respawns: BTreeMap<i64, i64>,
     open_world_gb_respawns: BTreeMap<i64, i64>,
-    key_gated_gb_rows: Vec<i64>,
+    key_gated_cold_gb_respawns: BTreeMap<i64, i64>,
+    alliance_gated_gb_rows: Vec<i64>,
     cwh_bot_rows: i64,
     cwh_bot_adena: i64,
     cwh_dup_adena_stacks: i64,
@@ -1072,8 +1075,11 @@ fn read_db_snapshot(db_path: &Path, world: &LoadedWorldData) -> DbSnapshot {
             .expect("query raid_boss_state");
         for row in rows {
             let (boss_id, respawn_at_ms) = row.expect("raid_boss_state row");
-            if KEY_GATED_GRAND_BOSS_IDS.contains(&boss_id) {
-                snap.key_gated_gb_rows.push(boss_id);
+            if ALLIANCE_GATED_GRAND_BOSS_IDS.contains(&boss_id) {
+                snap.alliance_gated_gb_rows.push(boss_id);
+            } else if KEY_GATED_COLD_GRAND_BOSS_IDS.contains(&boss_id) {
+                snap.key_gated_cold_gb_respawns
+                    .insert(boss_id, respawn_at_ms);
             } else if OPEN_WORLD_GRAND_BOSS_IDS.contains(&boss_id) {
                 snap.open_world_gb_respawns.insert(boss_id, respawn_at_ms);
             } else if respawn_at_ms > 0 {
@@ -1224,7 +1230,9 @@ fn world_spawn_boss_presence(world: &LoadedWorldData) -> (BTreeSet<i64>, BTreeSe
             if OPEN_WORLD_GRAND_BOSS_IDS.contains(&sid) {
                 open_world.insert(sid);
             }
-            if KEY_GATED_GRAND_BOSS_IDS.contains(&sid) {
+            if KEY_GATED_COLD_GRAND_BOSS_IDS.contains(&sid)
+                || ALLIANCE_GATED_GRAND_BOSS_IDS.contains(&sid)
+            {
                 key_gated.insert(sid);
             }
         }
@@ -1555,13 +1563,14 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
         p1_db.castle_owners
     );
     println!(
-        "(e) epics: openWorldSpawns={open_world_spawns:?} keyGatedSpawns={key_gated_spawns:?} epicEvents={} (started={}, killed={}) samples={:?} dbOpenWorldGB={:?} dbKeyGatedGB={:?} dbColdRbs={}",
+        "(e) epics: openWorldSpawns={open_world_spawns:?} keyGatedSpawns={key_gated_spawns:?} epicEvents={} (started={}, killed={}) samples={:?} dbOpenWorldGB={:?} dbKeyGatedColdGB={:?} dbAllianceGatedGB={:?} dbColdRbs={}",
         events.epic_events,
         events.epic_started,
         events.epic_killed,
         events.epic_samples,
         p1_db.open_world_gb_respawns,
-        p1_db.key_gated_gb_rows,
+        p1_db.key_gated_cold_gb_respawns,
+        p1_db.alliance_gated_gb_rows,
         p1_db.raid_boss_respawns.len()
     );
     println!(
@@ -1708,10 +1717,10 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
         ));
     }
 
-    if !p1_db.key_gated_gb_rows.is_empty() {
+    if !p1_db.alliance_gated_gb_rows.is_empty() {
         failures.push(format!(
-            "(e) key-gated Grand Boss ID(s) mutated into raid_boss_state: {:?}",
-            p1_db.key_gated_gb_rows
+            "(e) alliance-gated Grand Boss ID(s) mutated into raid_boss_state: {:?}",
+            p1_db.alliance_gated_gb_rows
         ));
     }
     if events.epic_killed == 0 || p1_db.open_world_gb_respawns.is_empty() {
@@ -1724,21 +1733,26 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
             p1_db.open_world_gb_respawns
         ));
     }
-    for (&boss_id, &respawn_at) in &p1_db.open_world_gb_respawns {
-        let Some((base_h, var_h)) = grand_boss_respawn_hours(boss_id as u32) else {
-            failures.push(format!(
-                "(e) open-world Grand Boss {boss_id} missing respawn schedule metadata"
-            ));
-            continue;
-        };
-        let min_respawn =
-            soak_start_epoch_ms + i64::from(base_h.saturating_sub(var_h)) * 3_600_000;
-        let max_respawn =
-            soak_last_virtual_ms + i64::from(base_h.saturating_add(var_h) + 1) * 3_600_000;
-        if respawn_at < min_respawn || respawn_at > max_respawn {
-            failures.push(format!(
-                "(e) open-world Grand Boss {boss_id} respawn_at_ms={respawn_at} out of C4 bounds [{min_respawn}, {max_respawn}]"
-            ));
+    for (label, respawns) in [
+        ("open-world", &p1_db.open_world_gb_respawns),
+        ("key-gated cold", &p1_db.key_gated_cold_gb_respawns),
+    ] {
+        for (&boss_id, &respawn_at) in respawns {
+            let Some((base_h, var_h)) = grand_boss_respawn_hours(boss_id as u32) else {
+                failures.push(format!(
+                    "(e) {label} Grand Boss {boss_id} missing respawn schedule metadata"
+                ));
+                continue;
+            };
+            let min_respawn =
+                soak_start_epoch_ms + i64::from(base_h.saturating_sub(var_h)) * 3_600_000;
+            let max_respawn =
+                soak_last_virtual_ms + i64::from(base_h.saturating_add(var_h) + 1) * 3_600_000;
+            if respawn_at < min_respawn || respawn_at > max_respawn {
+                failures.push(format!(
+                    "(e) {label} Grand Boss {boss_id} respawn_at_ms={respawn_at} out of C4 bounds [{min_respawn}, {max_respawn}]"
+                ));
+            }
         }
     }
 
@@ -1802,7 +1816,7 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
         p2_db.clan_lv4_plus
     );
     println!(
-        "castleOwners: {} -> {}, wars: {} -> {}, coldRbs: {} -> {}, openWorldGB: {} -> {}, keyGatedGB: {} -> {}",
+        "castleOwners: {} -> {}, wars: {} -> {}, coldRbs: {} -> {}, openWorldGB: {} -> {}, keyGatedColdGB: {} -> {}, allianceGatedGB: {} -> {}",
         p1_db.castle_owners.len(),
         p2_db.castle_owners.len(),
         p1_db.clan_war_pairs.len(),
@@ -1811,8 +1825,10 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
         p2_db.raid_boss_respawns.len(),
         p1_db.open_world_gb_respawns.len(),
         p2_db.open_world_gb_respawns.len(),
-        p1_db.key_gated_gb_rows.len(),
-        p2_db.key_gated_gb_rows.len()
+        p1_db.key_gated_cold_gb_respawns.len(),
+        p2_db.key_gated_cold_gb_respawns.len(),
+        p1_db.alliance_gated_gb_rows.len(),
+        p2_db.alliance_gated_gb_rows.len()
     );
     println!(
         "items: {} -> {}, nonStarterEq: {} -> {}, enchanted: {} -> {}, pvpChars: {} -> {}, sealStones: {} -> {}, ancientAdena: {} -> {}",
@@ -1985,10 +2001,20 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
             ));
         }
     }
-    if !p2_db.key_gated_gb_rows.is_empty() {
+    for (&boss_id, &respawn_at) in &p1_db.key_gated_cold_gb_respawns {
+        if respawn_at > p2_boot_live.generated_at_ms
+            && p2_db.key_gated_cold_gb_respawns.get(&boss_id) != Some(&respawn_at)
+        {
+            failures.push(format!(
+                "(f) reboot key-gated cold Grand Boss {boss_id} respawn_at mismatch ({respawn_at} -> {:?})",
+                p2_db.key_gated_cold_gb_respawns.get(&boss_id)
+            ));
+        }
+    }
+    if !p2_db.alliance_gated_gb_rows.is_empty() {
         failures.push(format!(
-            "(e)/(f) post-reboot key-gated Grand Boss ID(s) appeared in raid_boss_state: {:?}",
-            p2_db.key_gated_gb_rows
+            "(e)/(f) post-reboot alliance-gated Grand Boss ID(s) appeared in raid_boss_state: {:?}",
+            p2_db.alliance_gated_gb_rows
         ));
     }
     for (&item_id, &enc) in &p1_db.bot_enchanted_items {
