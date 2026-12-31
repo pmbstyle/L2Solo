@@ -20,8 +20,7 @@ use l2_items_core::multisell::{
     GALLADUCCI_NPC_ID,
 };
 use l2_items_core::npc_shop_buy_lists::{
-    all_entries as all_npc_shop_entries, fetch_for_npc as fetch_npc_shop_for_npc,
-    npc_ids as npc_shop_ids,
+    fetch_for_npc as fetch_npc_shop_for_npc, npc_ids as npc_shop_ids,
 };
 use l2_items_core::paperdoll::{
     is_pet_gear, plan_equip_with_last_slot, EquippedSlotItem, SLOT_ALLDRESS, SLOT_EAR_L,
@@ -209,33 +208,43 @@ impl ColdGearCatalog {
     /// Builds a cold-economy catalog from loaded C4 items, recipes, NPC buy lists,
     /// Luxury Shop multisells (`7097`/`7098`), and Pushkin dual-sword combinations.
     pub fn build(world: &LoadedWorldData) -> Self {
-        let mut npc_shop = Vec::new();
-        let mut seen_npc = HashSet::new();
-        for entry in all_npc_shop_entries() {
-            let Ok(self_id) = u32::try_from(entry.self_id) else {
-                continue;
-            };
-            if !seen_npc.insert(self_id) {
-                continue;
+        // Iterate every NPC shop buy list without pre-deduping by self_id so
+        // multi-price gear keeps the conservative highest listed price across shops.
+        let mut npc_shop_by_id: HashMap<u32, NpcShopGearDef> = HashMap::new();
+        let mut non_gear_npc_ids: HashSet<u32> = HashSet::new();
+        for npc_id in npc_shop_ids() {
+            for entry in fetch_npc_shop_for_npc(npc_id) {
+                let Ok(self_id) = u32::try_from(entry.self_id) else {
+                    continue;
+                };
+                if non_gear_npc_ids.contains(&self_id) {
+                    continue;
+                }
+                let raw_price = entry
+                    .base_price
+                    .filter(|p| p.is_finite() && *p >= 1.0)
+                    .or_else(|| {
+                        world
+                            .static_world
+                            .get_item(self_id)
+                            .map(|t| t.price)
+                            .filter(|p| p.is_finite() && *p >= 1.0)
+                    });
+                let Some(price) = raw_price.and_then(round_positive_price) else {
+                    continue;
+                };
+                if let Some(existing) = npc_shop_by_id.get_mut(&self_id) {
+                    existing.price = existing.price.max(price);
+                    continue;
+                }
+                let Some(item) = resolve_gear_item_def(world, self_id) else {
+                    non_gear_npc_ids.insert(self_id);
+                    continue;
+                };
+                npc_shop_by_id.insert(self_id, NpcShopGearDef { item, price });
             }
-            let Some(item) = resolve_gear_item_def(world, self_id) else {
-                continue;
-            };
-            let raw_price = entry
-                .base_price
-                .filter(|p| p.is_finite() && *p >= 1.0)
-                .or_else(|| {
-                    world
-                        .static_world
-                        .get_item(self_id)
-                        .map(|t| t.price)
-                        .filter(|p| p.is_finite() && *p >= 1.0)
-                });
-            let Some(price) = raw_price.and_then(round_positive_price) else {
-                continue;
-            };
-            npc_shop.push(NpcShopGearDef { item, price });
         }
+        let mut npc_shop: Vec<NpcShopGearDef> = npc_shop_by_id.into_values().collect();
         npc_shop.sort_by_key(|d| d.item.self_id);
 
         let mut luxury_shop = Vec::new();
@@ -3232,6 +3241,134 @@ mod tests {
             assert!(!catalog.luxury_shop.iter().any(|x| x.item.self_id == *id));
             assert!(!catalog.craft_recipes.iter().any(|x| x.item.self_id == *id));
         }
+    }
+
+    #[test]
+    fn npc_shop_uses_conservative_max_price_across_all_shops() {
+        let (world, catalog) = shared_world_and_catalog();
+        let mut first_seen_price: HashMap<u32, i64> = HashMap::new();
+        let mut expected_max_price: HashMap<u32, i64> = HashMap::new();
+        let mut distinct_prices: HashMap<u32, HashSet<i64>> = HashMap::new();
+        for npc_id in npc_shop_ids() {
+            for entry in fetch_npc_shop_for_npc(npc_id) {
+                let Ok(self_id) = u32::try_from(entry.self_id) else {
+                    continue;
+                };
+                let raw_price = entry
+                    .base_price
+                    .filter(|p| p.is_finite() && *p >= 1.0)
+                    .or_else(|| {
+                        world
+                            .static_world
+                            .get_item(self_id)
+                            .map(|t| t.price)
+                            .filter(|p| p.is_finite() && *p >= 1.0)
+                    });
+                let Some(price) = raw_price.and_then(round_positive_price) else {
+                    continue;
+                };
+                first_seen_price.entry(self_id).or_insert(price);
+                expected_max_price
+                    .entry(self_id)
+                    .and_modify(|cur| *cur = (*cur).max(price))
+                    .or_insert(price);
+                distinct_prices.entry(self_id).or_default().insert(price);
+            }
+        }
+
+        // Catalog must be strictly sorted with no duplicate item ids.
+        for pair in catalog.npc_shop.windows(2) {
+            assert!(
+                pair[0].item.self_id < pair[1].item.self_id,
+                "npc_shop must be strictly sorted and deduplicated: {} vs {}",
+                pair[0].item.self_id,
+                pair[1].item.self_id
+            );
+        }
+
+        // Every gear item priced in any NPC shop must appear with the exact cross-shop max.
+        let mut catalog_prices: HashMap<u32, i64> = HashMap::with_capacity(catalog.npc_shop.len());
+        let mut multi_price_gear_count = 0usize;
+        let mut underpriced_first_seen_count = 0usize;
+        for offer in &catalog.npc_shop {
+            let self_id = offer.item.self_id;
+            let expected = expected_max_price
+                .get(&self_id)
+                .copied()
+                .unwrap_or_else(|| panic!("npc_shop item {self_id} missing from NPC buy lists"));
+            assert_eq!(
+                offer.price, expected,
+                "npc_shop item {self_id} ({}) must use conservative max price across all shops",
+                offer.item.name
+            );
+            if distinct_prices
+                .get(&self_id)
+                .is_some_and(|prices| prices.len() > 1)
+            {
+                multi_price_gear_count += 1;
+                if first_seen_price.get(&self_id).copied() < Some(expected) {
+                    underpriced_first_seen_count += 1;
+                }
+            }
+            catalog_prices.insert(self_id, offer.price);
+        }
+
+        let expected_gear_count = expected_max_price
+            .keys()
+            .filter(|&&self_id| resolve_gear_item_def(&world, self_id).is_some())
+            .count();
+        assert_eq!(
+            catalog.npc_shop.len(),
+            expected_gear_count,
+            "every gear item with a positive NPC shop price must be included in catalog.npc_shop"
+        );
+
+        // Pin the worst multi-price gear items (previously underpriced by first-seen dedup).
+        for (item_id, expected_first, expected_max) in [
+            (321u32, 1_672_000i64, 1_824_000i64),
+            (1660, 1_540_000, 1_680_000),
+            (318, 1_540_000, 1_680_000),
+            (294, 1_540_000, 1_680_000),
+            (279, 1_540_000, 1_680_000),
+        ] {
+            assert_eq!(
+                first_seen_price.get(&item_id).copied(),
+                Some(expected_first),
+                "unexpected first-seen NPC shop price for gear item {item_id}"
+            );
+            assert_eq!(
+                expected_max_price.get(&item_id).copied(),
+                Some(expected_max),
+                "unexpected max NPC shop price across all shops for gear item {item_id}"
+            );
+            assert_eq!(
+                catalog_prices.get(&item_id).copied(),
+                Some(expected_max),
+                "catalog.npc_shop must price gear item {item_id} at cross-shop max"
+            );
+        }
+
+        // Non-gear consumables have higher cross-shop max prices too, yet must stay
+        // excluded from the gear-only catalog.npc_shop list.
+        for (item_id, expected_max) in [(17u32, 3i64), (1060, 135)] {
+            assert_eq!(
+                expected_max_price.get(&item_id).copied(),
+                Some(expected_max),
+                "unexpected max NPC shop price across all shops for consumable {item_id}"
+            );
+            assert!(
+                resolve_gear_item_def(&world, item_id).is_none(),
+                "consumable {item_id} must not resolve as gear"
+            );
+            assert_eq!(
+                catalog_prices.get(&item_id),
+                None,
+                "consumable {item_id} must stay absent from catalog.npc_shop"
+            );
+        }
+
+        assert_eq!(multi_price_gear_count, 166);
+        assert_eq!(underpriced_first_seen_count, 166);
     }
 
     #[test]
