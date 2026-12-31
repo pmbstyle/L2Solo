@@ -339,6 +339,41 @@ pub fn check_clan_dissolve(
     Ok(())
 }
 
+/// Checks C4 clan leadership transfer preconditions in canonical order.
+#[allow(clippy::too_many_arguments)]
+pub fn check_clan_leader_transfer(
+    in_clan: bool,
+    is_leader: bool,
+    dissolving: bool,
+    active_siege: bool,
+    target_name: &str,
+    target_self: bool,
+    target_in_clan: bool,
+) -> Result<(), &'static str> {
+    if !in_clan {
+        return Err("no_clan");
+    }
+    if !is_leader {
+        return Err("not_leader");
+    }
+    if dissolving {
+        return Err("clan_dissolving");
+    }
+    if active_siege {
+        return Err("active_siege");
+    }
+    if target_name.trim().is_empty() {
+        return Err("invalid_target");
+    }
+    if target_self {
+        return Err("self_transfer");
+    }
+    if !target_in_clan {
+        return Err("target_not_member");
+    }
+    Ok(())
+}
+
 /// Checks whether a pending 7-day clan dissolution may be cancelled before expiry.
 pub fn check_clan_cancel_dissolve(
     in_clan: bool,
@@ -701,6 +736,46 @@ mod tests {
         assert_eq!(check_clan_cancel_dissolve(true, true, now, now), Err("dissolve_expired"));
         assert_eq!(check_clan_cancel_dissolve(true, true, now - 1, now), Err("dissolve_expired"));
         assert_eq!(check_clan_cancel_dissolve(true, true, now + 1, now), Ok(()));
+    }
+
+    #[test]
+    fn check_clan_leader_transfer_validates_preconditions_in_order() {
+        assert_eq!(
+            check_clan_leader_transfer(false, false, false, false, "NewLead", false, true),
+            Err("no_clan")
+        );
+        assert_eq!(
+            check_clan_leader_transfer(true, false, false, false, "NewLead", false, true),
+            Err("not_leader")
+        );
+        assert_eq!(
+            check_clan_leader_transfer(true, true, true, false, "NewLead", false, true),
+            Err("clan_dissolving")
+        );
+        assert_eq!(
+            check_clan_leader_transfer(true, true, false, true, "NewLead", false, true),
+            Err("active_siege")
+        );
+        assert_eq!(
+            check_clan_leader_transfer(true, true, false, false, "", false, true),
+            Err("invalid_target")
+        );
+        assert_eq!(
+            check_clan_leader_transfer(true, true, false, false, "   ", false, true),
+            Err("invalid_target")
+        );
+        assert_eq!(
+            check_clan_leader_transfer(true, true, false, false, "OldLead", true, true),
+            Err("self_transfer")
+        );
+        assert_eq!(
+            check_clan_leader_transfer(true, true, false, false, "Outsider", false, false),
+            Err("target_not_member")
+        );
+        assert_eq!(
+            check_clan_leader_transfer(true, true, false, false, "NewLead", false, true),
+            Ok(())
+        );
     }
 
     #[test]

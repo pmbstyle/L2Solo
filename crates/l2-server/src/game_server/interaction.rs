@@ -2,6 +2,7 @@
 
 use l2_c4_protocol::game_requests::BlockRequest;
 use l2_c4_protocol::game_responses::{encode_console_text, ConsoleParam};
+use l2_c4_protocol::s2c_world_responses::encode_friend_say;
 use l2_c4_protocol::social_responses::{
     encode_etc_status_update, encode_friend_list, encode_friend_recv_request,
 };
@@ -732,6 +733,81 @@ impl GameRuntime {
             queue_send(&mut state.sessions, f_conn, &msg_peer, outbound);
             self.send_friend_list_for(state, f_conn, fid, false, outbound);
         }
+    }
+
+    /// Handles `L2FriendSay` (`0xcc`): delivers private friend messenger text via `FriendSay` (`0xfd`).
+    pub(super) fn on_l2_friend_say(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        raw_message: &str,
+        raw_target: &str,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let now_ms = state.wall_clock.now_ms();
+        let Some((char_id, self_name)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| s.actor.as_ref().map(|a| (a.char_id, a.name.clone())))
+        else {
+            return;
+        };
+        let target_name = raw_target.trim();
+        let message: String = raw_message
+            .trim_matches('\0')
+            .chars()
+            .take(MAX_SPEAK_CHARS)
+            .collect();
+        if target_name.is_empty()
+            || message.is_empty()
+            || target_name.eq_ignore_ascii_case(&self_name)
+        {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+        let (allowed, sender_friends) = match state.sessions.get_mut(&conn_id) {
+            Some(s) => (check_and_record_chat_flood(s, now_ms), s.friend_ids.clone()),
+            None => return,
+        };
+        if !allowed {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+        let target = state.sessions.iter().find_map(|(&cid, s)| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = s.actor.as_ref()?;
+            actor
+                .name
+                .eq_ignore_ascii_case(target_name)
+                .then(|| {
+                    (
+                        cid,
+                        actor.char_id,
+                        actor.name.clone(),
+                        is_blocked_from(s, char_id),
+                    )
+                })
+        });
+        let Some((target_conn, target_char_id, canonical_target, blocked)) = target else {
+            let err_pkt = encode_friend_say(0x91, target_name, &self_name, &message);
+            queue_send(&mut state.sessions, conn_id, &err_pkt, outbound);
+            return;
+        };
+        if !sender_friends.contains(&target_char_id) {
+            let err_pkt = encode_friend_say(0x91, &canonical_target, &self_name, &message);
+            queue_send(&mut state.sessions, conn_id, &err_pkt, outbound);
+            return;
+        }
+        if blocked {
+            let err_pkt = encode_friend_say(0x26c, &canonical_target, &self_name, &message);
+            queue_send(&mut state.sessions, conn_id, &err_pkt, outbound);
+            return;
+        }
+        let pkt = encode_friend_say(0, &canonical_target, &self_name, &message);
+        queue_send(&mut state.sessions, target_conn, &pkt, outbound);
     }
 
     /// Handles `RequestBlock` (`0xa0`): block, unblock, list, all-block, all-unblock.
@@ -2127,5 +2203,77 @@ mod tests {
         out.clear();
         runtime.on_logout(&mut state, 3, &mut out);
         assert!(!state.sessions.contains_key(&3));
+    }
+
+    #[test]
+    fn l2_friend_say_delivers_offline_and_block_codes() {
+        let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("friend_say");
+        let mut state = runtime.state.lock().unwrap();
+        insert_player(&mut state, &runtime.world_data, 1, 301, "Alice", 0, 0);
+        insert_player(&mut state, &runtime.world_data, 2, 302, "Bob", 0, 0);
+
+        let fd_packets = |cmds: &[OutboundCmd], cid: u64| -> Vec<(i32, String, String, String)> {
+            cmds.iter()
+                .filter_map(|c| match c {
+                    OutboundCmd::Send(id, f) if *id == cid => {
+                        let body = l2_c4_protocol::unframe_body(f).ok()?;
+                        if body.first() != Some(&0xfd) {
+                            return None;
+                        }
+                        let mut r = l2_c4_protocol::PacketReader::new(body);
+                        Some((
+                            r.read_d().unwrap(),
+                            r.read_s().unwrap(),
+                            r.read_s().unwrap(),
+                            r.read_s().unwrap(),
+                        ))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // Non-friend stranger cannot receive FriendSay (0xfd): returns code=0x91 to sender.
+        let mut out = Vec::new();
+        runtime.on_l2_friend_say(&mut state, 1, "stranger", "bob", &mut out);
+        assert!(fd_packets(&out, 2).is_empty());
+        assert_eq!(
+            fd_packets(&out, 1),
+            vec![(0x91, "Bob".into(), "Alice".into(), "stranger".into())]
+        );
+
+        // Positive control: once friends, delivers code=0 (and caps at MAX_SPEAK_CHARS).
+        state.sessions.get_mut(&1).unwrap().friend_ids.insert(302);
+        state.sessions.get_mut(&2).unwrap().friend_ids.insert(301);
+        out.clear();
+        let long_msg = "a".repeat(MAX_SPEAK_CHARS + 40);
+        runtime.on_l2_friend_say(&mut state, 1, &long_msg, "bob", &mut out);
+        assert_eq!(
+            fd_packets(&out, 2),
+            vec![(0, "Bob".into(), "Alice".into(), "a".repeat(MAX_SPEAK_CHARS))]
+        );
+
+        // Offline target: returns code=0x91 to sender.
+        out.clear();
+        runtime.on_l2_friend_say(&mut state, 1, "hi", "Ghost", &mut out);
+        assert_eq!(
+            fd_packets(&out, 1),
+            vec![(0x91, "Ghost".into(), "Alice".into(), "hi".into())]
+        );
+
+        // Blocked sender: returns code=0x26c to sender, nothing to target.
+        state.sessions.get_mut(&2).unwrap().blocked_ids.insert(301);
+        out.clear();
+        runtime.on_l2_friend_say(&mut state, 1, "ping", "Bob", &mut out);
+        assert!(fd_packets(&out, 2).is_empty());
+        assert_eq!(
+            fd_packets(&out, 1),
+            vec![(0x26c, "Bob".into(), "Alice".into(), "ping".into())]
+        );
+
+        // Self-say / empty message rejected with ActionFailed (0x25).
+        out.clear();
+        runtime.on_l2_friend_say(&mut state, 1, "self", "Alice", &mut out);
+        assert_eq!(opcodes_for(&out, 1), vec![0x25]);
     }
 }

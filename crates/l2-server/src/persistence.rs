@@ -1459,7 +1459,8 @@ impl WorldStore {
                 abilities_active INTEGER NOT NULL DEFAULT 0,
                 weapon_item_id INTEGER,
                 win_count INTEGER NOT NULL DEFAULT 1,
-                updated_at INTEGER NOT NULL
+                updated_at INTEGER NOT NULL,
+                words TEXT NOT NULL DEFAULT ''
             );
             CREATE TABLE IF NOT EXISTS raid_boss_state (
                 boss_id INTEGER PRIMARY KEY,
@@ -1641,6 +1642,11 @@ impl WorldStore {
             );
             ensure_column("characters", col, &ddl)?;
         }
+        ensure_column(
+            "heroes",
+            "words",
+            "ALTER TABLE heroes ADD COLUMN words TEXT NOT NULL DEFAULT ''",
+        )?;
         let accounts: i64 = conn
             .query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))
             .map_err(sql_err)?;
@@ -1980,10 +1986,15 @@ impl WorldStore {
             ch.exp = exp;
             ch.sp = sp;
         }
-        for item in &mut ch.items {
-            if let Some(amount) = p.item_amounts.get(&item.id) {
-                item.amount = *amount;
-            }
+        if !p.item_amounts.is_empty() {
+            ch.items.retain_mut(|item| match p.item_amounts.get(&item.id) {
+                Some(&amount) if amount <= 0 => false,
+                Some(&amount) => {
+                    item.amount = amount;
+                    true
+                }
+                None => true,
+            });
         }
     }
 
@@ -3233,6 +3244,43 @@ impl WorldStore {
             )
             .map_err(sql_err)?;
         Ok(deleted > 0)
+    }
+
+    /// Atomically removes a learned recipe from `character_recipes` and any
+    /// `kind = 5` shortcuts referencing it from `shortcuts` inside an `IMMEDIATE`
+    /// SQLite transaction. Leaves shortcuts untouched when the recipe row does
+    /// not exist.
+    pub fn delete_character_recipe_with_shortcuts_atomic(
+        &mut self,
+        character_id: i64,
+        recipe_id: i32,
+    ) -> io::Result<DeleteRecipeOutcome> {
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let recipe_rows = tx
+            .execute(
+                "DELETE FROM character_recipes WHERE characterId = ?1 AND recipeId = ?2",
+                params![character_id, recipe_id],
+            )
+            .map_err(sql_err)?;
+        let removed_shortcuts = if recipe_rows > 0 {
+            tx.execute(
+                "DELETE FROM shortcuts WHERE characterId = ?1 AND kind = 5 AND id = ?2",
+                params![character_id, recipe_id],
+            )
+            .map_err(sql_err)?
+        } else {
+            0
+        };
+        tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(DeleteRecipeOutcome {
+            recipe_deleted: recipe_rows > 0,
+            removed_shortcuts,
+        })
     }
 
     /// Reads the serialized `characters.effects` JSON column for `character_id` (empty string if NULL).
@@ -5081,6 +5129,121 @@ impl WorldStore {
             self.pending.remove(&char_id);
         }
         Ok(Some(member_ids))
+    }
+
+    /// Atomically transfers leadership of `clan_id` from `expected_old_leader_id`
+    /// to `new_leader_id` inside an `IMMEDIATE` SQLite transaction, granting
+    /// `CLAN_PRIV_ALL` (`2047`) to the new leader and clearing the former leader's
+    /// privileges to `0`.
+    pub fn transfer_clan_leader_atomic(
+        &mut self,
+        clan_id: i64,
+        expected_old_leader_id: i64,
+        new_leader_id: i64,
+    ) -> io::Result<Result<ClanLeaderTransfer, &'static str>> {
+        if clan_id <= 0 {
+            return Ok(Err("no_clan"));
+        }
+        if expected_old_leader_id <= 0 {
+            return Ok(Err("not_leader"));
+        }
+        if new_leader_id <= 0 {
+            return Ok(Err("target_not_member"));
+        }
+        if expected_old_leader_id == new_leader_id {
+            return Ok(Err("self_transfer"));
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let clan_row: Option<(i64, i64)> = tx
+            .query_row(
+                "SELECT leaderId, dissolvingExpiryTime FROM clans WHERE id = ?1",
+                params![clan_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((db_leader_id, dissolving_expiry)) = clan_row else {
+            return Ok(Err("no_clan"));
+        };
+        if dissolving_expiry > 0 {
+            return Ok(Err("clan_dissolving"));
+        }
+        if db_leader_id != expected_old_leader_id {
+            return Ok(Err("not_leader"));
+        }
+        let old_leader_clan: Option<i64> = tx
+            .query_row(
+                "SELECT clanId FROM characters WHERE id = ?1",
+                params![expected_old_leader_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if old_leader_clan != Some(clan_id) {
+            return Ok(Err("not_leader"));
+        }
+        let target_clan: Option<i64> = tx
+            .query_row(
+                "SELECT clanId FROM characters WHERE id = ?1",
+                params![new_leader_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if target_clan != Some(clan_id) {
+            return Ok(Err("target_not_member"));
+        }
+        let new_leader_privileges = l2_clan_core::lifecycle::CLAN_PRIV_ALL;
+        let old_leader_privileges = 0;
+        let clan_updated = tx
+            .execute(
+                "UPDATE clans SET leaderId = ?1 WHERE id = ?2 AND leaderId = ?3",
+                params![new_leader_id, clan_id, expected_old_leader_id],
+            )
+            .map_err(sql_err)?;
+        if clan_updated != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::Other,
+                "clan leader update did not affect exactly one row",
+            ));
+        }
+        let new_updated = tx
+            .execute(
+                "UPDATE characters SET clanPrivileges = ?1 WHERE id = ?2 AND clanId = ?3",
+                params![new_leader_privileges, new_leader_id, clan_id],
+            )
+            .map_err(sql_err)?;
+        if new_updated != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::Other,
+                "new clan leader privilege update did not affect exactly one row",
+            ));
+        }
+        let old_updated = tx
+            .execute(
+                "UPDATE characters SET clanPrivileges = ?1 WHERE id = ?2 AND clanId = ?3",
+                params![old_leader_privileges, expected_old_leader_id, clan_id],
+            )
+            .map_err(sql_err)?;
+        if old_updated != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::Other,
+                "old clan leader privilege update did not affect exactly one row",
+            ));
+        }
+        tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(Ok(ClanLeaderTransfer {
+            clan_id,
+            old_leader_id: expected_old_leader_id,
+            new_leader_id,
+            old_leader_privileges,
+            new_leader_privileges,
+        }))
     }
 
     /// Persists an outgoing clan war declaration. Returns `false` if already active.
@@ -7315,10 +7478,17 @@ impl WorldStore {
             )?;
         }
         for (item_id, amount) in &p.item_amounts {
-            tx.execute(
-                "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
-                params![amount, item_id, id],
-            )?;
+            if *amount <= 0 {
+                tx.execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![item_id, id],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![amount, item_id, id],
+                )?;
+            }
         }
         Ok(())
     }
@@ -7426,6 +7596,23 @@ pub struct OlympiadFightRow {
     pub ended_at: Option<i64>,
 }
 
+/// Outcome returned by [`WorldStore::delete_character_recipe_with_shortcuts_atomic`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeleteRecipeOutcome {
+    pub recipe_deleted: bool,
+    pub removed_shortcuts: usize,
+}
+
+/// Outcome returned by [`WorldStore::transfer_clan_leader_atomic`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClanLeaderTransfer {
+    pub clan_id: i64,
+    pub old_leader_id: i64,
+    pub new_leader_id: i64,
+    pub old_leader_privileges: i32,
+    pub new_leader_privileges: i32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeroRow {
     pub char_id: i64,
@@ -7437,6 +7624,7 @@ pub struct HeroRow {
     pub weapon_item_id: Option<i64>,
     pub win_count: i64,
     pub updated_at: i64,
+    pub words: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -7491,6 +7679,7 @@ fn row_to_hero(r: &rusqlite::Row<'_>) -> rusqlite::Result<HeroRow> {
         weapon_item_id: r.get(6)?,
         win_count: r.get(7)?,
         updated_at: r.get(8)?,
+        words: r.get(9)?,
     })
 }
 
@@ -11487,7 +11676,7 @@ impl WorldStore {
         self.conn
             .query_row(
                 "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
-                 weapon_item_id, win_count, updated_at \
+                 weapon_item_id, win_count, updated_at, words \
                  FROM heroes WHERE char_id = ?1",
                 params![char_id],
                 row_to_hero,
@@ -11502,12 +11691,30 @@ impl WorldStore {
             .conn
             .prepare(
                 "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
-                 weapon_item_id, win_count, updated_at \
+                 weapon_item_id, win_count, updated_at, words \
                  FROM heroes ORDER BY class_id ASC, char_id ASC",
             )
             .map_err(sql_err)?;
         let rows = stmt.query_map([], row_to_hero).map_err(sql_err)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
+    }
+
+    /// Updates the `words` proclamation stored for an existing `heroes` row.
+    /// Returns `Ok(true)` if a matching hero row was updated, `Ok(false)` otherwise.
+    pub fn update_hero_words(&mut self, char_id: i64, words: &str) -> io::Result<bool> {
+        if char_id <= 0 {
+            return Ok(false);
+        }
+        let t0 = self.sqlite_write_start();
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE heroes SET words = ?1 WHERE char_id = ?2",
+                params![words, char_id],
+            )
+            .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(updated > 0)
     }
 
     /// Lists recorded `olympiad_fights`, optionally filtered by `cycle`.
@@ -11922,7 +12129,7 @@ impl WorldStore {
         let hero = tx
             .query_row(
                 "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
-                 weapon_item_id, win_count, updated_at FROM heroes WHERE char_id = ?1",
+                 weapon_item_id, win_count, updated_at, words FROM heroes WHERE char_id = ?1",
                 params![char_id],
                 row_to_hero,
             )
@@ -12028,7 +12235,7 @@ impl WorldStore {
             let mut stmt = tx
                 .prepare(
                     "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
-                     weapon_item_id, win_count, updated_at FROM heroes",
+                     weapon_item_id, win_count, updated_at, words FROM heroes",
                 )
                 .map_err(sql_err)?;
             let rows = stmt.query_map([], row_to_hero).map_err(sql_err)?;
@@ -12194,11 +12401,11 @@ impl WorldStore {
                 tx.execute(
                     "INSERT INTO heroes \
                      (char_id, class_id, char_name, cycle, stand_by, abilities_active, \
-                      weapon_item_id, win_count, updated_at) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8) \
+                      weapon_item_id, win_count, updated_at, words) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, '') \
                      ON CONFLICT(char_id) DO UPDATE SET class_id = ?2, char_name = ?3, \
                       cycle = ?4, stand_by = ?5, abilities_active = ?6, weapon_item_id = NULL, \
-                      win_count = ?7, updated_at = ?8",
+                      win_count = ?7, updated_at = ?8, words = ''",
                     params![
                         noble.char_id,
                         awarded.hero_class_id,
@@ -12273,7 +12480,7 @@ impl WorldStore {
         let mut row = tx
             .query_row(
                 "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
-                 weapon_item_id, win_count, updated_at FROM heroes WHERE char_id = ?1",
+                 weapon_item_id, win_count, updated_at, words FROM heroes WHERE char_id = ?1",
                 params![char_id],
                 row_to_hero,
             )
@@ -12353,7 +12560,7 @@ impl WorldStore {
         let row = tx
             .query_row(
                 "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
-                 weapon_item_id, win_count, updated_at FROM heroes WHERE char_id = ?1",
+                 weapon_item_id, win_count, updated_at, words FROM heroes WHERE char_id = ?1",
                 params![char_id],
                 row_to_hero,
             )
@@ -12445,7 +12652,7 @@ impl WorldStore {
         let mut row = tx
             .query_row(
                 "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
-                 weapon_item_id, win_count, updated_at FROM heroes WHERE char_id = ?1",
+                 weapon_item_id, win_count, updated_at, words FROM heroes WHERE char_id = ?1",
                 params![char_id],
                 row_to_hero,
             )
@@ -15971,6 +16178,112 @@ impl WorldStore {
             }
         }
         Ok(out)
+    }
+
+    /// Reads persisted `(starts_at, ends_at)` ms epoch timestamps from `castle_sieges.state`
+    /// (`startsAt` / `endsAt`). Missing rows, malformed JSON, non-object JSON, or missing
+    /// integer keys return `Ok(None)`; SQLite errors propagate as `Err`.
+    pub fn load_castle_siege_time(&self, castle_id: i64) -> io::Result<Option<(i64, i64)>> {
+        if castle_id <= 0 {
+            return Ok(None);
+        }
+        let existing: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT state FROM castle_sieges WHERE castleId = ?1",
+                params![castle_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some(raw) = existing.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+            return Ok(None);
+        };
+        let root: serde_json::Value = match serde_json::from_str(raw) {
+            Ok(v) => v,
+            Err(err) => {
+                eprintln!(
+                    "l2-server: ignoring malformed castle_sieges.state JSON for castle {castle_id}: {err}"
+                );
+                return Ok(None);
+            }
+        };
+        let Some(obj) = root.as_object() else {
+            eprintln!(
+                "l2-server: ignoring non-object castle_sieges.state JSON for castle {castle_id}"
+            );
+            return Ok(None);
+        };
+        let Some(starts_at) = obj.get("startsAt").and_then(serde_json::Value::as_i64) else {
+            return Ok(None);
+        };
+        let Some(ends_at) = obj.get("endsAt").and_then(serde_json::Value::as_i64) else {
+            return Ok(None);
+        };
+        Ok(Some((starts_at, ends_at)))
+    }
+
+    /// Atomically persists castle siege `startsAt` and `endsAt` (ms epoch) inside
+    /// `castle_sieges.state` while preserving all other JSON keys.
+    pub fn save_castle_siege_time(
+        &mut self,
+        castle_id: i64,
+        starts_at: i64,
+        ends_at: i64,
+    ) -> io::Result<()> {
+        if castle_id <= 0 || starts_at <= 0 || ends_at <= starts_at {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid castle siege time update",
+            ));
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT state FROM castle_sieges WHERE castleId = ?1",
+                params![castle_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let mut root = match existing.as_deref().map(str::trim) {
+            None | Some("") => serde_json::json!({}),
+            Some(raw) => {
+                let parsed: serde_json::Value = serde_json::from_str(raw).map_err(|err| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("corrupt castle_sieges state for castle {castle_id}: {err}"),
+                    )
+                })?;
+                if !parsed.is_object() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("castle_sieges state for castle {castle_id} is not a JSON object"),
+                    ));
+                }
+                parsed
+            }
+        };
+        let root_obj = root.as_object_mut().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "castle state is not an object")
+        })?;
+        root_obj.insert("startsAt".to_string(), serde_json::Value::from(starts_at));
+        root_obj.insert("endsAt".to_string(), serde_json::Value::from(ends_at));
+        let state_json = serde_json::to_string(&root)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+        tx.execute(
+            "INSERT INTO castle_sieges (castleId, state) VALUES (?1, ?2) \
+             ON CONFLICT(castleId) DO UPDATE SET state = excluded.state",
+            params![castle_id, state_json],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(())
     }
 
     /// Atomically persists castle siege `registrations` inside `castle_sieges.state`
@@ -28175,5 +28488,390 @@ mod native_persistence_tests {
         // Second run is strictly idempotent.
         assert_eq!(store.backfill_legacy_bot_appearances(derive).unwrap(), 0);
         let _ = fs::remove_dir_all(db_path.parent().unwrap());
+    }
+
+    #[test]
+    fn record_item_amount_zero_deletes_row_and_hides_pending() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2_record_zero_{}_{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("world.sqlite");
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        let acc = "headless-zero-acc";
+        store.ensure_account(acc, "hash").unwrap();
+        let cid = store
+            .create_character(NewCharacterSpec {
+                username: acc.to_string(),
+                name: "HeadlessZero".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 20.0,
+                max_cp: 20.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap()
+            .id;
+        let items = store
+            .add_item(
+                cid,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Healing Potion".to_string(),
+                    amount: 5,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        let item_id = items[0].id;
+        let keep_items = store
+            .add_item(
+                cid,
+                AddItemSpec {
+                    self_id: 1061,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 3,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        let keep_id = keep_items[0].id;
+
+        // Positive control: updating to amount 1 keeps the row with amount 1.
+        store.record_item_amount(cid, keep_id, 1, true).unwrap();
+        let kept_count: i64 = store
+            .conn
+            .query_row("SELECT amount FROM items WHERE id = ?1", params![keep_id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(kept_count, 1);
+
+        // Zero amount hides the item in apply_pending before flush and deletes the row on flush.
+        store.record_item_amount(cid, item_id, 0, false).unwrap();
+        assert!(store
+            .character_by_id(cid)
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| i.id != item_id));
+        store.flush_hot_wal().unwrap();
+        let zero_rows: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM items WHERE id = ?1", params![item_id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(zero_rows, 0, "flushing amount 0 must delete the item row");
+        assert!(store
+            .character_by_id(cid)
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| i.id != item_id));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn castle_siege_time_roundtrips_preserves_keys_and_handles_bad_json_or_sql_err() {
+        let db = temp_db("castle-siege-time");
+        let dir = db.parent().unwrap().to_path_buf();
+        let (mut store, _) = WorldStore::open(&db).unwrap();
+
+        // Missing row returns Ok(None).
+        assert_eq!(store.load_castle_siege_time(1).unwrap(), None);
+        // Invalid inputs rejected on write.
+        assert!(store.save_castle_siege_time(0, 1000, 2000).is_err());
+        assert!(store.save_castle_siege_time(1, 0, 2000).is_err());
+        assert!(store.save_castle_siege_time(1, 2000, 2000).is_err());
+        assert!(store.save_castle_siege_time(1, 3000, 2000).is_err());
+
+        // Seed unrelated keys and confirm save_castle_siege_time preserves them.
+        store
+            .save_castle_ownership_atomic(1, 77, &[11], Some(11), Some(999_000), false)
+            .unwrap();
+        store
+            .save_castle_finance(&[CastleFinanceUpdate {
+                castle_id: 1,
+                tax_percent: 10,
+                treasury: 4321,
+            }])
+            .unwrap();
+        store
+            .save_castle_siege_registrations(1, &[(101, "attacker".to_string())])
+            .unwrap();
+        store.save_castle_siege_time(1, 1_700_000_000_000, 1_700_007_200_000).unwrap();
+        assert_eq!(
+            store.load_castle_siege_time(1).unwrap(),
+            Some((1_700_000_000_000, 1_700_007_200_000))
+        );
+        let own = store.load_castle_ownership().unwrap();
+        assert_eq!(own[0].owner_clan_id, 77);
+        assert_eq!(own[0].battle_ends_at, Some(999_000));
+        let fin = store.load_castle_finance().unwrap();
+        assert_eq!(fin[0].tax_percent, 10);
+        assert_eq!(fin[0].treasury, 4321);
+        assert_eq!(
+            store.load_castle_siege_registrations().unwrap().get(&1),
+            Some(&vec![(101_i64, "attacker".to_string())])
+        );
+
+        // Non-object JSON and missing keys return Ok(None); write refuses non-object JSON.
+        store
+            .conn
+            .execute(
+                "INSERT INTO castle_sieges (castleId, state) VALUES (2, '[1,2,3]')",
+                [],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO castle_sieges (castleId, state) VALUES (3, '{\"startsAt\":1000}')",
+                [],
+            )
+            .unwrap();
+        assert_eq!(store.load_castle_siege_time(2).unwrap(), None);
+        assert_eq!(store.load_castle_siege_time(3).unwrap(), None);
+        assert!(store.save_castle_siege_time(2, 1000, 2000).is_err());
+
+        // Malformed JSON (on a legacy table without CHECK) returns Ok(None) on load and Err on save.
+        let legacy_db = dir.join("legacy.sqlite");
+        {
+            let conn = Connection::open(&legacy_db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE castle_sieges (castleId INTEGER PRIMARY KEY, state TEXT NOT NULL);
+                 INSERT INTO castle_sieges (castleId, state) VALUES (1, '{bad');",
+            )
+            .unwrap();
+        }
+        let (mut legacy_store, _) = WorldStore::open(&legacy_db).unwrap();
+        assert_eq!(legacy_store.load_castle_siege_time(1).unwrap(), None);
+        assert!(legacy_store.save_castle_siege_time(1, 1000, 2000).is_err());
+
+        // Real SQLite errors must propagate rather than turning into Ok(None).
+        store.conn.execute_batch("DROP TABLE castle_sieges;").unwrap();
+        assert!(store.load_castle_siege_time(1).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hero_words_column_migrates_and_updates_existing_rows() {
+        let db = temp_db("hero-words-migration");
+        let dir = db.parent().unwrap().to_path_buf();
+        {
+            // Simulate an older DB whose `heroes` table lacks the `words` column.
+            let (store, _) = WorldStore::open(&db).unwrap();
+            store
+                .conn
+                .execute_batch(
+                    "DROP TABLE heroes;
+                     CREATE TABLE heroes (
+                         char_id INTEGER PRIMARY KEY,
+                         class_id INTEGER NOT NULL,
+                         char_name TEXT NOT NULL,
+                         cycle INTEGER NOT NULL,
+                         stand_by INTEGER NOT NULL DEFAULT 1,
+                         abilities_active INTEGER NOT NULL DEFAULT 0,
+                         weapon_item_id INTEGER,
+                         win_count INTEGER NOT NULL DEFAULT 1,
+                         updated_at INTEGER NOT NULL
+                     );
+                     INSERT INTO heroes (char_id, class_id, char_name, cycle, stand_by, abilities_active, weapon_item_id, win_count, updated_at)
+                     VALUES (42, 88, 'OldHero', 1, 0, 1, NULL, 3, 1000);",
+                )
+                .unwrap();
+        }
+        let (mut store, _) = WorldStore::open(&db).unwrap();
+        let migrated = store.hero_by_char(42).unwrap().expect("migrated hero row");
+        assert_eq!(migrated.words, "");
+        assert!(!store.update_hero_words(999, "Ghost").unwrap());
+        assert!(!store.update_hero_words(0, "BadId").unwrap());
+        assert!(store.update_hero_words(42, "Hail Giran!").unwrap());
+        drop(store);
+
+        let (reopened, _) = WorldStore::open(&db).unwrap();
+        assert_eq!(reopened.hero_by_char(42).unwrap().unwrap().words, "Hail Giran!");
+        assert_eq!(reopened.list_heroes().unwrap()[0].words, "Hail Giran!");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_character_recipe_with_shortcuts_is_atomic_and_rolls_back() {
+        let db = temp_db("recipe-delete-atomic");
+        let dir = db.parent().unwrap().to_path_buf();
+        let (mut store, _) = WorldStore::open(&db).unwrap();
+        let cid = store
+            .create_bot_character("rec_acc", "Crafter", 0, 0, 0, 20, (0, 0, 0), 200.0, 200.0, 100.0, 100.0)
+            .unwrap();
+        store.set_character_recipe(cid, 10, "dwarven").unwrap();
+        store.set_character_recipe(cid, 11, "dwarven").unwrap();
+        store
+            .set_shortcut(cid, &NewShortcutSpec { id: 10, kind: 5, slot: 1, unknown: 0 })
+            .unwrap();
+        store
+            .set_shortcut(cid, &NewShortcutSpec { id: 10, kind: 5, slot: 2, unknown: 0 })
+            .unwrap();
+        // Unrelated skill shortcut sharing numeric id 10 must stay untouched.
+        store
+            .set_shortcut(cid, &NewShortcutSpec { id: 10, kind: 2, slot: 3, unknown: 0 })
+            .unwrap();
+
+        // Missing recipe returns false/0 without touching shortcuts.
+        let missing = store.delete_character_recipe_with_shortcuts_atomic(cid, 999).unwrap();
+        assert_eq!(
+            missing,
+            DeleteRecipeOutcome {
+                recipe_deleted: false,
+                removed_shortcuts: 0,
+            }
+        );
+        assert_eq!(store.shortcuts_for_character(cid).len(), 3);
+
+        // Rollback control: failing shortcut delete must restore the deleted recipe row.
+        store
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER fail_recipe_shortcut_del BEFORE DELETE ON shortcuts \
+                 WHEN OLD.kind = 5 AND OLD.id = 10 \
+                 BEGIN SELECT RAISE(ABORT, 'injected shortcut delete failure'); END;",
+            )
+            .unwrap();
+        assert!(store.delete_character_recipe_with_shortcuts_atomic(cid, 10).is_err());
+        assert!(store.fetch_character_recipes(cid).iter().any(|(rid, _)| *rid == 10));
+        assert_eq!(store.shortcuts_for_character(cid).len(), 3);
+        store.conn.execute_batch("DROP TRIGGER fail_recipe_shortcut_del;").unwrap();
+
+        // Positive control with shortcuts removes recipe + both kind=5 shortcuts, keeping kind=2.
+        let with_sc = store.delete_character_recipe_with_shortcuts_atomic(cid, 10).unwrap();
+        assert_eq!(
+            with_sc,
+            DeleteRecipeOutcome {
+                recipe_deleted: true,
+                removed_shortcuts: 2,
+            }
+        );
+        assert!(store.fetch_character_recipes(cid).iter().all(|(rid, _)| *rid != 10));
+        let remaining_sc = store.shortcuts_for_character(cid);
+        assert_eq!(remaining_sc.len(), 1);
+        assert_eq!((remaining_sc[0].kind, remaining_sc[0].id, remaining_sc[0].slot), (2, 10, 3));
+
+        // Positive control without shortcuts returns removed_shortcuts == 0.
+        let no_sc = store.delete_character_recipe_with_shortcuts_atomic(cid, 11).unwrap();
+        assert_eq!(
+            no_sc,
+            DeleteRecipeOutcome {
+                recipe_deleted: true,
+                removed_shortcuts: 0,
+            }
+        );
+        assert!(store.fetch_character_recipes(cid).is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn transfer_clan_leader_atomic_validates_updates_and_rolls_back() {
+        let db = temp_db("transfer-clan-leader");
+        let dir = db.parent().unwrap().to_path_buf();
+        let (mut store, _) = WorldStore::open(&db).unwrap();
+        let leader = store
+            .create_bot_character("cl_a", "OldLead", 0, 0, 0, 40, (0, 0, 0), 500.0, 500.0, 200.0, 200.0)
+            .unwrap();
+        let member = store
+            .create_bot_character("cl_b", "NewLead", 0, 0, 0, 40, (0, 0, 0), 500.0, 500.0, 200.0, 200.0)
+            .unwrap();
+        let outsider = store
+            .create_bot_character("cl_c", "Outsider", 0, 0, 0, 40, (0, 0, 0), 500.0, 500.0, 200.0, 200.0)
+            .unwrap();
+        let clan = store.create_clan("TransferClan", leader).unwrap();
+        assert!(store.add_clan_member(member, clan.id, 17).unwrap());
+
+        // Validation rejections leave DB unchanged.
+        assert_eq!(store.transfer_clan_leader_atomic(0, leader, member).unwrap(), Err("no_clan"));
+        assert_eq!(store.transfer_clan_leader_atomic(9999, leader, member).unwrap(), Err("no_clan"));
+        assert_eq!(store.transfer_clan_leader_atomic(clan.id, 0, member).unwrap(), Err("not_leader"));
+        assert_eq!(store.transfer_clan_leader_atomic(clan.id, member, leader).unwrap(), Err("not_leader"));
+        assert_eq!(store.transfer_clan_leader_atomic(clan.id, leader, 0).unwrap(), Err("target_not_member"));
+        assert_eq!(store.transfer_clan_leader_atomic(clan.id, leader, outsider).unwrap(), Err("target_not_member"));
+        assert_eq!(store.transfer_clan_leader_atomic(clan.id, leader, leader).unwrap(), Err("self_transfer"));
+
+        // Dissolving clan rejects transfer.
+        store
+            .conn
+            .execute(
+                "UPDATE clans SET dissolvingExpiryTime = 9999999 WHERE id = ?1",
+                params![clan.id],
+            )
+            .unwrap();
+        assert_eq!(store.transfer_clan_leader_atomic(clan.id, leader, member).unwrap(), Err("clan_dissolving"));
+        store
+            .conn
+            .execute("UPDATE clans SET dissolvingExpiryTime = 0 WHERE id = ?1", params![clan.id])
+            .unwrap();
+
+        // Rollback control: failing old-leader privilege clear rolls back clans.leaderId and new-leader privs.
+        store
+            .conn
+            .execute_batch(&format!(
+                "CREATE TRIGGER fail_old_leader_priv BEFORE UPDATE OF clanPrivileges ON characters \
+                 WHEN NEW.id = {leader} \
+                 BEGIN SELECT RAISE(ABORT, 'injected leader transfer failure'); END;"
+            ))
+            .unwrap();
+        assert!(store.transfer_clan_leader_atomic(clan.id, leader, member).is_err());
+        assert_eq!(store.clan_by_id(clan.id).unwrap().leader_id, leader);
+        assert_eq!(
+            store.character_by_id(leader).unwrap().clan_privileges,
+            l2_clan_core::lifecycle::CLAN_PRIV_ALL
+        );
+        assert_eq!(store.character_by_id(member).unwrap().clan_privileges, 17);
+        store.conn.execute_batch("DROP TRIGGER fail_old_leader_priv;").unwrap();
+
+        // Positive control commits leaderId + new=2047 + old=0 atomically.
+        let res = store
+            .transfer_clan_leader_atomic(clan.id, leader, member)
+            .unwrap()
+            .expect("transfer must succeed");
+        assert_eq!(
+            res,
+            ClanLeaderTransfer {
+                clan_id: clan.id,
+                old_leader_id: leader,
+                new_leader_id: member,
+                old_leader_privileges: 0,
+                new_leader_privileges: l2_clan_core::lifecycle::CLAN_PRIV_ALL,
+            }
+        );
+        assert_eq!(store.clan_by_id(clan.id).unwrap().leader_id, member);
+        assert_eq!(
+            store.character_by_id(member).unwrap().clan_privileges,
+            l2_clan_core::lifecycle::CLAN_PRIV_ALL
+        );
+        assert_eq!(store.character_by_id(leader).unwrap().clan_privileges, 0);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

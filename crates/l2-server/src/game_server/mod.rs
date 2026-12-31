@@ -393,6 +393,8 @@ struct ConnSession {
     active_multisell: Option<ActiveMultiSell>,
     active_seed_id: Option<i32>,
     private_store: Option<PlayerPrivateStore>,
+    /// Monotonic revision sequence across store mode switches, close/reopen, and fills.
+    private_store_revision: u64,
     manufacture_shop: Option<craft::PlayerManufactureShop>,
     viewed_manufacture_crafter: Option<i64>,
     active_merchant_trade: Option<ActiveMerchantTrade>,
@@ -547,6 +549,7 @@ impl ConnSession {
             active_multisell: None,
             active_seed_id: None,
             private_store: None,
+            private_store_revision: 0,
             manufacture_shop: None,
             viewed_manufacture_crafter: None,
             active_merchant_trade: None,
@@ -1634,10 +1637,55 @@ impl GameRuntime {
             GameRequest::RequestCastleSiegeDefenderList { castle_id } => {
                 self.on_request_castle_siege_defender_list(state, conn_id, castle_id, outbound);
             }
+            GameRequest::RequestJoinCastleSiege {
+                castle_id,
+                is_attacker,
+                is_joining,
+            } => {
+                self.on_request_join_castle_siege(
+                    state,
+                    conn_id,
+                    castle_id,
+                    is_attacker,
+                    is_joining,
+                    outbound,
+                );
+            }
+            GameRequest::RequestConfirmCastleSiegeWaitingList {
+                castle_id,
+                clan_id,
+                ok,
+            } => {
+                self.on_request_confirm_castle_siege_waiting_list(
+                    state, conn_id, castle_id, clan_id, ok, outbound,
+                );
+            }
+            GameRequest::RequestSetCastleSiegeTime {
+                castle_id,
+                time_sec,
+            } => {
+                self.on_request_set_castle_siege_time(
+                    state, conn_id, castle_id, time_sec, outbound,
+                );
+            }
+            GameRequest::RequestLinkHtml { link } => {
+                self.on_request_link_html(state, conn_id, &link, outbound);
+            }
+            GameRequest::RequestRecipeBookItemDelete { recipe_id } => {
+                self.on_request_recipe_book_item_delete(state, conn_id, recipe_id, outbound);
+            }
+            GameRequest::L2FriendSay { message, target } => {
+                self.on_l2_friend_say(state, conn_id, &message, &target, outbound);
+            }
+            GameRequest::ExWriteHeroWords { words } => {
+                self.on_ex_write_hero_words(state, conn_id, &words, outbound);
+            }
+            GameRequest::ExOlympiadMatchList => {
+                self.on_ex_olympiad_match_list(state, conn_id, outbound);
+            }
             // Decoded C4 656 interactive requests whose server subsystem is not yet wired:
             // respond with ActionFailed while in-world so clients never hang waiting.
-            // Note: EquipItem (0x10) must not route to on_use_item (which consumes items/unequips),
-            // and RequestLinkHtml (0x20) must not route to 0x21 bypass execution.
+            // Note: EquipItem (0x10) must not route to on_use_item (which consumes items/unequips).
             GameRequest::PetGetItem { object_id } => {
                 summon::on_pet_pickup_item(
                     &self.world_data,
@@ -1649,22 +1697,14 @@ impl GameRuntime {
                 );
             }
             GameRequest::EquipItem { .. }
-            | GameRequest::RequestLinkHtml { .. }
             | GameRequest::GetItem { .. }
             | GameRequest::CreatePledge { .. }
             | GameRequest::DismissPledge
             | GameRequest::RestoreCharacter { .. }
             | GameRequest::RequestRide { .. }
             | GameRequest::TargetUserFromMenu { .. }
-            | GameRequest::RequestJoinCastleSiege { .. }
-            | GameRequest::RequestConfirmCastleSiegeWaitingList { .. }
-            | GameRequest::RequestSetCastleSiegeTime { .. }
-            | GameRequest::RequestRecipeBookItemDelete { .. }
             | GameRequest::BuyPreview(_)
-            | GameRequest::RequestPetitionVote(_)
-            | GameRequest::L2FriendSay { .. }
-            | GameRequest::ExWriteHeroWords { .. }
-            | GameRequest::ExOlympiadMatchList => {
+            | GameRequest::RequestPetitionVote(_) => {
                 if state
                     .sessions
                     .get(&conn_id)
@@ -1676,8 +1716,10 @@ impl GameRuntime {
             GameRequest::RequestNetPing { ping_id, .. } => {
                 self.on_net_ping(state, conn_id, ping_id, outbound);
             }
-            // Decoded C4 656 notification / legacy / UI-toggle / GM-only requests with no
-            // active response required on base C4 656.
+            // Decoded C4 656 legacy no-op / notification / UI-toggle / GM-only requests.
+            // Verified C4 656 server no-ops (superseded in C4 by instant 0x4d/0x4f clan war,
+            // removed alliance war/personal surrender/pet-drop, and 0xa1..0xa3 siege info):
+            // 0x47, 0x4e, 0x50..0x52, 0x69, 0x8d, 0x98..0x9c, 0xc9.
             GameRequest::ChangeMoveType { .. }
             | GameRequest::WriteHtml(_)
             | GameRequest::MagicSkillList { .. }
@@ -2256,11 +2298,33 @@ impl GameRuntime {
             }
             let newly_activated =
                 siege::tick_base_siege_start_and_missed(&mut state.sim, epoch_now_i64);
+            if !newly_activated.is_empty() {
+                siege::broadcast_siege_relations_for_clans(
+                    &self.store,
+                    &mut state,
+                    &newly_activated,
+                    &[],
+                    &mut outbound,
+                );
+            }
             if was_uninitialized {
                 siege::reconcile_boot_battle_owners(&self.store, &mut state, epoch_now_i64);
+                let sim = &mut state.sim;
+                siege::hydrate_castle_regen_cache(
+                    &self.store,
+                    &sim.sieges,
+                    &mut sim.castle_regen_cache,
+                );
+                clan_hall::refresh_online_clan_hall_regen_from_cache(&mut state);
             }
             state.sim.last_siege_tick_ms = epoch_now_i64;
             siege_manor_festival_us = siege_manor_festival_us.saturating_add(perf::elapsed_us(t_smf));
+            let castle_owners_before: Vec<(u32, Option<i64>)> = state
+                .sim
+                .sieges
+                .iter()
+                .map(|c| (c.id, c.owner_clan_id))
+                .collect();
             let t_bots = (bots_enabled || collect_timings).then(Instant::now);
             bots::tick_living_world(
                 &self.world_data,
@@ -2270,6 +2334,32 @@ impl GameRuntime {
                 &players,
                 &newly_activated,
             );
+            let owner_changes: Vec<(u32, i64, i64)> = state
+                .sim
+                .sieges
+                .iter()
+                .filter_map(|c| {
+                    let prev = castle_owners_before
+                        .iter()
+                        .find(|(id, _)| *id == c.id)
+                        .and_then(|(_, owner)| *owner);
+                    (prev != c.owner_clan_id).then_some((
+                        c.id,
+                        prev.unwrap_or(0),
+                        c.owner_clan_id.unwrap_or(0),
+                    ))
+                })
+                .collect();
+            for (castle_id, prev_owner, new_owner) in owner_changes {
+                siege::on_castle_owner_changed(
+                    &self.store,
+                    &mut state,
+                    castle_id,
+                    prev_owner,
+                    new_owner,
+                    true,
+                );
+            }
             if let Some(t0) = t_bots {
                 let dt = perf::elapsed_us(t0);
                 bots_living_world_us = dt;
@@ -2278,7 +2368,42 @@ impl GameRuntime {
                 }
             }
             let t_smf2 = Instant::now();
+            let ending_castles: Vec<u32> = if state.sim.config.sieges.enabled {
+                state
+                    .sim
+                    .sieges
+                    .iter()
+                    .filter(|c| c.active && epoch_now_i64 >= c.ends_at)
+                    .map(|c| c.id)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let ending_clans: Vec<i64> = if ending_castles.is_empty() {
+                Vec::new()
+            } else {
+                state
+                    .sim
+                    .sieges
+                    .iter()
+                    .filter(|c| ending_castles.contains(&c.id))
+                    .flat_map(|c| {
+                        c.owner_clan_id
+                            .into_iter()
+                            .chain(c.registrations.iter().map(|&(id, _)| id))
+                    })
+                    .collect()
+            };
             let cleared = siege::finalize_ended_sieges(&mut state.sim, epoch_now_i64);
+            if !ending_castles.is_empty() {
+                siege::broadcast_siege_relations_for_clans(
+                    &self.store,
+                    &mut state,
+                    &ending_castles,
+                    &ending_clans,
+                    &mut outbound,
+                );
+            }
             if !cleared.is_empty() {
                 bots::on_sieges_cleared(&mut state.sim.living, &cleared);
                 for &castle_id in &cleared {

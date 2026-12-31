@@ -790,6 +790,7 @@ pub(super) fn tick_environmental_zones(
                         mana_dot: None,
                         mana_hot: None,
                         source_id: 0,
+                        source_playable: false,
                         expires_at_ms: Some(now_ms.saturating_add(skill.duration_ms)),
                         sequence: 0,
                     };
@@ -2726,6 +2727,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(t_refresh + 20_000),
             sequence: seq,
         };
@@ -2766,6 +2768,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: 0,
+                source_playable: false,
                 expires_at_ms: Some(t_refresh + 60_000),
                 sequence: 200 + u64::from(i),
             })
@@ -2899,6 +2902,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(start_ms + 200_000),
             sequence: 500,
         };
@@ -3056,6 +3060,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: 0,
+                source_playable: false,
                 expires_at_ms: Some(start_ms + 60_000),
                 sequence: seq,
             }
@@ -3264,6 +3269,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: 0,
+                source_playable: false,
                 expires_at_ms: Some(1_000_000),
                 sequence: u64::from(id),
             }

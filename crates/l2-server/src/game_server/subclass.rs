@@ -1263,6 +1263,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: p1 as u32,
+            source_playable: false,
             expires_at_ms: Some(now_ms + 60_000),
             sequence: 1,
         });

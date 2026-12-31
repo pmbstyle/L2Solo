@@ -3507,6 +3507,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: 0,
+                source_playable: false,
                 expires_at_ms: Some(now_ms + 30_000),
                 sequence: 9999,
             });
@@ -3637,6 +3638,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(now_ms + 20_000),
             sequence: seq,
         };

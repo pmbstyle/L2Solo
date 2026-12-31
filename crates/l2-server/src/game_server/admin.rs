@@ -1750,6 +1750,14 @@ pub(super) fn handle_bypass_admin_castle_owner(
         castle.owner_clan_id = Some(clan_id);
         castle.tax_percent = tax_pct;
     }
+    super::siege::on_castle_owner_changed(
+        &runtime.store,
+        state,
+        castle_id,
+        prev_owner.unwrap_or(0),
+        clan_id,
+        false,
+    );
     let html = format!(
         "<html><body>Castle {castle_id} assigned to clan {clan_id} (tax {tax_pct}%).</body></html>"
     );
@@ -3755,6 +3763,7 @@ pub(super) mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(before_debuff_ms + 60_000),
             sequence: 9999,
         });

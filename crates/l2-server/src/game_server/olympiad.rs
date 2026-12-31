@@ -872,6 +872,7 @@ fn render_manager_html(
 
 fn render_monument_html(
     store: &Arc<Mutex<WorldStore>>,
+    _state: &WorldState,
     char_id: i64,
     msg: Option<&str>,
 ) -> String {
@@ -902,6 +903,12 @@ fn render_monument_html(
                             h.cycle,
                             h.win_count
                         ));
+                        if !h.words.is_empty() {
+                            out.push_str(&format!(
+                                "&nbsp;&nbsp;\"{}\"<br1>",
+                                super::npc_dialog::html_esc(&h.words)
+                            ));
+                        }
                     }
                     out.push_str("<br>");
                 }
@@ -1008,10 +1015,125 @@ pub(super) fn on_npc_talk_olympiad(
     let html = if npc_self_id == GRAND_OLYMPIAD_MANAGER_NPC_ID {
         render_manager_html(store, state, char_id, None)
     } else {
-        render_monument_html(store, char_id, None)
+        render_monument_html(store, state, char_id, None)
     };
     send_olympiad_html(state, conn_id, npc_object_id, &html, outbound);
     true
+}
+
+fn render_matches_html(state: &WorldState, near_manager: bool) -> String {
+    let mut html = String::from("Active Olympiad Matches:<br>");
+    if state.sim.olympiad.matches.is_empty() {
+        html.push_str("No matches are currently in progress.<br>");
+    } else {
+        for m in &state.sim.olympiad.matches {
+            if near_manager {
+                html.push_str(&format!(
+                    "<a action=\"bypass -h olympiad observe {}\">Match #{} ({}, Stadium {})</a><br1>",
+                    m.id,
+                    m.id,
+                    m.fight_type,
+                    m.stadium_idx + 1,
+                ));
+            } else {
+                html.push_str(&format!(
+                    "Match #{} ({}, Stadium {})<br1>",
+                    m.id,
+                    m.fight_type,
+                    m.stadium_idx + 1,
+                ));
+            }
+        }
+    }
+    if near_manager {
+        html.push_str("<br><a action=\"bypass -h olympiad status\">Back</a>");
+    } else {
+        html.push_str("<br>Speak with the Grand Olympiad Manager to observe a match.");
+    }
+    html
+}
+
+impl GameRuntime {
+    /// Handles `ExWriteHeroWords` (`0xd0:0x000c`): lets active heroes persist or clear
+    /// their proclamation directly in `heroes.words`.
+    pub(super) fn on_ex_write_hero_words(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        raw_words: &str,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some(char_id) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
+        else {
+            return;
+        };
+        if !is_active_hero(state, char_id) {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+        let cleaned: String = raw_words
+            .chars()
+            .filter(|ch| !ch.is_control())
+            .take(128)
+            .collect();
+        let trimmed = cleaned.trim();
+        let persisted = {
+            let Ok(mut st) = self.store.lock() else {
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            };
+            st.update_hero_words(char_id, trimmed)
+        };
+        match persisted {
+            Ok(true) => {
+                let msg = if trimmed.is_empty() {
+                    "Hero words cleared."
+                } else {
+                    "Hero words updated."
+                };
+                send_system_text(state, conn_id, msg, outbound);
+            }
+            Ok(false) => {
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            }
+            Err(err) => {
+                eprintln!("[olympiad] failed to persist hero words for char_id={char_id}: {err}");
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            }
+        }
+    }
+
+    /// Handles `ExOlympiadMatchList` (`0xd0:0x0013`): displays active matches via HTML dialog,
+    /// rendering clickable observe links only when beside Grand Olympiad Manager NPC `8688`.
+    pub(super) fn on_ex_olympiad_match_list(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((actor_obj, talk_obj)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                let actor = s.actor.as_ref()?;
+                Some((
+                    actor.char_id as u32,
+                    s.active_npc_talk.as_ref().map(|t| t.object_id),
+                ))
+            })
+        else {
+            return;
+        };
+        let near_manager =
+            verify_olympiad_npc_access(state, conn_id, GRAND_OLYMPIAD_MANAGER_NPC_ID).is_ok();
+        let html = render_matches_html(state, near_manager);
+        send_olympiad_html(state, conn_id, talk_obj.unwrap_or(actor_obj), &html, outbound);
+    }
 }
 
 /// Handles `bypass olympiad <action> [args]` from NPCs `8688` and `8690`.
@@ -1081,21 +1203,7 @@ pub(super) fn handle_bypass_olympiad(
     let msg: Result<String, String> = match action {
         "status" => Ok(String::new()),
         "matches" => {
-            let mut html = String::from("Active Olympiad Matches:<br>");
-            if state.sim.olympiad.matches.is_empty() {
-                html.push_str("No matches are currently in progress.<br>");
-            } else {
-                for m in &state.sim.olympiad.matches {
-                    html.push_str(&format!(
-                        "<a action=\"bypass -h olympiad observe {}\">Match #{} ({}, Stadium {})</a><br1>",
-                        m.id,
-                        m.id,
-                        m.fight_type,
-                        m.stadium_idx + 1,
-                    ));
-                }
-            }
-            html.push_str("<br><a action=\"bypass -h olympiad status\">Back</a>");
+            let html = render_matches_html(state, true);
             send_olympiad_html(state, conn_id, npc_obj, &html, outbound);
             return;
         }
@@ -1480,7 +1588,7 @@ pub(super) fn handle_bypass_olympiad(
         Ok(text) => {
             let opt = (!text.is_empty()).then_some(text.as_str());
             let html = if is_monument_action {
-                render_monument_html(&runtime.store, char_id, opt)
+                render_monument_html(&runtime.store, state, char_id, opt)
             } else {
                 render_manager_html(&runtime.store, state, char_id, opt)
             };
@@ -1491,7 +1599,7 @@ pub(super) fn handle_bypass_olympiad(
         }
         Err(err_text) => {
             let html = if is_monument_action {
-                render_monument_html(&runtime.store, char_id, Some(&err_text))
+                render_monument_html(&runtime.store, state, char_id, Some(&err_text))
             } else {
                 render_manager_html(&runtime.store, state, char_id, Some(&err_text))
             };
@@ -5255,5 +5363,138 @@ mod tests {
         out.clear();
         handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "heroes"], &mut out);
         assert!(extract_ex_23(&out, 1).is_empty());
+    }
+
+    #[test]
+    fn write_hero_words_and_match_list_respect_hero_gate() {
+        let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("oly_wire_quick");
+        let mut state = runtime.state.lock().unwrap();
+        let a = super::super::clan::tests::spawn_clan_player(&runtime, &mut state, 1, "headless_ow1", "HeroWord", 78);
+
+        // Non-hero gets ActionFailed (0x25).
+        let mut out = Vec::new();
+        runtime.on_ex_write_hero_words(&mut state, 1, "For glory!", &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if l2_c4_protocol::unframe_body(f).ok().and_then(|b| b.first().copied()) == Some(0x25))));
+        assert!(runtime.store.lock().unwrap().list_heroes().unwrap().is_empty());
+
+        // Active hero updates words (control chars stripped, capped at 128 chars), renders escaped HTML, and clears on empty.
+        let (a_hero, b_hero) = {
+            let mut st = runtime.store.lock().unwrap();
+            let mk = |st: &mut WorldStore, acc: &str, name: &str| {
+                st.ensure_account(acc, "pw").unwrap();
+                st.create_character(crate::persistence::NewCharacterSpec {
+                    username: acc.into(),
+                    name: name.into(),
+                    class_id: 88,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 78,
+                    hp: 3000.0,
+                    max_hp: 3000.0,
+                    mp: 1000.0,
+                    max_mp: 1000.0,
+                    cp: 1000.0,
+                    max_cp: 1000.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap()
+            };
+            let ca = mk(&mut st, "headless_owh1", "HeroWordA");
+            let cb = mk(&mut st, "headless_owh2", "HeroWordB");
+            let nb = NoblesseParams::default();
+            let now = 1_700_000_000_000_i64;
+            st.grant_noblesse_atomic(&nb, ca.id, 88, "HeroWordA", 78, true, true, &[], now).unwrap();
+            st.grant_noblesse_atomic(&nb, cb.id, 88, "HeroWordB", 78, true, true, &[], now).unwrap();
+            for i in 0..5_i64 {
+                st.settle_olympiad_match_atomic(1, "classed", ca.id, cb.id, Some(ca.id), 5, now + i, now + i + 1)
+                    .unwrap();
+            }
+            let _ = st.settle_olympiad_cycle_atomic(&OlympiadParams::default(), now + 1000).unwrap();
+            (ca.id, cb.id)
+        };
+        let _ = b_hero;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().char_id = a_hero;
+        state.sim.olympiad.active_heroes.insert(a_hero);
+        out.clear();
+        let over_cap = format!("<b>Hail\nGiran!</b>{}", "x".repeat(140));
+        runtime.on_ex_write_hero_words(&mut state, 1, &over_cap, &mut out);
+        let stored = runtime
+            .store
+            .lock()
+            .unwrap()
+            .hero_by_char(a_hero)
+            .unwrap()
+            .expect("hero row")
+            .words;
+        assert_eq!(stored.chars().count(), 128);
+        assert!(!stored.contains('\n'));
+
+        // Reset in-memory olympiad state to prove words persist in SQLite and render in Monument HTML.
+        state.sim.olympiad = OlympiadState::default();
+        let mon_html = render_monument_html(&runtime.store, &state, a_hero, None);
+        assert!(mon_html.contains("&lt;b&gt;HailGiran!&lt;/b&gt;"), "monument HTML must escape persisted hero words: {mon_html}");
+
+        // DB failure emits ActionFailed (0x25) and leaves persisted words untouched.
+        state.sim.olympiad.active_heroes.insert(a_hero);
+        runtime.store.lock().unwrap().conn_execute_for_test(
+            "CREATE TRIGGER fail_hero_words_upd BEFORE UPDATE OF words ON heroes \
+             BEGIN SELECT RAISE(ABORT, 'injected hero words failure'); END;",
+        );
+        out.clear();
+        runtime.on_ex_write_hero_words(&mut state, 1, "Should fail", &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if l2_c4_protocol::unframe_body(f).ok().and_then(|b| b.first().copied()) == Some(0x25))));
+        assert_eq!(runtime.store.lock().unwrap().hero_by_char(a_hero).unwrap().unwrap().words, stored);
+        runtime.store.lock().unwrap().conn_execute_for_test("DROP TRIGGER fail_hero_words_upd;");
+
+        // Whitespace-only clears persisted hero words and omits quote from Monument HTML.
+        out.clear();
+        runtime.on_ex_write_hero_words(&mut state, 1, "   \n  ", &mut out);
+        assert_eq!(runtime.store.lock().unwrap().hero_by_char(a_hero).unwrap().unwrap().words, "");
+        let cleared_html = render_monument_html(&runtime.store, &state, a_hero, None);
+        assert!(!cleared_html.contains("&lt;b&gt;HailGiran!&lt;/b&gt;"));
+        let _ = a;
+
+        // ExOlympiadMatchList decodes 0x0f NpcHtmlMessage with seeded active match and omits observe bypass when away from NPC 8688.
+        state.sim.olympiad.matches.push(OlympiadMatch {
+            id: 7,
+            cycle: 1,
+            fight_type: "classed",
+            stadium_idx: 0,
+            char_a_id: a,
+            char_b_id: a + 1,
+            return_a: (0, 0, 0, 0),
+            return_b: (0, 0, 0, 0),
+            damage_a: 0.0,
+            damage_b: 0.0,
+            started_at_ms: 0,
+            started_epoch_ms: 0,
+            phase: OlympiadMatchPhase::Fighting,
+            defeated_char_id: None,
+            disconnected_char_id: None,
+            last_countdown_sec: None,
+            hud_dirty: false,
+            last_vitals_a: (0, 0, 0, 0),
+            last_vitals_b: (0, 0, 0, 0),
+        });
+        out.clear();
+        runtime.on_ex_olympiad_match_list(&mut state, 1, &mut out);
+        let html_pkt = out.iter().find_map(|c| match c {
+            OutboundCmd::Send(1, f) => l2_c4_protocol::unframe_body(f).ok().filter(|b| b.first() == Some(&0x0f)).map(|b| b.to_vec()),
+            _ => None,
+        }).expect("0x0f NpcHtmlMessage");
+        let mut r = l2_c4_protocol::PacketReader::new(&html_pkt);
+        let _obj = r.read_d().unwrap();
+        let html = r.read_s().unwrap();
+        assert!(html.contains("Match #7 (classed, Stadium 1)"), "expected Match #7 in {html}");
+        assert!(!html.contains("bypass -h olympiad observe 7"), "must not emit unreachable observe bypass away from NPC 8688: {html}");
+        assert!(html.contains("Grand Olympiad Manager"), "must guide player to NPC 8688: {html}");
     }
 }
