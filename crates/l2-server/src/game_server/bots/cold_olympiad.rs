@@ -53,6 +53,8 @@ pub(super) const COLD_OLYMPIAD_MAX_NOBLESSE_PER_REVIEW: usize = 8;
 pub(super) const COLD_OLYMPIAD_MAX_CONCURRENT_MATCHES: usize = 8;
 /// Minimum cold match duration (ms) when `config.olympiad.match_seconds` allows it.
 const COLD_MATCH_MIN_DURATION_MS: i64 = 30_000;
+/// Minimum interval (ms) between failed solo H-vs-B `olympiad_nobles` pairing scans.
+pub(super) const HVB_PAIR_RETRY_INTERVAL_MS: u64 = 1_000;
 
 /// Active unspectated cold bot-vs-bot Olympiad match.
 #[derive(Clone, Debug, PartialEq)]
@@ -114,6 +116,7 @@ pub(super) struct ColdOlympiadState {
     pub hvb_matches: HashMap<u64, HumanVsBotMatchState>,
     pub next_match_id: u64,
     pub next_review_ms: i64,
+    pub next_hvb_pair_check_ms: u64,
     pub noblesse_cursor: usize,
     pub non_classed_matching_active: bool,
     pub classed_matching_active: HashSet<i32>,
@@ -127,6 +130,7 @@ impl Default for ColdOlympiadState {
             hvb_matches: HashMap::new(),
             next_match_id: 1,
             next_review_ms: 0,
+            next_hvb_pair_check_ms: 0,
             noblesse_cursor: 0,
             non_classed_matching_active: false,
             classed_matching_active: HashSet::new(),
@@ -339,6 +343,34 @@ pub(in crate::game_server) fn is_hvb_bot_active(state: &WorldState, char_id: i64
         .hvb_matches
         .values()
         .any(|h| h.bot_char_id == char_id)
+}
+
+/// Returns `true` when `bot_id` is currently inside an Olympiad stadium
+/// (`Prep` or `Fighting`) under an active H-vs-B match so `bot_visibility`
+/// retaliation yields exclusive combat control to `tick_human_vs_bot_matches`.
+pub(super) fn is_hvb_bot_in_stadium(state: &WorldState, bot_id: i64) -> bool {
+    state
+        .sim
+        .living
+        .cold_olympiad
+        .hvb_matches
+        .iter()
+        .any(|(&match_id, hvb)| {
+            hvb.bot_char_id == bot_id
+                && state.sim.olympiad.matches.iter().any(|m| {
+                    m.id == match_id
+                        && matches!(
+                            m.phase,
+                            OlympiadMatchPhase::Prep | OlympiadMatchPhase::Fighting
+                        )
+                })
+        })
+}
+
+/// Clears the solo H-vs-B pairing retry cooldown so newly registered humans
+/// or freed bots/stadiums attempt pairing immediately on the next tick.
+pub(in crate::game_server) fn reset_hvb_pair_throttle(state: &mut WorldState) {
+    state.sim.living.cold_olympiad.next_hvb_pair_check_ms = 0;
 }
 
 /// Returns `(name, class_id, cur_hp, max_hp, cur_cp, max_cp)` for an active
@@ -614,6 +646,7 @@ pub(in crate::game_server) fn restore_hvb_bot_after_match(
     let Some(hvb) = state.sim.living.cold_olympiad.hvb_matches.remove(&match_id) else {
         return (false, false);
     };
+    state.sim.living.cold_olympiad.next_hvb_pair_check_ms = 0;
     if hvb.bot_char_id != bot_id || !entered_stadium {
         return (true, false);
     }
@@ -705,6 +738,11 @@ pub(in crate::game_server) fn try_pair_solo_humans_with_bots(
     if lone_nc.is_none() && lone_classed.is_empty() {
         return;
     }
+    if now_ms < state.sim.living.cold_olympiad.next_hvb_pair_check_ms {
+        return;
+    }
+    state.sim.living.cold_olympiad.next_hvb_pair_check_ms =
+        now_ms.saturating_add(HVB_PAIR_RETRY_INTERVAL_MS);
     let Some(nobles_map) = load_nobles_map(store) else {
         return;
     };
@@ -1162,7 +1200,7 @@ pub(in crate::game_server) fn tick_human_vs_bot_matches(
             s.magic && f64::from(bot_snap.mp) >= s.mp_cost && now_ms >= skill_ready_at_ms
         });
         let engage_range = if let Some(skill) = usable_magic {
-            skill.range.max(150.0).min(900.0)
+            skill.range.max(0.0).min(900.0)
         } else if cached.weapon_kind.is_bow() {
             cached.attack_range.max(150.0)
         } else {
@@ -1326,7 +1364,7 @@ pub(in crate::game_server) fn tick_human_vs_bot_matches(
         }
 
         // Start a real magic cast when the bot has an offensive spell ready and enough MP.
-        if let Some(skill) = usable_magic {
+        if let Some(skill) = usable_magic.filter(|s| dist <= s.range.max(0.0) + 1.0) {
             let speed = f64::from(cached.cast_spd);
             let hit_time = calc_skill_hit_time(
                 skill.base_hit_time,
@@ -3418,8 +3456,10 @@ mod tests {
             grant_test_noble(&runtime, &mut state, b, 88, &format!("EligBot{i}"), 76, &mut out);
             eligible.push((b, loc));
         }
-        // Make sure human starts at full vitals and queue triggers pairing cleanly.
+        // Make sure human starts at full vitals and reset the retry throttle
+        // after the earlier failed probe so t0 + 100 pairs immediately.
         let _ = state.hot_world.set_vitals(h1 as u32, 3000.0, 3000.0, 1200.0, 1200.0, 1200.0, 1200.0);
+        reset_hvb_pair_throttle(&mut state);
         olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + 100, 3200.0, true, &mut out);
         assert_eq!(state.sim.olympiad.matches.len(), 1);
         let paired_bot = state.sim.olympiad.matches[0].char_b_id;
@@ -3435,6 +3475,15 @@ mod tests {
         // Advance past PreNotice (5s) -> enters Prep.
         out.clear();
         olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + 5_200, 3200.0, true, &mut out);
+        assert!(crate::game_server::teleport::complete_pending_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            3200.0,
+            true,
+            &mut out,
+        ));
         assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::Prep);
         assert!(state.sessions.get(&1).unwrap().effects.is_empty(), "buffs must be cleansed on entry");
         // Verify C4 protocol 656 rule: NEITHER <15m NOR >15m skill cooldown resets on entry.
@@ -3626,6 +3675,15 @@ mod tests {
         state.sim.olympiad.non_classed_queue.push(h1);
         olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 20_000, 3200.0, true, &mut out);
         assert_eq!(state.sim.olympiad.matches.len(), 1);
+        assert!(crate::game_server::teleport::complete_pending_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            3200.0,
+            true,
+            &mut out,
+        ));
         // Step once into Fighting.
         olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 20_100, 3200.0, true, &mut out);
         assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::Fighting);
@@ -3728,6 +3786,15 @@ mod tests {
         state.sim.olympiad.non_classed_queue.push(h1);
         olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 80_000, 3200.0, true, &mut out);
         assert_eq!(state.sim.olympiad.matches.len(), 1);
+        assert!(crate::game_server::teleport::complete_pending_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            3200.0,
+            true,
+            &mut out,
+        ));
         let takeover_pos = (100_000.0f32, 100_000.0f32, -3_000.0f32);
         let _ = state.hot_world.set_position(b1 as u32, takeover_pos.0, takeover_pos.1, takeover_pos.2);
         state.char_to_conn.insert(b1, 2);
@@ -3795,6 +3862,13 @@ mod tests {
             3200.0,
             &mut out,
         );
+        // Populate H.known_bots before pairing so same-region entry must drain
+        // known_bots, emit DeleteObject, and deliver a fresh stripped CharInfo.
+        crate::game_server::aoi::refresh_all_aoi(&mut state, 3200.0, true, &mut out);
+        assert!(
+            state.sessions[&1].known_bots.contains(&b1),
+            "human must already know bot before stadium entry"
+        );
         let before_ci = bot_char_info_packet(&state, b1).expect("cached CharInfo before");
         assert!(
             before_ci.windows(4).any(|w| w == 6611u32.to_le_bytes()),
@@ -3808,12 +3882,15 @@ mod tests {
             .expect("cached bot view")
             .p_atk;
 
-        // Pair lone human with the Hero bot; stadium prep must unequip 6611 once and
-        // rebuild the cached bot view without Infinity Blade stats or appearance.
+        // Pair lone human with the Hero bot; stadium prep must unequip 6611 once,
+        // drain H.known_bots, and emit a fresh stadium-coord CharInfo without 6611.
+        out.clear();
         state.sim.olympiad.non_classed_queue.push(h1);
         olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, true, &mut out);
         assert_eq!(state.sim.olympiad.matches.len(), 1);
         assert_eq!(state.sim.olympiad.matches[0].char_b_id, b1);
+        let stadium_idx = state.sim.olympiad.matches[0].stadium_idx;
+        let (_, _, _, bx, by, bz, _, _, _) = olympiad::OLYMPIAD_STADIUMS[stadium_idx];
 
         let equipped_after = runtime
             .store
@@ -3825,6 +3902,58 @@ mod tests {
             .into_iter()
             .any(|i| i.self_id == 6611 && i.equipped);
         assert!(!equipped_after, "Infinity Blade must be unequipped on stadium entry");
+        let saw_delete = out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, frame) => l2_c4_protocol::unframe_body(frame).ok().is_some_and(|body| {
+                body.len() >= 5
+                    && body[0] == 0x12
+                    && i32::from_le_bytes([body[1], body[2], body[3], body[4]]) == b1 as i32
+            }),
+            _ => false,
+        });
+        assert!(saw_delete, "teleport_olympiad_actor must emit DeleteObject (0x12) for known bot");
+        let saw_ci_before_appear = out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, frame) => l2_c4_protocol::unframe_body(frame)
+                .ok()
+                .is_some_and(|body| body.first() == Some(&0x03)),
+            _ => false,
+        });
+        assert!(!saw_ci_before_appear, "stadium CharInfo (0x03) must wait for Appearing (0x30)");
+        assert!(!state.sessions[&1].known_bots.contains(&b1));
+        assert!(crate::game_server::teleport::complete_pending_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            3200.0,
+            true,
+            &mut out,
+        ));
+        let stadium_ci = out
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(1, frame) => {
+                    let body = l2_c4_protocol::unframe_body(frame).ok()?;
+                    if body.first() != Some(&0x03) {
+                        return None;
+                    }
+                    let mut r = PacketReader::new(body);
+                    let x = r.read_d().ok()?;
+                    let y = r.read_d().ok()?;
+                    let z = r.read_d().ok()?;
+                    let _boat = r.read_d().ok()?;
+                    let oid = r.read_d().ok()?;
+                    (oid == b1 as i32).then_some((x, y, z, body.to_vec()))
+                }
+                _ => None,
+            })
+            .last()
+            .expect("human must receive a fresh outbound CharInfo (0x03) for bot at stadium");
+        assert_eq!((stadium_ci.0, stadium_ci.1, stadium_ci.2), (bx, by, bz));
+        assert!(
+            !stadium_ci.3.windows(4).any(|w| w == 6611u32.to_le_bytes()),
+            "outbound stadium CharInfo must no longer display Infinity Blade 6611"
+        );
+        assert!(state.sessions[&1].known_bots.contains(&b1));
         let after_ci = bot_char_info_packet(&state, b1).expect("rebuilt CharInfo after");
         assert!(
             !after_ci.windows(4).any(|w| w == 6611u32.to_le_bytes()),
@@ -3860,6 +3989,15 @@ mod tests {
 
         state.sim.olympiad.non_classed_queue.push(h1);
         olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, true, &mut out);
+        assert!(crate::game_server::teleport::complete_pending_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            3200.0,
+            true,
+            &mut out,
+        ));
         olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_100, 3200.0, true, &mut out);
         assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::Fighting);
         let match_id = state.sim.olympiad.matches[0].id;
@@ -3977,5 +4115,258 @@ mod tests {
         assert_eq!(b.move_from, (sx, sy, sz));
         assert_eq!(b.move_started_ms, b.move_ends_ms);
         assert!(b.route.is_empty());
+    }
+
+    #[test]
+    fn hvb_mid_cast_retaliation_does_not_double_cast_or_double_spend_mp() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_retal_race");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let g = (147_472, -55_232, -2_728);
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 0;
+        state.sim.config.olympiad.prep_seconds = 0;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_rr", "HumRr", 76, 88, g);
+        let b1 = seed_bot(&runtime, &mut state, "bot_rr", "BotRr", 76, 94, "mage", "hot", (147_520, -55_232, -2_728));
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .upsert_skills(
+                b1,
+                &[crate::persistence::NewSkillSpec {
+                    self_id: 1230,
+                    name: "Prominence".to_string(),
+                    passive: false,
+                    level: 15,
+                }],
+            )
+            .expect("grant Prominence");
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumRr", 76, &mut out);
+        grant_test_noble(&runtime, &mut state, b1, 94, "BotRr", 76, &mut out);
+
+        state.sim.olympiad.non_classed_queue.push(h1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, true, &mut out);
+        assert!(crate::game_server::teleport::complete_pending_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            3200.0,
+            true,
+            &mut out,
+        ));
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_100, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::Fighting);
+        let match_id = state.sim.olympiad.matches[0].id;
+        let skill = state
+            .sim
+            .living
+            .bot_visibility
+            .view_pve_snapshot(b1)
+            .and_then(|v| v.skill)
+            .expect("mage bot view must expose Prominence");
+        assert!(skill.magic && skill.mp_cost > 0.0);
+
+        // Move mage within spell range and let H-vs-B start a real cast.
+        let hs = state.hot_world.get_entity(h1 as u32).unwrap();
+        let bx = hs.x + 120.0;
+        let _ = state.hot_world.set_position(b1 as u32, bx, hs.y, hs.z);
+        state.aoi_grid.upsert(b1 as u32, f64::from(bx), f64::from(hs.y));
+        let mp_before = f64::from(state.hot_world.get_entity(b1 as u32).unwrap().mp);
+        out.clear();
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_200, 3200.0, true, &mut out);
+        let pending = state.sim.living.cold_olympiad.hvb_matches[&match_id]
+            .pending_skill
+            .clone()
+            .expect("mage bot must start pending magic cast");
+        let mp_after_start = f64::from(state.hot_world.get_entity(b1 as u32).unwrap().mp);
+        assert!(
+            (mp_before - mp_after_start - skill.mp_cost).abs() < 0.5,
+            "cast start must deduct MP once (before={mp_before}, after={mp_after_start}, cost={})",
+            skill.mp_cost
+        );
+
+        // Human hits mage bot mid-cast and retaliation becomes immediately ready.
+        let now_wall = state.wall_clock.now_ms();
+        crate::game_server::combat::apply_damage_with_stats(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            h1 as u32,
+            b1 as u32,
+            40,
+            now_wall,
+            &mut out,
+        );
+        assert!(state.sim.living.bot_visibility.is_retaliating(b1));
+        state
+            .sim
+            .living
+            .bot_visibility
+            .set_retaliation_next_action_for_test(b1, 0);
+
+        // Running bot retaliation while in stadium must yield & drop retaliation
+        // with zero duplicate SkillStarted (0x48), Attack (0x05), or MP deduction.
+        out.clear();
+        crate::game_server::bots::tick_bot_combat_with_stats(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            &mut out,
+        );
+        assert!(!state.sim.living.bot_visibility.is_retaliating(b1));
+        let saw_dup_cast_or_swing = out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, frame) => l2_c4_protocol::unframe_body(frame)
+                .ok()
+                .is_some_and(|b| matches!(b.first(), Some(0x48 | 0x05))),
+            _ => false,
+        });
+        assert!(!saw_dup_cast_or_swing, "retaliation must not emit duplicate cast/swing packets");
+        assert!(
+            (f64::from(state.hot_world.get_entity(b1 as u32).unwrap().mp) - mp_after_start).abs()
+                < 0.01,
+            "retaliation must not deduct MP a second time"
+        );
+        assert!(state.sim.living.cold_olympiad.hvb_matches[&match_id].pending_skill.is_some());
+
+        // Original pending cast finishes cleanly at land_at_ms with one 0x76 packet.
+        let total_before = f64::from(state.hot_world.get_entity(h1 as u32).unwrap().hp)
+            + f64::from(state.hot_world.get_entity(h1 as u32).unwrap().cp);
+        out.clear();
+        olympiad::tick_olympiad(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            pending.land_at_ms,
+            3200.0,
+            true,
+            &mut out,
+        );
+        assert!(state.sim.living.cold_olympiad.hvb_matches[&match_id].pending_skill.is_none());
+        let launched = out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, frame) => l2_c4_protocol::unframe_body(frame)
+                .ok()
+                .is_some_and(|b| b.first() == Some(&0x76)),
+            _ => false,
+        });
+        assert!(launched, "pending cast must emit MagicSkillLaunched (0x76)");
+        assert!(
+            (f64::from(state.hot_world.get_entity(b1 as u32).unwrap().mp) - mp_after_start).abs()
+                < 0.01
+        );
+        let total_after = f64::from(state.hot_world.get_entity(h1 as u32).unwrap().hp)
+            + f64::from(state.hot_world.get_entity(h1 as u32).unwrap().cp);
+        assert!(total_after < total_before);
+    }
+
+    #[test]
+    fn hvb_pair_check_throttled_and_resets_on_register() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_pair_throttle");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let g = (147_472, -55_232, -2_728);
+        let b_home = (83_400, 148_600, -3_400);
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 10;
+        state.sim.config.olympiad.prep_seconds = 10;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_pt", "HumPt", 76, 88, g);
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumPt", 76, &mut out);
+        state.sim.olympiad.non_classed_queue.push(h1);
+
+        // First failed attempt scans once and arms the 1,000 ms retry cooldown.
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 1_000, 3200.0, true, &mut out);
+        assert!(state.sim.olympiad.matches.is_empty());
+        assert_eq!(state.sim.living.cold_olympiad.next_hvb_pair_check_ms, 2_000);
+
+        // Even after an eligible bot appears, a tick within < 1,000 ms must skip re-querying.
+        let b1 = seed_bot(&runtime, &mut state, "bot_pt", "BotPt", 76, 88, "fighter", "cold", b_home);
+        grant_test_noble(&runtime, &mut state, b1, 88, "BotPt", 76, &mut out);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 1_500, 3200.0, true, &mut out);
+        assert!(
+            state.sim.olympiad.matches.is_empty(),
+            "solo pairing must remain throttled within HVB_PAIR_RETRY_INTERVAL_MS"
+        );
+
+        // Once 1,000 ms elapses, the next tick scans and pairs immediately.
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 2_000, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+
+        // Resetting the throttle (triggered on registration / match end) allows immediate retry.
+        state.sim.olympiad.matches.clear();
+        state.sim.living.cold_olympiad.hvb_matches.clear();
+        let h2 = seed_human(&runtime, &mut state, 2, "hum_pt2", "HumPt2", 76, 88, g);
+        grant_test_noble(&runtime, &mut state, h2, 88, "HumPt2", 76, &mut out);
+        state.sim.olympiad.non_classed_queue.push(h2);
+        state.sim.living.cold_olympiad.next_hvb_pair_check_ms = 20_000;
+        reset_hvb_pair_throttle(&mut state);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_100, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+    }
+
+    #[test]
+    fn hvb_short_range_magic_waits_until_within_skill_range() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_short_magic");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let g = (147_472, -55_232, -2_728);
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 0;
+        state.sim.config.olympiad.prep_seconds = 0;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_sm", "HumSm", 76, 88, g);
+        let b1 = seed_bot(&runtime, &mut state, "bot_sm", "BotSm", 76, 94, "mage", "hot", (147_520, -55_232, -2_728));
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .upsert_skills(
+                b1,
+                &[crate::persistence::NewSkillSpec {
+                    self_id: 1230,
+                    name: "Prominence".to_string(),
+                    passive: false,
+                    level: 15,
+                }],
+            )
+            .expect("grant Prominence");
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumSm", 76, &mut out);
+        grant_test_noble(&runtime, &mut state, b1, 94, "BotSm", 76, &mut out);
+
+        state.sim.olympiad.non_classed_queue.push(h1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, true, &mut out);
+        assert!(crate::game_server::teleport::complete_pending_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            3200.0,
+            true,
+            &mut out,
+        ));
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_100, 3200.0, true, &mut out);
+        let match_id = state.sim.olympiad.matches[0].id;
+        state.sim.living.bot_visibility.set_view_skill_range_for_test(b1, 80.0);
+
+        // At distance 120 (> 80 skill range, < 150 old floor), bot must NOT cast yet.
+        let hs = state.hot_world.get_entity(h1 as u32).unwrap();
+        let _ = state.hot_world.set_position(b1 as u32, hs.x + 120.0, hs.y, hs.z);
+        state.aoi_grid.upsert(b1 as u32, f64::from(hs.x + 120.0), f64::from(hs.y));
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_200, 3200.0, true, &mut out);
+        assert!(
+            state.sim.living.cold_olympiad.hvb_matches[&match_id].pending_skill.is_none(),
+            "short-range (<150) magic skill must not cast while dist > skill.range"
+        );
+
+        // Once moved inside skill range (dist = 60 <= 80), bot casts cleanly.
+        let _ = state.hot_world.set_position(b1 as u32, hs.x + 60.0, hs.y, hs.z);
+        state.aoi_grid.upsert(b1 as u32, f64::from(hs.x + 60.0), f64::from(hs.y));
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_300, 3200.0, true, &mut out);
+        assert!(
+            state.sim.living.cold_olympiad.hvb_matches[&match_id].pending_skill.is_some(),
+            "short-range magic skill must cast once dist <= skill.range"
+        );
     }
 }

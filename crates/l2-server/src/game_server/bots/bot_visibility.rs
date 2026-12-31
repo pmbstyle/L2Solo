@@ -170,6 +170,22 @@ impl BotVisibility {
         self.views.remove(&bot_id);
     }
 
+    #[cfg(test)]
+    pub(super) fn set_retaliation_next_action_for_test(&mut self, bot_id: i64, next_action_ms: u64) {
+        if let Some(entry) = self.retaliation.get_mut(&bot_id) {
+            entry.next_action_ms = next_action_ms;
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_view_skill_range_for_test(&mut self, bot_id: i64, range: f64) {
+        if let Some(v) = self.views.get_mut(&bot_id) {
+            if let Some(s) = v.skill.as_mut() {
+                s.range = range;
+            }
+        }
+    }
+
     pub(super) fn view_pve_snapshot(&self, bot_id: i64) -> Option<BotPveActorSnap> {
         let v = self.views.get(&bot_id)?;
         Some(BotPveActorSnap {
@@ -2522,6 +2538,12 @@ fn tick_single_bot_retaliation(
             .tracked
             .contains_key(&bot_id)
     {
+        drop_retaliation(state, bot_id);
+        return;
+    }
+    // Active H-vs-B Olympiad bots are driven exclusively by
+    // `cold_olympiad::tick_human_vs_bot_matches` once inside the stadium.
+    if super::cold_olympiad::is_hvb_bot_in_stadium(state, bot_id) {
         drop_retaliation(state, bot_id);
         return;
     }

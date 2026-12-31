@@ -1757,9 +1757,13 @@ fn handle_register(
     check_olympiad_entry_eligible(store, state, char_id, level, class_id)?;
     if classed {
         state.sim.olympiad.classed_queue.push((char_id, class_id));
+        #[cfg(feature = "bots")]
+        super::bots::cold_olympiad::reset_hvb_pair_throttle(state);
         Ok("Registered for the Grand Olympiad (Classed).".to_string())
     } else {
         state.sim.olympiad.non_classed_queue.push(char_id);
+        #[cfg(feature = "bots")]
+        super::bots::cold_olympiad::reset_hvb_pair_throttle(state);
         Ok("Registered for the Grand Olympiad (Non-Classed).".to_string())
     }
 }
@@ -2576,6 +2580,8 @@ fn settle_and_return_matches(
             }
         }
     }
+    #[cfg(feature = "bots")]
+    super::bots::cold_olympiad::reset_hvb_pair_throttle(state);
     if teleported {
         refresh_all_aoi(state, aoi_radius, show_monster_level, outbound);
     }
