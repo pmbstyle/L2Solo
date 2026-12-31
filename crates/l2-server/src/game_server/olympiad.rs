@@ -2082,12 +2082,23 @@ fn begin_stadium_prep(
     }
     let (ax, ay, az, bx, by, bz, _, _, _) = OLYMPIAD_STADIUMS[m.stadium_idx];
     let now_wall = state.wall_clock.now_ms();
+    #[cfg(feature = "bots")]
+    let b_is_hvb_bot = super::bots::cold_olympiad::is_hvb_bot_in_match(state, m.id, m.char_b_id);
+    #[cfg(not(feature = "bots"))]
+    let b_is_hvb_bot = false;
     // C4 protocol 656 does not reset skill reuse timers on Olympiad entry;
     // buffs, summons, cubics, parties, mounts, and Hero weapons are cleared and
-    // HP/MP/CP are restored to full.
+    // HP/MP/CP are restored to full. Skip `cleanse_player_for_olympiad` for an
+    // H-vs-B bot so `prepare_hvb_bot_for_stadium` performs the single Hero-weapon
+    // unequip and invalidates any cached bot view atomically.
     cleanse_player_for_olympiad(world_data, store, state, m.char_a_id, outbound);
-    cleanse_player_for_olympiad(world_data, store, state, m.char_b_id, outbound);
+    if !b_is_hvb_bot {
+        cleanse_player_for_olympiad(world_data, store, state, m.char_b_id, outbound);
+    }
     for cid in [m.char_a_id, m.char_b_id] {
+        if b_is_hvb_bot && cid == m.char_b_id {
+            continue;
+        }
         if super::summon::clear_cubics_for_char(Some(store), state, cid, false, now_wall) {
             if let Some(&conn_id) = state.char_to_conn.get(&cid) {
                 let _ = super::items::refresh_actor_equipment_and_stats(
@@ -2097,12 +2108,7 @@ fn begin_stadium_prep(
         }
     }
     restore_full_vitals_and_revive(state, m.char_a_id, outbound);
-    restore_full_vitals_and_revive(state, m.char_b_id, outbound);
     teleport_olympiad_actor(world_data, store, state, m.char_a_id, (ax, ay, az, 0), outbound);
-    #[cfg(feature = "bots")]
-    let b_is_hvb_bot = super::bots::cold_olympiad::is_hvb_bot_in_match(state, m.id, m.char_b_id);
-    #[cfg(not(feature = "bots"))]
-    let b_is_hvb_bot = false;
     if b_is_hvb_bot {
         #[cfg(feature = "bots")]
         super::bots::cold_olympiad::prepare_hvb_bot_for_stadium(
@@ -2117,6 +2123,7 @@ fn begin_stadium_prep(
             outbound,
         );
     } else {
+        restore_full_vitals_and_revive(state, m.char_b_id, outbound);
         teleport_olympiad_actor(world_data, store, state, m.char_b_id, (bx, by, bz, 32768), outbound);
     }
     #[cfg(not(feature = "bots"))]
