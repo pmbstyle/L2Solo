@@ -2350,7 +2350,7 @@ impl GameRuntime {
                     ))
                 })
                 .collect();
-            for (castle_id, prev_owner, new_owner) in owner_changes {
+            for &(castle_id, prev_owner, new_owner) in &owner_changes {
                 siege::on_castle_owner_changed(
                     &self.store,
                     &mut state,
@@ -2379,21 +2379,12 @@ impl GameRuntime {
             } else {
                 Vec::new()
             };
-            let ending_clans: Vec<i64> = if ending_castles.is_empty() {
-                Vec::new()
-            } else {
-                state
-                    .sim
-                    .sieges
-                    .iter()
-                    .filter(|c| ending_castles.contains(&c.id))
-                    .flat_map(|c| {
-                        c.owner_clan_id
-                            .into_iter()
-                            .chain(c.registrations.iter().map(|&(id, _)| id))
-                    })
-                    .collect()
-            };
+            let ending_clans = collect_ending_siege_clans(
+                &state.sim.sieges,
+                &state.npc_world.siege_runtime,
+                &ending_castles,
+                &owner_changes,
+            );
             let cleared = siege::finalize_ended_sieges(&mut state.sim, epoch_now_i64);
             if !ending_castles.is_empty() {
                 siege::broadcast_siege_relations_for_clans(
@@ -3126,6 +3117,52 @@ impl Drop for GameServer {
 
 #[cfg(test)]
 mod request_wiring_tests;
+
+/// Collects every positive clan ID whose siege-relation view must be refreshed when
+/// `ending_castles` conclude on a tick, including current owners, registered attackers,
+/// owners displaced on the same tick via `owner_changes`, and battle-scoped former/original
+/// owners before cleanup removes them.
+fn collect_ending_siege_clans(
+    sieges: &[siege::CastleState],
+    siege_runtime: &siege::SiegeRuntimeState,
+    ending_castles: &[u32],
+    owner_changes: &[(u32, i64, i64)],
+) -> Vec<i64> {
+    if ending_castles.is_empty() {
+        return Vec::new();
+    }
+    let mut clans: Vec<i64> = sieges
+        .iter()
+        .filter(|c| ending_castles.contains(&c.id))
+        .flat_map(|c| {
+            c.owner_clan_id
+                .into_iter()
+                .filter(|&id| id > 0)
+                .chain(c.registrations.iter().map(|&(id, _)| id).filter(|&id| id > 0))
+        })
+        .collect();
+    for &(castle_id, prev_owner, _) in owner_changes {
+        if prev_owner > 0 && ending_castles.contains(&castle_id) {
+            clans.push(prev_owner);
+        }
+    }
+    for &castle_id in ending_castles {
+        if let Some(former) = siege_runtime.former_owners.get(&castle_id) {
+            clans.extend(former.iter().copied().filter(|&id| id > 0));
+        }
+        if let Some(orig) = siege_runtime
+            .original_owners
+            .get(&castle_id)
+            .copied()
+            .filter(|&id| id > 0)
+        {
+            clans.push(orig);
+        }
+    }
+    clans.sort_unstable();
+    clans.dedup();
+    clans
+}
 
 #[cfg(test)]
 mod combat_skills_tests;
@@ -7472,5 +7509,54 @@ mod tests {
         assert!(opcodes.contains(&0x0e), "expected StatusUpdate (0x0e), got {opcodes:?}");
         assert!(opcodes.contains(&0xb5), "expected PetStatusUpdate (0xb5), got {opcodes:?}");
         assert!(!opcodes.contains(&0xb1), "vital-only regen must not emit PetInfo (0xb1), got {opcodes:?}");
+    }
+
+    #[test]
+    fn collect_ending_siege_clans_includes_displaced_former_and_original_owners() {
+        let mk_castle = |id: u32, owner: Option<i64>, regs: Vec<(i64, String)>| siege::CastleState {
+            id,
+            name: format!("Castle{id}"),
+            starts_at: 0,
+            ends_at: 100,
+            active: true,
+            owner_clan_id: owner,
+            attacker_clan_id: None,
+            tax_percent: 0,
+            treasury: 0,
+            registrations: regs,
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 86_400_000,
+            lead_ms: 3_600_000,
+            duration_ms: 7_200_000,
+            route: None,
+            route_requested: false,
+        };
+        let sieges = vec![
+            mk_castle(
+                1,
+                Some(200),
+                vec![
+                    (300, "attack".to_string()),
+                    (0, "invalid".to_string()),
+                    (200, "attack".to_string()),
+                ],
+            ),
+            mk_castle(2, Some(888), vec![(777, "attack".to_string())]),
+        ];
+        let mut siege_runtime = siege::SiegeRuntimeState::default();
+        siege_runtime.former_owners.insert(1, vec![400, 401, 0, -5, 200]);
+        siege_runtime.former_owners.insert(2, vec![998]);
+        siege_runtime.original_owners.insert(1, 500);
+        siege_runtime.original_owners.insert(2, 997);
+        let owner_changes = vec![(1, 100, 200), (1, 0, 200), (2, 999, 888)];
+
+        assert!(collect_ending_siege_clans(&sieges, &siege_runtime, &[], &owner_changes).is_empty());
+        assert_eq!(
+            collect_ending_siege_clans(&sieges, &siege_runtime, &[1], &owner_changes),
+            vec![100, 200, 300, 400, 401, 500]
+        );
     }
 }

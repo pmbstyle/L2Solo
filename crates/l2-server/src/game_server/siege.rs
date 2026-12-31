@@ -4870,8 +4870,10 @@ pub(super) fn hydrate_castle_regen_cache(
 }
 
 /// Returns active castle HP/MP recovery percentages for `(clan_id, x, y, z)` from
-/// `state.sim.castle_regen_cache`. Returns `None` when the actor stands inside its
-/// owned castle grounds and the cache entry has not yet been hydrated.
+/// `state.sim.castle_regen_cache`. Returns `None` before `state.sim.sieges_initialized`
+/// is set or when the actor stands inside its owned castle grounds and the cache entry
+/// has not yet been hydrated; returns `Some((0.0, 0.0))` for clanless actors, clans that
+/// own no castle (e.g. clan-hall-only owners), and actors outside owned castle grounds.
 pub(super) fn castle_recovery_pcts_from_cache(
     state: &WorldState,
     clan_id: i64,
@@ -4883,11 +4885,17 @@ pub(super) fn castle_recovery_pcts_from_cache(
     if clan_id <= 0 {
         return Some((0.0, 0.0));
     }
-    let castle = state
+    if !state.sim.sieges_initialized {
+        return None;
+    }
+    let Some(castle) = state
         .sim
         .sieges
         .iter()
-        .find(|c| c.owner_clan_id == Some(clan_id))?;
+        .find(|c| c.owner_clan_id == Some(clan_id))
+    else {
+        return Some((0.0, 0.0));
+    };
     let in_grounds = castle_grounds_zone(castle.id)
         .is_some_and(|zone| zone_contains(zone, f64::from(x), f64::from(y), f64::from(z)));
     if !in_grounds {
@@ -9534,6 +9542,7 @@ mod tests {
         let mut cache = HashMap::new();
         hydrate_castle_regen_cache(&runtime.store, &state.sim.sieges, &mut cache);
         state.sim.castle_regen_cache = cache;
+        state.sim.sieges_initialized = true;
         super::clan_hall::refresh_online_clan_hall_regen_from_cache(&mut state);
         let (r_hp, r_mp, _) = state.hot_world.get_regen(owner_id as u32).unwrap();
         assert!((r_hp - 18.0).abs() < 1e-3 && (r_mp - 5.75).abs() < 1e-3);
@@ -9874,5 +9883,124 @@ mod tests {
         assert_eq!(r1e.read_d().unwrap(), att_lead as i32);
         assert_eq!(r1e.read_d().unwrap() & 0x1000, 0, "siege end must clear 0x1000");
         assert_eq!(r1e.read_d().unwrap(), 0, "siege end must clear auto_attackable");
+    }
+
+    #[test]
+    fn castle_recovery_pcts_from_cache_gates_on_init_and_returns_zero_for_non_owners() {
+        let wall_clock = WallClock::new();
+        let now_ms = wall_clock.now_ms() as i64;
+        let g = castle_grounds_zone(1).expect("gludio grounds zone");
+        let inside_x = ((g.bounds[0] + g.bounds[3]) * 0.5) as i32;
+        let inside_y = ((g.bounds[1] + g.bounds[4]) * 0.5) as i32;
+        let inside_z = ((g.bounds[2] + g.bounds[5]) * 0.5) as i32;
+
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(now_ms as u64),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(now_ms as u64),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: now_ms as u64,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        state.sim.sieges.push(CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            starts_at: now_ms + 86_400_000,
+            ends_at: now_ms + 93_600_000,
+            active: false,
+            owner_clan_id: Some(100),
+            attacker_clan_id: None,
+            tax_percent: 0,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 86_400_000,
+            lead_ms: 3_600_000,
+            duration_ms: 7_200_000,
+            route: None,
+            route_requested: false,
+        });
+
+        // Clanless actors always hit the zero-lock path.
+        assert!(!state.sim.sieges_initialized);
+        assert_eq!(
+            castle_recovery_pcts_from_cache(&state, 0, inside_x, inside_y, inside_z, now_ms),
+            Some((0.0, 0.0))
+        );
+        // Uninitialized sieges return None so callers fall back until hydration completes.
+        assert_eq!(
+            castle_recovery_pcts_from_cache(&state, 200, inside_x, inside_y, inside_z, now_ms),
+            None
+        );
+        assert_eq!(
+            castle_recovery_pcts_from_cache(&state, 100, inside_x, inside_y, inside_z, now_ms),
+            None
+        );
+
+        // Once initialized, non-castle (e.g. clan-hall-only) owners hit the zero-lock path.
+        state.sim.sieges_initialized = true;
+        assert_eq!(
+            castle_recovery_pcts_from_cache(&state, 200, inside_x, inside_y, inside_z, now_ms),
+            Some((0.0, 0.0))
+        );
+        // Castle owner inside grounds without a cache entry returns None (fallback needed).
+        assert_eq!(
+            castle_recovery_pcts_from_cache(&state, 100, inside_x, inside_y, inside_z, now_ms),
+            None
+        );
+        // Castle owner outside grounds hits the zero-lock path even without a cache entry.
+        assert_eq!(
+            castle_recovery_pcts_from_cache(&state, 100, 0, 0, 0, now_ms),
+            Some((0.0, 0.0))
+        );
+        // Active cached functions return their percentages; expired ones return zero.
+        state.sim.castle_regen_cache.insert(
+            1,
+            super::simulation::CastleRegenCache {
+                hp_pct: 80,
+                hp_end_ms: now_ms + 60_000,
+                mp_pct: 15,
+                mp_end_ms: now_ms + 60_000,
+            },
+        );
+        assert_eq!(
+            castle_recovery_pcts_from_cache(&state, 100, inside_x, inside_y, inside_z, now_ms),
+            Some((80.0, 15.0))
+        );
+        assert_eq!(
+            castle_recovery_pcts_from_cache(
+                &state,
+                100,
+                inside_x,
+                inside_y,
+                inside_z,
+                now_ms + 60_001
+            ),
+            Some((0.0, 0.0))
+        );
     }
 }
