@@ -771,7 +771,6 @@ impl GameRuntime {
     }
 
     /// Emits C4 `ExShowQuestInfo` (`0xfe:0x0019`, `ch`) to an in-world session.
-    #[allow(dead_code)]
     pub(super) fn send_ex_show_quest_info(
         state: &mut WorldState,
         conn_id: u64,
@@ -785,7 +784,6 @@ impl GameRuntime {
     }
 
     /// Emits C4 `ExShowQuestMark` (`0xfe:0x001a`, `chd`) to an in-world session.
-    #[allow(dead_code)]
     pub(super) fn send_ex_show_quest_mark(
         state: &mut WorldState,
         conn_id: u64,

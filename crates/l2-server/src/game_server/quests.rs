@@ -2427,6 +2427,19 @@ pub(super) fn apply_step_with_extras_and_notify(
         }
     }
 
+    let prev_cond = expected_row.map(quest_cond).unwrap_or(0);
+    let next_cond = outcome
+        .variables
+        .get("cond")
+        .and_then(|s| s.parse::<i32>().ok())
+        .unwrap_or(0);
+    if outcome.state == "started"
+        && next_cond != prev_cond
+        && should_emit_quest_mark(quest_id, next_cond)
+    {
+        super::GameRuntime::send_ex_show_quest_mark(state, conn_id, quest_id, outbound);
+    }
+
     if let Some(sound_name) = sound {
         let pkt = encode_play_sound(sound_name);
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
@@ -2557,6 +2570,24 @@ pub(super) fn apply_step_with_extras_and_notify(
     }
 
     Ok(outcome)
+}
+
+/// Quest `(id, cond)` transitions that emit C4 `ExShowQuestMark` (`0xfe:0x001a`).
+fn should_emit_quest_mark(quest_id: i32, next_cond: i32) -> bool {
+    matches!(
+        (quest_id, next_cond),
+        (6, 2 | 3)
+            | (7, 2 | 3)
+            | (8, 3)
+            | (9, 2)
+            | (10, 2 | 3 | 4)
+            | (18, 2)
+            | (31, 2..=7)
+            | (35, 2 | 4)
+            | (36, 3)
+            | (241, 2 | 3 | 5 | 6 | 8..=14 | 16..=21)
+            | (246, 2 | 4 | 6)
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -9977,5 +10008,84 @@ mod tests {
         talk_ev(&mut st, 8267, 622, "reward");
         assert!(quest_record(&st.sessions[&conn].quest_states, 622)
             .is_some_and(|r| r.state == "created"));
+    }
+
+    #[test]
+    fn ex_show_quest_mark_emits_only_on_matching_started_advances() {
+        assert!(should_emit_quest_mark(6, 2));
+        assert!(should_emit_quest_mark(6, 3));
+        assert!(should_emit_quest_mark(241, 21));
+        assert!(should_emit_quest_mark(246, 6));
+        assert!(!should_emit_quest_mark(6, 1), "initial accept must not emit quest mark");
+        assert!(!should_emit_quest_mark(241, 4), "unlisted Q241 cond must not emit quest mark");
+        assert!(!should_emit_quest_mark(258, 2), "non-mark quest must not emit quest mark");
+
+        let (_tmp, rt, conn, _ch, _obj) = setup_quest_runtime(3);
+        let mut st = rt.state.lock().unwrap();
+        let extract_marks = |out: &[OutboundCmd]| -> Vec<i32> {
+            out.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(target, frame) if *target == conn => {
+                        let b = unframe_body(frame).ok()?;
+                        if b.len() >= 7 && b[0] == 0xfe && b[1] == 0x1a && b[2] == 0x00 {
+                            Some(i32::from_le_bytes([b[3], b[4], b[5], b[6]]))
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let talk_ev = |st: &mut WorldState, npc_id: u32, qid: i32, ev: &str| -> Vec<OutboundCmd> {
+            let name = rt
+                .world_data
+                .npc_templates
+                .get(&npc_id)
+                .map(|t| t.name.clone())
+                .unwrap_or_default();
+            st.sessions.get_mut(&conn).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                self_id: npc_id,
+                object_id: 1,
+                name,
+                title: String::new(),
+            });
+            let mut out = Vec::new();
+            handle_bypass_quest(&rt, st, conn, &["quest", &qid.to_string(), ev], &mut out);
+            out
+        };
+
+        // Negative control: Q258 start emits no ExShowQuestMark.
+        let q258_out = talk_ev(&mut st, 7001, 258, "start");
+        assert!(
+            quest_record(&st.sessions[&conn].quest_states, 258)
+                .is_some_and(|r| r.state == "started"),
+            "Q258 precondition must be started"
+        );
+        assert!(extract_marks(&q258_out).is_empty(), "Q258 must not emit 0xfe:0x1a");
+
+        // Negative control: Q6 accept (cond 0 -> 1) emits no ExShowQuestMark.
+        let q6_start = talk_ev(&mut st, 7006, 6, "start");
+        assert!(
+            quest_record(&st.sessions[&conn].quest_states, 6)
+                .is_some_and(|r| r.state == "started" && quest_cond(r) == 1),
+            "Q6 precondition must be started at cond=1"
+        );
+        assert!(extract_marks(&q6_start).is_empty(), "Q6 cond=1 must not emit 0xfe:0x1a");
+
+        // Positive controls: Q6 cond 1 -> 2 (Baulro 7033) and 2 -> 3 (Sir Collin 7311) emit 0xfe:0x1a(6).
+        let q6_c2 = talk_ev(&mut st, 7033, 6, "letter");
+        assert_eq!(extract_marks(&q6_c2), vec![6], "Q6 cond=2 must emit ExShowQuestMark(6)");
+        let q6_c3 = talk_ev(&mut st, 7311, 6, "deliver");
+        assert_eq!(extract_marks(&q6_c3), vec![6], "Q6 cond=3 must emit ExShowQuestMark(6)");
+
+        // Negative control: Q6 completion emits no ExShowQuestMark.
+        let q6_done = talk_ev(&mut st, 7006, 6, "reward");
+        assert!(
+            quest_record(&st.sessions[&conn].quest_states, 6)
+                .is_some_and(|r| r.state == "completed"),
+            "Q6 precondition must be completed"
+        );
+        assert!(extract_marks(&q6_done).is_empty(), "Q6 completion must not emit 0xfe:0x1a");
     }
 }

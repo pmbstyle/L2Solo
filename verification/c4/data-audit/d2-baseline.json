@@ -3,8 +3,8 @@
   "baselineId": "d2-item-inventory-data-audit",
   "description": "Read-only D2 item, recipe, reward and shop data-invariant and C4 reference-closure baseline; local snapshot reconciliation/loading is a Goal v15 one-pass clean-core runtime-equivalence obligation (issue 318/359). Counts and known-gap sets come from repository data, and sourceFiles pins the audited data snapshot with SHA-256; referenceFiles pins the public-safe full C4 item/recipe snapshots.",
   "issue": "https://github.com/TON14/L2Solo/issues/318",
-  "auditedBy": "verification/c4/data-audit/check_item_inventory_integrity.mjs",
-  "updateCommand": "node verification/c4/data-audit/check_item_inventory_integrity.mjs --emit-baseline > verification/c4/data-audit/d2-baseline.json",
+  "auditedBy": "crates/l2-base-c4-verifier/src/c4_checks/item_inventory.rs",
+  "updateCommand": "cargo run --locked -p l2-base-c4-verifier -- --c4-item-integrity --emit-baseline > verification/c4/data-audit/d2-baseline.json",
   "sourceScope": [
     "data/Items/{Armors,Weapons,Others}/*.json (native load order: base files before c4_* files, then alphabetical)",
     "data/RaidBoss/c4_grand_bosses.json items[] overlay (appended after the item catalogs)",

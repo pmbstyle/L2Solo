@@ -2056,11 +2056,11 @@ fn baseline_document(audit: &D2AuditData) -> OVal {
         ("issue", OVal::str(ISSUE_URL)),
         (
             "auditedBy",
-            OVal::str("verification/c4/data-audit/check_item_inventory_integrity.mjs"),
+            OVal::str("crates/l2-base-c4-verifier/src/c4_checks/item_inventory.rs"),
         ),
         (
             "updateCommand",
-            OVal::str("node verification/c4/data-audit/check_item_inventory_integrity.mjs --emit-baseline > verification/c4/data-audit/d2-baseline.json"),
+            OVal::str("cargo run --locked -p l2-base-c4-verifier -- --c4-item-integrity --emit-baseline > verification/c4/data-audit/d2-baseline.json"),
         ),
         (
             "sourceScope",
