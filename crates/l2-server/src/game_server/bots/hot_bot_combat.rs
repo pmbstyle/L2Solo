@@ -29,7 +29,6 @@ use l2_cold_world_core::rewards::{calc_strong_type_kill_rewards, mob_experience_
 use l2_party_core::PARTY_REWARD_RADIUS;
 use l2_c4_protocol::game_responses::{
     encode_attack, encode_magic_skill_launched, encode_move_to_location, encode_skill_started,
-    encode_stop_move,
 };
 use l2_c4_protocol::wire::js_num_to_wire_i32;
 use l2_hot_combat_core::shots::{
@@ -49,7 +48,7 @@ use crate::data_loader::{LoadedWorldData, NpcTemplate};
 use crate::persistence::WorldStore;
 
 use super::bot_visibility::{
-    bot_store_state, broadcast_bot_packet_in_state, BotPveActorSnap,
+    bot_store_state, broadcast_bot_packet_in_state, clear_bot_leg_and_stop, BotPveActorSnap,
 };
 use crate::game_server::*;
 
@@ -208,8 +207,8 @@ impl BotPveState {
             .push((npc_id, now_ms.saturating_add(PVE_BLACKLIST_MS)));
     }
 
-    pub(super) fn clear_last_move_target(&mut self) {
-        self.last_move_target = None;
+    pub(super) fn clear_last_move_target(&mut self) -> bool {
+        self.last_move_target.take().is_some()
     }
 
     #[cfg(test)]
@@ -1453,34 +1452,7 @@ fn emit_stop_move_if_moving(
     epoch_now: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let mut should_emit = false;
-    if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
-        if pve.last_move_target.take().is_some() {
-            should_emit = true;
-        }
-    }
-    if state.sim.living.bot_visibility.take_tracked_target(bot_id) {
-        should_emit = true;
-    }
-    // Always snap bot target and move timestamps to current position so
-    // sync_visible_bots never re-broadcasts a stale MoveToLocation (20 Hz oscillation).
-    if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
-        if let Some(bot) = state.sim.living.bots.get_mut(idx) {
-            if (bot.target_x, bot.target_y) != (x, y) || bot.move_ends_ms > bot.move_started_ms {
-                bot.target_x = x;
-                bot.target_y = y;
-                bot.target_z = z;
-                bot.move_from = (x, y, z);
-                bot.move_started_ms = epoch_now as i64;
-                bot.move_ends_ms = epoch_now as i64;
-                bot.route.clear();
-            }
-        }
-    }
-    if should_emit {
-        let pkt = encode_stop_move(bot_id as i32, x, y, z, head);
-        broadcast_bot_packet_in_state(state, bot_id, &pkt, outbound);
-    }
+    clear_bot_leg_and_stop(state, bot_id, x, y, z, head, epoch_now, true, outbound);
 }
 
 fn resolve_bot_pve_pending_skill(
@@ -1690,9 +1662,26 @@ fn tick_single_bot_pve(
     outbound: &mut Vec<OutboundCmd>,
     budget: &mut BotPveBudget,
 ) {
-    if state.char_to_conn.contains_key(&bot_id)
-        || state.sim.living.bot_visibility.is_retaliating(bot_id)
-    {
+    if state.char_to_conn.contains_key(&bot_id) {
+        state.sim.living.bot_visibility.pve.remove(&bot_id);
+        return;
+    }
+    if state.sim.living.bot_visibility.is_retaliating(bot_id) {
+        if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
+            let (bx, by, bz, bot_dead) = {
+                let bot = &state.sim.living.bots[idx];
+                (bot.loc_x, bot.loc_y, bot.loc_z, bot.dead)
+            };
+            let head = state.sim.living.bot_visibility.tracked_head(bot_id);
+            let alive = !bot_dead
+                && u32::try_from(bot_id)
+                    .ok()
+                    .and_then(|e| state.hot_world.get_entity(e))
+                    .is_none_or(|e| (e.flags & FLAG_ALIVE) != 0);
+            clear_bot_leg_and_stop(state, bot_id, bx, by, bz, head, epoch_now, alive, outbound);
+        } else {
+            state.sim.living.bot_visibility.take_tracked_target(bot_id);
+        }
         state.sim.living.bot_visibility.pve.remove(&bot_id);
         return;
     }
@@ -1700,7 +1689,7 @@ fn tick_single_bot_pve(
         state.sim.living.bot_visibility.pve.remove(&bot_id);
         return;
     };
-    let (bot_loc, is_eligible, is_companion) = {
+    let (bot_loc, bot_dead, is_eligible, is_companion) = {
         let bot = &state.sim.living.bots[idx];
         let companion = bot.activity == "party_companion";
         let eligible = !bot.dead
@@ -1715,11 +1704,29 @@ fn tick_single_bot_pve(
                 level: bot.level,
                 max_hp: bot.max_hp,
             },
+            bot.dead,
             eligible,
             companion,
         )
     };
     if !is_eligible {
+        let head = state.sim.living.bot_visibility.tracked_head(bot_id);
+        let alive = !bot_dead
+            && u32::try_from(bot_id)
+                .ok()
+                .and_then(|e| state.hot_world.get_entity(e))
+                .is_none_or(|e| (e.flags & FLAG_ALIVE) != 0);
+        clear_bot_leg_and_stop(
+            state,
+            bot_id,
+            bot_loc.loc_x,
+            bot_loc.loc_y,
+            bot_loc.loc_z,
+            head,
+            epoch_now,
+            alive,
+            outbound,
+        );
         state.sim.living.bot_visibility.pve.remove(&bot_id);
         return;
     }
@@ -1730,6 +1737,18 @@ fn tick_single_bot_pve(
         return;
     };
     if (bot_snap.flags & FLAG_ALIVE) == 0 {
+        let head = state.sim.living.bot_visibility.tracked_head(bot_id);
+        clear_bot_leg_and_stop(
+            state,
+            bot_id,
+            bot_loc.loc_x,
+            bot_loc.loc_y,
+            bot_loc.loc_z,
+            head,
+            epoch_now,
+            false,
+            outbound,
+        );
         state.sim.living.bot_visibility.pve.remove(&bot_id);
         return;
     }
@@ -2361,7 +2380,21 @@ fn tick_single_bot_pve(
         } else {
             PVE_DEFAULT_STEP_DT_SEC
         };
-        let speed = f64::from(cached.run_speed.max(1));
+        if cached.run_speed <= 0 {
+            let head = state.sim.living.bot_visibility.tracked_head(bot_id);
+            emit_stop_move_if_moving(
+                state,
+                bot_id,
+                bot_loc.loc_x,
+                bot_loc.loc_y,
+                bot_loc.loc_z,
+                head,
+                epoch_now,
+                outbound,
+            );
+            return;
+        }
+        let speed = f64::from(cached.run_speed);
         let prev_move = pve_last_move_target;
         let dist_to_prev = prev_move
             .map(|prev| distance_2d(bx, by, f64::from(prev.0), f64::from(prev.1)))
@@ -2380,7 +2413,7 @@ fn tick_single_bot_pve(
                         f64::from(waypoint.0),
                         f64::from(waypoint.1),
                     ) >= PVE_MOVE_RETARGET_MIN_DIST
-                    || (waypoint.2 - prev.2).abs() >= 32
+                    || (i64::from(waypoint.2) - i64::from(prev.2)).abs() >= 32
             }
         };
         let active_target = if should_emit_move {

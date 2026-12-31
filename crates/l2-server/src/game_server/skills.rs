@@ -4411,7 +4411,7 @@ fn apply_skill_damage(
             super::combat::notify_social_aggro(state, tid, player_id, now_ms, outbound);
         } else if cast.is_enemy_target {
             if super::bots::is_bot_id(state, tid) {
-                super::bots::notify_bot_attacked(state, tid, player_id);
+                super::bots::notify_bot_attacked(state, tid, player_id, outbound);
             } else if npc_attackable {
                 enter_npc_combat(state, tid, player_id, now_ms, outbound);
                 super::combat::notify_social_aggro(state, tid, player_id, now_ms, outbound);
@@ -4528,7 +4528,7 @@ fn apply_skill_drain(
         );
     } else if cast.is_enemy_target {
         if super::bots::is_bot_id(state, cast.target_id) {
-            super::bots::notify_bot_attacked(state, cast.target_id, player_id);
+            super::bots::notify_bot_attacked(state, cast.target_id, player_id, outbound);
         } else if npc_attackable {
             enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
         }
@@ -7232,7 +7232,7 @@ fn apply_combat_point_damage(
             super::pvp::mark_attack_on_playable(
                 world_data, store, state, conn_id, player_id, tid, now_ms, outbound,
             );
-            super::bots::notify_bot_attacked(state, tid, player_id);
+            super::bots::notify_bot_attacked(state, tid, player_id, outbound);
         } else if state
             .npc_world
             .npcs

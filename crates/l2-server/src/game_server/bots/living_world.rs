@@ -4059,6 +4059,7 @@ impl LivingWorld {
                 || is_seated_bot(bot)
                 || bot.activity == "party_companion"
                 || pve_active_ref.is_pve_active(bot.id)
+                || pve_active_ref.is_retaliating(bot.id)
             {
                 continue;
             }
@@ -15473,6 +15474,14 @@ mod tests {
             }
         };
 
+        struct RemoveDirOnDrop(std::path::PathBuf);
+
+        impl Drop for RemoveDirOnDrop {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
         let mut check_100_ok = true;
         let mut check_200_ok = true;
         let mut check_cap_ok = true;
@@ -15489,6 +15498,7 @@ mod tests {
                 std::process::id()
             ));
             std::fs::create_dir_all(&dir).unwrap();
+            let _dir_guard = RemoveDirOnDrop(dir.clone());
             let (mut st, _) = WorldStore::open(&dir.join("world.sqlite")).unwrap();
             st.set_world_data(Arc::clone(&world));
             let store = Arc::new(Mutex::new(st));
@@ -15526,6 +15536,18 @@ mod tests {
             }
 
             if max_bots == 100 || max_bots == 200 {
+                for race in 0..=4 {
+                    let rn = race_name(race);
+                    let tot = living
+                        .bots
+                        .iter()
+                        .filter(|b| b.race == race && b.level < 20 && b.activity != "merchant")
+                        .count();
+                    assert!(
+                        tot > 0,
+                        "maxBots={max_bots} (after_starters): expected >0 Lv<20 hunters for {rn}"
+                    );
+                }
                 let mut hunters_mismatch = 0usize;
                 for b in &living.bots {
                     if b.level < 20 && b.activity != "merchant" {
@@ -15607,7 +15629,7 @@ mod tests {
                         "    {label:14} spawn=({:7},{:7},{:5}): <=2000:{c2000:2} <=3200:{c3200:2} <=7600:{c7600:2} | {town_name} plaza<=3200:{plaza_c3200:2}",
                         sp.loc_x, sp.loc_y, sp.loc_z
                     );
-                    if max_bots == 200 && c3200 == 0 {
+                    if max_bots == 200 && (c2000 == 0 || c3200 == 0) {
                         check_aoi_ok = false;
                     }
                 }
@@ -15620,6 +15642,18 @@ mod tests {
                     now += 6_000;
                 }
                 print_snapshot("after_wave1_and_resolves", max_bots, &living);
+                for race in 0..=4 {
+                    let rn = race_name(race);
+                    let tot = living
+                        .bots
+                        .iter()
+                        .filter(|b| b.race == race && b.level < 20 && b.activity != "merchant")
+                        .count();
+                    assert!(
+                        tot > 0,
+                        "maxBots={max_bots} (after_wave1): expected >0 Lv<20 hunters for {rn}"
+                    );
+                }
                 let wave_hunters_mismatch = living
                     .bots
                     .iter()
@@ -15685,6 +15719,10 @@ mod tests {
                         "  Dark Elf hot promotion check (after_wave1): <=2000:{hot_de_in_2000} <=3200:{hot_de_in_3200}"
                     );
                     assert!(
+                        hot_de_in_2000 >= 1,
+                        "fresh Lv1 Dark Elf player must promote >=1 Dark Elf bot to hot within 2000u (DEFAULT_AOI_RADIUS)"
+                    );
+                    assert!(
                         hot_de_in_3200 >= 1,
                         "fresh Lv1 Dark Elf player must promote >=1 Dark Elf bot to hot within 3200u"
                     );
@@ -15699,8 +15737,6 @@ mod tests {
                     check_de_merchants_ok = false;
                 }
             }
-
-            let _ = std::fs::remove_dir_all(&dir);
         }
 
         // Deterministic parity check: non-dwarf <Lv20 merchants (seq % 12 == 0)
@@ -15723,7 +15759,7 @@ mod tests {
         assert!(check_cap_ok, "initialize() exceeded max_bots cap");
         assert!(check_100_ok, "maxBots=100 has Lv<20 hunters outside their race starting village");
         assert!(check_200_ok, "maxBots=200 has Lv<20 hunters outside their race starting village");
-        assert!(check_aoi_ok, "maxBots=200 fresh Lv1 player spawn has 0 bots within 3200u AoI");
+        assert!(check_aoi_ok, "maxBots=200 fresh Lv1 player spawn has 0 bots within 2000u/3200u AoI");
         assert!(check_de_merchants_ok, "no Dark Elf Lv<20 merchant stayed in Dark Elven Village");
     }
 }

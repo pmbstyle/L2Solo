@@ -5154,7 +5154,7 @@ fn tick_player_combat(
                     }
                 } else if target_is_bot_hit {
                     // A missed/0-dmg swing still pulls the bot into retaliation.
-                    super::bots::notify_bot_attacked(state, hit.target_id, player_id);
+                    super::bots::notify_bot_attacked(state, hit.target_id, player_id, outbound);
                 } else if state
                     .npc_world
                     .npcs

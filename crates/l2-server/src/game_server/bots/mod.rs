@@ -1384,8 +1384,13 @@ mod imp {
     }
 
     #[inline]
-    pub(in crate::game_server) fn notify_bot_attacked(state: &mut WorldState, bot_id: u32, attacker_player_id: u32) {
-        bot_visibility::notify_bot_attacked(state, bot_id, attacker_player_id);
+    pub(in crate::game_server) fn notify_bot_attacked(
+        state: &mut WorldState,
+        bot_id: u32,
+        attacker_player_id: u32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        bot_visibility::notify_bot_attacked(state, bot_id, attacker_player_id, outbound);
     }
 
     #[inline]
@@ -1968,6 +1973,7 @@ mod imp {
         _state: &mut WorldState,
         _bot_id: u32,
         _attacker_player_id: u32,
+        _outbound: &mut Vec<OutboundCmd>,
     ) {
     }
 
