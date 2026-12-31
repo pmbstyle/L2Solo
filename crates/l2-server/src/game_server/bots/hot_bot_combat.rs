@@ -316,7 +316,9 @@ fn is_bot_only_party_member_active(
     member_id: i64,
     allow_dead: bool,
 ) -> bool {
-    if state.char_to_conn.contains_key(&member_id) {
+    if state.char_to_conn.contains_key(&member_id)
+        || state.sim.parties.group_for_char(member_id).is_some()
+    {
         return false;
     }
     if state.sim.living.party_id_for_bot(member_id) != Some(party_id) {
@@ -329,6 +331,7 @@ fn is_bot_only_party_member_active(
         return false;
     };
     if bot.party_id.as_deref() != Some(party_id)
+        || bot.activity == "party_companion"
         || super::living_world::is_non_hunting_town_activity(&bot.activity)
         || bot.afk_shop.is_some()
         || bot.merchant_title.is_some()
@@ -731,8 +734,8 @@ fn step_bot_party_follow(
             let Some(wp) = state.sim.living.bots[idx].route.first().copied() else {
                 return;
             };
-            let wdx = f64::from(wp.0 - cur.0);
-            let wdy = f64::from(wp.1 - cur.1);
+            let wdx = f64::from(wp.0) - f64::from(cur.0);
+            let wdy = f64::from(wp.1) - f64::from(cur.1);
             let wdist = wdx.hypot(wdy).max(1.0);
             let wstep = eff_max_step.min(wdist);
             let wnx = cur.0.saturating_add((wdx / wdist * wstep).round() as i32);
@@ -7625,5 +7628,534 @@ mod tests {
             sync_bodies.iter().all(|b| b.first().copied() != Some(0x2d)),
             "next 1 Hz sync_visible_bots must NOT emit duplicate SocialAction (0x2d) after revive"
         );
+    }
+
+    #[test]
+    fn invited_companion_detaches_and_stale_companion_or_registry_excluded() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let (bx, by, bz) = (120_000, 120_000, -3_000);
+        assert!(
+            !runtime
+                .world_data
+                .zones
+                .is_in_peace_zone(f64::from(bx), f64::from(by), Some(bz)),
+            "precondition: test coordinates outside peace zone"
+        );
+        let spectator_conn = 106u64;
+        let _ = insert_hot_spectator(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            spectator_conn,
+            bx,
+            by,
+            bz,
+        );
+
+        // (a) Inviting bot A from bot-only party [A, B] detaches A immediately from SimParty,
+        // clears A.party_id and party_follow, and dissolves the under-2 party [B].
+        let invite_party = "native_party_invite_detach";
+        let (a_inv, a_inv_idx) = spawn_hot_party_bot(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            19_101,
+            5,
+            40,
+            (bx, by, bz),
+            Some(invite_party),
+            "hunting",
+            spectator_conn,
+        );
+        let (b_inv, b_inv_idx) = spawn_hot_party_bot(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            19_102,
+            2,
+            40,
+            (bx + 80, by, bz),
+            Some(invite_party),
+            "hunting",
+            spectator_conn,
+        );
+        seed_bot_only_party(
+            &mut state,
+            invite_party,
+            vec![a_inv, b_inv],
+            (bx, by, bz),
+        );
+        state
+            .sim
+            .living
+            .bot_visibility
+            .set_party_follow_active(a_inv, true);
+        super::super::activate_party_companion(&mut state.sim.living, a_inv, 50_000);
+
+        assert_eq!(state.sim.living.bots[a_inv_idx].activity, "party_companion");
+        assert_eq!(state.sim.living.bots[a_inv_idx].party_id, None);
+        assert_eq!(state.sim.living.party_id_for_bot(a_inv), None);
+        assert_eq!(state.sim.living.bots[b_inv_idx].party_id, None);
+        assert_eq!(state.sim.living.party_id_for_bot(b_inv), None);
+        assert!(state.sim.living.parties.is_empty());
+        assert!(!state.sim.living.bot_visibility.is_party_follow_active(a_inv));
+        assert!(!is_bot_only_party_member_active(
+            &state,
+            invite_party,
+            a_inv,
+            true
+        ));
+
+        // (b) Even with stale party_id + SimParty membership, both activity=="party_companion"
+        // and PartyRegistry membership are excluded from follow, assist, heal/buff/resurrect,
+        // and XP/SP/adena splits, while remaining bot-only members [B, C] still coordinate.
+        let party_id = "native_party_stale_excl";
+        let (a_comp, a_comp_idx) = spawn_hot_party_bot(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            19_111,
+            5, // Paladin tank (becomes nominal leader)
+            40,
+            (bx, by, bz),
+            Some(party_id),
+            "hunting",
+            spectator_conn,
+        );
+        let (d_reg, d_reg_idx) = spawn_hot_party_bot(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            19_112,
+            2, // Gladiator DD enrolled in PartyRegistry without char_to_conn
+            40,
+            (bx + 40, by, bz),
+            Some(party_id),
+            "hunting",
+            spectator_conn,
+        );
+        let (b_bishop, b_idx) = spawn_hot_party_bot(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            19_113,
+            16, // Bishop
+            40,
+            (bx + 80, by, bz),
+            Some(party_id),
+            "hunting",
+            spectator_conn,
+        );
+        let (c_dd, c_idx) = spawn_hot_party_bot(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            19_114,
+            2, // Gladiator DD
+            40,
+            (bx + 120, by, bz),
+            Some(party_id),
+            "hunting",
+            spectator_conn,
+        );
+        seed_bot_only_party(
+            &mut state,
+            party_id,
+            vec![a_comp, d_reg, b_bishop, c_dd],
+            (bx, by, bz),
+        );
+        assert_eq!(state.sim.living.party_leader(party_id), Some(a_comp));
+        // Simulate stale state where nominal leader A became party_companion and D joined PartyRegistry
+        // without being detached from SimParty / bot.party_id.
+        state.sim.living.bots[a_comp_idx].activity = "party_companion".to_string();
+        state.sim.parties.insert_test_party(
+            999_001,
+            0,
+            &[(999_001, "HeadlessHuman"), (d_reg, "HeadlessRegBot")],
+        );
+
+        for allow_dead in [false, true] {
+            assert!(!is_bot_only_party_member_active(
+                &state, party_id, a_comp, allow_dead
+            ));
+            assert!(!is_bot_only_party_member_active(
+                &state, party_id, d_reg, allow_dead
+            ));
+            assert!(is_bot_only_party_member_active(
+                &state, party_id, b_bishop, allow_dead
+            ));
+            assert!(is_bot_only_party_member_active(
+                &state, party_id, c_dd, allow_dead
+            ));
+        }
+        assert!(resolve_bot_only_party(&state, a_comp).is_none());
+        assert!(resolve_bot_only_party(&state, d_reg).is_none());
+        assert!(resolve_bot_only_party(&state, b_bishop).is_some());
+        assert!(resolve_bot_only_party(&state, c_dd).is_some());
+
+        // Follow anchor skips stale nominal leader A and PartyRegistry member D, promoting B.
+        assert!(bot_only_party_anchor(&state, a_comp).is_none());
+        assert!(bot_only_party_anchor(&state, d_reg).is_none());
+        let c_anchor = bot_only_party_anchor(&state, c_dd).expect("C anchor");
+        assert_eq!(c_anchor.leader_id, b_bishop);
+        assert!(c_anchor.is_follower);
+        let b_anchor = bot_only_party_anchor(&state, b_bishop).expect("B anchor");
+        assert_eq!(b_anchor.leader_id, b_bishop);
+        assert!(!b_anchor.is_follower);
+
+        // Assist & combat-engagement checks ignore stale A/D and honor active B.
+        let (mob_stale, mob_stale2, mob_party) = (1_009_201u32, 1_009_202u32, 1_009_203u32);
+        spawn_test_monster(
+            &runtime.world_data,
+            &mut state,
+            mob_stale,
+            40,
+            20_000.0,
+            2.0,
+            50,
+            (bx + 150, by, bz),
+        );
+        spawn_test_monster(
+            &runtime.world_data,
+            &mut state,
+            mob_stale2,
+            40,
+            20_000.0,
+            2.0,
+            50,
+            (bx + 160, by, bz),
+        );
+        spawn_test_monster(
+            &runtime.world_data,
+            &mut state,
+            mob_party,
+            40,
+            20_000.0,
+            2.0,
+            50,
+            (bx + 170, by, bz),
+        );
+        if let Some(n) = state.npc_world.npcs.get_mut(&mob_stale) {
+            n.combat = Some(crate::game_server::npc_world::NpcCombatState {
+                target_id: a_comp as u32,
+                combat_start_at_ms: 0,
+                combat_active_at_ms: 0,
+                swing_end_ms: 0,
+                pending_hit: None,
+                unreachable_since_ms: None,
+            });
+        }
+        if let Some(n) = state.npc_world.npcs.get_mut(&mob_stale2) {
+            n.combat = Some(crate::game_server::npc_world::NpcCombatState {
+                target_id: d_reg as u32,
+                combat_start_at_ms: 0,
+                combat_active_at_ms: 0,
+                swing_end_ms: 0,
+                pending_hit: None,
+                unreachable_since_ms: None,
+            });
+        }
+        if let Some(n) = state.npc_world.npcs.get_mut(&mob_party) {
+            n.combat = Some(crate::game_server::npc_world::NpcCombatState {
+                target_id: b_bishop as u32,
+                combat_start_at_ms: 0,
+                combat_active_at_ms: 0,
+                swing_end_ms: 0,
+                pending_hit: None,
+                unreachable_since_ms: None,
+            });
+        }
+        state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .entry(a_comp)
+            .or_default()
+            .target_npc_id = Some(mob_stale);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .entry(d_reg)
+            .or_default()
+            .target_npc_id = Some(mob_stale2);
+        assert_eq!(
+            bot_only_party_engaged_target(
+                &runtime.world_data,
+                &state,
+                c_dd,
+                c_dd as u32,
+                f64::from(bx + 120),
+                f64::from(by),
+                f64::from(bz),
+                b_bishop,
+                Some((f64::from(bx + 80), f64::from(by))),
+                None,
+                50_000,
+            ),
+            None,
+            "assist must ignore targets held only by party_companion or PartyRegistry members"
+        );
+        assert!(!mob_engaged_by_bot_party(&state, mob_stale, c_dd));
+        assert!(!mob_engaged_by_bot_party(&state, mob_stale2, c_dd));
+        assert!(!mob_attacking_bot_party_mate(&state, mob_stale, c_dd));
+        assert!(!mob_attacking_bot_party_mate(&state, mob_stale2, c_dd));
+        assert!(mob_attacking_bot_party_mate(&state, mob_party, c_dd));
+
+        state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .entry(b_bishop)
+            .or_default()
+            .target_npc_id = Some(mob_party);
+        assert_eq!(
+            bot_only_party_engaged_target(
+                &runtime.world_data,
+                &state,
+                c_dd,
+                c_dd as u32,
+                f64::from(bx + 120),
+                f64::from(by),
+                f64::from(bz),
+                b_bishop,
+                Some((f64::from(bx + 80), f64::from(by))),
+                None,
+                50_000,
+            ),
+            Some(mob_party),
+            "positive control: C must still assist active bot-only mate B"
+        );
+        assert!(mob_engaged_by_bot_party(&state, mob_party, c_dd));
+
+        // XP/SP/adena splits exclude stale A/D and match clean [B, C] 2-member party math.
+        let corpse = (bx as f32, by as f32, bz as f32);
+        let stale_rewards = crate::game_server::party_rewards::compute_bot_party_kill_rewards(
+            &mut state,
+            b_bishop,
+            &[a_comp, d_reg, b_bishop, c_dd],
+            corpse,
+            40,
+            1_000.0,
+            100,
+            100,
+            BOT_PARTY_LOOT_MODE_BY_TURN,
+            0,
+        )
+        .expect("rewards for [B, C] ignoring stale A/D");
+        let clean_rewards = crate::game_server::party_rewards::compute_bot_party_kill_rewards(
+            &mut state,
+            b_bishop,
+            &[b_bishop, c_dd],
+            corpse,
+            40,
+            1_000.0,
+            100,
+            100,
+            BOT_PARTY_LOOT_MODE_BY_TURN,
+            0,
+        )
+        .expect("clean [B, C] positive control");
+        assert!(stale_rewards.is_party_split);
+        let share_ids: Vec<i64> = stale_rewards.shares.iter().map(|s| s.bot_id).collect();
+        assert_eq!(share_ids, vec![b_bishop, c_dd]);
+        assert_eq!(stale_rewards.shares, clean_rewards.shares);
+        assert!(crate::game_server::party_rewards::compute_bot_party_kill_rewards(
+            &mut state,
+            a_comp,
+            &[a_comp, d_reg, b_bishop, c_dd],
+            corpse,
+            40,
+            1_000.0,
+            100,
+            100,
+            BOT_PARTY_LOOT_MODE_BY_TURN,
+            0,
+        )
+        .is_none());
+        assert!(crate::game_server::party_rewards::compute_bot_party_kill_rewards(
+            &mut state,
+            d_reg,
+            &[a_comp, d_reg, b_bishop, c_dd],
+            corpse,
+            40,
+            1_000.0,
+            100,
+            100,
+            BOT_PARTY_LOOT_MODE_BY_TURN,
+            0,
+        )
+        .is_none());
+
+        // Resurrect: Bishop refuses to resurrect stale party_companion A or PartyRegistry D.
+        let epoch_now = 1_770_000_050_000u64;
+        let wall_now = 50_000u64;
+        for (target_id, target_idx) in [(a_comp, a_comp_idx), (d_reg, d_reg_idx)] {
+            let mut kill_out = Vec::new();
+            let max_hp = state.sim.living.bots[target_idx].max_hp;
+            let dealt = super::super::bot_visibility::apply_damage_to_bot(
+                &mut state,
+                1_009_999,
+                target_id as u32,
+                (max_hp as i32).saturating_add(50_000),
+                wall_now,
+                &mut kill_out,
+                None,
+                None,
+            );
+            assert!(dealt > 0 && state.sim.living.bots[target_idx].dead);
+            let pending = BotPendingSupport {
+                target_id,
+                is_heal: false,
+                is_resurrect: true,
+                is_party: false,
+                skill_id: 1016,
+                level: 1,
+                skill_type: "RESURRECT".to_string(),
+                power: 0.0,
+                mana_heal_percent: 0.0,
+                effect: None,
+                effect_type: String::new(),
+                stack_family: None,
+                stack_order: 0.0,
+                stat_keys: Vec::new(),
+                duration_ms: 0.0,
+                range: 400.0,
+                aura_radius: 0.0,
+                land_at_ms: epoch_now,
+            };
+            state
+                .sim
+                .living
+                .bot_visibility
+                .pve
+                .entry(b_bishop)
+                .or_default()
+                .pending_support = Some(pending.clone());
+            let mut out = Vec::new();
+            resolve_bot_pending_support(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                b_bishop,
+                pending,
+                epoch_now,
+                wall_now,
+                &mut out,
+            );
+            let bodies = decode_wire_bodies_for(&out, spectator_conn);
+            assert!(
+                bodies.iter().all(|b| b.first().copied() != Some(0x76)),
+                "must NOT emit MagicSkillLaunched (0x76) resurrecting excluded target {target_id}"
+            );
+            assert!(
+                bodies.iter().all(|b| b.first().copied() != Some(0x07)),
+                "must NOT emit Revive (0x07) resurrecting excluded target {target_id}"
+            );
+            assert!(state.sim.living.bots[target_idx].dead);
+            assert!(
+                state.sim.living.bot_visibility.pve[&b_bishop]
+                    .pending_support
+                    .is_none()
+            );
+        }
+
+        // Heal/buff scan: revive A and D at 10% HP while B/C are full; Bishop must ignore A/D
+        // and still heal active C once C drops to 30% HP.
+        for mid in [mob_stale, mob_stale2, mob_party] {
+            state.npc_world.npcs.remove(&mid);
+            state.hot_world.remove_entity(mid);
+            state.aoi_grid.remove(mid);
+        }
+        let set_bot_hp_ratio = |state: &mut WorldState, id: i64, idx: usize, ratio: f64| {
+            let max_hp = state.sim.living.bots[idx].max_hp.max(1.0);
+            let hp = (max_hp * ratio).max(1.0);
+            state.sim.living.bots[idx].dead = false;
+            state.sim.living.bots[idx].hp = hp;
+            let snap = state.hot_world.get_entity(id as u32).expect("bot entity");
+            let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: id as u32,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_BOT,
+                hp: hp as f32,
+                max_hp: snap.max_hp,
+                mp: snap.max_mp,
+                max_mp: snap.max_mp,
+                cp: snap.cp,
+                max_cp: snap.max_cp,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x: snap.x,
+                y: snap.y,
+                z: snap.z,
+                move_speed: snap.move_speed,
+                aggro_radius: snap.aggro_radius,
+                aggro_eligible_at_ms: 0,
+                lod_tier: snap.lod_tier,
+            });
+        };
+        set_bot_hp_ratio(&mut state, a_comp, a_comp_idx, 0.10);
+        set_bot_hp_ratio(&mut state, d_reg, d_reg_idx, 0.10);
+        set_bot_hp_ratio(&mut state, b_bishop, b_idx, 1.0);
+        set_bot_hp_ratio(&mut state, c_dd, c_idx, 1.0);
+        if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&b_bishop) {
+            pve.target_npc_id = None;
+            pve.pending_skill = None;
+            pve.pending_support = None;
+            pve.last_support_scan_ms = 0;
+            pve.next_action_ms = 0;
+        }
+        let mut out = Vec::new();
+        tick_bot_pve_combat(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            epoch_now + 100,
+            wall_now + 100,
+            &mut out,
+        );
+        if let Some(ps) = state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .get(&b_bishop)
+            .and_then(|p| p.pending_support.as_ref())
+        {
+            assert_ne!(ps.target_id, a_comp, "must NOT heal/buff stale party_companion");
+            assert_ne!(ps.target_id, d_reg, "must NOT heal/buff PartyRegistry member");
+            assert!(!ps.is_heal, "no eligible member is injured yet");
+        }
+
+        // Positive control: active mate C at 30% HP receives a heal even though A/D are at 10%.
+        set_bot_hp_ratio(&mut state, c_dd, c_idx, 0.30);
+        if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&b_bishop) {
+            pve.pending_support = None;
+            pve.last_support_scan_ms = 0;
+            pve.next_action_ms = 0;
+        }
+        out.clear();
+        tick_bot_pve_combat(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            epoch_now + 200,
+            wall_now + 200,
+            &mut out,
+        );
+        let heal = state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .get(&b_bishop)
+            .and_then(|p| p.pending_support.as_ref())
+            .expect("Bishop must start healing injured active bot-only mate C");
+        assert_eq!(heal.target_id, c_dd);
+        assert!(heal.is_heal);
     }
 }

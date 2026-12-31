@@ -206,11 +206,12 @@ pub(super) struct BotPartyKillRewards {
 ///
 /// `base_exp` and `base_sp` must already be Strong-Type scaled (matching
 /// `npc_strong_type_rewards_and_max_hp`) and un-rate-scaled; `base_adena` is the
-/// un-rate-scaled mob adena pool. Excludes human sessions, dead (`bot.dead` or
-/// missing `FLAG_ALIVE`), out-of-range (`KILL_REWARD_3D_RANGE_SQ`),
-/// missing-from-hot-world, shop/merchant (`afk_shop` / `merchant_title`), and
-/// non-hunting town-errand (`is_non_hunting_town_activity`) candidates. Returns
-/// `None` when the killer is missing or ineligible.
+/// un-rate-scaled mob adena pool. Excludes human sessions, `PartyRegistry`
+/// members, `party_companion` bots, dead (`bot.dead` or missing `FLAG_ALIVE`),
+/// out-of-range (`KILL_REWARD_3D_RANGE_SQ`), missing-from-hot-world,
+/// shop/merchant (`afk_shop` / `merchant_title`), and non-hunting town-errand
+/// (`is_non_hunting_town_activity`) candidates. Returns `None` when the killer
+/// is missing or ineligible.
 #[cfg(feature = "bots")]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn compute_bot_party_kill_rewards(
@@ -232,7 +233,9 @@ pub(super) fn compute_bot_party_kill_rewards(
         if entries.iter().any(|&(_, existing, _, _)| existing == bot_id) {
             continue;
         }
-        if state.char_to_conn.contains_key(&bot_id) {
+        if state.char_to_conn.contains_key(&bot_id)
+            || state.sim.parties.group_for_char(bot_id).is_some()
+        {
             continue;
         }
         let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
@@ -241,7 +244,8 @@ pub(super) fn compute_bot_party_kill_rewards(
         let Some(bot) = state.sim.living.bots.get(idx) else {
             continue;
         };
-        if super::bots::living_world::is_non_hunting_town_activity(&bot.activity)
+        if bot.activity == "party_companion"
+            || super::bots::living_world::is_non_hunting_town_activity(&bot.activity)
             || bot.afk_shop.is_some()
             || bot.merchant_title.is_some()
         {
@@ -2091,8 +2095,14 @@ mod tests {
         let mut f = fixture(&[1], &[0], crate::config::C4_MAX_LEVEL);
         let (killer, ok_mate, dead_mate, far_mate, town_mate) =
             (901_001_i64, 901_002_i64, 901_003_i64, 901_004_i64, 901_005_i64);
-        let (bot_dead_flag, shop_mate, merch_mate, human_conn_mate) =
-            (901_006_i64, 901_007_i64, 901_008_i64, 901_009_i64);
+        let (bot_dead_flag, shop_mate, merch_mate, human_conn_mate, companion_mate, registry_mate) = (
+            901_006_i64,
+            901_007_i64,
+            901_008_i64,
+            901_009_i64,
+            901_010_i64,
+            901_011_i64,
+        );
         add_test_bot_entity(&mut f, killer, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
         add_test_bot_entity(&mut f, ok_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z + 1499);
         add_test_bot_entity(&mut f, dead_mate, 1, "hunting", false, MOB_X, MOB_Y, MOB_Z);
@@ -2102,6 +2112,17 @@ mod tests {
         add_test_bot_entity(&mut f, shop_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
         add_test_bot_entity(&mut f, merch_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
         add_test_bot_entity(&mut f, human_conn_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(
+            &mut f,
+            companion_mate,
+            1,
+            "party_companion",
+            true,
+            MOB_X,
+            MOB_Y,
+            MOB_Z,
+        );
+        add_test_bot_entity(&mut f, registry_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
         {
             let dead_idx = f.state.sim.living.by_id[&bot_dead_flag];
             f.state.sim.living.bots[dead_idx].dead = true;
@@ -2119,6 +2140,11 @@ mod tests {
             let merch_idx = f.state.sim.living.by_id[&merch_mate];
             f.state.sim.living.bots[merch_idx].merchant_title = Some("Selling".to_string());
             f.state.char_to_conn.insert(human_conn_mate, 999);
+            f.state.sim.parties.insert_test_party(
+                901_999,
+                0,
+                &[(901_999, "HeadlessLeader"), (registry_mate, "HeadlessRegBot")],
+            );
         }
         let r = compute_bot_party_kill_rewards(
             &mut f.state,
@@ -2133,6 +2159,8 @@ mod tests {
                 shop_mate,
                 merch_mate,
                 human_conn_mate,
+                companion_mate,
+                registry_mate,
                 ok_mate,
             ],
             (MOB_X as f32, MOB_Y as f32, MOB_Z as f32),
@@ -2149,7 +2177,7 @@ mod tests {
         assert_eq!(
             ids,
             vec![killer, ok_mate],
-            "dead/bot.dead/far/town/afk_shop/merchant/human_conn/duplicate excluded"
+            "dead/bot.dead/far/town/afk_shop/merchant/human_conn/companion/registry/duplicate excluded"
         );
         for s in &r.shares {
             assert_eq!(s.exp, 18);
@@ -2157,6 +2185,32 @@ mod tests {
             assert_eq!(s.adena, 6);
         }
         assert_eq!(r.loot_recipient, Some(killer));
+        assert!(compute_bot_party_kill_rewards(
+            &mut f.state,
+            companion_mate,
+            &[companion_mate, killer, ok_mate],
+            (MOB_X as f32, MOB_Y as f32, MOB_Z as f32),
+            MOB_LEVEL,
+            MOB_BASE_EXP,
+            MOB_BASE_SP,
+            12,
+            0,
+            0,
+        )
+        .is_none());
+        assert!(compute_bot_party_kill_rewards(
+            &mut f.state,
+            registry_mate,
+            &[registry_mate, killer, ok_mate],
+            (MOB_X as f32, MOB_Y as f32, MOB_Z as f32),
+            MOB_LEVEL,
+            MOB_BASE_EXP,
+            MOB_BASE_SP,
+            12,
+            0,
+            0,
+        )
+        .is_none());
     }
 
     #[cfg(feature = "bots")]

@@ -496,7 +496,7 @@ impl PartyRegistry {
 impl PartyRegistry {
     /// Test-only: registers a party with a leader and `(char_id, name)` members.
     /// The leader is added first; all members must be distinct positive ids.
-    pub(super) fn insert_test_party(
+    pub(in crate::game_server) fn insert_test_party(
         &mut self,
         leader_char_id: i64,
         distribution: i32,

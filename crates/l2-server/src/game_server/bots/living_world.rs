@@ -2876,13 +2876,15 @@ impl LivingWorld {
             .get(party_id)
             .is_none_or(|m| m.spot_id.is_empty());
         if existing_spot_empty {
-            let meta = derive_party_meta(
+            let prev_loot_cursor = self.party_meta.get(party_id).map_or(0, |m| m.loot_cursor);
+            let mut meta = derive_party_meta(
                 &self.bots,
                 &self.by_id,
                 &self.spots,
                 &self.parties[party_idx].members,
                 leader_id,
             );
+            meta.loot_cursor = prev_loot_cursor;
             self.party_meta.insert(party_id.to_string(), meta);
         } else if let Some(meta) = self.party_meta.get_mut(party_id) {
             meta.leader_id = leader_id;
@@ -7962,7 +7964,7 @@ impl LivingWorld {
         }
     }
 
-    fn detach_bot_from_party(&mut self, bot_idx: usize) {
+    pub(super) fn detach_bot_from_party(&mut self, bot_idx: usize) {
         let Some(party_id) = self.bots[bot_idx].party_id.take() else {
             return;
         };
@@ -17246,6 +17248,33 @@ mod tests {
         assert_eq!(living.party_leader("p_stale"), Some(2));
         assert_eq!(living.bot_to_party.get(&2).map(String::as_str), Some("p_stale"));
         assert_eq!(living.bot_to_party.get(&3).map(String::as_str), Some("p_stale"));
+    }
+
+    #[test]
+    fn refresh_party_leader_preserves_loot_cursor_when_spot_id_empty() {
+        let mut living = LivingWorld::default();
+        let make = |id: i64, role: &str, level: i32| {
+            let mut b = cold_progress_bot(level, f64::from(level), 100.0, 10.0);
+            b.id = id;
+            b.role = role.to_string();
+            b.activity = "hunting".to_string();
+            b.spot_id.clear();
+            b.party_id = Some("p_empty_spot".to_string());
+            b
+        };
+        living.add_bot(make(1, "dd", 20));
+        living.add_bot(make(2, "tank", 40));
+        living.parties.push(SimParty {
+            id: "p_empty_spot".to_string(),
+            members: vec![1, 2],
+        });
+        living.rebuild_party_indexes();
+        assert_eq!(living.party_spot_id("p_empty_spot"), Some(""));
+        assert!(living.set_party_loot_cursor("p_empty_spot", 5));
+
+        assert_eq!(living.refresh_party_leader("p_empty_spot"), Some(2));
+        assert_eq!(living.party_leader("p_empty_spot"), Some(2));
+        assert_eq!(living.party_loot_cursor("p_empty_spot"), 5);
     }
 
     #[test]

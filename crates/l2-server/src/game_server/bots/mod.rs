@@ -849,7 +849,7 @@ mod imp {
 
     #[inline]
     pub(in crate::game_server) fn activate_party_companion(living: &mut BotsRuntime, bot_id: i64, epoch_now: i64) {
-        let was_errand = if let Some(&idx) = living.by_id.get(&bot_id) {
+        let (bot_idx, was_errand) = if let Some(&idx) = living.by_id.get(&bot_id) {
             let bot = &mut living.bots[idx];
             let errand = matches!(
                 l2_bot_party_core::hot_party_decision::hot_party_errand_action(true, &bot.activity),
@@ -866,10 +866,14 @@ mod imp {
             bot.target_y = bot.loc_y;
             bot.target_z = bot.loc_z;
             bot.route.clear();
-            errand
+            (Some(idx), errand)
         } else {
-            false
+            (None, false)
         };
+        if let Some(idx) = bot_idx {
+            living.detach_bot_from_party(idx);
+        }
+        living.bot_visibility.clear_party_follow_active(bot_id);
         if was_errand {
             living.bot_visibility.companion_pending_errand.insert(bot_id);
         }
