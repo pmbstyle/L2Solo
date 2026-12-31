@@ -211,6 +211,12 @@ impl BotPveState {
         self.last_move_target.take().is_some()
     }
 
+    pub(super) fn clear_route_and_move_target(&mut self) -> bool {
+        self.route.clear();
+        self.route_cursor = 0;
+        self.last_move_target.take().is_some()
+    }
+
     #[cfg(test)]
     pub(super) fn set_test_last_move_target(&mut self, target: Option<(i32, i32, i32)>) {
         self.last_move_target = target;
@@ -219,6 +225,17 @@ impl BotPveState {
     #[cfg(test)]
     pub(super) fn test_last_move_target(&self) -> Option<(i32, i32, i32)> {
         self.last_move_target
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_test_route(&mut self, route: Vec<(i32, i32, i32)>, cursor: usize) {
+        self.route = route;
+        self.route_cursor = cursor;
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_route_empty(&self) -> bool {
+        self.route.is_empty() && self.route_cursor == 0
     }
 
     fn clear_target(&mut self) {
@@ -1667,20 +1684,29 @@ fn tick_single_bot_pve(
         return;
     }
     if state.sim.living.bot_visibility.is_retaliating(bot_id) {
-        if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
-            let (bx, by, bz, bot_dead) = {
-                let bot = &state.sim.living.bots[idx];
-                (bot.loc_x, bot.loc_y, bot.loc_z, bot.dead)
-            };
-            let head = state.sim.living.bot_visibility.tracked_head(bot_id);
-            let alive = !bot_dead
-                && u32::try_from(bot_id)
-                    .ok()
-                    .and_then(|e| state.hot_world.get_entity(e))
-                    .is_none_or(|e| (e.flags & FLAG_ALIVE) != 0);
-            clear_bot_leg_and_stop(state, bot_id, bx, by, bz, head, epoch_now, alive, outbound);
-        } else {
-            state.sim.living.bot_visibility.take_tracked_target(bot_id);
+        let owns_move_leg = state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .get(&bot_id)
+            .is_some_and(|p| p.last_move_target.is_some());
+        if owns_move_leg {
+            if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
+                let (bx, by, bz, bot_dead) = {
+                    let bot = &state.sim.living.bots[idx];
+                    (bot.loc_x, bot.loc_y, bot.loc_z, bot.dead)
+                };
+                let head = state.sim.living.bot_visibility.tracked_head(bot_id);
+                let alive = !bot_dead
+                    && u32::try_from(bot_id)
+                        .ok()
+                        .and_then(|e| state.hot_world.get_entity(e))
+                        .is_none_or(|e| (e.flags & FLAG_ALIVE) != 0);
+                clear_bot_leg_and_stop(state, bot_id, bx, by, bz, head, epoch_now, alive, outbound);
+            } else {
+                state.sim.living.bot_visibility.take_tracked_target(bot_id);
+            }
         }
         state.sim.living.bot_visibility.pve.remove(&bot_id);
         return;
@@ -1710,23 +1736,32 @@ fn tick_single_bot_pve(
         )
     };
     if !is_eligible {
-        let head = state.sim.living.bot_visibility.tracked_head(bot_id);
-        let alive = !bot_dead
-            && u32::try_from(bot_id)
-                .ok()
-                .and_then(|e| state.hot_world.get_entity(e))
-                .is_none_or(|e| (e.flags & FLAG_ALIVE) != 0);
-        clear_bot_leg_and_stop(
-            state,
-            bot_id,
-            bot_loc.loc_x,
-            bot_loc.loc_y,
-            bot_loc.loc_z,
-            head,
-            epoch_now,
-            alive,
-            outbound,
-        );
+        let owns_move_leg = state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .get(&bot_id)
+            .is_some_and(|p| p.last_move_target.is_some());
+        if owns_move_leg {
+            let head = state.sim.living.bot_visibility.tracked_head(bot_id);
+            let alive = !bot_dead
+                && u32::try_from(bot_id)
+                    .ok()
+                    .and_then(|e| state.hot_world.get_entity(e))
+                    .is_none_or(|e| (e.flags & FLAG_ALIVE) != 0);
+            clear_bot_leg_and_stop(
+                state,
+                bot_id,
+                bot_loc.loc_x,
+                bot_loc.loc_y,
+                bot_loc.loc_z,
+                head,
+                epoch_now,
+                alive,
+                outbound,
+            );
+        }
         state.sim.living.bot_visibility.pve.remove(&bot_id);
         return;
     }
@@ -1788,16 +1823,25 @@ fn tick_single_bot_pve(
         f64::from(bot_snap.y),
         Some(bot_snap.z.round() as i32),
     ) {
-        emit_stop_move_if_moving(
-            state,
-            bot_id,
-            bot_loc.loc_x,
-            bot_loc.loc_y,
-            bot_loc.loc_z,
-            0,
-            epoch_now,
-            outbound,
-        );
+        let owns_move_leg = state
+            .sim
+            .living
+            .bot_visibility
+            .pve
+            .get(&bot_id)
+            .is_some_and(|p| p.last_move_target.is_some());
+        if owns_move_leg {
+            emit_stop_move_if_moving(
+                state,
+                bot_id,
+                bot_loc.loc_x,
+                bot_loc.loc_y,
+                bot_loc.loc_z,
+                0,
+                epoch_now,
+                outbound,
+            );
+        }
         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
             pve.clear_target_and_rest();
         }
@@ -2125,16 +2169,18 @@ fn tick_single_bot_pve(
                 }
             };
             let Some(picked) = picked else {
-                emit_stop_move_if_moving(
-                    state,
-                    bot_id,
-                    bot_loc.loc_x,
-                    bot_loc.loc_y,
-                    bot_loc.loc_z,
-                    0,
-                    epoch_now,
-                    outbound,
-                );
+                if pve_last_move_target.is_some() {
+                    emit_stop_move_if_moving(
+                        state,
+                        bot_id,
+                        bot_loc.loc_x,
+                        bot_loc.loc_y,
+                        bot_loc.loc_z,
+                        0,
+                        epoch_now,
+                        outbound,
+                    );
+                }
                 if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
                     pve.clear_target();
                     pve.next_action_ms = epoch_now.saturating_add(PVE_RECHECK_MS);

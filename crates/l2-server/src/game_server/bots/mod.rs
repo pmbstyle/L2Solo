@@ -902,7 +902,8 @@ mod imp {
     ) -> Option<PartyFollowOutcome> {
         const COMPANION_PATH_THROTTLE_MS: i64 = 600;
         const COMPANION_PATH_MAX_NODES: u32 = 1_500;
-        let in_combat = living.bot_visibility.is_pve_active(char_id);
+        let in_combat = living.bot_visibility.is_pve_active(char_id)
+            || living.bot_visibility.is_retaliating(char_id);
         let resting = living
             .bot_visibility
             .pve

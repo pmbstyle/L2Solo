@@ -832,7 +832,7 @@ fn start_bot_leg_with_speed(bot: &mut BotState, now_ms: i64, hot_run_speed: Opti
     };
     bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
     bot.move_started_ms = now_ms;
-    bot.move_ends_ms = now_ms + run_ms as i64;
+    bot.move_ends_ms = now_ms.saturating_add(run_ms as i64);
     reset_move_progress(bot, now_ms);
 }
 
@@ -6269,6 +6269,7 @@ impl LivingWorld {
                             || bot.activity != "siege"
                             || bot.dead
                             || is_seated_bot(bot)
+                            || self.bot_visibility.is_retaliating(bot.id)
                         {
                             continue;
                         }
