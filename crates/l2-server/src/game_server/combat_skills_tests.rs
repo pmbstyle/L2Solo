@@ -5309,6 +5309,87 @@ fn teleport_pending_blocks_stale_packets_and_unblocks_safely() {
 }
 
 #[test]
+fn teleport_pending_scales_with_wall_clock_and_resets_on_restart() {
+    let mut w = build_world("teleport_pending_scale_restart", base_spec());
+    let rt = test_runtime(&w);
+
+    // Scaled wall clock (10x): 1,000 real ms requires >= 10,000 scaled ms.
+    w.state.wall_clock = l2_sim_clock::WallClock::with_scale(10.0);
+    let before_10x = w.state.wall_clock.now_ms();
+    let mut out = Vec::new();
+    assert!(teleport::teleport_to_with_deps(
+        &w.world_data,
+        &w.store,
+        &mut w.state,
+        1,
+        5000,
+        5000,
+        -100,
+        0,
+        false,
+        2000.0,
+        false,
+        &mut out,
+    ));
+    let after_10x = w.state.wall_clock.now_ms();
+    let armed_10x = w.state.sessions[&1].teleport_pending_until_ms;
+    assert!(
+        armed_10x >= before_10x.saturating_add(10_000)
+            && armed_10x <= after_10x.saturating_add(10_000),
+        "10x wall clock must arm 10,000 scaled ms (1,000 real ms): before={before_10x} after={after_10x} armed={armed_10x}"
+    );
+
+    // Fractional scale (1.0004x): ceil rounds 1,000.4 ms up to 1,001 ms instead of truncating.
+    w.state.wall_clock = l2_sim_clock::WallClock::with_scale(1.0004);
+    let before_frac = w.state.wall_clock.now_ms();
+    teleport::mark_teleport_pending(&mut w.state, 1, before_frac);
+    assert_eq!(
+        w.state.sessions[&1].teleport_pending_until_ms,
+        before_frac.saturating_add(1_001),
+        "fractional wall clock scale must round up via ceil()"
+    );
+
+    // on_restart clears teleport_pending_until_ms while preserving falling_until_ms.
+    let falling_before = w.state.wall_clock.now_ms() + 42_000;
+    let pending_before = w.state.wall_clock.now_ms() + 50_000;
+    {
+        let session = w.state.sessions.get_mut(&1).unwrap();
+        session.falling_until_ms = falling_before;
+        session.teleport_pending_until_ms = pending_before;
+    }
+    out.clear();
+    rt.on_restart(&mut w.state, 1, &mut out);
+    assert_eq!(w.state.sessions[&1].phase, ConnPhase::Lobby);
+    assert_eq!(
+        w.state.sessions[&1].teleport_pending_until_ms, 0,
+        "on_restart must clear teleport_pending_until_ms"
+    );
+    assert_eq!(
+        w.state.sessions[&1].falling_until_ms, falling_before,
+        "on_restart must preserve falling_until_ms"
+    );
+
+    // Reusing the same ConnSession in on_enter_world also clears teleport_pending_until_ms
+    // while preserving falling_until_ms.
+    {
+        let session = w.state.sessions.get_mut(&1).unwrap();
+        session.selected_char_id = Some(i64::from(w.player_id));
+        session.teleport_pending_until_ms = pending_before;
+    }
+    out.clear();
+    rt.on_enter_world(&mut w.state, 1, &mut out);
+    assert_eq!(w.state.sessions[&1].phase, ConnPhase::InWorld);
+    assert_eq!(
+        w.state.sessions[&1].teleport_pending_until_ms, 0,
+        "on_enter_world must clear teleport_pending_until_ms"
+    );
+    assert_eq!(
+        w.state.sessions[&1].falling_until_ms, falling_before,
+        "on_enter_world must preserve falling_until_ms"
+    );
+}
+
+#[test]
 fn boost_breath_and_doom_sets_grant_millisecond_breath_add() {
     let lv1 = resolve_rule(195, 1, "Boost Breath", 0.0, 0.0, false, 0.0);
     let lv2 = resolve_rule(195, 2, "Boost Breath", 0.0, 0.0, false, 0.0);

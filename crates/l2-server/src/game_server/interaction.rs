@@ -1926,6 +1926,7 @@ impl GameRuntime {
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.selected_char_id = None;
             session.target_id = None;
+            session.teleport_pending_until_ms = 0;
             session.phase = ConnPhase::Lobby;
         }
 

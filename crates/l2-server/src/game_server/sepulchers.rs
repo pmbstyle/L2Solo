@@ -2580,8 +2580,14 @@ mod tests {
         // Give member 4 pass -> enter succeeds and debits all 4 passes atomically -> Used Grave Pass.
         let pass_spec = item_spec(&rt.world_data, ITEM_ENTRANCE_PASS, 1);
         rt.store.lock().unwrap().exchange_items(c4, &[], &[pass_spec]).unwrap();
+        let before_enter_ms = state.wall_clock.now_ms();
         handle_bypass_sepulcher(&rt, &mut state, 1, &["sepulcher", "enter", "0"], &mut out);
         assert!(state.sim.sepulchers.wings[wing_idx].is_some());
+        assert!(
+            state.sessions[&1].teleport_pending_until_ms
+                >= before_enter_ms + super::super::teleport::TELEPORT_PENDING_TIMEOUT_MS,
+            "Sepulcher entry teleport must arm teleport_pending_until_ms"
+        );
         for &m in &members {
             assert_eq!(item_count(&rt.store, m, ITEM_ENTRANCE_PASS), 0);
             assert_eq!(item_count(&rt.store, m, ITEM_USED_PASS), 1);

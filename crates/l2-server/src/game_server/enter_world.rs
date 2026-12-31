@@ -424,6 +424,7 @@ impl GameRuntime {
             session.player_approach = None;
             session.skill_approach = None;
             session.pickup_approach = None;
+            session.teleport_pending_until_ms = 0;
             session.next_effect_expiry_ms = super::effects::next_expiry_ms(&restored_effects);
             session.effects = restored_effects;
             session.henna_symbols = henna_symbols.clone();

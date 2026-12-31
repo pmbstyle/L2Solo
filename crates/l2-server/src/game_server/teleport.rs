@@ -618,14 +618,23 @@ fn refuse_karma_teleport(
     true
 }
 
-/// Duration (ms) during which stale pre-teleport `ValidatePosition` (`0x48`) and
+/// Real-time duration (ms) during which stale pre-teleport `ValidatePosition` (`0x48`) and
 /// `StopMove` (`0x36`) packets are ignored until `Appeared` (`0x30`) clears the gate.
 pub(super) const TELEPORT_PENDING_TIMEOUT_MS: u64 = 1_000;
 
-/// Arms the post-teleport stale-packet suppression window for `conn_id`.
+/// Arms the post-teleport stale-packet suppression window for `conn_id`, scaling
+/// [`TELEPORT_PENDING_TIMEOUT_MS`] by `state.wall_clock.scale()` so accelerated worlds
+/// preserve the full real-time window.
 pub(super) fn mark_teleport_pending(state: &mut WorldState, conn_id: u64, now_ms: u64) {
+    let scale = l2_sim_clock::clamp_wall_time_scale(state.wall_clock.scale());
+    let scaled_f = (TELEPORT_PENDING_TIMEOUT_MS as f64) * scale;
+    let window_ms = if !scaled_f.is_finite() || scaled_f <= 0.0 {
+        TELEPORT_PENDING_TIMEOUT_MS
+    } else {
+        scaled_f.ceil() as u64
+    };
     if let Some(session) = state.sessions.get_mut(&conn_id) {
-        session.teleport_pending_until_ms = now_ms.saturating_add(TELEPORT_PENDING_TIMEOUT_MS);
+        session.teleport_pending_until_ms = now_ms.saturating_add(window_ms);
     }
 }
 
