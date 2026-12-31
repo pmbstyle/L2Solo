@@ -397,7 +397,7 @@ impl GameRuntime {
         conn_id: u64,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let (has_pending_appear, has_pending_ttl, awaiting_initial) = {
+        let has_pending_appear = {
             let Some(session) = state
                 .sessions
                 .get_mut(&conn_id)
@@ -412,7 +412,7 @@ impl GameRuntime {
                 return;
             }
             session.awaiting_initial_appear = false;
-            (pending_appear, pending_ttl, initial)
+            pending_appear
         };
         if has_pending_appear {
             let _ = super::teleport::complete_pending_teleport(
@@ -429,7 +429,6 @@ impl GameRuntime {
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.teleport_pending_until_ms = 0;
         }
-        let _ = (has_pending_ttl, awaiting_initial);
         let _ = refresh_actor_equipment_and_stats(
             &self.world_data,
             &self.store,
