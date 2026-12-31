@@ -73,6 +73,7 @@ const PVE_BLACKLIST_MS: u64 = 15_000;
 const PVE_BLACKLIST_CAP: usize = 8;
 const PVE_DEFAULT_STEP_DT_SEC: f64 = 0.05;
 const PVE_MAX_STEP_DT_SEC: f64 = 0.25;
+const PVE_MOVE_RETARGET_MIN_DIST: f64 = 32.0;
 const PVE_REST_HP_REGEN_FRAC_PER_S: f64 = 0.08;
 const PVE_REST_MP_REGEN_FRAC_PER_S: f64 = 0.08;
 const PVE_REST_BROADCAST_INTERVAL_MS: u64 = 1_000;
@@ -205,6 +206,20 @@ impl BotPveState {
         }
         self.blacklist
             .push((npc_id, now_ms.saturating_add(PVE_BLACKLIST_MS)));
+    }
+
+    pub(super) fn clear_last_move_target(&mut self) {
+        self.last_move_target = None;
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_test_last_move_target(&mut self, target: Option<(i32, i32, i32)>) {
+        self.last_move_target = target;
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_last_move_target(&self) -> Option<(i32, i32, i32)> {
+        self.last_move_target
     }
 
     fn clear_target(&mut self) {
@@ -1754,6 +1769,16 @@ fn tick_single_bot_pve(
         f64::from(bot_snap.y),
         Some(bot_snap.z.round() as i32),
     ) {
+        emit_stop_move_if_moving(
+            state,
+            bot_id,
+            bot_loc.loc_x,
+            bot_loc.loc_y,
+            bot_loc.loc_z,
+            0,
+            epoch_now,
+            outbound,
+        );
         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
             pve.clear_target_and_rest();
         }
@@ -2081,6 +2106,16 @@ fn tick_single_bot_pve(
                 }
             };
             let Some(picked) = picked else {
+                emit_stop_move_if_moving(
+                    state,
+                    bot_id,
+                    bot_loc.loc_x,
+                    bot_loc.loc_y,
+                    bot_loc.loc_z,
+                    0,
+                    epoch_now,
+                    outbound,
+                );
                 if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
                     pve.clear_target();
                     pve.next_action_ms = epoch_now.saturating_add(PVE_RECHECK_MS);
@@ -2326,35 +2361,72 @@ fn tick_single_bot_pve(
         } else {
             PVE_DEFAULT_STEP_DT_SEC
         };
-        let speed = f64::from(cached.run_speed.max(90));
-        let step = (speed * dt_sec).min(wp_dist);
-        let nx = if wp_dist > 0.0 {
-            (bx + (f64::from(waypoint.0) - bx) / wp_dist * step).round() as i32
+        let speed = f64::from(cached.run_speed.max(1));
+        let prev_move = pve_last_move_target;
+        let dist_to_prev = prev_move
+            .map(|prev| distance_2d(bx, by, f64::from(prev.0), f64::from(prev.1)))
+            .unwrap_or(f64::INFINITY);
+        let reached_prev = prev_move.is_some_and(|prev| {
+            prev != waypoint && dist_to_prev <= (speed * dt_sec).max(16.0)
+        });
+        let should_emit_move = match prev_move {
+            None => true,
+            Some(prev) => {
+                (!straight_clear && prev != waypoint)
+                    || reached_prev
+                    || distance_2d(
+                        f64::from(prev.0),
+                        f64::from(prev.1),
+                        f64::from(waypoint.0),
+                        f64::from(waypoint.1),
+                    ) >= PVE_MOVE_RETARGET_MIN_DIST
+                    || (waypoint.2 - prev.2).abs() >= 32
+            }
+        };
+        let active_target = if should_emit_move {
+            waypoint
+        } else {
+            prev_move.unwrap_or(waypoint)
+        };
+        let step_dist = distance_2d(bx, by, f64::from(active_target.0), f64::from(active_target.1));
+        let step = (speed * dt_sec).min(step_dist);
+        let nx = if step_dist > 0.0 {
+            (bx + (f64::from(active_target.0) - bx) / step_dist * step).round() as i32
         } else {
             bot_loc.loc_x
         };
-        let ny = if wp_dist > 0.0 {
-            (by + (f64::from(waypoint.1) - by) / wp_dist * step).round() as i32
+        let ny = if step_dist > 0.0 {
+            (by + (f64::from(active_target.1) - by) / step_dist * step).round() as i32
         } else {
             bot_loc.loc_y
         };
         let nz = state
             .geodata
             .floor_z(nx, ny, bot_loc.loc_z)
-            .unwrap_or(waypoint.2);
-        let prev_move = pve_last_move_target;
-        let head = compute_l2_heading(f64::from(waypoint.0) - bx, f64::from(waypoint.1) - by, 0);
+            .unwrap_or(active_target.2);
+        let rem_dist = distance_2d(
+            f64::from(nx),
+            f64::from(ny),
+            f64::from(active_target.0),
+            f64::from(active_target.1),
+        );
+        let run_ms = (rem_dist / speed * 1_000.0).ceil().clamp(1.0, i64::MAX as f64) as i64;
+        let head = compute_l2_heading(
+            f64::from(active_target.0) - bx,
+            f64::from(active_target.1) - by,
+            0,
+        );
 
         if let Some(bot) = state.sim.living.bots.get_mut(idx) {
             bot.loc_x = nx;
             bot.loc_y = ny;
             bot.loc_z = nz;
-            bot.target_x = waypoint.0;
-            bot.target_y = waypoint.1;
-            bot.target_z = waypoint.2;
+            bot.target_x = active_target.0;
+            bot.target_y = active_target.1;
+            bot.target_z = active_target.2;
             bot.move_from = (nx, ny, nz);
             bot.move_started_ms = epoch_now as i64;
-            bot.move_ends_ms = epoch_now as i64;
+            bot.move_ends_ms = (epoch_now as i64).saturating_add(run_ms);
         }
         // Returns false only if entity despawned concurrently; bot state remains authoritative.
         let _ = state
@@ -2365,25 +2437,39 @@ fn tick_single_bot_pve(
             .upsert(entity, f64::from(nx), f64::from(ny));
         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
             pve.last_move_step_ms = epoch_now;
-            pve.last_move_target = Some(waypoint);
+            pve.last_move_target = Some(active_target);
         }
-        if prev_move != Some(waypoint) {
+        if should_emit_move {
+            // While already moving on the client, use the post-step server position
+            // so retargeting never snaps backward by one step interval (`dt_sec * speed`).
+            let (orig_x, orig_y, orig_z) = if prev_move.is_some() && dist_to_prev > 1.0 {
+                (nx, ny, nz)
+            } else {
+                (f64_to_i32(bx), f64_to_i32(by), f64_to_i32(bz))
+            };
             let move_pkt = encode_move_to_location(
                 bot_id as i32,
-                waypoint.0,
-                waypoint.1,
-                waypoint.2,
-                f64_to_i32(bx),
-                f64_to_i32(by),
-                f64_to_i32(bz),
+                active_target.0,
+                active_target.1,
+                active_target.2,
+                orig_x,
+                orig_y,
+                orig_z,
             );
             broadcast_bot_packet_in_state(state, bot_id, &move_pkt, outbound);
+            state.sim.living.bot_visibility.set_tracked_pos_and_target(
+                bot_id,
+                (nx, ny, nz),
+                Some(active_target),
+                head,
+            );
+        } else {
+            state
+                .sim
+                .living
+                .bot_visibility
+                .set_tracked_pos_and_head(bot_id, (nx, ny, nz), head);
         }
-        state
-            .sim
-            .living
-            .bot_visibility
-            .set_tracked_pos_and_target(bot_id, (nx, ny, nz), Some(waypoint), head);
         return;
     }
 

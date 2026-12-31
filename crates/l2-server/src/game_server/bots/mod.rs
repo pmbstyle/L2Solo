@@ -123,15 +123,32 @@ pub(super) struct BotArenaInfo {
     pub tmpl: BotArenaTemplate,
 }
 
+#[cfg_attr(not(feature = "bots"), allow(dead_code))]
+pub(super) enum CompanionMoveEvent {
+    None,
+    Move {
+        from: (i32, i32, i32),
+        target: (i32, i32, i32),
+        pos: (i32, i32, i32),
+        head: i32,
+    },
+    Stop {
+        pos: (i32, i32, i32),
+        head: i32,
+    },
+}
+
 pub(super) struct PartyFollowOutcome {
     pub bot_name: String,
     pub prompt_errand: bool,
     pub moved_to: Option<(i32, i32, f32)>,
+    pub move_event: CompanionMoveEvent,
 }
 
 #[cfg(feature = "bots")]
 mod imp {
     use super::*;
+    use crate::game_server::compute_l2_heading;
 
     #[inline]
     pub(in crate::game_server) fn set_geodata_shared(
@@ -645,6 +662,16 @@ mod imp {
     }
 
     #[inline]
+    pub(in crate::game_server) fn sync_companion_move_event(
+        state: &mut WorldState,
+        bot_id: i64,
+        event: CompanionMoveEvent,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        bot_visibility::sync_companion_move_event(state, bot_id, event, outbound);
+    }
+
+    #[inline]
     pub(in crate::game_server) fn sync_visible_bots(
         world_data: &LoadedWorldData,
         store: &Arc<Mutex<WorldStore>>,
@@ -922,15 +949,30 @@ mod imp {
             l2_bot_party_core::hot_party_decision::HOT_PARTY_TETHER_RADIUS,
         );
         let mut moved_to = None;
+        let mut move_event = CompanionMoveEvent::None;
         match follow_decision {
-            l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldDead
-            | l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldWithinStopRadius => {
+            l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldDead => {
+                stop_companion_here(bot, epoch_now, true);
+                living.bot_visibility.companion_next_path_ms.remove(&char_id);
+                living.bot_visibility.take_tracked_target(char_id);
+                return Some(PartyFollowOutcome {
+                    bot_name: bot.name.clone(),
+                    prompt_errand: was_errand,
+                    moved_to: None,
+                    move_event: CompanionMoveEvent::None,
+                });
+            }
+            l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldWithinStopRadius => {
                 stop_companion_here(bot, epoch_now, true);
                 living.bot_visibility.companion_next_path_ms.remove(&char_id);
                 return Some(PartyFollowOutcome {
                     bot_name: bot.name.clone(),
                     prompt_errand: was_errand,
                     moved_to: None,
+                    move_event: CompanionMoveEvent::Stop {
+                        pos: (bot.loc_x, bot.loc_y, bot.loc_z),
+                        head: compute_l2_heading(dx, dy, 0),
+                    },
                 });
             }
             l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldForCombat => {
@@ -938,6 +980,7 @@ mod imp {
                     bot_name: bot.name.clone(),
                     prompt_errand: was_errand,
                     moved_to: None,
+                    move_event: CompanionMoveEvent::None,
                 });
             }
             l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::FollowLeader {
@@ -950,6 +993,7 @@ mod imp {
                 }
             }
         }
+        let eff_speed = cached_run_speed.unwrap_or(160.0);
         let eff_max_step = if let Some(run_speed) = cached_run_speed {
             run_speed * (dt_ms as f64 / 1_000.0)
         } else {
@@ -962,12 +1006,22 @@ mod imp {
                 bot_name: bot.name.clone(),
                 prompt_errand: was_errand,
                 moved_to: None,
+                move_event: CompanionMoveEvent::Stop {
+                    pos: (bot.loc_x, bot.loc_y, bot.loc_z),
+                    head: compute_l2_heading(dx, dy, 0),
+                },
             });
         }
         let leader_i32 = (lx.round() as i32, ly.round() as i32, lz.round() as i32);
         let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
         let step = eff_max_step.min(dist - 100.0);
         if step > 0.0 && dist > 0.0 {
+            let stop_dist = (dist - 100.0).max(0.0);
+            let stop_x = cur.0.saturating_add((dx / dist * stop_dist).round() as i32);
+            let stop_y = cur.1.saturating_add((dy / dist * stop_dist).round() as i32);
+            let stop_z = geodata
+                .floor_z(stop_x, stop_y, bot.loc_z)
+                .unwrap_or(leader_i32.2);
             let nx = bot.loc_x.saturating_add((dx / dist * step).round() as i32);
             let ny = bot.loc_y.saturating_add((dy / dist * step).round() as i32);
             let nz = geodata
@@ -976,16 +1030,27 @@ mod imp {
             if geodata.can_walk_straight(cur, (nx, ny, nz)) {
                 bot.route.clear();
                 living.bot_visibility.companion_next_path_ms.remove(&char_id);
+                let rem_dist = ((stop_x - nx) as f64).hypot((stop_y - ny) as f64);
+                let run_ms = (rem_dist / eff_speed.max(1.0) * 1_000.0)
+                    .ceil()
+                    .clamp(1.0, i64::MAX as f64) as i64;
+                let head = compute_l2_heading(f64::from(stop_x - cur.0), f64::from(stop_y - cur.1), 0);
                 bot.move_from = cur;
                 bot.loc_x = nx;
                 bot.loc_y = ny;
                 bot.loc_z = nz;
-                bot.target_x = leader_i32.0;
-                bot.target_y = leader_i32.1;
-                bot.target_z = leader_i32.2;
+                bot.target_x = stop_x;
+                bot.target_y = stop_y;
+                bot.target_z = stop_z;
                 bot.move_started_ms = epoch_now;
-                bot.move_ends_ms = epoch_now.saturating_add(dt_ms.max(100) as i64);
+                bot.move_ends_ms = epoch_now.saturating_add(run_ms);
                 moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
+                move_event = CompanionMoveEvent::Move {
+                    from: cur,
+                    target: (stop_x, stop_y, stop_z),
+                    pos: (nx, ny, nz),
+                    head,
+                };
             } else {
                 // Direct line blocked: fall back to throttled, node-capped geodata A* waypoints,
                 // clearing target to cur whenever no walkable step is available so
@@ -1025,6 +1090,11 @@ mod imp {
                         let wy = bot.loc_y.saturating_add((wdy / wdist * wstep).round() as i32);
                         let wz = geodata.floor_z(wx, wy, bot.loc_z).unwrap_or(wp.2);
                         if geodata.can_walk_straight(cur, (wx, wy, wz)) {
+                            let rem_dist = ((wp.0 - wx) as f64).hypot((wp.1 - wy) as f64);
+                            let run_ms = (rem_dist / eff_speed.max(1.0) * 1_000.0)
+                                .ceil()
+                                .clamp(1.0, i64::MAX as f64) as i64;
+                            let head = compute_l2_heading(wdx, wdy, 0);
                             bot.move_from = cur;
                             bot.loc_x = wx;
                             bot.loc_y = wy;
@@ -1033,8 +1103,14 @@ mod imp {
                             bot.target_y = wp.1;
                             bot.target_z = wp.2;
                             bot.move_started_ms = epoch_now;
-                            bot.move_ends_ms = epoch_now.saturating_add(dt_ms.max(100) as i64);
+                            bot.move_ends_ms = epoch_now.saturating_add(run_ms);
                             moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
+                            move_event = CompanionMoveEvent::Move {
+                                from: cur,
+                                target: wp,
+                                pos: (wx, wy, wz),
+                                head,
+                            };
                             stepped = true;
                         } else {
                             stop_companion_here(bot, epoch_now, true);
@@ -1052,15 +1128,24 @@ mod imp {
                     bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                     bot.move_started_ms = epoch_now;
                     bot.move_ends_ms = epoch_now;
+                    move_event = CompanionMoveEvent::Stop {
+                        pos: (bot.loc_x, bot.loc_y, bot.loc_z),
+                        head: compute_l2_heading(dx, dy, 0),
+                    };
                 }
             }
         } else {
             stop_companion_here(bot, epoch_now, true);
+            move_event = CompanionMoveEvent::Stop {
+                pos: (bot.loc_x, bot.loc_y, bot.loc_z),
+                head: compute_l2_heading(dx, dy, 0),
+            };
         }
         Some(PartyFollowOutcome {
             bot_name: bot.name.clone(),
             prompt_errand: was_errand,
             moved_to,
+            move_event,
         })
     }
 
@@ -1490,6 +1575,15 @@ mod imp {
         _store: &Arc<Mutex<WorldStore>>,
         _state: &mut WorldState,
         _now_ms: i64,
+    ) {
+    }
+
+    #[inline]
+    pub(in crate::game_server) fn sync_companion_move_event(
+        _state: &mut WorldState,
+        _bot_id: i64,
+        _event: CompanionMoveEvent,
+        _outbound: &mut Vec<OutboundCmd>,
     ) {
     }
 

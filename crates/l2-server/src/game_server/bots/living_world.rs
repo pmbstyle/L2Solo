@@ -812,14 +812,24 @@ fn hold_or_stop_bot(bot: &mut BotState, now_ms: i64) {
     }
 }
 
-fn start_bot_leg(bot: &mut BotState, now_ms: i64) {
-    let run_ms = trip_run_ms(
-        f64::from(bot.loc_x),
-        f64::from(bot.loc_y),
-        f64::from(bot.target_x),
-        f64::from(bot.target_y),
-    )
-    .max(1_000.0);
+fn start_bot_leg_with_speed(bot: &mut BotState, now_ms: i64, hot_run_speed: Option<f64>) {
+    let run_ms = if let Some(speed) = hot_run_speed.filter(|s| s.is_finite() && *s > 0.0) {
+        let dist = flat_dist(
+            f64::from(bot.loc_x),
+            f64::from(bot.loc_y),
+            f64::from(bot.target_x),
+            f64::from(bot.target_y),
+        );
+        (dist / speed * 1_000.0).ceil().max(1.0)
+    } else {
+        trip_run_ms(
+            f64::from(bot.loc_x),
+            f64::from(bot.loc_y),
+            f64::from(bot.target_x),
+            f64::from(bot.target_y),
+        )
+        .max(1_000.0)
+    };
     bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
     bot.move_started_ms = now_ms;
     bot.move_ends_ms = now_ms + run_ms as i64;
@@ -1140,6 +1150,7 @@ fn handle_non_progressing_segmented_bot(
     cur: (i32, i32, i32),
     goal: (i32, i32, i32),
     now_ms: i64,
+    hot_run_speed: Option<f64>,
     gw: Option<&l2_geodata_core::GeodataWorld>,
     avail: &HashSet<(i32, i32)>,
     loaded: &HashSet<(i32, i32)>,
@@ -1161,7 +1172,7 @@ fn handle_non_progressing_segmented_bot(
                 if next_gate != goal {
                     bot.route.push(goal);
                 }
-                start_bot_leg(bot, now_ms);
+                start_bot_leg_with_speed(bot, now_ms, hot_run_speed);
                 return;
             }
             SegmentCheck::NeedsRegion => {
@@ -1399,9 +1410,64 @@ pub(super) fn preset_multiplier(preset: &str) -> f64 {
     1.0
 }
 
+fn territory_spot_coord(bounds: &[crate::data_loader::NpcTerritoryBound]) -> Option<(i32, i32, i32)> {
+    let first = bounds.first()?;
+    let z = l2_world_data::spawn::resolve_territory_spawn_z(first.max_z, None);
+    let pick_if_valid = |x: i32, y: i32| {
+        if x == 0 && y == 0 {
+            None
+        } else {
+            Some((x, y, z))
+        }
+    };
+    if bounds.len() < 3 {
+        return pick_if_valid(first.loc_x, first.loc_y);
+    }
+    let mut sum_x: i64 = 0;
+    let mut sum_y: i64 = 0;
+    let mut min_x = first.loc_x;
+    let mut max_x = first.loc_x;
+    let mut min_y = first.loc_y;
+    let mut max_y = first.loc_y;
+    for b in bounds {
+        sum_x += i64::from(b.loc_x);
+        sum_y += i64::from(b.loc_y);
+        min_x = min_x.min(b.loc_x);
+        max_x = max_x.max(b.loc_x);
+        min_y = min_y.min(b.loc_y);
+        max_y = max_y.max(b.loc_y);
+    }
+    let count = bounds.len() as i64;
+    let cx = (sum_x / count) as i32;
+    let cy = (sum_y / count) as i32;
+    if crate::game_server::npc_world::point_in_polygon(f64::from(cx), f64::from(cy), bounds) {
+        if let Some(pt) = pick_if_valid(cx, cy) {
+            return Some(pt);
+        }
+    }
+    // Concave territory polygons can put the vertex centroid outside bounds;
+    // probe a deterministic interior grid before falling back to a vertex.
+    let span_x = i64::from(max_x) - i64::from(min_x);
+    let span_y = i64::from(max_y) - i64::from(min_y);
+    for gx in 1..=5i64 {
+        for gy in 1..=5i64 {
+            let px = (i64::from(min_x) + (span_x * gx) / 6) as i32;
+            let py = (i64::from(min_y) + (span_y * gy) / 6) as i32;
+            if crate::game_server::npc_world::point_in_polygon(f64::from(px), f64::from(py), bounds)
+            {
+                if let Some(pt) = pick_if_valid(px, py) {
+                    return Some(pt);
+                }
+            }
+        }
+    }
+    pick_if_valid(first.loc_x, first.loc_y)
+}
+
 fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
     let mut spots = Vec::new();
     for area in &world.npc_spawns {
+        let mut territory_coord_cache: Option<Option<(i32, i32, i32)>> = None;
         for spawn in &area.spawns {
             let Some(tmpl) = world.npc_templates.get(&spawn.self_id) else {
                 continue;
@@ -1415,8 +1481,15 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
             {
                 continue;
             }
-            let Some(coord) = spawn.coords.first() else {
-                continue;
+            let (loc_x, loc_y, loc_z) = if let Some(coord) = spawn.coords.first() {
+                (coord.loc_x, coord.loc_y, coord.loc_z)
+            } else {
+                let cached = *territory_coord_cache
+                    .get_or_insert_with(|| territory_spot_coord(&area.bounds));
+                let Some(pt) = cached else {
+                    continue;
+                };
+                pt
             };
             // Cold bots hunt the same Strong Type-adjusted NPC values as the
             // hot-player path: apply the C4 level^2 factor (`calc_acquired_exp`)
@@ -1425,9 +1498,9 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
             let max_hp_mul = tmpl.strong_type_max_hp_mul;
             spots.push(BotSpot {
                 key: format!("native_spot_{}_{}", spawn.self_id, spots.len()),
-                x: coord.loc_x,
-                y: coord.loc_y,
-                z: coord.loc_z,
+                x: loc_x,
+                y: loc_y,
+                z: loc_z,
                 npc_id: spawn.self_id,
                 npc_name: tmpl.name.clone(),
                 npc_level: f64::from(tmpl.level),
@@ -1447,19 +1520,59 @@ fn is_mainland_spot(spot: &BotSpot) -> bool {
     !is_starter_village(town)
 }
 
+fn home_town_for_region(region: &str) -> Option<&'static str> {
+    match region {
+        "human" => Some("Talking Island"),
+        "elf" => Some("Elven Village"),
+        "dark_elf" => Some("Dark Elven Village"),
+        "orc" => Some("Orc Village"),
+        "dwarf" => Some("Dwarven Village"),
+        _ => None,
+    }
+}
+
+fn spot_matches_home_region(spot: &BotSpot, home_region: &str) -> bool {
+    let Some(expected_town) = home_town_for_region(home_region) else {
+        return false;
+    };
+    let in_starter_circle = l2_bot_ops_core::leveling_routes::derive_starter_regions(
+        f64::from(spot.x),
+        f64::from(spot.y),
+    )
+    .first()
+    .copied()
+        == Some(home_region);
+    if !in_starter_circle {
+        return false;
+    }
+    regional_town(f64::from(spot.x), f64::from(spot.y), f64::from(spot.z))
+        .town
+        .name
+        == expected_town
+}
+
 fn pick_spot(spots: &[BotSpot], level: i32, salt: u64) -> Option<&BotSpot> {
+    pick_spot_for_region(spots, level, None, salt)
+}
+
+fn pick_spot_for_region<'a>(
+    spots: &'a [BotSpot],
+    level: i32,
+    home_region: Option<&str>,
+    salt: u64,
+) -> Option<&'a BotSpot> {
     if spots.is_empty() {
         return None;
     }
     let level_f = level as f64;
     let band = if level < 10 { 3.0 } else { 4.0 };
-    let candidates: Vec<&BotSpot> = spots
-        .iter()
-        .filter(|s| (s.npc_level - level_f).abs() <= band)
-        .collect();
-    if !candidates.is_empty() {
+    let scoped_region = home_region.filter(|r| level < 20 && home_town_for_region(r).is_some());
+    let select_from_pool = |pool: &[&'a BotSpot]| -> Option<&'a BotSpot> {
+        if pool.is_empty() {
+            return None;
+        }
         if level >= 20 {
-            let mainland: Vec<&BotSpot> = candidates
+            let mainland: Vec<&'a BotSpot> = pool
                 .iter()
                 .copied()
                 .filter(|s| is_mainland_spot(s))
@@ -1469,25 +1582,52 @@ fn pick_spot(spots: &[BotSpot], level: i32, salt: u64) -> Option<&BotSpot> {
                 return Some(mainland[idx]);
             }
         }
-        return Some(candidates[(hash64(salt) % candidates.len() as u64) as usize]);
+        Some(pool[(hash64(salt) % pool.len() as u64) as usize])
+    };
+    let candidates: Vec<&BotSpot> = spots
+        .iter()
+        .filter(|s| (s.npc_level - level_f).abs() <= band)
+        .collect();
+    if let Some(region) = scoped_region {
+        let local_band: Vec<&BotSpot> = candidates
+            .iter()
+            .copied()
+            .filter(|s| spot_matches_home_region(s, region))
+            .collect();
+        if let Some(spot) = select_from_pool(&local_band) {
+            return Some(spot);
+        }
+    } else if let Some(spot) = select_from_pool(&candidates) {
+        return Some(spot);
     }
     let near: Vec<&BotSpot> = spots
         .iter()
         .filter(|s| s.npc_level <= level_f + 8.0 && s.npc_level >= (level_f - 8.0).max(1.0))
         .collect();
-    if !near.is_empty() {
-        if level >= 20 {
-            let mainland: Vec<&BotSpot> = near
-                .iter()
-                .copied()
-                .filter(|s| is_mainland_spot(s))
-                .collect();
-            if !mainland.is_empty() {
-                let idx = usize::try_from(hash64(salt) % (mainland.len() as u64)).unwrap_or(0);
-                return Some(mainland[idx]);
-            }
+    if let Some(region) = scoped_region {
+        let local_near: Vec<&BotSpot> = near
+            .iter()
+            .copied()
+            .filter(|s| spot_matches_home_region(s, region))
+            .collect();
+        if let Some(spot) = select_from_pool(&local_near) {
+            return Some(spot);
         }
-        return Some(near[(hash64(salt) % near.len() as u64) as usize]);
+        let local_any: Vec<&BotSpot> = spots
+            .iter()
+            .filter(|s| s.npc_level <= 20.0 && spot_matches_home_region(s, region))
+            .collect();
+        if let Some(spot) = select_from_pool(&local_any) {
+            return Some(spot);
+        }
+    } else if let Some(spot) = select_from_pool(&near) {
+        return Some(spot);
+    }
+    if let Some(spot) = select_from_pool(&candidates) {
+        return Some(spot);
+    }
+    if let Some(spot) = select_from_pool(&near) {
+        return Some(spot);
     }
     Some(&spots[(hash64(salt) % spots.len() as u64) as usize])
 }
@@ -1634,8 +1774,10 @@ fn select_merchant_market_town(
         return (STATION_TRADER_SEATS[seat_idx].town.to_string(), true);
     }
     // Route half of starter/non-karma merchants (< Lv 20) to Giran (central world trade hub)
-    // so fresh worlds immediately populate all four Giran plaza quadrants.
-    if level < 20 && seed.is_multiple_of(2) && find_plaza("Giran").is_some() {
+    // so fresh worlds immediately populate all four Giran plaza quadrants while keeping
+    // the other half (including non-dwarf merchants whose seq is always divisible by 12)
+    // in their race's own starter village plaza.
+    if level < 20 && (hash64(seed ^ 0x4749_5241) & 1) == 0 && find_plaza("Giran").is_some() {
         return ("Giran".to_string(), true);
     }
     (
@@ -1703,7 +1845,9 @@ fn sync_bot_spot_location(bot: &mut BotState, spot: &BotSpot, relocate_cold: boo
 }
 
 fn apply_spot(bot: &mut BotState, spots: &[BotSpot], salt: u64, relocate_cold: bool) {
-    if let Some(spot) = pick_spot(spots, bot.level, salt) {
+    if let Some(spot) =
+        pick_spot_for_region(spots, bot.level, Some(bot.home_region.as_str()), salt)
+    {
         sync_bot_spot_location(bot, spot, relocate_cold);
     }
 }
@@ -1938,7 +2082,11 @@ fn make_bot_with_class(
         afk_shop: None,
         afk_shop_backoff_until_ms: 0,
     };
-    apply_spot(&mut bot, spots, seq ^ 0x9e37, true);
+    // Keep freshly created Lv1 bots at their race's canonical C4 starting temple
+    // (with a nearby home-region spot assigned) so fresh Lv1 players meet peers
+    // right at spawn; Lv2+ hunters relocate onto their home-region hunting spot.
+    let relocate_cold = bot.level > 1;
+    apply_spot(&mut bot, spots, seq ^ 0x9e37, relocate_cold);
     // Merchants: ~1/3 of dwarves and ~1/12 of non-dwarves run an AFK store in
     // town; the remaining dwarves hunt, level, and advance into 1st/2nd professions.
     let merchant = if is_dwarf {
@@ -2987,7 +3135,13 @@ impl LivingWorld {
         }
 
         if self.bots.is_empty() {
-            let total_starters = config.bot_population.starter_bots_per_race.min(200) as u64 * 5;
+            let cap = config
+                .bot_population
+                .max_bots
+                .min(config.bot_population.max_playing_population.max(1))
+                .min(crate::config::HARD_MAX_BOT_POPULATION) as u64;
+            let total_starters =
+                (config.bot_population.starter_bots_per_race.min(200) as u64 * 5).min(cap);
             let class_mix = &config.bot_population.class_mix;
             let mut queued = 0u64;
             for i in 0..total_starters {
@@ -3731,7 +3885,10 @@ impl LivingWorld {
             for slot in rehunt {
                 let salt = self.bots[slot].id as u64 ^ 0x9e37;
                 let level = self.bots[slot].level;
-                let spot = pick_spot(&self.spots, level, salt).cloned();
+                let home_region = self.bots[slot].home_region.clone();
+                let spot =
+                    pick_spot_for_region(&self.spots, level, Some(home_region.as_str()), salt)
+                        .cloned();
                 if let Some(spot) = spot {
                     let bot = &mut self.bots[slot];
                     sync_bot_spot_location(bot, &spot, true);
@@ -4023,7 +4180,10 @@ impl LivingWorld {
                         bot.target_x = tx;
                         bot.target_y = ty;
                         bot.target_z = tz;
-                        start_bot_leg(bot, now_ms);
+                        let hot_speed = (bot.phase == "hot")
+                            .then(|| pve_active_ref.view_run_speed(bot.id).map(f64::from))
+                            .flatten();
+                        start_bot_leg_with_speed(bot, now_ms, hot_speed);
                         continue;
                     }
                     bot.next_ambient_move_ms = now_ms.saturating_add(1_000);
@@ -4043,7 +4203,10 @@ impl LivingWorld {
                         None => SegmentCheck::Clear,
                     };
                     if seg == SegmentCheck::Clear {
-                        start_bot_leg(bot, now_ms);
+                        let hot_speed = (bot.phase == "hot")
+                            .then(|| pve_active_ref.view_run_speed(bot.id).map(f64::from))
+                            .flatten();
+                        start_bot_leg_with_speed(bot, now_ms, hot_speed);
                     } else if let Some(tx) = geo_tx {
                         let goal = bot_final_goal(bot);
                         // Wait for shared castle A* routing instead of flooding the queue
@@ -6127,7 +6290,10 @@ impl LivingWorld {
                                 == SegmentCheck::Clear
                         });
                         if clear {
-                            start_bot_leg(bot, now_ms);
+                            let hot_speed = (bot.phase == "hot")
+                                .then(|| self.bot_visibility.view_run_speed(bot.id).map(f64::from))
+                                .flatten();
+                            start_bot_leg_with_speed(bot, now_ms, hot_speed);
                             castle_updated_bots.insert(bot.id);
                         } else {
                             // Scattered clan member cannot walk straight to the shared route
@@ -6206,12 +6372,16 @@ impl LivingWorld {
                                 f64::from(pts[0].1),
                             ) <= 48.0;
                         if non_progressing {
+                            let hot_speed = (bot.phase == "hot")
+                                .then(|| self.bot_visibility.view_run_speed(bot.id).map(f64::from))
+                                .flatten();
                             handle_non_progressing_segmented_bot(
                                 bot,
                                 bot_id,
                                 cur,
                                 goal,
                                 now_ms,
+                                hot_speed,
                                 gw,
                                 avail,
                                 loaded,
@@ -6235,7 +6405,10 @@ impl LivingWorld {
                                 bot.target_y = first.1;
                                 bot.target_z = first.2;
                                 bot.route = pts;
-                                start_bot_leg(bot, now_ms);
+                                let hot_speed = (bot.phase == "hot")
+                                    .then(|| self.bot_visibility.view_run_speed(bot.id).map(f64::from))
+                                    .flatten();
+                                start_bot_leg_with_speed(bot, now_ms, hot_speed);
                             }
                             SegmentCheck::NeedsRegion => {
                                 bot.move_from = cur;
@@ -6262,12 +6435,16 @@ impl LivingWorld {
                                 f64::from(leg_target.1),
                             ) <= 48.0;
                         if non_progressing {
+                            let hot_speed = (bot.phase == "hot")
+                                .then(|| self.bot_visibility.view_run_speed(bot.id).map(f64::from))
+                                .flatten();
                             handle_non_progressing_segmented_bot(
                                 bot,
                                 bot_id,
                                 cur,
                                 goal,
                                 now_ms,
+                                hot_speed,
                                 gw,
                                 avail,
                                 loaded,
@@ -6286,7 +6463,10 @@ impl LivingWorld {
                                 if is_segmented {
                                     bot.route.push(goal);
                                 }
-                                start_bot_leg(bot, now_ms);
+                                let hot_speed = (bot.phase == "hot")
+                                    .then(|| self.bot_visibility.view_run_speed(bot.id).map(f64::from))
+                                    .flatten();
+                                start_bot_leg_with_speed(bot, now_ms, hot_speed);
                             }
                             SegmentCheck::NeedsRegion => {
                                 // Leave goal intact without starting an unapproved leg so
@@ -6314,7 +6494,10 @@ impl LivingWorld {
                         if leg_target != goal {
                             bot.route.push(goal);
                         }
-                        start_bot_leg(bot, now_ms);
+                        let hot_speed = (bot.phase == "hot")
+                            .then(|| self.bot_visibility.view_run_speed(bot.id).map(f64::from))
+                            .flatten();
+                        start_bot_leg_with_speed(bot, now_ms, hot_speed);
                     }
                 }
             }
@@ -15175,5 +15358,372 @@ mod tests {
         }
         assert!(living.parties.iter().any(|p| p.id == "p_other_clan" && p.members == vec![6, 7]));
         assert!(living.parties.iter().any(|p| p.id == "p_raid" && p.members == vec![8, 9]));
+    }
+
+    #[test]
+    fn fresh_db_bootstrap_places_bots_in_canonical_race_starting_villages() {
+        use l2_bot_ops_core::leveling_routes::derive_starter_regions;
+        use std::collections::BTreeMap;
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data"));
+
+        let race_name = |race: i32| match race {
+            0 => "Human",
+            1 => "Elf",
+            2 => "Dark Elf",
+            3 => "Orc",
+            4 => "Dwarf",
+            _ => "Unknown",
+        };
+        let race_classes: &[(i32, &str, u32)] = &[
+            (0, "Human Fighter", 0),
+            (0, "Human Mystic", 10),
+            (1, "Elf", 18),
+            (2, "Dark Elf", 31),
+            (3, "Orc", 44),
+            (4, "Dwarf", 53),
+        ];
+
+        // Report spots loaded from real C4 data per starter region.
+        let mut spots_1_8: BTreeMap<String, usize> = BTreeMap::new();
+        let mut spots_1_19: BTreeMap<String, usize> = BTreeMap::new();
+        let built_spots = build_spots(&world);
+        for s in &built_spots {
+            let reg = derive_starter_regions(f64::from(s.x), f64::from(s.y))
+                .first()
+                .copied()
+                .unwrap_or("mainland");
+            if s.npc_level <= 8.0 {
+                *spots_1_8.entry(reg.to_string()).or_default() += 1;
+            }
+            if s.npc_level <= 19.0 {
+                *spots_1_19.entry(reg.to_string()).or_default() += 1;
+            }
+        }
+        eprintln!(
+            "=== Built spots ({} total) === lv1-8={:?} lv1-19={:?}",
+            built_spots.len(),
+            spots_1_8,
+            spots_1_19
+        );
+
+        let print_snapshot = |label: &str, max_bots: u32, living: &LivingWorld| {
+            let mut by_race: BTreeMap<&str, usize> = BTreeMap::new();
+            let mut hunters_ok: BTreeMap<&str, usize> = BTreeMap::new();
+            let mut hunters_total: BTreeMap<&str, usize> = BTreeMap::new();
+            let mut by_race_town: BTreeMap<(&str, String), usize> = BTreeMap::new();
+            let mut merchants_by_race_town: BTreeMap<(&str, String), usize> = BTreeMap::new();
+            let mut lv1_total = 0usize;
+            let mut lv1_home_ok = 0usize;
+            for b in &living.bots {
+                let rn = race_name(b.race);
+                *by_race.entry(rn).or_default() += 1;
+                let actual_town = regional_town(
+                    f64::from(b.loc_x),
+                    f64::from(b.loc_y),
+                    f64::from(b.loc_z),
+                )
+                .town
+                .name
+                .to_string();
+                let expected_town = region_town_for_race(b.race);
+                if b.level < 20 {
+                    if b.activity == "merchant" {
+                        *merchants_by_race_town
+                            .entry((rn, actual_town.clone()))
+                            .or_default() += 1;
+                    } else {
+                        *hunters_total.entry(rn).or_default() += 1;
+                        if actual_town == expected_town {
+                            *hunters_ok.entry(rn).or_default() += 1;
+                        }
+                        *by_race_town.entry((rn, actual_town.clone())).or_default() += 1;
+                    }
+                    if b.level == 1 && b.activity != "merchant" {
+                        lv1_total += 1;
+                        if actual_town == expected_town {
+                            lv1_home_ok += 1;
+                        }
+                    }
+                }
+            }
+            eprintln!(
+                "--- [{label}] maxBots={max_bots} live={} pending={} lv1_home={lv1_home_ok}/{lv1_total} ---",
+                living.bots.len(),
+                living.pending_spawns.len(),
+            );
+            eprintln!("  by_race={:?}", by_race);
+            for rn in ["Human", "Elf", "Dark Elf", "Orc", "Dwarf"] {
+                let ok = hunters_ok.get(rn).copied().unwrap_or(0);
+                let tot = hunters_total.get(rn).copied().unwrap_or(0);
+                let towns: BTreeMap<String, usize> = by_race_town
+                    .iter()
+                    .filter(|((r, _), _)| *r == rn)
+                    .map(|((_, t), &c)| (t.clone(), c))
+                    .collect();
+                let mtowns: BTreeMap<String, usize> = merchants_by_race_town
+                    .iter()
+                    .filter(|((r, _), _)| *r == rn)
+                    .map(|((_, t), &c)| (t.clone(), c))
+                    .collect();
+                eprintln!(
+                    "  {rn:8}: lv<20 hunters_in_home={ok:3}/{tot:3} hunter_towns={towns:?} merchant_towns={mtowns:?}"
+                );
+            }
+        };
+
+        let mut check_100_ok = true;
+        let mut check_200_ok = true;
+        let mut check_cap_ok = true;
+        let mut check_aoi_ok = true;
+        let mut check_de_merchants_ok = true;
+
+        for &max_bots in &[20u32, 50, 100, 200, 500, 750] {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let dir = std::env::temp_dir().join(format!(
+                "l2-living-starts-{max_bots}-{}-{nanos}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+            let (mut st, _) = WorldStore::open(&dir.join("world.sqlite")).unwrap();
+            st.set_world_data(Arc::clone(&world));
+            let store = Arc::new(Mutex::new(st));
+
+            let mut config = SimulationConfig::default();
+            config.general = GeneralConfig::default();
+            config.bot_population = BotPopulationConfig::default();
+            config.bot_population.enabled = true;
+            config.bot_population.max_bots = max_bots;
+            config.seven_signs.enabled = false;
+            config.sieges.enabled = false;
+            config.clan_simulation.enabled = false;
+
+            let base_now = 1_700_000_000_000i64;
+            let mut living = LivingWorld::default();
+            living.initialize(&world, &config, &store, base_now);
+
+            // Drain initial starter wave (8 bots/tick) with no players online.
+            let mut now = base_now;
+            living.tick(&world, &config, &store, now, &[]);
+            if max_bots == 100 || max_bots == 200 {
+                print_snapshot("after_tick1", max_bots, &living);
+            }
+            for _ in 0..25 {
+                now += 100;
+                if living.pending_spawns.is_empty() {
+                    break;
+                }
+                living.tick(&world, &config, &store, now, &[]);
+            }
+            print_snapshot("after_starters", max_bots, &living);
+
+            if living.bots.len() > max_bots as usize {
+                check_cap_ok = false;
+            }
+
+            if max_bots == 100 || max_bots == 200 {
+                let mut hunters_mismatch = 0usize;
+                for b in &living.bots {
+                    if b.level < 20 && b.activity != "merchant" {
+                        let actual_town = regional_town(
+                            f64::from(b.loc_x),
+                            f64::from(b.loc_y),
+                            f64::from(b.loc_z),
+                        )
+                        .town
+                        .name;
+                        if actual_town != region_town_for_race(b.race) {
+                            hunters_mismatch += 1;
+                        }
+                    }
+                }
+                if max_bots == 100 && hunters_mismatch > 0 {
+                    check_100_ok = false;
+                }
+                if max_bots == 200 && hunters_mismatch > 0 {
+                    check_200_ok = false;
+                }
+
+                // AoI visibility around fresh Lv1 players at every race's C4 spawn and village plaza.
+                eprintln!("  AoI visibility around fresh Lv1 spawns (maxBots={max_bots}):");
+                for &(race, label, class_id) in race_classes {
+                    let sp = world.default_spawn_for_class(class_id);
+                    let c2000 = living
+                        .bots
+                        .iter()
+                        .filter(|b| {
+                            flat_dist(
+                                f64::from(b.loc_x),
+                                f64::from(b.loc_y),
+                                f64::from(sp.loc_x),
+                                f64::from(sp.loc_y),
+                            ) <= 2000.0
+                        })
+                        .count();
+                    let c3200 = living
+                        .bots
+                        .iter()
+                        .filter(|b| {
+                            flat_dist(
+                                f64::from(b.loc_x),
+                                f64::from(b.loc_y),
+                                f64::from(sp.loc_x),
+                                f64::from(sp.loc_y),
+                            ) <= 3200.0
+                        })
+                        .count();
+                    let c7600 = living
+                        .bots
+                        .iter()
+                        .filter(|b| {
+                            flat_dist(
+                                f64::from(b.loc_x),
+                                f64::from(b.loc_y),
+                                f64::from(sp.loc_x),
+                                f64::from(sp.loc_y),
+                            ) <= 7600.0
+                        })
+                        .count();
+                    let town_name = region_town_for_race(race);
+                    let plaza = find_plaza(town_name).unwrap();
+                    let pc = plaza.travel_center.unwrap();
+                    let plaza_c3200 = living
+                        .bots
+                        .iter()
+                        .filter(|b| {
+                            flat_dist(
+                                f64::from(b.loc_x),
+                                f64::from(b.loc_y),
+                                f64::from(pc.loc_x),
+                                f64::from(pc.loc_y),
+                            ) <= 3200.0
+                        })
+                        .count();
+                    eprintln!(
+                        "    {label:14} spawn=({:7},{:7},{:5}): <=2000:{c2000:2} <=3200:{c3200:2} <=7600:{c7600:2} | {town_name} plaza<=3200:{plaza_c3200:2}",
+                        sp.loc_x, sp.loc_y, sp.loc_z
+                    );
+                    if max_bots == 200 && c3200 == 0 {
+                        check_aoi_ok = false;
+                    }
+                }
+
+                // Advance past cold resolve intervals + first generated wave.
+                let wave_target = base_now + config.bot_population.generated_cold_seed_delay_ms as i64 + 1_000;
+                now = wave_target;
+                for _ in 0..10 {
+                    living.tick(&world, &config, &store, now, &[]);
+                    now += 6_000;
+                }
+                print_snapshot("after_wave1_and_resolves", max_bots, &living);
+                let wave_hunters_mismatch = living
+                    .bots
+                    .iter()
+                    .filter(|b| {
+                        b.level < 20
+                            && b.activity != "merchant"
+                            && regional_town(
+                                f64::from(b.loc_x),
+                                f64::from(b.loc_y),
+                                f64::from(b.loc_z),
+                            )
+                            .town
+                            .name
+                                != region_town_for_race(b.race)
+                    })
+                    .count();
+                if max_bots == 100 && wave_hunters_mismatch > 0 {
+                    check_100_ok = false;
+                }
+                if max_bots == 200 && wave_hunters_mismatch > 0 {
+                    check_200_ok = false;
+                }
+                // Confirm a fresh Lv1 Dark Elf player at Shilen Temple promotes real
+                // Dark Elf bots to phase == "hot" within server.rs DEFAULT_AOI_RADIUS (2000u).
+                if max_bots == 200 {
+                    let de_spawn = world.default_spawn_for_class(31);
+                    living.tick(
+                        &world,
+                        &config,
+                        &store,
+                        now + 100,
+                        &[(9_999_001, f64::from(de_spawn.loc_x), f64::from(de_spawn.loc_y))],
+                    );
+                    let hot_de_in_2000 = living
+                        .bots
+                        .iter()
+                        .filter(|b| {
+                            b.race == 2
+                                && b.phase == "hot"
+                                && flat_dist(
+                                    f64::from(b.loc_x),
+                                    f64::from(b.loc_y),
+                                    f64::from(de_spawn.loc_x),
+                                    f64::from(de_spawn.loc_y),
+                                ) <= 2000.0
+                        })
+                        .count();
+                    let hot_de_in_3200 = living
+                        .bots
+                        .iter()
+                        .filter(|b| {
+                            b.race == 2
+                                && b.phase == "hot"
+                                && flat_dist(
+                                    f64::from(b.loc_x),
+                                    f64::from(b.loc_y),
+                                    f64::from(de_spawn.loc_x),
+                                    f64::from(de_spawn.loc_y),
+                                ) <= 3200.0
+                        })
+                        .count();
+                    eprintln!(
+                        "  Dark Elf hot promotion check (after_wave1): <=2000:{hot_de_in_2000} <=3200:{hot_de_in_3200}"
+                    );
+                    assert!(
+                        hot_de_in_3200 >= 1,
+                        "fresh Lv1 Dark Elf player must promote >=1 Dark Elf bot to hot within 3200u"
+                    );
+                }
+                let any_starter_non_dwarf_merch = living.bots.iter().any(|b| {
+                    b.race == 2
+                        && b.level < 20
+                        && b.activity == "merchant"
+                        && b.town == "Dark Elven Village"
+                });
+                if !any_starter_non_dwarf_merch {
+                    check_de_merchants_ok = false;
+                }
+            }
+
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        // Deterministic parity check: non-dwarf <Lv20 merchants (seq % 12 == 0)
+        // must split between Giran and their home starter village instead of 100% Giran.
+        let mut giran_m = 0usize;
+        let mut home_m = 0usize;
+        for k in 0..120u64 {
+            let seq = k * 12;
+            let (town, _) = select_merchant_market_town(seq, 10, 0, (26_716.0, 11_680.0));
+            if town == "Giran" {
+                giran_m += 1;
+            } else if town == "Dark Elven Village" {
+                home_m += 1;
+            } else {
+                panic!("unexpected starter merchant town {town} for Dark Elf origin");
+            }
+        }
+        assert!(giran_m > 30 && home_m > 30, "expected ~50/50 split: giran={giran_m} home={home_m}");
+
+        assert!(check_cap_ok, "initialize() exceeded max_bots cap");
+        assert!(check_100_ok, "maxBots=100 has Lv<20 hunters outside their race starting village");
+        assert!(check_200_ok, "maxBots=200 has Lv<20 hunters outside their race starting village");
+        assert!(check_aoi_ok, "maxBots=200 fresh Lv1 player spawn has 0 bots within 3200u AoI");
+        assert!(check_de_merchants_ok, "no Dark Elf Lv<20 merchant stayed in Dark Elven Village");
     }
 }
