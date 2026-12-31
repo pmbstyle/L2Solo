@@ -3690,6 +3690,7 @@ mod command_channel_tests {
             mana_dot: None,
             mana_hot: None,
             source_id: a_id as u32,
+            source_playable: false,
             expires_at_ms: Some(now + 60_000),
             sequence: u64::from(id),
         };

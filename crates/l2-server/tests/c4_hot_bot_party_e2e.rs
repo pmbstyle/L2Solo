@@ -935,6 +935,7 @@ maxBots = 80
                         max_hp_out: &mut Option<i32>,
                         last_heal_cast: &mut Option<Instant>,
                         wait_for_heal: bool| {
+        let mut started_heal_skills: HashSet<i32> = HashSet::new();
         for _attempt in 0..3 {
             let snap_now = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
             let (bx, by, _bz) = find_bot_in_snapshot(&snap_now, |b| {
@@ -970,7 +971,9 @@ maxBots = 80
             let _ = client.teleport(mx + 30, my, mz);
             tmpls.entry(mob_oid).or_insert(mob_tmpl);
             client.action(mob_oid, mx, my, mz);
-            client.attack_request(mob_oid, mx, my, mz);
+            if wait_for_heal {
+                client.attack_request(mob_oid, mx, my, mz);
+            }
             let mut diag_casts: Vec<(i32, i32, i32)> = Vec::new();
             let mut diag_atks = 0usize;
             let mut diag_min_hp: Option<i32> = *last_hp;
@@ -980,10 +983,15 @@ maxBots = 80
                 client.pump(Duration::from_millis(250));
                 // Hold swings on the heal pull until the healer casts a real heal onto wounded
                 // PartyOracle (or 16s passes), so Sword of Revolution doesn't kill the mob before
-                // the mob deals damage below 80% HP.
+                // the mob deals damage below 80% HP. Likewise, on the combat pull, hold swings
+                // until the armed companion emits a post-invite shot-charge SkillStarted (0x48)
+                // (or 16s passes), so the player doesn't kill the mob while the companion is
+                // applying party buffs (e.g. Shield 1040).
                 let pause_swing_for_heal =
                     wait_for_heal && !*saw_heal && pull_start.elapsed() < Duration::from_secs(16);
-                if !*saw_die && !pause_swing_for_heal {
+                let pause_swing_for_shot =
+                    !wait_for_heal && !*saw_shot && pull_start.elapsed() < Duration::from_secs(16);
+                if !*saw_die && !pause_swing_for_heal && !pause_swing_for_shot {
                     client.attack_request(mob_oid, mx, my, mz);
                 }
                 while *scan_idx < client.logged.len() {
@@ -1001,11 +1009,14 @@ maxBots = 80
                         if caster == bot.id {
                             diag_casts.push((caster, tgt, sid));
                             // Single-target heals target client.actor_id; group heals (e.g. 1027) target caster.
+                            // Track cast start here and stamp last_heal_cast on MagicSkillLaunched (0x76)
+                            // so long casts (e.g. Group Heal 1027 = 7s base hitTime) cannot expire a 5s timer
+                            // before landing.
                             if (tgt == client.actor_id || tgt == bot.id)
                                 && sid != buff_id
                                 && !SHOT_SKILL_IDS.contains(&sid)
                             {
-                                *last_heal_cast = Some(Instant::now());
+                                started_heal_skills.insert(sid);
                             }
                         }
                         if caster == bot.id && tgt == bot.id && SHOT_SKILL_IDS.contains(&sid) {
@@ -1061,6 +1072,7 @@ maxBots = 80
                         }
                         Some(0x76) if pkt.len() >= 21 => {
                             let att = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                            let sid = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]);
                             let count = i32::from_le_bytes([pkt[13], pkt[14], pkt[15], pkt[16]])
                                 .max(0) as usize;
                             if att == bot.id {
@@ -1075,6 +1087,9 @@ maxBots = 80
                                         pkt[off + 2],
                                         pkt[off + 3],
                                     ]);
+                                    if tgt == client.actor_id && started_heal_skills.contains(&sid) {
+                                        *last_heal_cast = Some(Instant::now());
+                                    }
                                     if tgt == mob_oid {
                                         *saw_act = true;
                                     }
@@ -1195,7 +1210,8 @@ maxBots = 80
         client.withdraw_party();
         let _ = client.wait_opcode_from(dis_tmp, 0x50, IO_TIMEOUT);
         let snap_fb = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
-        let dd = find_bot_in_snapshot(&snap_fb, |b| {
+        let is_mystic_line = |cid: i64| matches!(cid, 10..=17 | 25..=30 | 38..=43 | 49..=52);
+        let is_eligible_dd = |b: &Value, min_hp: f64, allow_mystic: bool| {
             let cid = b.get("classId").and_then(Value::as_i64).unwrap_or(0);
             let lvl = b.get("level").and_then(Value::as_i64).unwrap_or(99);
             b.get("mode").and_then(Value::as_str) == Some("hunting")
@@ -1205,11 +1221,17 @@ maxBots = 80
                     .and_then(|v| v.get("hpPct"))
                     .and_then(Value::as_f64)
                     .unwrap_or(0.0)
-                    >= 60.0
+                    >= min_hp
                 && !is_healer_class(cid)
+                && (allow_mystic || !is_mystic_line(cid))
                 && (3..=22).contains(&lvl)
-        })
-        .expect("fallback hunting combat bot (lv 3..=22)");
+        };
+        // Prefer a healthy fighter-line bot so pausing player swings for the companion's
+        // post-invite shot-charge doesn't leave a bruised robe mystic solo-tanking a higher-level
+        // mob through Shield casts; fall back to any non-healer hunting bot if none exist.
+        let dd = find_bot_in_snapshot(&snap_fb, |b| is_eligible_dd(b, 85.0, false))
+            .or_else(|| find_bot_in_snapshot(&snap_fb, |b| is_eligible_dd(b, 60.0, true)))
+            .expect("fallback hunting combat bot (lv 3..=22)");
         client.set_level(dd.level as i32);
         let tp_fb = client.teleport(dd.x, dd.y, dd.z);
         seen_mobs_live.clear();

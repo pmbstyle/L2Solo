@@ -29,7 +29,7 @@ use l2_clan_core::clan_rules_ext::{
 };
 use l2_clan_core::lifecycle::{
     alliance_oust_penalty_expiry, check_clan_cancel_dissolve, check_clan_creation, check_clan_exit, check_clan_invite,
-    check_clan_invite_acceptance, check_clan_level_up, check_set_clan_crest,
+    check_clan_invite_acceptance, check_clan_leader_transfer, check_clan_level_up, check_set_clan_crest,
     check_set_clan_privileges, check_set_clan_title, clan_join_cooldown,
     clan_level_requirement, clan_oust_penalty_expiry, evaluate_alliance_cooldowns,
     evaluate_alliance_formation, evaluate_alliance_identity, evaluate_clan_dissolve,
@@ -343,14 +343,27 @@ pub(super) fn handle_bypass_clan(
         "dissolve" => dissolve_clan(runtime, state, conn_id, outbound),
         "cancel-dissolve" => cancel_dissolve_clan(runtime, state, conn_id, outbound),
         "level-up" => level_up_clan(runtime, state, conn_id, outbound),
+        "transfer-leader" => {
+            let name = parts.get(2).copied().unwrap_or("");
+            transfer_clan_leader(runtime, state, conn_id, name, outbound);
+        }
         "menu" => clan_html(
             state,
             conn_id,
             "<a action=\"bypass -h clan create-form\">Create Clan</a><br>\
              <a action=\"bypass -h clan level-info\">Increase Clan Level</a><br>\
+             <a action=\"bypass -h clan transfer-leader-form\">Transfer Clan Leadership</a><br>\
              <a action=\"bypass -h clan dissolve-confirm\">Dissolve Clan</a><br>\
              <a action=\"bypass -h clan cancel-dissolve\">Cancel Dissolution</a><br>\
              <a action=\"bypass -h clan ally-menu\">Alliance</a>",
+            outbound,
+        ),
+        "transfer-leader-form" => clan_html(
+            state,
+            conn_id,
+            "Transfer Clan Leadership:<br>Enter member name:<br>\
+             <edit var=\"newleader\" width=160 height=16 length=16><br>\
+             <a action=\"bypass -h clan transfer-leader $newleader\">Transfer</a>",
             outbound,
         ),
         "create-form" => clan_html(
@@ -701,6 +714,251 @@ fn level_up_clan(
                 _ => "The clan level could not be increased.",
             };
             clan_html(state, conn_id, msg, outbound);
+        }
+    }
+}
+
+fn clan_in_active_siege(state: &WorldState, clan_id: i64) -> bool {
+    clan_id > 0
+        && state.sim.sieges.iter().any(|castle| {
+            castle.active
+                && (castle.owner_clan_id == Some(clan_id)
+                    || castle.registrations.iter().any(|(id, _)| *id == clan_id)
+                    || state
+                        .npc_world
+                        .siege_runtime
+                        .original_owners
+                        .get(&castle.id)
+                        .copied()
+                        == Some(clan_id)
+                    || state
+                        .npc_world
+                        .siege_runtime
+                        .former_owners
+                        .get(&castle.id)
+                        .is_some_and(|list| list.contains(&clan_id)))
+        })
+}
+
+fn transfer_clan_leader(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    raw_name: &str,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, _char_name, clan_id, dead, busy)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        let dead = state
+            .hot_world
+            .get_entity(actor.char_id as u32)
+            .is_none_or(|snap| (snap.flags & FLAG_ALIVE) == 0);
+        let busy = s.combat.is_active()
+            || actor.private_store_type != 0
+            || s.active_trade.is_some()
+            || s.active_merchant_trade.is_some()
+            || s.active_enchant_item.is_some();
+        Some((actor.char_id, actor.name.clone(), actor.clan_id, dead, busy))
+    }) else {
+        return;
+    };
+    if dead || busy {
+        clan_html(
+            state,
+            conn_id,
+            "You cannot transfer clan leadership while dead, in combat, trading, or busy.",
+            outbound,
+        );
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    if super::teleport::has_nearby_talk_npc(state, conn_id).is_none() {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let trimmed = raw_name.trim();
+    let active_siege = clan_in_active_siege(state, clan_id);
+    let now_ms = state.epoch_now_ms();
+    let result: Result<(ClanRecord, crate::persistence::ClanLeaderTransfer, String), &'static str> = {
+        let Ok(mut store) = runtime.store.lock() else {
+            return;
+        };
+        if clan_id == 0 {
+            Err("no_clan")
+        } else if let Some(clan) = store.clan_by_id(clan_id) {
+            let members = store.fetch_clan_members(clan_id);
+            let target = if trimmed.is_empty() {
+                None
+            } else {
+                members
+                    .into_iter()
+                    .find(|m| m.name.eq_ignore_ascii_case(trimmed))
+            };
+            let target_self = target.as_ref().is_some_and(|m| m.id == char_id);
+            let target_in_clan = target.is_some();
+            if let Err(code) = check_clan_leader_transfer(
+                true,
+                clan.leader_id == char_id,
+                clan.dissolving_expiry_time > 0,
+                active_siege,
+                trimmed,
+                target_self,
+                target_in_clan,
+            ) {
+                Err(code)
+            } else {
+                let target = target.expect("validated clan member");
+                match store.transfer_clan_leader_atomic(clan.id, char_id, target.id) {
+                    Ok(Ok(xfer)) => {
+                        let Some(updated_clan) = store.clan_by_id(clan.id) else {
+                            return;
+                        };
+                        // Persist siege leader skill handoff even if the new leader is offline.
+                        if updated_clan.level >= l2_siege_core::rules::MIN_CLAN_LEVEL
+                            && !state.char_to_conn.contains_key(&xfer.new_leader_id)
+                        {
+                            let specs: Vec<crate::persistence::NewSkillSpec> =
+                                CLAN_SIEGE_LEADER_SKILLS
+                                    .iter()
+                                    .map(|&(self_id, name)| crate::persistence::NewSkillSpec {
+                                        self_id: self_id as u32,
+                                        name: name.to_string(),
+                                        passive: false,
+                                        level: 1,
+                                    })
+                                    .collect();
+                            if let Err(err) = store.upsert_skills(xfer.new_leader_id, &specs) {
+                                eprintln!(
+                                    "l2-server: failed to grant siege leader skills to offline char {}: {err}",
+                                    xfer.new_leader_id
+                                );
+                            }
+                        }
+                        Ok((updated_clan, xfer, target.name))
+                    }
+                    Ok(Err(code)) => Err(code),
+                    Err(_) => Err("storage_error"),
+                }
+            }
+        } else {
+            Err("no_clan")
+        }
+    };
+
+    match result {
+        Ok((updated_clan, xfer, target_name)) => {
+            if let Some(actor) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
+                actor.clan_privileges = xfer.old_leader_privileges;
+            }
+            let new_leader_conn = online_clan_member_conn(state, xfer.new_leader_id, updated_clan.id);
+            if let Some(new_conn) = new_leader_conn {
+                if let Some(actor) = state.sessions.get_mut(&new_conn).and_then(|s| s.actor.as_mut()) {
+                    actor.clan_privileges = xfer.new_leader_privileges;
+                }
+            }
+
+            sync_clan_leader_siege_skills(&runtime.store, state, conn_id, false, true, outbound);
+            if let Some(new_conn) = new_leader_conn {
+                sync_clan_leader_siege_skills(
+                    &runtime.store,
+                    state,
+                    new_conn,
+                    updated_clan.level >= l2_siege_core::rules::MIN_CLAN_LEVEL,
+                    true,
+                    outbound,
+                );
+            }
+
+            let _ = refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                true,
+                true,
+                false,
+                outbound,
+            );
+            broadcast_relation_changed_for(
+                state,
+                conn_id,
+                updated_clan.id,
+                Some(xfer.new_leader_id),
+                outbound,
+            );
+            if let Some(new_conn) = new_leader_conn {
+                let _ = refresh_actor_equipment_and_stats(
+                    &runtime.world_data,
+                    &runtime.store,
+                    state,
+                    new_conn,
+                    true,
+                    true,
+                    false,
+                    outbound,
+                );
+                broadcast_relation_changed_for(
+                    state,
+                    new_conn,
+                    updated_clan.id,
+                    Some(xfer.new_leader_id),
+                    outbound,
+                );
+            }
+
+            let member_conns = online_clan_conns(state, updated_clan.id);
+            let packets: Vec<(u64, Vec<u8>, Vec<u8>)> = {
+                let Ok(store) = runtime.store.lock() else {
+                    return;
+                };
+                let info_pkt =
+                    build_pledge_info_packet(&store, state, &updated_clan, now_ms.max(0) as u64);
+                member_conns
+                    .into_iter()
+                    .filter_map(|cid| {
+                        let actor = state.sessions.get(&cid)?.actor.as_ref()?;
+                        let all_pkt = build_pledge_member_list_all_packet(
+                            &store,
+                            state,
+                            &updated_clan,
+                            actor.char_id,
+                            actor.level,
+                        );
+                        Some((cid, info_pkt.clone(), all_pkt))
+                    })
+                    .collect()
+            };
+            for (cid, info_pkt, all_pkt) in packets {
+                queue_send(&mut state.sessions, cid, &info_pkt, outbound);
+                queue_send(&mut state.sessions, cid, &all_pkt, outbound);
+            }
+
+            clan_html(
+                state,
+                conn_id,
+                &format!(
+                    "Clan leadership has been transferred to <font color=\"LEVEL\">{}</font>.",
+                    target_name
+                ),
+                outbound,
+            );
+        }
+        Err(code) => {
+            let msg = match code {
+                "no_clan" => "No clan.",
+                "not_leader" => "Only the clan leader may transfer clan leadership.",
+                "clan_dissolving" => "You cannot transfer leadership of a dissolving clan.",
+                "active_siege" => "You cannot transfer clan leadership during an active siege.",
+                "invalid_target" => "Please enter a valid clan member name.",
+                "self_transfer" => "You are already the clan leader.",
+                "target_not_member" => "That character is not a member of your clan.",
+                _ => "Clan leadership could not be transferred.",
+            };
+            clan_html(state, conn_id, msg, outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
         }
     }
 }
@@ -5288,5 +5546,245 @@ pub(super) mod tests {
         let (_sex, _race) = (r.read_d().unwrap(), r.read_d().unwrap());
         assert_eq!(r.read_d().unwrap(), member as i32);
         assert_checksum_pad(&mut r);
+    }
+
+    #[test]
+    fn clan_leader_transfer_updates_db_privileges_skills_packets_and_enforces_guards() {
+        let (_temp, runtime) = setup_clan_runtime("leader_transfer");
+        let mut state = runtime.state.lock().unwrap();
+        let leader = spawn_clan_player(&runtime, &mut state, 1, "headless_1", "TransLead", 40);
+        let member = spawn_clan_player(&runtime, &mut state, 2, "headless_2", "TransMate", 40);
+        let _outsider = spawn_clan_player(&runtime, &mut state, 3, "headless_3", "TransOut", 40);
+        let clan_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.create_clan("TransferClan", leader).unwrap();
+            st.set_clan_level(clan.id, 4).unwrap();
+            assert!(st.add_clan_member(member, clan.id, 0).unwrap());
+            clan.id
+        };
+        for cid in [1u64, 2, 3] {
+            let _ = refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                cid,
+                false,
+                false,
+                false,
+                &mut Vec::new(),
+            );
+        }
+        sync_clan_leader_siege_skills(&runtime.store, &mut state, 1, true, false, &mut Vec::new());
+        state.sessions.get_mut(&1).unwrap().known_actors.insert(member);
+        state.sessions.get_mut(&2).unwrap().known_actors.insert(leader);
+
+        let npc_html_for = |outbound: &[OutboundCmd], cid: u64| -> String {
+            let pkt = pkts_for(outbound, cid)
+                .into_iter()
+                .find(|p| p.first() == Some(&0x0f))
+                .expect("expected NpcHtmlMessage (0x0f)");
+            let mut r = l2_c4_protocol::PacketReader::new(&pkt);
+            let _ = r.read_d().unwrap();
+            r.read_s().unwrap()
+        };
+
+        let vm_id = state.npc_world.allocate_id();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: vm_id,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 10.0,
+            y: 10.0,
+            z: 0.0,
+            move_speed: 80.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let vm_tmpl = Arc::clone(runtime.world_data.npc_templates.get(&7070).expect("npc 7070"));
+        state.npc_world.npcs.insert(
+            vm_id,
+            NpcInstance {
+                id: vm_id,
+                template: vm_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 10,
+                home_y: 10,
+                home_z: 0,
+            },
+        );
+        let attach_talk = |state: &mut WorldState, cid: u64| {
+            state.sessions.get_mut(&cid).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: vm_id,
+                self_id: 7070,
+                name: "Village Master".to_string(),
+                title: String::new(),
+            });
+        };
+
+        // Menu and form bypasses expose leadership transfer.
+        let mut out = Vec::new();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "menu"], &mut out);
+        assert!(npc_html_for(&out, 1).contains("bypass -h clan transfer-leader-form"));
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "transfer-leader-form"], &mut out);
+        assert!(npc_html_for(&out, 1).contains("bypass -h clan transfer-leader $newleader"));
+
+        // Negative control 1: no nearby talked NPC.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "transfer-leader", "TransMate"], &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().leader_id, leader);
+
+        attach_talk(&mut state, 1);
+        attach_talk(&mut state, 2);
+
+        // Negative control 2: non-leader rejected.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 2, &["clan", "transfer-leader", "TransLead"], &mut out);
+        assert!(pkts_for(&out, 2).iter().any(|p| p.first() == Some(&0x25)));
+        assert!(npc_html_for(&out, 2).contains("Only the clan leader"));
+
+        // Negative control 3: empty target rejected.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "transfer-leader", ""], &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+        assert!(npc_html_for(&out, 1).contains("valid clan member name"));
+
+        // Negative control 4: self-transfer rejected.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "transfer-leader", "TransLead"], &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+        assert!(npc_html_for(&out, 1).contains("already the clan leader"));
+
+        // Negative control 5: non-member rejected.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "transfer-leader", "TransOut"], &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+        assert!(npc_html_for(&out, 1).contains("not a member"));
+
+        // Negative control 6: active siege rejected.
+        let now_ms = state.epoch_now_ms();
+        let mut castles = super::siege::build_castles(&state.sim.config, now_ms);
+        castles[0].active = true;
+        castles[0].owner_clan_id = Some(clan_id);
+        state.sim.sieges = castles;
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "transfer-leader", "TransMate"], &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+        assert!(npc_html_for(&out, 1).contains("active siege"));
+        state.sim.sieges.clear();
+
+        // Negative control 7: dissolving clan rejected.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.schedule_clan_dissolve(clan_id, leader, now_ms, now_ms + 86_400_000, now_ms + 86_400_000)
+                .unwrap()
+                .unwrap();
+        }
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "transfer-leader", "TransMate"], &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+        assert!(npc_html_for(&out, 1).contains("dissolving"));
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.cancel_clan_dissolve(clan_id, leader, now_ms).unwrap().unwrap();
+        }
+
+        // Verify all rejections left DB leadership, privileges, and siege skills untouched.
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(st.clan_by_id(clan_id).unwrap().leader_id, leader);
+            let old_skills: Vec<i32> = st.skills_for_character(leader).into_iter().map(|s| s.0).collect();
+            let new_skills: Vec<i32> = st.skills_for_character(member).into_iter().map(|s| s.0).collect();
+            assert!(old_skills.contains(&246) && old_skills.contains(&247));
+            assert!(!new_skills.contains(&246) && !new_skills.contains(&247));
+        }
+
+        // Positive control: valid transfer updates DB, privileges, siege skills, and broadcasts refresh packets.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "transfer-leader", "TransMate"], &mut out);
+        // send_npc_html always emits one trailing ActionFailed (0x25) after NpcHtmlMessage (0x0f).
+        assert_eq!(
+            pkts_for(&out, 1).iter().filter(|p| p.first() == Some(&0x25)).count(),
+            1,
+            "unexpected extra ActionFailed on valid transfer; html={}",
+            npc_html_for(&out, 1)
+        );
+        assert!(npc_html_for(&out, 1).contains("Clan leadership has been transferred to"));
+        assert!(npc_html_for(&out, 1).contains("TransMate"));
+
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(st.clan_by_id(clan_id).unwrap().leader_id, member);
+            let old_row = st.character_by_id(leader).unwrap();
+            let new_row = st.character_by_id(member).unwrap();
+            assert_eq!(old_row.clan_leader_id, member);
+            assert_eq!(new_row.clan_leader_id, member);
+            assert_eq!(old_row.clan_privileges, 0);
+            assert_eq!(new_row.clan_privileges, l2_clan_core::lifecycle::CLAN_PRIV_ALL);
+            let old_skills: Vec<i32> = st.skills_for_character(leader).into_iter().map(|s| s.0).collect();
+            let new_skills: Vec<i32> = st.skills_for_character(member).into_iter().map(|s| s.0).collect();
+            assert!(!old_skills.contains(&246) && !old_skills.contains(&247));
+            assert!(new_skills.contains(&246) && new_skills.contains(&247));
+        }
+
+        assert_eq!(state.sessions[&1].actor.as_ref().unwrap().clan_privileges, 0);
+        assert_eq!(
+            state.sessions[&2].actor.as_ref().unwrap().clan_privileges,
+            l2_clan_core::lifecycle::CLAN_PRIV_ALL
+        );
+        assert!(!state.sessions[&1].known_skills.contains_key(&246));
+        assert!(!state.sessions[&1].known_skills.contains_key(&247));
+        assert!(state.sessions[&2].known_skills.contains_key(&246));
+        assert!(state.sessions[&2].known_skills.contains_key(&247));
+
+        for cid in [1u64, 2] {
+            let pkts = pkts_for(&out, cid);
+            assert!(pkts.iter().any(|p| p.first() == Some(&0x58)), "conn {cid} missing SkillsList 0x58");
+            assert!(pkts.iter().any(|p| p.first() == Some(&0x04)), "conn {cid} missing UserInfo 0x04");
+            assert!(pkts.iter().any(|p| p.first() == Some(&0x88)), "conn {cid} missing PledgeShowInfoUpdate 0x88");
+            let list_pkt = pkts
+                .iter()
+                .find(|p| p.first() == Some(&0x53))
+                .expect("missing PledgeShowMemberListAll 0x53");
+            let mut r = l2_c4_protocol::PacketReader::new(list_pkt);
+            assert_eq!(r.opcode(), Some(0x53));
+            assert_eq!(r.read_d().unwrap(), clan_id as i32);
+            assert_eq!(r.read_s().unwrap(), "TransferClan");
+            assert_eq!(r.read_s().unwrap(), "TransMate");
+        }
+
+        // RelationChanged (0xce): viewer 1 sees member gain 0x80; viewer 2 sees old leader lose 0x80.
+        let rel_to_old = pkts_for(&out, 1)
+            .into_iter()
+            .filter(|p| p.first() == Some(&0xce))
+            .last()
+            .expect("conn 1 missing RelationChanged 0xce for new leader");
+        let rel_new_bits = i32::from_le_bytes([rel_to_old[5], rel_to_old[6], rel_to_old[7], rel_to_old[8]]);
+        assert_ne!(rel_new_bits & 0x80, 0, "new leader must carry leader relation bit 0x80");
+        let rel_to_new = pkts_for(&out, 2)
+            .into_iter()
+            .filter(|p| p.first() == Some(&0xce))
+            .last()
+            .expect("conn 2 missing RelationChanged 0xce for old leader");
+        let rel_old_bits = i32::from_le_bytes([rel_to_new[5], rel_to_new[6], rel_to_new[7], rel_to_new[8]]);
+        assert_eq!(rel_old_bits & 0x80, 0, "old leader must lose leader relation bit 0x80");
     }
 }

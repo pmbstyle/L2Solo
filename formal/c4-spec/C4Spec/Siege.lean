@@ -439,7 +439,7 @@ def lastFallenFlagAfter (flagHp : Nat) (clan : Nat) (prev : Option Nat) : Option
 inductive ServiceKind | hp | mp | exp | teleport | support deriving DecidableEq, Repr
 
 def hpFeeTable : List (Nat × Nat) :=
-  [(80, 1000), (120, 1500), (180, 2250), (240, 3270), (300, 5166)]
+  [(80, 1000), (120, 1500), (180, 2250), (240, 3750), (300, 5166)]
 def mpFeeTable : List (Nat × Nat) :=
   [(5, 2000), (15, 6500), (30, 13750), (40, 20000)]
 def expFeeTable : List (Nat × Nat) :=
@@ -624,12 +624,12 @@ def hallHpFees : List (Nat × Nat) :=
   [(20, 700), (40, 800), (80, 1000), (100, 1167), (120, 1500), (140, 1750), (160, 2000),
    (180, 2250), (200, 2500), (220, 3250), (240, 3750), (260, 4250), (300, 5167)]
 def hallMpFees : List (Nat × Nat) :=
-  [(5, 2000), (10, 3750), (15, 6500), (25, 11250), (30, 13750), (40, 20000)]
+  [(5, 2000), (10, 3750), (15, 6500), (25, 12000), (30, 13750), (40, 20000)]
 def hallExpFees : List (Nat × Nat) :=
   [(5, 3000), (10, 6000), (15, 9000), (25, 15000), (30, 18000), (35, 21000),
    (40, 23334), (50, 30000)]
 def hallSupportFees : List (Nat × Nat) :=
-  [(1, 2500), (2, 5000), (3, 7000), (4, 11000), (5, 21000), (6, 36000), (7, 37000),
+  [(1, 2500), (2, 5000), (3, 5000), (4, 11000), (5, 21000), (6, 36000), (7, 37000),
    (8, 52000)]
 
 /-- Allowed levels by function kind and hall grade (`ClanHall/Policy.js`). -/

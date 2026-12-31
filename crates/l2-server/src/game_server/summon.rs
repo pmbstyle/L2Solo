@@ -6597,6 +6597,7 @@ fn apply_cubic_npc_debuff(
         mana_dot: None,
         mana_hot: None,
         source_id: owner_id,
+        source_playable: owner_id != 0 && owner_id != target_npc_id,
         expires_at_ms: Some(now_ms.saturating_add(buff_ms)),
         sequence: state.npc_world.next_effect_seq,
     };
@@ -9894,6 +9895,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: mob_oid,
+            source_playable: false,
             expires_at_ms: Some(state.wall_clock.now_ms() + 10_000),
             sequence: 1,
         };
@@ -10288,7 +10290,7 @@ mod tests {
             kind: l2_hot_combat_core::EffectKind::Debuff, category: "stun".to_string(),
             stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
             stats: Vec::new(), conditional_stats: Vec::new(), bool_stats: Vec::new(),
-            dot: None, hot: None, mana_dot: None, mana_hot: None, source_id: p2_id as u32,
+            dot: None, hot: None, mana_dot: None, mana_hot: None, source_id: p2_id as u32, source_playable: false,
             expires_at_ms: Some(now_ms + 60_000), sequence: 1,
         }]);
         out.clear();
@@ -10317,7 +10319,7 @@ mod tests {
             kind: l2_hot_combat_core::EffectKind::Debuff, category: "root".to_string(),
             stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
             stats: Vec::new(), conditional_stats: Vec::new(), bool_stats: Vec::new(),
-            dot: None, hot: None, mana_dot: None, mana_hot: None, source_id: p2_id as u32,
+            dot: None, hot: None, mana_dot: None, mana_hot: None, source_id: p2_id as u32, source_playable: false,
             expires_at_ms: Some(now_ms + 60_000), sequence: 2,
         }]);
         out.clear();
@@ -10548,7 +10550,7 @@ mod tests {
             stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
             stats: Vec::new(), conditional_stats: Vec::new(),
             bool_stats: vec![(bool_name.to_string(), true)],
-            dot: None, hot: None, mana_dot: None, mana_hot: None, source_id: p2_id as u32,
+            dot: None, hot: None, mana_dot: None, mana_hot: None, source_id: p2_id as u32, source_playable: false,
             expires_at_ms: Some(now_ms + 60_000), sequence: 1,
         }];
         let mut out = Vec::new();
@@ -11063,6 +11065,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: player_id,
+                source_playable: false,
                 expires_at_ms: Some(now_ms + 999_000),
                 sequence: 1,
             },
@@ -11632,7 +11635,7 @@ mod tests {
                 stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
                 stats: Vec::new(), conditional_stats: Vec::new(), bool_stats: Vec::new(),
                 dot: None, hot: None, mana_dot: None, mana_hot: None,
-                source_id: player_id, expires_at_ms: Some(90_000), sequence: 1,
+                source_id: player_id, source_playable: false, expires_at_ms: Some(90_000), sequence: 1,
             }],
         );
         out_sg.clear();
@@ -12227,7 +12230,7 @@ mod tests {
             stats: Vec::new(), conditional_stats: Vec::new(),
             bool_stats: vec![("blockHp".to_string(), true)],
             dot: None, hot: None, mana_dot: None, mana_hot: None,
-            source_id: ch.id as u32, expires_at_ms: Some(now_heal + 60_000), sequence: 1,
+            source_id: ch.id as u32, source_playable: false, expires_at_ms: Some(now_heal + 60_000), sequence: 1,
         }];
         out.clear();
         on_action_use_with_store(&wd, &mut state, 1, 1015, false, Some(&store), &mut out);
@@ -12265,7 +12268,7 @@ mod tests {
                 stats: Vec::new(), conditional_stats: Vec::new(),
                 bool_stats: vec![("blockHp".to_string(), true)],
                 dot: None, hot: None, mana_dot: None, mana_hot: None,
-                source_id: pet_oid, expires_at_ms: Some(now_heal + 60_000), sequence: 2,
+                source_id: pet_oid, source_playable: false, expires_at_ms: Some(now_heal + 60_000), sequence: 2,
             }],
         );
         out.clear();

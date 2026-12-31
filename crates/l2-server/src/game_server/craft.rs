@@ -351,6 +351,104 @@ impl GameRuntime {
         let _ = open_recipe_book_from_skill(&self.world_data, state, conn_id, dwarven, outbound);
     }
 
+    /// Handles `RequestRecipeBookItemDelete` (`0xad`): removes a learned recipe from the
+    /// character's recipe book and shortcut bar, then refreshes `RecipeBookItemList` (`0xd6`).
+    pub(super) fn on_request_recipe_book_item_delete(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        recipe_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, blocked, in_dwarven, in_common, max_mp)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                let actor = s.actor.as_ref()?;
+                let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+                let blocked = (snap.flags & l2_hot_world_core::FLAG_ALIVE) == 0
+                    || s.active_trade.is_some()
+                    || s.active_merchant_trade.is_some()
+                    || s.fishing.is_some()
+                    || actor.private_store_type == PRIVATE_STORE_MANUFACTURE
+                    || actor.private_store_type == PRIVATE_STORE_MANUFACTURE_MANAGE;
+                Some((
+                    actor.char_id,
+                    blocked,
+                    s.dwarven_recipes.contains(&recipe_id),
+                    s.common_recipes.contains(&recipe_id),
+                    f64::from(snap.max_mp),
+                ))
+            })
+        else {
+            return;
+        };
+        if recipe_id <= 0 || blocked || (!in_dwarven && !in_common) {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+        let shortcuts_after = {
+            let Ok(mut st) = self.store.lock() else {
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            };
+            let outcome = match st.delete_character_recipe_with_shortcuts_atomic(char_id, recipe_id)
+            {
+                Ok(outcome) => outcome,
+                Err(err) => {
+                    eprintln!(
+                        "l2-server: failed to delete recipe {recipe_id} for char {char_id}: {err}"
+                    );
+                    queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                    return;
+                }
+            };
+            if !outcome.recipe_deleted {
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            }
+            (outcome.removed_shortcuts > 0).then(|| st.shortcuts_for_character(char_id))
+        };
+        let (dwarven_after, common_after, skills_snapshot) = {
+            let Some(session) = state.sessions.get_mut(&conn_id) else {
+                return;
+            };
+            session.dwarven_recipes.retain(|&id| id != recipe_id);
+            session.common_recipes.retain(|&id| id != recipe_id);
+            let skills: Vec<(i32, i32, bool)> = session
+                .known_skills
+                .iter()
+                .map(|(&id, &(lv, passive))| (id, lv, passive))
+                .collect();
+            (
+                session.dwarven_recipes.clone(),
+                session.common_recipes.clone(),
+                skills,
+            )
+        };
+        if in_dwarven {
+            let pkt = encode_recipe_book_item_list(
+                true,
+                js_num_to_wire_i32(max_mp.max(0.0)),
+                &dwarven_after,
+            );
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+        if in_common {
+            let pkt = encode_recipe_book_item_list(
+                false,
+                js_num_to_wire_i32(max_mp.max(0.0)),
+                &common_after,
+            );
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+        if let Some(shortcuts) = shortcuts_after {
+            let sc_pkt = super::packets::build_shortcut_init_packet(&shortcuts, &skills_snapshot);
+            queue_send(&mut state.sessions, conn_id, &sc_pkt, outbound);
+        }
+    }
+
     pub(super) fn on_recipe_item_make_info(
         &self,
         state: &mut WorldState,
@@ -2711,5 +2809,98 @@ mod tests {
                 .iter()
                 .all(|i| i.self_id != 1864 && i.self_id != 1869));
         }
+    }
+
+    #[test]
+    fn recipe_book_item_delete_removes_recipe_shortcut_and_guards_states() {
+        let (_dir, _wd, store, rt, mut state, char_id) = setup_crafter("recipe_delete", 20, true);
+        {
+            let mut st = store.lock().unwrap();
+            st.set_character_recipe(char_id, 1, "dwarven").unwrap();
+            st.set_shortcut(
+                char_id,
+                &crate::persistence::NewShortcutSpec {
+                    id: 1,
+                    kind: 5,
+                    slot: 3,
+                    unknown: 0,
+                },
+            )
+            .unwrap();
+        }
+        state.sessions.get_mut(&1).unwrap().dwarven_recipes.push(1);
+
+        // Negative control: unknown recipe emits ActionFailed (0x25).
+        let mut out = Vec::new();
+        rt.on_request_recipe_book_item_delete(&mut state, 1, 999, &mut out);
+        assert!(unframe_opcodes(&out).iter().any(|(_, op, _)| *op == 0x25));
+        assert!(state.sessions[&1].dwarven_recipes.contains(&1));
+
+        // Negative control: active trade blocks deletion.
+        state.sessions.get_mut(&1).unwrap().active_trade = Some(Default::default());
+        out.clear();
+        rt.on_request_recipe_book_item_delete(&mut state, 1, 1, &mut out);
+        assert!(unframe_opcodes(&out).iter().any(|(_, op, _)| *op == 0x25));
+        assert!(state.sessions[&1].dwarven_recipes.contains(&1));
+        state.sessions.get_mut(&1).unwrap().active_trade = None;
+
+        // Positive control: deletes recipe from SQLite + session + shortcut bar, emits decoded 0xd6 + 0x45.
+        out.clear();
+        rt.on_request_recipe_book_item_delete(&mut state, 1, 1, &mut out);
+        let frames = unframe_opcodes(&out);
+        let d6 = frames.iter().find(|(_, op, _)| *op == 0xd6).expect("RecipeBookItemList (0xd6)");
+        let mut r_d6 = l2_c4_protocol::PacketReader::new(&d6.2);
+        assert_eq!(r_d6.read_d().unwrap(), 0, "dwarven book flag is 0 (common=1)");
+        let _max_mp = r_d6.read_d().unwrap();
+        assert_eq!(r_d6.read_d().unwrap(), 0, "recipe list must be empty after delete");
+        let s45 = frames.iter().find(|(_, op, _)| *op == 0x45).expect("ShortCutInit (0x45)");
+        let mut r_45 = l2_c4_protocol::PacketReader::new(&s45.2);
+        assert_eq!(r_45.read_d().unwrap(), 0, "recipe shortcut slot 3 must be removed");
+        assert!(!state.sessions[&1].dwarven_recipes.contains(&1));
+        let st = store.lock().unwrap();
+        assert!(st.fetch_character_recipes(char_id).iter().all(|(rid, _)| *rid != 1), "character_recipes row must be deleted in SQLite");
+        assert!(st.shortcuts_for_character(char_id).iter().all(|sc| !(sc.kind == 5 && sc.id == 1)));
+    }
+
+    #[test]
+    fn recipe_book_item_delete_skips_shortcut_init_without_shortcut_and_handles_missing_or_db_error() {
+        let (_dir, _wd, store, rt, mut state, char_id) = setup_crafter("recipe_delete_edges", 20, true);
+        {
+            let mut st = store.lock().unwrap();
+            st.set_character_recipe(char_id, 2, "dwarven").unwrap();
+        }
+        // Recipe 3 only exists in session, not SQLite -> must fail cleanly with no session mutation.
+        state.sessions.get_mut(&1).unwrap().dwarven_recipes.extend([2, 3]);
+
+        let mut out = Vec::new();
+        rt.on_request_recipe_book_item_delete(&mut state, 1, 3, &mut out);
+        let frames_missing = unframe_opcodes(&out);
+        assert!(frames_missing.iter().any(|(_, op, _)| *op == 0x25));
+        assert!(!frames_missing.iter().any(|(_, op, _)| *op == 0xd6 || *op == 0x45));
+        assert!(state.sessions[&1].dwarven_recipes.contains(&3));
+
+        // DB error path must emit ActionFailed and leave both SQLite and session intact.
+        store.lock().unwrap().conn_execute_for_test(
+            "CREATE TRIGGER fail_recipe_del_test BEFORE DELETE ON character_recipes \
+             WHEN OLD.recipeId = 2 \
+             BEGIN SELECT RAISE(ABORT, 'injected recipe delete error'); END;",
+        );
+        out.clear();
+        rt.on_request_recipe_book_item_delete(&mut state, 1, 2, &mut out);
+        let frames_err = unframe_opcodes(&out);
+        assert!(frames_err.iter().any(|(_, op, _)| *op == 0x25));
+        assert!(!frames_err.iter().any(|(_, op, _)| *op == 0xd6 || *op == 0x45));
+        assert!(state.sessions[&1].dwarven_recipes.contains(&2));
+        assert!(store.lock().unwrap().fetch_character_recipes(char_id).iter().any(|(rid, _)| *rid == 2));
+        store.lock().unwrap().conn_execute_for_test("DROP TRIGGER fail_recipe_del_test;");
+
+        // Positive control without any matching shortcut: emits 0xd6 but must NOT emit 0x45.
+        out.clear();
+        rt.on_request_recipe_book_item_delete(&mut state, 1, 2, &mut out);
+        let frames_no_sc = unframe_opcodes(&out);
+        assert!(frames_no_sc.iter().any(|(_, op, _)| *op == 0xd6));
+        assert!(!frames_no_sc.iter().any(|(_, op, _)| *op == 0x45), "ShortCutInit must only be sent when removed_shortcuts > 0");
+        assert!(!state.sessions[&1].dwarven_recipes.contains(&2));
+        assert!(store.lock().unwrap().fetch_character_recipes(char_id).iter().all(|(rid, _)| *rid != 2));
     }
 }

@@ -55,25 +55,27 @@ To layer the profile over `config/default.ini` on a local server, copy it to
 
 ## Smoke test
 
-`scripts/live-no-bots-smoke.js` boots the binary with the tracked profile on
-ephemeral Auth/Game/Observer ports and a fresh temporary SQLite database. It
-checks the database and observer are empty of bot state, drives a headless TCP
-player through character creation, a Gremlin kill (29 EXP / 2 SP), and the Q303
-quest turn-in (2000 EXP), then confirms no bot rows appear and the log contains
-`bots=disabled` with no errors. It then stops the server, adds a legacy bot
-character, `bot_life_state` row, legacy bot clan, and a genuine player-managed
-clan to the same save, restarts, and checks that the legacy bot clan is neither
-loaded nor misreported as player-managed while the player clan still is:
+The native `no-bots` smoke suite in `l2-base-c4-verifier` boots the binary with
+the tracked profile on ephemeral Auth/Game/Observer ports and a fresh temporary
+SQLite database. It checks the database and observer are empty of bot state,
+drives a headless TCP player through character creation, a Gremlin kill (29 EXP
+/ 2 SP), and the Q303 quest turn-in (2000 EXP), then confirms no bot rows appear
+and the log contains `bots=disabled` with no errors. It then stops the server,
+adds a legacy bot character, `bot_life_state` row, legacy bot clan, and a
+genuine player-managed clan to the same save, restarts, and checks that the
+legacy bot clan is neither loaded nor misreported as player-managed while the
+player clan still is:
 
 ```bash
-node scripts/live-no-bots-smoke.js --binary target/release/l2-server
+npm run smoke:no-bots
+# or directly with a prebuilt verifier binary:
+./target/release/l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite no-bots
 ```
 
-Use `--work-dir <dir>` to keep the throwaway database under a chosen directory,
-and `--json` for machine-readable results. On failure the script keeps its
-artifacts; text mode prints the path and JSON mode includes it as
-`artifactsDir`. CI runs this step in
-`.github/workflows/pr-checks.yml` after the existing TCP smoke tests.
+Use `--json` for machine-readable output, `--data-dir <dir>` to override the
+world data directory, and `--timeout-ms <ms>` to tune per-step timeouts. CI runs
+this suite in `.github/workflows/pr-checks.yml` (`rust-live-smokes`) alongside
+`exp` and `party-trade`.
 
 ## Regression tests
 

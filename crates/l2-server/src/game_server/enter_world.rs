@@ -83,6 +83,27 @@ impl GameRuntime {
         };
 
         let epoch_login_ms = state.epoch_now_ms();
+        // Despawn any prior live session for this character BEFORE loading its
+        // snapshot so reconnect sees the flushed vitals, location, and WAL state.
+        // Only pre-check ownership when another live connection holds this char_id.
+        if let Some(&prev_conn) = state.char_to_conn.get(&char_id) {
+            if prev_conn != conn_id {
+                let authorized = {
+                    let Ok(st) = self.store.lock() else {
+                        return;
+                    };
+                    st.character_by_id(char_id)
+                        .is_some_and(|c| c.username.eq_ignore_ascii_case(&username))
+                };
+                if !authorized {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+                despawn_session_actor(state, &self.store, prev_conn, outbound);
+            }
+        }
+
         let ch_opt = {
             let Ok(mut st) = self.store.lock() else {
                 return;
@@ -107,12 +128,6 @@ impl GameRuntime {
         let Some(ch) = ch_opt else {
             return;
         };
-
-        if let Some(&prev_conn) = state.char_to_conn.get(&ch.id) {
-            if prev_conn != conn_id {
-                despawn_session_actor(state, &self.store, prev_conn, outbound);
-            }
-        }
 
         let auto_learn_skills = state.sim.config.general.auto_learn_skills;
         let auto_class_master = state.sim.config.general.auto_class_master;
@@ -644,5 +659,180 @@ impl GameRuntime {
         {
             super::admin::send_auto_class_master_dialog(&self.world_data, state, conn_id, outbound);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::persistence::AddItemSpec;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn reconnect_despawns_prior_session_before_reading_snapshot() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2_enter_reconn_{}_{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).unwrap());
+        let (mut store, _) = WorldStore::open(&dir.join("test.sqlite")).unwrap();
+        store.ensure_account("headless_1", "pw").unwrap();
+        store.ensure_account("headless_2", "pw").unwrap();
+        let ch_init = store
+            .create_character(crate::persistence::NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "ReconnHero".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 150.0,
+                max_cp: 150.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap();
+        let potion_id = store
+            .add_item(
+                ch_init.id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Healing Potion".to_string(),
+                    amount: 10,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()[0]
+            .id;
+        // Stage an unflushed WAL item mutation and stale DB vitals/location.
+        store.record_item_amount(ch_init.id, potion_id, 3, false).unwrap();
+
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: ch_init.id as u32,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 123.0,
+                max_hp: 500.0,
+                mp: 21.5,
+                max_mp: 38.4,
+                cp: 33.0,
+                max_cp: 50.56,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: 82_100.0,
+                y: 148_200.0,
+                z: -3_450.0,
+                move_speed: 115.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        let state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world,
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let rt = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::clone(&world_data),
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        let mut st = rt.state.lock().unwrap();
+        let (_, view) = build_user_info_and_view_with_stats(&ch_init, &world_data, 0, true);
+        let mut s1 = ConnSession::new([0u8; 8]);
+        s1.phase = ConnPhase::InWorld;
+        s1.username = Some("headless_1".to_string());
+        s1.selected_char_id = Some(ch_init.id);
+        s1.actor = Some(view);
+        st.sessions.insert(1, s1);
+        st.char_to_conn.insert(ch_init.id, 1);
+
+        // Negative control: unauthorized account cannot kick conn 1.
+        let mut s3 = ConnSession::new([0u8; 8]);
+        s3.phase = ConnPhase::Lobby;
+        s3.username = Some("headless_2".to_string());
+        s3.selected_char_id = Some(ch_init.id);
+        st.sessions.insert(3, s3);
+        let mut out = Vec::new();
+        rt.on_enter_world(&mut st, 3, &mut out);
+        assert_eq!(st.char_to_conn.get(&ch_init.id).copied(), Some(1));
+        assert_eq!(st.sessions[&1].phase, ConnPhase::InWorld);
+
+        // Positive control: legitimate reconnect on conn 2 flushes conn 1 first and reads fresh snapshot.
+        let mut s2 = ConnSession::new([0u8; 8]);
+        s2.phase = ConnPhase::Lobby;
+        s2.username = Some("headless_1".to_string());
+        s2.selected_char_id = Some(ch_init.id);
+        st.sessions.insert(2, s2);
+        out.clear();
+        rt.on_enter_world(&mut st, 2, &mut out);
+        assert_eq!(st.char_to_conn.get(&ch_init.id).copied(), Some(2));
+        assert_eq!(st.sessions[&1].phase, ConnPhase::Lobby);
+        let snap = st.hot_world.get_entity(ch_init.id as u32).unwrap();
+        assert!((snap.hp - 123.0).abs() < 1e-3, "reconnect must load flushed HP, got {}", snap.hp);
+        assert!((snap.mp - 21.5).abs() < 1e-3, "reconnect must load flushed MP, got {}", snap.mp);
+        assert!((snap.cp - 33.0).abs() < 1e-3, "reconnect must load flushed CP, got {}", snap.cp);
+        assert!((snap.x - 82_100.0).abs() < 1.0 && (snap.y - 148_200.0).abs() < 1.0);
+        let db_check = rusqlite::Connection::open(dir.join("test.sqlite")).unwrap();
+        let persisted_amt: i64 = db_check
+            .query_row("SELECT amount FROM items WHERE id = ?1", [potion_id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(persisted_amt, 3);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -2093,6 +2093,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: 0,
+                source_playable: false,
                 expires_at_ms: None,
                 sequence: 1,
             });
@@ -4029,6 +4030,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: char_id as u32,
+                source_playable: false,
                 expires_at_ms: Some(now_ms + 3_600_000),
                 sequence: 1,
             },

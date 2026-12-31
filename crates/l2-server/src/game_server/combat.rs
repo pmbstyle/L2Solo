@@ -1755,6 +1755,7 @@ pub(super) fn maybe_apply_raid_anti_strider_curse(
         mana_dot: None,
         mana_hot: None,
         source_id: target_id,
+        source_playable: false,
         expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
         sequence: 0,
     };
@@ -8036,6 +8037,7 @@ pub(super) mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: None,
             sequence: 0,
         }
@@ -10566,6 +10568,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(now + 60_000),
             sequence: 1,
         };
@@ -11810,6 +11813,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             mana_dot: None,
             mana_hot: None,
             source_id: npc_id,
+            source_playable: false,
             expires_at_ms: Some(99_000),
             sequence: 1,
         };
@@ -12301,6 +12305,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             mana_dot: None,
             mana_hot: None,
             source_id: player_id,
+            source_playable: false,
             expires_at_ms: Some(now + 60_000),
             sequence: 1,
         });
@@ -12404,6 +12409,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: player_id,
+                source_playable: false,
                 expires_at_ms: None,
                 sequence: 1,
             });
@@ -12572,6 +12578,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: player_id,
+                source_playable: false,
                 expires_at_ms: Some(now_ms + 30_000),
                 sequence: 1,
             },
@@ -13343,6 +13350,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             mana_dot: None,
             mana_hot: None,
             source_id: player_id,
+            source_playable: false,
             expires_at_ms: Some(10_000_000),
             sequence: 1,
         });
@@ -13434,6 +13442,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: player_id,
+                source_playable: false,
                 expires_at_ms: Some(10_000_000),
                 sequence: 1,
             });
@@ -14255,7 +14264,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
             stats: Vec::new(), conditional_stats: Vec::new(), bool_stats: Vec::new(),
             dot: None, hot: None, mana_dot: None, mana_hot: None,
-            source_id: p_tick, expires_at_ms: Some(now_t + 30_000), sequence: 1,
+            source_id: p_tick, source_playable: false, expires_at_ms: Some(now_t + 30_000), sequence: 1,
         });
         assert!(randomize_npc_hate(&mut st_tick, npc_t, now_t, &mut out_t));
         assert!(!super::effects::npc_impairments(&st_tick, npc_t, now_t + 100).confused);
@@ -14366,7 +14375,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
             stats: Vec::new(), conditional_stats: Vec::new(), bool_stats: Vec::new(),
             dot: None, hot: None, mana_dot: None, mana_hot: None,
-            source_id: npc_a, expires_at_ms: Some(now_ms + 20_000), sequence: 1,
+            source_id: npc_a, source_playable: false, expires_at_ms: Some(now_ms + 20_000), sequence: 1,
         };
         {
             let s = state.sessions.get_mut(&1).unwrap();
@@ -14405,7 +14414,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             stats: Vec::new(), conditional_stats: Vec::new(),
             bool_stats: bools.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             dot: None, hot: None, mana_dot: None, mana_hot: None,
-            source_id: npc_a, expires_at_ms: Some(now_ms + 20_000), sequence: u64::from(id),
+            source_id: npc_a, source_playable: false, expires_at_ms: Some(now_ms + 20_000), sequence: u64::from(id),
         };
         for (label, extra, add_fd_toggle) in [
             ("root", mk_debuff(1201, "root", "root", vec![], false), false),
@@ -14445,7 +14454,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
             stats: Vec::new(), conditional_stats: Vec::new(), bool_stats: Vec::new(),
             dot: None, hot: None, mana_dot: None, mana_hot: None,
-            source_id: npc_a, expires_at_ms: Some(now_ms + 20_000), sequence: 2,
+            source_id: npc_a, source_playable: false, expires_at_ms: Some(now_ms + 20_000), sequence: 2,
         };
         {
             let s = state.sessions.get_mut(&1).unwrap();
@@ -14532,7 +14541,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                     stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
                     stats: Vec::new(), conditional_stats: Vec::new(), bool_stats: Vec::new(),
                     dot: None, hot: None, mana_dot: None, mana_hot: None,
-                    source_id: npc_a, expires_at_ms: Some(now_ms + 20_000), sequence: 1,
+                    source_id: npc_a, source_playable: false, expires_at_ms: Some(now_ms + 20_000), sequence: 1,
                 }];
             }
             let mut out = Vec::new();
@@ -14787,6 +14796,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(10_000_000),
             sequence: seq,
         };

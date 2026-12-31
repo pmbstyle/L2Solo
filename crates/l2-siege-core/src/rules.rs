@@ -758,7 +758,7 @@ pub const fn castle_function_spec(func_type: i32, level: i32) -> Option<(i64, i6
         (CASTLE_FUNC_HP_REGEN, 1) => Some((1_000, 80)),
         (CASTLE_FUNC_HP_REGEN, 2) => Some((1_500, 120)),
         (CASTLE_FUNC_HP_REGEN, 3) => Some((2_250, 180)),
-        (CASTLE_FUNC_HP_REGEN, 4) => Some((3_270, 240)),
+        (CASTLE_FUNC_HP_REGEN, 4) => Some((3_750, 240)),
         (CASTLE_FUNC_HP_REGEN, 5) => Some((5_166, 300)),
         (CASTLE_FUNC_MP_REGEN, 1) => Some((2_000, 5)),
         (CASTLE_FUNC_MP_REGEN, 2) => Some((6_500, 15)),
@@ -937,9 +937,11 @@ mod tests {
         assert_eq!(scale_siege_door_hp(10, 0.0001), 1);
         assert_eq!(scale_siege_door_hp(0, 0.5), 0);
 
+        assert_eq!(castle_function_spec(CASTLE_FUNC_HP_REGEN, 4), Some((3_750, 240)));
         assert_eq!(castle_function_spec(CASTLE_FUNC_HP_REGEN, 5), Some((5_166, 300)));
         assert_eq!(castle_function_spec(CASTLE_FUNC_MP_REGEN, 3), Some((13_750, 30)));
         assert_eq!(castle_function_spec(CASTLE_FUNC_HP_REGEN, 99), None);
+        assert_eq!(evaluate_castle_regen("hp", 4), (Some(3_750), 3.4, 240));
         assert_eq!(evaluate_castle_regen("hp", 5), (Some(5_166), 4.0, 300));
         assert_eq!(evaluate_castle_regen("mp", 3), (Some(13_750), 1.3, 30));
         assert_eq!(evaluate_castle_regen("hp", 0), (None, 1.0, 0));

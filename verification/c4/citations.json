@@ -7383,7 +7383,7 @@
       ]
     },
     "oracle-vectors/clan-hall.json": {
-      "sha256": "abb378ae7c329b6493e30fa7fbaa096cf0aac5fd2d9b169a3f332bcf7222d2eb",
+      "sha256": "b553069dd987744f9ea1393f86d0bb3af53f985f0f397eddb7371b827250f310",
       "rules": [
         "clan_hall.auction_and_rent",
         "clan_hall.functions"
@@ -8999,7 +8999,7 @@
       ]
     },
     "oracle-vectors/siege-rules.json": {
-      "sha256": "69c475250fee5befc233b0ec90919fc9e20e29a5e908e58c856b3225f050e682",
+      "sha256": "627bc16044b179911e3ec76d428feea77c6d4f08767e8006bc26f4a8cedbc597",
       "rules": [
         "siege.registration_eligibility",
         "siege.side_and_participant",

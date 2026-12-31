@@ -1564,7 +1564,7 @@ fn q230_on_kill(ctx: &SecondProfContext, rng: &mut impl FnMut() -> f64) -> Secon
 
 fn q230_on_summon_death(ctx: &SecondProfContext) -> SecondProfOutcome {
     let i = ctx.get_int("duel").saturating_sub(1);
-    if (0..6).contains(&i) && ctx.get_i64("pet") == ctx.source_id {
+    if (0..6).contains(&i) && ctx.source_id != 0 && ctx.get_i64("pet") == ctx.source_id {
         let mut out = SecondProfOutcome::none();
         q230_emit_result(&mut out, ctx, i, 3);
         return out;

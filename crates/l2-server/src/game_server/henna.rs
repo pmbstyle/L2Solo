@@ -113,6 +113,7 @@ pub(super) fn sync_henna_passive_effect(
         mana_dot: None,
         mana_hot: None,
         source_id: 0,
+        source_playable: false,
         expires_at_ms: None,
         sequence: 0,
     });

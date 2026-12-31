@@ -169,21 +169,32 @@ pub(super) struct WorldSim {
     /// Owned clan-hall HP/MP regen zones keyed by `owner_clan_id` for lock-free
     /// movement/restart regen updates.
     pub clan_hall_regen_zones: std::collections::HashMap<i64, ClanHallRegenZone>,
+    /// Active castle HP/MP recovery rates keyed by `castle_id` for lock-free regen updates.
+    pub castle_regen_cache: std::collections::HashMap<u32, CastleRegenCache>,
     /// Active SA procs, Cheap Shot, and Miser tables loaded from `config.data_dir`.
     pub weapon_sa_procs: Arc<super::combat::WeaponSaProcCatalog>,
     /// Optional deterministic clock override used by manual tick benchmarks.
     pub manual_now_ms: Option<u64>,
 }
 
-/// Cached owned clan-hall bounds and HP/MP regen multipliers for one owning clan.
+/// Cached owned clan-hall bounds and HP/MP regen percentages for one owning clan.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct ClanHallRegenZone {
     pub hall_id: i64,
     pub spawn: (i32, i32, i32),
     pub bounds: Option<(i32, i32, i32, i32, i32, i32)>,
-    pub hp_mul: f64,
-    pub mp_mul: f64,
+    pub hp_pct: f64,
+    pub mp_pct: f64,
     pub service_due_at: i64,
+}
+
+/// Cached castle HP/MP recovery percentages and expiry timestamps (`0` = unset).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct CastleRegenCache {
+    pub hp_pct: i64,
+    pub hp_end_ms: i64,
+    pub mp_pct: i64,
+    pub mp_end_ms: i64,
 }
 
 impl WorldSim {
@@ -216,6 +227,7 @@ impl WorldSim {
             player_clan_wars: std::collections::HashSet::new(),
             next_clan_hall_tick_ms: 0,
             clan_hall_regen_zones: std::collections::HashMap::new(),
+            castle_regen_cache: std::collections::HashMap::new(),
             weapon_sa_procs,
             manual_now_ms: None,
         }

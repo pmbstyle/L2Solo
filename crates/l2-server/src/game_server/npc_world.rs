@@ -17,6 +17,9 @@ use crate::data_loader::{
 use super::*;
 
 pub(super) const INITIAL_NPC_OBJECT_ID: u32 = 1_000_000;
+/// Exclusive upper bound for dynamically allocated NPC/summon/pet object IDs
+/// (kept disjoint from player IDs starting at `2_000_000`).
+pub(super) const MAX_NPC_OBJECT_ID_EXCLUSIVE: u32 = 2_000_000;
 /// Fallback C4 aggro range for NPCs missing from `aggro-ranges.json`
 /// (`NpcAggroRange.DEFAULT_RANGE`).
 pub(super) const DEFAULT_HOSTILE_AGGRO_RANGE: f32 = 500.0;
@@ -725,7 +728,7 @@ impl NpcWorld {
     pub(super) fn allocate_id(&mut self) -> u32 {
         let id = self.next_npc_id;
         self.next_npc_id = self.next_npc_id.wrapping_add(1);
-        if self.next_npc_id < INITIAL_NPC_OBJECT_ID || self.next_npc_id >= 2_000_000 {
+        if self.next_npc_id < INITIAL_NPC_OBJECT_ID || self.next_npc_id >= MAX_NPC_OBJECT_ID_EXCLUSIVE {
             // Keep NPC IDs disjoint from player IDs (>= 2_000_000); wrap safely if exhausted.
             self.next_npc_id = INITIAL_NPC_OBJECT_ID;
             while self.npcs.contains_key(&self.next_npc_id) {

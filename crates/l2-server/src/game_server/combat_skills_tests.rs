@@ -1994,6 +1994,7 @@ fn basic_actions_gated_by_fake_death_and_stun() {
         mana_dot: None,
         mana_hot: None,
         source_id: 0,
+        source_playable: false,
         expires_at_ms: None,
         sequence: 1,
     };
@@ -2296,6 +2297,7 @@ fn inject_stun_debuff(w: &mut CombatWorld) {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(now.saturating_add(9_000)),
             sequence: 500,
         });
@@ -2373,6 +2375,7 @@ fn inject_magic_mute_debuff(w: &mut CombatWorld) {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(now.saturating_add(60_000)),
             sequence: 501,
         });
@@ -2791,6 +2794,7 @@ fn debuff_test_effect(key: &str, category: &str) -> super::effects::ActiveEffect
         mana_dot: None,
         mana_hot: None,
         source_id: 0,
+        source_playable: false,
         expires_at_ms: None,
         sequence: 1,
     }

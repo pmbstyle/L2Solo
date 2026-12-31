@@ -287,6 +287,12 @@ fn send_system_text(
     queue_send(sessions, conn_id, &pkt, outbound);
 }
 
+fn next_store_revision(session_rev: &mut u64, current_store_rev: u64) -> u64 {
+    let next = (*session_rev).max(current_store_rev).saturating_add(1).max(1);
+    *session_rev = next;
+    next
+}
+
 fn quit_sell_store(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -352,20 +358,22 @@ impl GameRuntime {
             let Some(session) = state.sessions.get_mut(&conn_id) else {
                 return;
             };
+            let seed_rev = session.private_store_revision;
             let st = session.private_store.get_or_insert_with(|| PlayerPrivateStore {
                 store_type: PRIVATE_STORE_SELL,
                 title: String::new(),
                 package_sale: false,
-                revision: 0,
+                revision: seed_rev,
                 items: Vec::new(),
                 buy_items: Vec::new(),
             });
             if st.store_type != PRIVATE_STORE_SELL {
+                let rev = next_store_revision(&mut session.private_store_revision, st.revision);
                 *st = PlayerPrivateStore {
                     store_type: PRIVATE_STORE_SELL,
                     title: String::new(),
                     package_sale: false,
-                    revision: 0,
+                    revision: rev,
                     items: Vec::new(),
                     buy_items: Vec::new(),
                 };
@@ -465,20 +473,22 @@ impl GameRuntime {
             if actor.private_store_type != expected_manage {
                 return None;
             }
+            let seed_rev = s.private_store_revision;
             let st = s.private_store.get_or_insert_with(|| PlayerPrivateStore {
                 store_type,
                 title: String::new(),
                 package_sale: false,
-                revision: 0,
+                revision: seed_rev,
                 items: Vec::new(),
                 buy_items: Vec::new(),
             });
             if st.store_type != store_type {
+                let rev = next_store_revision(&mut s.private_store_revision, st.revision);
                 *st = PlayerPrivateStore {
                     store_type,
                     title: String::new(),
                     package_sale: false,
-                    revision: 0,
+                    revision: rev,
                     items: Vec::new(),
                     buy_items: Vec::new(),
                 };
@@ -622,18 +632,19 @@ impl GameRuntime {
             let Some(session) = state.sessions.get_mut(&conn_id) else {
                 return;
             };
+            let seed_rev = session.private_store_revision;
             let st = session.private_store.get_or_insert_with(|| PlayerPrivateStore {
                 store_type: PRIVATE_STORE_SELL,
                 title: String::new(),
                 package_sale: false,
-                revision: 0,
+                revision: seed_rev,
                 items: Vec::new(),
                 buy_items: Vec::new(),
             });
             st.store_type = PRIVATE_STORE_SELL;
             st.items = store_items;
             st.package_sale = package_sale;
-            st.revision = st.revision.saturating_add(1).max(1);
+            st.revision = next_store_revision(&mut session.private_store_revision, st.revision);
             if let Some(actor) = session.actor.as_mut() {
                 actor.private_store_type =
                     l2_trade_core::conservation::sell_store_wire_type(package_sale);
@@ -748,8 +759,10 @@ impl GameRuntime {
             return;
         };
 
-        let revision = store.revision.max(1);
+        let mut revision = store.revision.max(1);
         if let Some(seller_session) = state.sessions.get_mut(&seller_conn_id) {
+            revision = seller_session.private_store_revision.max(revision).max(1);
+            seller_session.private_store_revision = revision;
             if let Some(st) = seller_session.private_store.as_mut() {
                 st.revision = revision;
             }
@@ -894,20 +907,22 @@ impl GameRuntime {
             let Some(session) = state.sessions.get_mut(&conn_id) else {
                 return;
             };
+            let seed_rev = session.private_store_revision;
             let st = session.private_store.get_or_insert_with(|| PlayerPrivateStore {
                 store_type: PRIVATE_STORE_BUY,
                 title: String::new(),
                 package_sale: false,
-                revision: 0,
+                revision: seed_rev,
                 items: Vec::new(),
                 buy_items: Vec::new(),
             });
             if st.store_type != PRIVATE_STORE_BUY {
+                let rev = next_store_revision(&mut session.private_store_revision, st.revision);
                 *st = PlayerPrivateStore {
                     store_type: PRIVATE_STORE_BUY,
                     title: String::new(),
                     package_sale: false,
-                    revision: 0,
+                    revision: rev,
                     items: Vec::new(),
                     buy_items: Vec::new(),
                 };
@@ -1118,11 +1133,12 @@ impl GameRuntime {
             let Some(session) = state.sessions.get_mut(&conn_id) else {
                 return;
             };
+            let seed_rev = session.private_store_revision;
             let st = session.private_store.get_or_insert_with(|| PlayerPrivateStore {
                 store_type: PRIVATE_STORE_BUY,
                 title: String::new(),
                 package_sale: false,
-                revision: 0,
+                revision: seed_rev,
                 items: Vec::new(),
                 buy_items: Vec::new(),
             });
@@ -1130,7 +1146,7 @@ impl GameRuntime {
             st.items.clear();
             st.buy_items = list;
             st.package_sale = false;
-            st.revision = st.revision.saturating_add(1).max(1);
+            st.revision = next_store_revision(&mut session.private_store_revision, st.revision);
             if let Some(actor) = session.actor.as_mut() {
                 actor.private_store_type = PRIVATE_STORE_BUY;
             }
@@ -1402,7 +1418,8 @@ impl GameRuntime {
                     }
                 }
                 st.buy_items.retain(|w| w.count > 0);
-                st.revision = st.revision.saturating_add(1).max(1);
+                st.revision =
+                    next_store_revision(&mut buyer_sess.private_store_revision, st.revision);
                 close_store = st.buy_items.is_empty();
             }
             if close_store {
@@ -1664,6 +1681,8 @@ impl GameRuntime {
                     }
                 }
                 st.items.retain(|it| it.count > 0);
+                st.revision =
+                    next_store_revision(&mut seller_session.private_store_revision, st.revision);
                 st.items.is_empty()
             } else {
                 false
@@ -3054,6 +3073,319 @@ mod tests {
         rt.on_private_store_quit_buy(&mut st, 1, &mut out);
         assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_NONE);
         assert!(st.sessions[&1].private_store.is_none());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn partial_buy_and_mode_switches_keep_store_revision_monotonic() {
+        let tmp = std::env::temp_dir().join(format!(
+            "l2_priv_rev_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).unwrap());
+        let (mut store, _) = WorldStore::open(&tmp.join("test.sqlite")).unwrap();
+        store.ensure_account("headless_1", "pw").unwrap();
+        store.ensure_account("headless_2", "pw").unwrap();
+        store.ensure_account("headless_3", "pw").unwrap();
+        let mk_spec = |user: &str, name: &str| crate::persistence::NewCharacterSpec {
+            username: user.to_string(),
+            name: name.to_string(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level: 20,
+            hp: 200.0,
+            max_hp: 200.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 100.0,
+            max_cp: 100.0,
+            loc_x: 0,
+            loc_y: 0,
+            loc_z: 0,
+            starter_items: vec![],
+            starter_skills: vec![],
+            starter_shortcuts: vec![],
+        };
+        let seller = store.create_character(mk_spec("headless_1", "RevSeller")).unwrap();
+        let buyer1 = store.create_character(mk_spec("headless_2", "RevBuyer1")).unwrap();
+        let buyer2 = store.create_character(mk_spec("headless_3", "RevBuyer2")).unwrap();
+        let pot_id = store
+            .add_item(
+                seller.id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 5,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()[0]
+            .id;
+        for b_id in [buyer1.id, buyer2.id] {
+            store
+                .add_item(
+                    b_id,
+                    AddItemSpec {
+                        self_id: ADENA_ITEM_ID,
+                        name: "Adena".to_string(),
+                        amount: 1000,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+        }
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let rt = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::clone(&world_data),
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        let mut st = rt.state.lock().unwrap();
+        for (conn, ch_id, user) in [
+            (1u64, seller.id, "headless_1"),
+            (2u64, buyer1.id, "headless_2"),
+            (3u64, buyer2.id, "headless_3"),
+        ] {
+            let ch = store.lock().unwrap().character_by_id(ch_id).unwrap();
+            let (_, view) = build_user_info_and_view_with_stats(&ch, &world_data, 0, true);
+            st.hot_world
+                .upsert_entity(EntitySpec {
+                    entity_id: ch_id as u32,
+                    flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                    hp: 200.0,
+                    max_hp: 200.0,
+                    mp: 100.0,
+                    max_mp: 100.0,
+                    cp: 100.0,
+                    max_cp: 100.0,
+                    hp_regen: 1.0,
+                    mp_regen: 1.0,
+                    cp_regen: 1.0,
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    move_speed: 120.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                })
+                .unwrap();
+            let mut sess = ConnSession::new([0u8; 8]);
+            sess.phase = ConnPhase::InWorld;
+            sess.username = Some(user.to_string());
+            sess.selected_char_id = Some(ch_id);
+            sess.actor = Some(view);
+            st.char_to_conn.insert(ch_id, conn);
+            st.sessions.insert(conn, sess);
+        }
+
+        let mut out = Vec::new();
+        rt.on_private_store_manage_sell(&mut st, 1, &mut out);
+        rt.on_private_store_list_sell(
+            &mut st,
+            1,
+            Some((false, vec![pot_id as i32, 5, 100])),
+            &mut out,
+        );
+        let rev1 = st.sessions[&1].private_store.as_ref().unwrap().revision;
+        assert!(rev1 >= 1);
+
+        // Both buyers open the sell store at rev1.
+        rt.on_interact_with_private_store(&mut st, 2, 1, &mut out);
+        rt.on_interact_with_private_store(&mut st, 3, 1, &mut out);
+
+        // Buyer 1 completes a partial buy (2 of 5) -> revision must strictly increase.
+        out.clear();
+        rt.on_private_store_buy(
+            &mut st,
+            2,
+            Some((seller.id as i32, vec![pot_id as i32, 2, 100])),
+            &mut out,
+        );
+        let rev2 = st.sessions[&1].private_store.as_ref().unwrap().revision;
+        assert!(rev2 > rev1, "partial buy must bump store revision ({rev1} -> {rev2})");
+
+        // Stale buyer 2 holding rev1 must be rejected with ActionFailed (0x25).
+        out.clear();
+        rt.on_private_store_buy(
+            &mut st,
+            3,
+            Some((seller.id as i32, vec![pot_id as i32, 1, 100])),
+            &mut out,
+        );
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(3, f) if f.len() >= 3 && f[2] == 0x25)));
+        assert_eq!(
+            store
+                .lock()
+                .unwrap()
+                .character_by_id(seller.id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.id == pot_id)
+                .unwrap()
+                .amount,
+            3
+        );
+
+        // Positive control: after re-interacting at rev2, buyer 2 succeeds.
+        rt.on_interact_with_private_store(&mut st, 3, 1, &mut out);
+        out.clear();
+        rt.on_private_store_buy(
+            &mut st,
+            3,
+            Some((seller.id as i32, vec![pot_id as i32, 1, 100])),
+            &mut out,
+        );
+        let rev3 = st.sessions[&1].private_store.as_ref().unwrap().revision;
+        assert!(rev3 > rev2);
+        assert_eq!(
+            store
+                .lock()
+                .unwrap()
+                .character_by_id(seller.id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.id == pot_id)
+                .unwrap()
+                .amount,
+            2
+        );
+
+        // Mode switches (sell -> buy -> partial buy-store fill -> quit -> sell) must never reset revision back to 1.
+        rt.on_private_store_manage_buy(&mut st, 1, &mut out);
+        let rev4 = st.sessions[&1].private_store.as_ref().unwrap().revision;
+        assert!(rev4 > rev3, "switching sell->buy must bump revision ({rev3} -> {rev4})");
+        rt.on_private_store_list_buy(&mut st, 1, Some(vec![1060, 0, 2, 100]), &mut out);
+        let rev4b = st.sessions[&1].private_store.as_ref().unwrap().revision;
+        assert!(rev4b > rev4, "publishing buy list must bump revision ({rev4} -> {rev4b})");
+        let buyer1_pot_id = store
+            .lock()
+            .unwrap()
+            .character_by_id(buyer1.id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 1060)
+            .unwrap()
+            .id;
+        let buyer2_pot_id = store
+            .lock()
+            .unwrap()
+            .character_by_id(buyer2.id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 1060)
+            .unwrap()
+            .id;
+        rt.on_interact_with_private_store(&mut st, 2, 1, &mut out);
+        rt.on_interact_with_private_store(&mut st, 3, 1, &mut out);
+        out.clear();
+        rt.on_private_store_sell(
+            &mut st,
+            2,
+            Some((seller.id as i32, vec![buyer1_pot_id as i32, 1060, 1, 100])),
+            &mut out,
+        );
+        let rev4c = st.sessions[&1].private_store.as_ref().unwrap().revision;
+        assert!(rev4c > rev4b, "partial buy-store fill must bump revision ({rev4b} -> {rev4c})");
+        out.clear();
+        rt.on_private_store_sell(
+            &mut st,
+            3,
+            Some((seller.id as i32, vec![buyer2_pot_id as i32, 1060, 1, 100])),
+            &mut out,
+        );
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(3, f) if f.len() >= 3 && f[2] == 0x25)));
+        {
+            let db = store.lock().unwrap();
+            assert_eq!(
+                db.character_by_id(seller.id)
+                    .unwrap()
+                    .items
+                    .iter()
+                    .find(|i| i.id == pot_id)
+                    .unwrap()
+                    .amount,
+                3,
+                "stale buy-store sell refusal must leave merchant potion count unchanged"
+            );
+            assert_eq!(
+                db.character_by_id(buyer2.id)
+                    .unwrap()
+                    .items
+                    .iter()
+                    .find(|i| i.id == buyer2_pot_id)
+                    .unwrap()
+                    .amount,
+                1,
+                "stale buy-store sell refusal must leave visitor potion count unchanged"
+            );
+        }
+        rt.on_private_store_quit_buy(&mut st, 1, &mut out);
+        assert!(st.sessions[&1].private_store.is_none());
+        rt.on_private_store_manage_sell(&mut st, 1, &mut out);
+        rt.on_private_store_list_sell(
+            &mut st,
+            1,
+            Some((false, vec![pot_id as i32, 2, 100])),
+            &mut out,
+        );
+        let rev5 = st.sessions[&1].private_store.as_ref().unwrap().revision;
+        assert!(rev5 > rev4c, "reopening sell after quit must stay monotonic ({rev4c} -> {rev5})");
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

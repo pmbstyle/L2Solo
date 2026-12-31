@@ -8949,6 +8949,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: 0,
+                source_playable: false,
                 expires_at_ms: None,
                 sequence: 0,
             });
@@ -8987,6 +8988,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(now.saturating_add(duration_ms)),
             sequence: seq,
         });
@@ -10451,6 +10453,7 @@ mod tests {
                 mana_hot: None,
                 name: "Poison".to_string(),
                 source_id: p1,
+                source_playable: false,
             });
             s.spiritshot_loaded = true;
             s.blessed_spiritshot_loaded = false;
@@ -10952,6 +10955,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: player_id,
+            source_playable: false,
             expires_at_ms: Some(now + 60_000),
             sequence: 1,
         });
@@ -11050,6 +11054,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: player_id,
+            source_playable: false,
             expires_at_ms: Some(now + 60_000),
             sequence: 2,
         });
@@ -11108,6 +11113,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: player_id,
+                source_playable: false,
                 expires_at_ms: Some(now + 60_000),
                 sequence: idx as u64,
             });
@@ -11322,6 +11328,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: ally,
+            source_playable: false,
             expires_at_ms: Some(now + 60_000),
             sequence: 3,
         });
@@ -11382,6 +11389,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: player_id,
+            source_playable: false,
             expires_at_ms: Some(exp),
             sequence: seq,
         };
@@ -12320,6 +12328,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: npc_id,
+            source_playable: false,
             expires_at_ms: Some(now + 120_000),
             sequence: seq,
         };
@@ -12578,6 +12587,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: player_id,
+                source_playable: false,
                 expires_at_ms,
                 sequence: seq,
             }
@@ -13272,6 +13282,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: target_id,
+            source_playable: false,
             expires_at_ms: Some(now + 60_000),
             sequence: 50,
         });
@@ -13790,7 +13801,7 @@ mod tests {
             stats: Vec::new(), conditional_stats: Vec::new(),
             bool_stats: vec![(flag.to_string(), true)],
             dot: None, hot: None, mana_dot: None, mana_hot: None,
-            source_id: player_id, expires_at_ms: Some(now_ms + 60_000), sequence: 1,
+            source_id: player_id, source_playable: false, expires_at_ms: Some(now_ms + 60_000), sequence: 1,
         };
         let mut heal_cast = drain_cast(player_id, 200.0);
         heal_cast.is_drain_skill = false;
@@ -14008,7 +14019,7 @@ mod tests {
                 stats: stats.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
                 conditional_stats: Vec::new(), bool_stats: Vec::new(),
                 dot: None, hot: None, mana_dot: None, mana_hot: None,
-                source_id: 0, expires_at_ms: Some(now + 60_000), sequence: u64::from(id),
+                source_id: 0, source_playable: false, expires_at_ms: Some(now + 60_000), sequence: u64::from(id),
             }
         };
         let mut dispel_cast = drain_cast(player_id, 0.0);
@@ -14150,7 +14161,7 @@ mod tests {
             stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
             stats: vec![], conditional_stats: vec![], bool_stats: vec![("blockHp".to_string(), true)],
             dot: None, hot: None, mana_dot: None, mana_hot: None,
-            source_id: 0, expires_at_ms: Some(state.wall_clock.now_ms() + 60_000), sequence: 1,
+            source_id: 0, source_playable: false, expires_at_ms: Some(state.wall_clock.now_ms() + 60_000), sequence: 1,
         });
         state.npc_world.rng = l2_hot_combat_core::CombatRng::new(winning_seed);
         out.clear();
@@ -14223,7 +14234,7 @@ mod tests {
             stack_family: None, stack_order: 1.0, dispellable: true, toggle: false,
             stats: vec![], conditional_stats: vec![], bool_stats: vec![("blockHp".to_string(), true)],
             dot: None, hot: None, mana_dot: None, mana_hot: None,
-            source_id: 0, expires_at_ms: Some(now + 60_000), sequence: 1,
+            source_id: 0, source_playable: false, expires_at_ms: Some(now + 60_000), sequence: 1,
         });
         state.npc_world.rng = l2_hot_combat_core::CombatRng::new(winning_seed);
         out.clear();
@@ -14395,6 +14406,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: mob_id,
+            source_playable: false,
             expires_at_ms: Some(now_ms + 5000),
             sequence: 1,
         });
@@ -15051,6 +15063,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: player_id,
+            source_playable: false,
             expires_at_ms: Some(40_000),
             sequence: 99,
         });
@@ -15321,6 +15334,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: player_id,
+            source_playable: false,
             expires_at_ms: Some(now + 60_000),
             sequence: 10,
         });
@@ -15389,6 +15403,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: player_id,
+                source_playable: false,
                 expires_at_ms: Some(now + 10_000),
                 sequence: idx as u64,
             });
@@ -15416,6 +15431,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: mob_id,
+            source_playable: false,
             expires_at_ms: Some(now + 10_000),
             sequence: 9913,
         });
@@ -15452,6 +15468,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: mob_id,
+            source_playable: false,
             expires_at_ms: Some(now + 10_000),
             sequence: 9913,
         });

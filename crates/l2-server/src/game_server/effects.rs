@@ -41,7 +41,7 @@ const RAID_PETRIFICATION_DURATION_MS: u64 = 120 * 1000;
 
 pub(super) use l2_hot_combat_core::effects::PeriodicTick;
 use l2_hot_combat_core::effects::resisted_skill_sysmsg_id;
-#[cfg(test)]
+#[cfg(all(test, feature = "bots"))]
 use l2_hot_combat_core::effects::SYSMSG_RESISTED_SKILL;
 
 /// Gear requirements of one active-effect conditional stat block, kept owned so
@@ -86,6 +86,10 @@ pub(super) struct ActiveEffect {
     pub mana_hot: Option<PeriodicTick>,
     /// Caster object id for periodic ticks (0 when applied by an admin/console).
     pub source_id: u32,
+    /// Captured at apply time: `true` only when `source_id` is another playable
+    /// actor (another player, bot, or another player's summon/pet), so DoT ticks
+    /// drain CP before HP even if the caster later despawns.
+    pub source_playable: bool,
     pub expires_at_ms: Option<u64>,
     pub sequence: u64,
 }
@@ -467,6 +471,7 @@ pub(super) fn build_effect_from_semantic_with_base_level(
         mana_dot,
         mana_hot,
         source_id: 0,
+        source_playable: false,
         expires_at_ms: if is_toggle && duration_ms == 0 {
             None
         } else {
@@ -1512,6 +1517,7 @@ pub(super) fn serialize_effects_json(effects: &[ActiveEffect], now_ms: u64) -> S
             ),
             ("expiresAt".to_string(), abs_expires_val),
             ("sequence".to_string(), OutJson::Number(eff.sequence as f64)),
+            ("sourcePlayable".to_string(), OutJson::Bool(eff.source_playable)),
         ];
         if let Some(ref tick) = eff.dot {
             fields.push(("dot".to_string(), periodic_tick_to_json(tick, now_ms, unix_ms)));
@@ -1637,6 +1643,10 @@ pub(super) fn restore_effects_from_json(
         let hot = parse_periodic_tick_json(obj.get("hot"), now_ms, unix_ms);
         let mana_dot = parse_periodic_tick_json(obj.get("manaDot"), now_ms, unix_ms);
         let mana_hot = parse_periodic_tick_json(obj.get("manaHot"), now_ms, unix_ms);
+        let source_playable = obj
+            .get("sourcePlayable")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
 
         let effect = ActiveEffect {
             key: key.to_string(),
@@ -1657,6 +1667,7 @@ pub(super) fn restore_effects_from_json(
             mana_dot,
             mana_hot,
             source_id: 0,
+            source_playable,
             expires_at_ms,
             sequence: seq,
         };
@@ -1714,6 +1725,7 @@ pub fn probe_effect_restore_roundtrip(now_ms: u64) -> EffectRestoreProbe {
         mana_dot: None,
         mana_hot: None,
         source_id: 1,
+        source_playable: false,
         expires_at_ms,
         sequence: u64::from(id),
     };
@@ -1929,6 +1941,7 @@ pub fn probe_effect_restore_before_userinfo(
         mana_dot: None,
         mana_hot: None,
         source_id: 1,
+        source_playable: false,
         expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
         sequence: 1,
     };
@@ -2390,6 +2403,7 @@ pub(super) fn apply_raid_curse(
         mana_dot: None,
         mana_hot: None,
         source_id: boss_id,
+        source_playable: false,
         expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
         sequence: 0,
     };
@@ -2740,6 +2754,28 @@ pub(super) fn apply_landed_skill_effect_to_target_with_mastery(
     )
 }
 
+/// Returns `true` when `source_id` is a playable attacker distinct from
+/// `target_id` (another player, a bot, or another player's summon/pet).
+/// Self-DoTs, own-summon DoTs, monsters/NPCs, and source `0` return `false`
+/// so their periodic damage bypasses CP directly to HP.
+pub(super) fn is_playable_effect_source(
+    state: &WorldState,
+    source_id: u32,
+    target_id: u32,
+) -> bool {
+    if source_id == 0 || source_id == target_id {
+        return false;
+    }
+    if let Some(summon) = state.npc_world.summons.get(&source_id) {
+        return summon.owner_char_id != i64::from(target_id);
+    }
+    if let Some(npc) = state.npc_world.npcs.get(&source_id) {
+        return npc.template.kind == "Summon" || npc.template.kind == "Pet";
+    }
+    state.char_to_conn.contains_key(&i64::from(source_id))
+        || super::bots::contains_bot_id(&state.sim.living, i64::from(source_id))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn apply_landed_semantic_effect_to_target(
     world_data: &LoadedWorldData,
@@ -2793,6 +2829,7 @@ fn apply_landed_semantic_effect_to_target(
         return false;
     };
     effect.source_id = caster_id;
+    effect.source_playable = is_playable_effect_source(state, caster_id, target_id);
     apply_built_effect_to_target(
         world_data,
         store,
@@ -3086,6 +3123,7 @@ pub(super) fn apply_self_effect_from_semantic_with_mastery(
         mana_dot: None,
         mana_hot: None,
         source_id: caster_id,
+        source_playable: false,
         expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
         sequence: 0,
     };
@@ -3201,6 +3239,7 @@ struct PendingPeriodicTick {
     kind: PeriodicKind,
     amount: f64,
     source_id: u32,
+    source_playable: bool,
     effect_id: u32,
     fatal_dot: bool,
 }
@@ -3210,6 +3249,7 @@ fn advance_periodic_slot(
     now_ms: u64,
     kind: PeriodicKind,
     source_id: u32,
+    source_playable: bool,
     effect_id: u32,
     fatal_dot: bool,
     events: &mut Vec<PendingPeriodicTick>,
@@ -3225,6 +3265,7 @@ fn advance_periodic_slot(
         kind,
         amount,
         source_id,
+        source_playable,
         effect_id,
         fatal_dot,
     });
@@ -3306,6 +3347,7 @@ fn collect_player_periodic_events(
         };
         for eff in &mut session.effects {
             let source_id = eff.source_id;
+            let source_playable = eff.source_playable;
             let effect_id = eff.id;
             let fatal_dot = eff.bool_stats.iter().any(|(k, v)| k == "fatalDot" && *v);
             let mut local = Vec::new();
@@ -3314,6 +3356,7 @@ fn collect_player_periodic_events(
                 now_ms,
                 PeriodicKind::Dot,
                 source_id,
+                source_playable,
                 effect_id,
                 fatal_dot,
                 &mut local,
@@ -3323,6 +3366,7 @@ fn collect_player_periodic_events(
                 now_ms,
                 PeriodicKind::Hot,
                 source_id,
+                source_playable,
                 effect_id,
                 false,
                 &mut local,
@@ -3332,6 +3376,7 @@ fn collect_player_periodic_events(
                 now_ms,
                 PeriodicKind::ManaDot,
                 source_id,
+                source_playable,
                 effect_id,
                 false,
                 &mut local,
@@ -3341,6 +3386,7 @@ fn collect_player_periodic_events(
                 now_ms,
                 PeriodicKind::ManaHot,
                 source_id,
+                source_playable,
                 effect_id,
                 false,
                 &mut local,
@@ -3361,6 +3407,7 @@ fn collect_npc_periodic_events(
     for (&npc_id, effects) in state.npc_world.npc_effects.iter_mut() {
         for eff in effects.iter_mut() {
             let source_id = eff.source_id;
+            let source_playable = eff.source_playable;
             let effect_id = eff.id;
             let fatal_dot = eff.bool_stats.iter().any(|(k, v)| k == "fatalDot" && *v);
             let mut local = Vec::new();
@@ -3369,6 +3416,7 @@ fn collect_npc_periodic_events(
                 now_ms,
                 PeriodicKind::Dot,
                 source_id,
+                source_playable,
                 effect_id,
                 fatal_dot,
                 &mut local,
@@ -3378,6 +3426,7 @@ fn collect_npc_periodic_events(
                 now_ms,
                 PeriodicKind::Hot,
                 source_id,
+                source_playable,
                 effect_id,
                 false,
                 &mut local,
@@ -3387,6 +3436,7 @@ fn collect_npc_periodic_events(
                 now_ms,
                 PeriodicKind::ManaDot,
                 source_id,
+                source_playable,
                 effect_id,
                 false,
                 &mut local,
@@ -3396,6 +3446,7 @@ fn collect_npc_periodic_events(
                 now_ms,
                 PeriodicKind::ManaHot,
                 source_id,
+                source_playable,
                 effect_id,
                 false,
                 &mut local,
@@ -3441,14 +3492,46 @@ fn apply_player_periodic_events(
                 if !can_change_hp(&target_imp) {
                     continue;
                 }
-                let taken = dot_tick_damage(f64::from(snap.hp), tick.amount, tick.fatal_dot) as f32;
-                if taken <= 0.0 {
-                    continue;
-                }
-                let new_hp = if tick.fatal_dot {
-                    (snap.hp - taken).max(0.0)
+                let (new_hp, new_cp) = if tick.fatal_dot {
+                    let taken = dot_tick_damage(f64::from(snap.hp), tick.amount, true) as f32;
+                    if taken <= 0.0 {
+                        continue;
+                    }
+                    ((snap.hp - taken).max(0.0), snap.cp)
                 } else {
-                    (snap.hp - taken).max(1.0)
+                    // C4 player DoT drains CP first only for playable attackers
+                    // (other players, summons, pets); monster/NPC and self DoTs
+                    // bypass CP directly to HP (floor 1.0).
+                    let dmg = if tick.amount.is_finite() {
+                        tick.amount.max(0.0)
+                    } else {
+                        0.0
+                    };
+                    if dmg <= 0.0 {
+                        continue;
+                    }
+                    // C4 player DoT drains CP first only when captured as a playable
+                    // attacker at apply time (other players, bots, or another player's
+                    // summon/pet); monster/NPC, own-summon, and self DoTs bypass CP.
+                    let (cp_absorbed, next_cp) = if tick.source_playable {
+                        let cp_f = f64::from(snap.cp.max(0.0));
+                        let absorbed = cp_f.min(dmg);
+                        let next = (cp_f - absorbed)
+                            .clamp(0.0, f64::from(snap.max_cp.max(0.0)))
+                            as f32;
+                        (absorbed, next)
+                    } else {
+                        (0.0, snap.cp)
+                    };
+                    let hp_overflow = (dmg - cp_absorbed).max(0.0);
+                    let hp_taken = dot_tick_damage(f64::from(snap.hp), hp_overflow, false);
+                    let next_hp = (f64::from(snap.hp) - hp_taken).max(1.0) as f32;
+                    if (next_cp - snap.cp).abs() <= f32::EPSILON
+                        && (next_hp - snap.hp).abs() <= f32::EPSILON
+                    {
+                        continue;
+                    }
+                    (next_hp, next_cp)
                 };
                 let _ = state.hot_world.set_vitals(
                     char_id,
@@ -3456,7 +3539,7 @@ fn apply_player_periodic_events(
                     snap.max_hp,
                     snap.mp,
                     snap.max_mp,
-                    snap.cp,
+                    new_cp,
                     snap.max_cp,
                 );
                 let status = build_vitals_status_update(
@@ -3465,7 +3548,7 @@ fn apply_player_periodic_events(
                     f64::from(snap.max_hp),
                     f64::from(snap.mp),
                     f64::from(snap.max_mp),
-                    f64::from(snap.cp),
+                    f64::from(new_cp),
                     f64::from(snap.max_cp),
                 );
                 queue_send(&mut state.sessions, target_conn, &status, outbound);
@@ -4089,6 +4172,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 9001,
+            source_playable: false,
             expires_at_ms: Some(now + 60_000),
             sequence: 1,
         };
@@ -4298,6 +4382,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(now + 30_000),
             sequence: seq,
         };
@@ -4488,6 +4573,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 1,
+            source_playable: false,
             expires_at_ms: Some(exp),
             sequence: 1,
         };
@@ -4542,6 +4628,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: exp,
             sequence: u64::from(id),
         };
@@ -4739,6 +4826,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: 0,
+                source_playable: false,
                 expires_at_ms: Some(expires_at_ms),
                 sequence: seq,
             }
@@ -4809,6 +4897,7 @@ mod tests {
                 mana_dot: None,
                 mana_hot: None,
                 source_id: 1,
+                source_playable: false,
                 expires_at_ms: Some(now + 60_000),
                 sequence: 1,
             }
@@ -4890,9 +4979,9 @@ mod tests {
         state.char_to_conn.insert(i64::from(pid), 1);
         let mut out = Vec::new();
         let events = vec![
-            (1, pid, PendingPeriodicTick { kind: PeriodicKind::Dot, amount: 50.0, source_id: 2, effect_id: 1168, fatal_dot: false }),
-            (1, pid, PendingPeriodicTick { kind: PeriodicKind::Hot, amount: 50.0, source_id: 2, effect_id: 1077, fatal_dot: false }),
-            (1, pid, PendingPeriodicTick { kind: PeriodicKind::ManaDot, amount: 40.0, source_id: 2, effect_id: 1167, fatal_dot: false }),
+            (1, pid, PendingPeriodicTick { kind: PeriodicKind::Dot, amount: 50.0, source_id: 2, source_playable: true, effect_id: 1168, fatal_dot: false }),
+            (1, pid, PendingPeriodicTick { kind: PeriodicKind::Hot, amount: 50.0, source_id: 2, source_playable: true, effect_id: 1077, fatal_dot: false }),
+            (1, pid, PendingPeriodicTick { kind: PeriodicKind::ManaDot, amount: 40.0, source_id: 2, source_playable: true, effect_id: 1167, fatal_dot: false }),
         ];
         apply_player_periodic_events(&wd, &store_m, &mut state, now, events, &mut out);
         let snap1 = state.hot_world.get_entity(pid).unwrap();
@@ -4902,9 +4991,9 @@ mod tests {
         // Switch to blockMp only: MP ticks blocked, HP HoT allowed.
         state.sessions.get_mut(&1).unwrap().effects = vec![mk(9011, "mp_block", EffectKind::Buff, None, vec![("blockMp", true)])];
         let events2 = vec![
-            (1, pid, PendingPeriodicTick { kind: PeriodicKind::Hot, amount: 50.0, source_id: 2, effect_id: 1077, fatal_dot: false }),
-            (1, pid, PendingPeriodicTick { kind: PeriodicKind::ManaHot, amount: 40.0, source_id: 2, effect_id: 1078, fatal_dot: false }),
-            (1, pid, PendingPeriodicTick { kind: PeriodicKind::ManaDot, amount: 40.0, source_id: 2, effect_id: 1167, fatal_dot: false }),
+            (1, pid, PendingPeriodicTick { kind: PeriodicKind::Hot, amount: 50.0, source_id: 2, source_playable: true, effect_id: 1077, fatal_dot: false }),
+            (1, pid, PendingPeriodicTick { kind: PeriodicKind::ManaHot, amount: 40.0, source_id: 2, source_playable: true, effect_id: 1078, fatal_dot: false }),
+            (1, pid, PendingPeriodicTick { kind: PeriodicKind::ManaDot, amount: 40.0, source_id: 2, source_playable: true, effect_id: 1167, fatal_dot: false }),
         ];
         apply_player_periodic_events(&wd, &store_m, &mut state, now, events2, &mut out);
         let snap2 = state.hot_world.get_entity(pid).unwrap();
@@ -4934,7 +5023,7 @@ mod tests {
                 conditional_stats: Vec::new(),
                 bool_stats: vec![("blockBuff".to_string(), true), ("blockDebuff".to_string(), true)],
                 dot: None, hot: None, mana_dot: None, mana_hot: None,
-                source_id: 0, expires_at_ms: Some(now + 30_000), sequence: 1,
+                source_id: 0, source_playable: false, expires_at_ms: Some(now + 30_000), sequence: 1,
             },
             ActiveEffect {
                 key: "might".to_string(),
@@ -4951,7 +5040,7 @@ mod tests {
                 conditional_stats: Vec::new(),
                 bool_stats: Vec::new(),
                 dot: None, hot: None, mana_dot: None, mana_hot: None,
-                source_id: 0, expires_at_ms: Some(now + 60_000), sequence: 2,
+                source_id: 0, source_playable: false, expires_at_ms: Some(now + 60_000), sequence: 2,
             },
             ActiveEffect {
                 key: "poison".to_string(),
@@ -4968,7 +5057,7 @@ mod tests {
                 conditional_stats: Vec::new(),
                 bool_stats: Vec::new(),
                 dot: None, hot: None, mana_dot: None, mana_hot: None,
-                source_id: 0, expires_at_ms: Some(now + 30_000), sequence: 3,
+                source_id: 0, source_playable: false, expires_at_ms: Some(now + 30_000), sequence: 3,
             },
         ];
         let json = serialize_effects_json(&saved, now);
@@ -5174,6 +5263,7 @@ mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(now + 10_000),
             sequence: 1,
         });
@@ -5438,5 +5528,584 @@ mod tests {
         assert_eq!(r.read_d().unwrap(), 4);
         assert_eq!(r.read_d().unwrap(), 129);
         assert_eq!(r.read_d().unwrap(), 1);
+    }
+
+    #[test]
+    fn player_dot_drains_cp_before_hp_and_preserves_fatal_dot() {
+        struct CleanupDb(std::path::PathBuf);
+        impl Drop for CleanupDb {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.0);
+                let _ = std::fs::remove_file(format!("{}-wal", self.0.display()));
+                let _ = std::fs::remove_file(format!("{}-shm", self.0.display()));
+            }
+        }
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = LoadedWorldData::load_from_dir(&data_dir).expect("load data");
+        let db = std::env::temp_dir().join(format!(
+            "l2_eff_dot_cp_{}_{}.sqlite",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _cleanup = CleanupDb(db.clone());
+        let _ = std::fs::remove_file(&db);
+        let (store, _) = WorldStore::open(&db).expect("open db");
+        let store_m = Arc::new(Mutex::new(store));
+        let mut hot_world = l2_hot_world_core::HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let pid = 55_002u32;
+        let _ = hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: pid,
+            flags: FLAG_ALIVE,
+            hp: 500.0,
+            max_hp: 1000.0,
+            mp: 200.0,
+            max_mp: 200.0,
+            cp: 100.0,
+            max_cp: 200.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 115.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let mut npc_world = super::super::npc_world::NpcWorld::new(1);
+        let mob_id = npc_world.allocate_id();
+        let mob_tmpl = Arc::clone(
+            wd.npc_templates
+                .values()
+                .find(|t| t.is_attackable() && t.kind != "Summon" && t.kind != "Pet")
+                .expect("monster template"),
+        );
+        npc_world.npcs.insert(
+            mob_id,
+            super::super::npc_world::NpcInstance {
+                id: mob_id,
+                template: mob_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let wall_clock = WallClock::new();
+        let now = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: std::collections::HashMap::new(),
+            char_to_conn: std::collections::HashMap::new(),
+            hot_world,
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world,
+            ground_items: GroundItemWorld::new(),
+            geodata: super::super::geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(now),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: std::collections::HashMap::new(),
+            last_checkpoint_ms: now,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: std::collections::HashSet::new(),
+            aoi_desired_npcs: std::collections::HashSet::new(),
+            aoi_desired_ground_items: std::collections::HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        state.sessions.insert(1, sess);
+        state.char_to_conn.insert(i64::from(pid), 1);
+
+        let mut out = Vec::new();
+        // 1. Playable attacker fully absorbed by CP: CP 100 -> 60, HP stays 500.
+        apply_player_periodic_events(
+            &wd,
+            &store_m,
+            &mut state,
+            now,
+            vec![(
+                1,
+                pid,
+                PendingPeriodicTick {
+                    kind: PeriodicKind::Dot,
+                    amount: 40.0,
+                    source_id: 2,
+                    source_playable: true,
+                    effect_id: 1168,
+                    fatal_dot: false,
+                },
+            )],
+            &mut out,
+        );
+        let s1 = state.hot_world.get_entity(pid).unwrap();
+        assert!((s1.cp - 60.0).abs() < 1e-4 && (s1.hp - 500.0).abs() < 1e-4);
+
+        // 2. Partial CP overflow: CP 60 - 75 -> CP 0, HP 500 - 15 = 485.
+        apply_player_periodic_events(
+            &wd,
+            &store_m,
+            &mut state,
+            now + 1000,
+            vec![(
+                1,
+                pid,
+                PendingPeriodicTick {
+                    kind: PeriodicKind::Dot,
+                    amount: 75.0,
+                    source_id: 2,
+                    source_playable: true,
+                    effect_id: 1168,
+                    fatal_dot: false,
+                },
+            )],
+            &mut out,
+        );
+        let s2 = state.hot_world.get_entity(pid).unwrap();
+        assert!((s2.cp - 0.0).abs() < 1e-4 && (s2.hp - 485.0).abs() < 1e-4);
+
+        // 3. Non-fatal floor at 1 HP when CP is 0.
+        apply_player_periodic_events(
+            &wd,
+            &store_m,
+            &mut state,
+            now + 2000,
+            vec![(
+                1,
+                pid,
+                PendingPeriodicTick {
+                    kind: PeriodicKind::Dot,
+                    amount: 999.0,
+                    source_id: 2,
+                    source_playable: true,
+                    effect_id: 1168,
+                    fatal_dot: false,
+                },
+            )],
+            &mut out,
+        );
+        let s3 = state.hot_world.get_entity(pid).unwrap();
+        assert!((s3.cp - 0.0).abs() < 1e-4 && (s3.hp - 1.0).abs() < 1e-4);
+
+        // 4. Negative controls: live monster/NPC, despawned monster, and self DoTs bypass CP directly to HP.
+        let _ = state.hot_world.set_vitals(pid, 500.0, 1000.0, 200.0, 200.0, 100.0, 200.0);
+        apply_player_periodic_events(
+            &wd,
+            &store_m,
+            &mut state,
+            now + 2500,
+            vec![(
+                1,
+                pid,
+                PendingPeriodicTick {
+                    kind: PeriodicKind::Dot,
+                    amount: 40.0,
+                    source_id: mob_id,
+                    source_playable: false,
+                    effect_id: 1168,
+                    fatal_dot: false,
+                },
+            )],
+            &mut out,
+        );
+        let s_mob = state.hot_world.get_entity(pid).unwrap();
+        assert!((s_mob.cp - 100.0).abs() < 1e-4 && (s_mob.hp - 460.0).abs() < 1e-4);
+
+        // Despawn the monster mid-DoT: CP must still NOT absorb remaining ticks.
+        state.npc_world.npcs.remove(&mob_id);
+        apply_player_periodic_events(
+            &wd,
+            &store_m,
+            &mut state,
+            now + 2600,
+            vec![(
+                1,
+                pid,
+                PendingPeriodicTick {
+                    kind: PeriodicKind::Dot,
+                    amount: 20.0,
+                    source_id: mob_id,
+                    source_playable: false,
+                    effect_id: 1168,
+                    fatal_dot: false,
+                },
+            )],
+            &mut out,
+        );
+        let s_mob_gone = state.hot_world.get_entity(pid).unwrap();
+        assert!(
+            (s_mob_gone.cp - 100.0).abs() < 1e-4 && (s_mob_gone.hp - 440.0).abs() < 1e-4,
+            "despawned monster DoT must still bypass CP, got cp={} hp={}",
+            s_mob_gone.cp,
+            s_mob_gone.hp
+        );
+
+        apply_player_periodic_events(
+            &wd,
+            &store_m,
+            &mut state,
+            now + 2750,
+            vec![(
+                1,
+                pid,
+                PendingPeriodicTick {
+                    kind: PeriodicKind::Dot,
+                    amount: 35.0,
+                    source_id: pid,
+                    source_playable: false,
+                    effect_id: 1168,
+                    fatal_dot: false,
+                },
+            )],
+            &mut out,
+        );
+        let s_self = state.hot_world.get_entity(pid).unwrap();
+        assert!((s_self.cp - 100.0).abs() < 1e-4 && (s_self.hp - 405.0).abs() < 1e-4);
+
+        // 5. Positive control: fatal DoT bypasses CP and kills directly (HP -> 0).
+        let _ = state.hot_world.set_vitals(pid, 20.0, 1000.0, 200.0, 200.0, 100.0, 200.0);
+        apply_player_periodic_events(
+            &wd,
+            &store_m,
+            &mut state,
+            now + 3000,
+            vec![(
+                1,
+                pid,
+                PendingPeriodicTick {
+                    kind: PeriodicKind::Dot,
+                    amount: 50.0,
+                    source_id: pid,
+                    source_playable: false,
+                    effect_id: 4082,
+                    fatal_dot: true,
+                },
+            )],
+            &mut out,
+        );
+        let s4 = state.hot_world.get_entity(pid).unwrap();
+        assert!((s4.hp - 0.0).abs() < 1e-4 && (s4.flags & FLAG_ALIVE) == 0);
+    }
+
+    #[test]
+    fn dot_source_playable_handles_summons_despawn_own_summon_and_json_restore() {
+        struct CleanupDb(std::path::PathBuf);
+        impl Drop for CleanupDb {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.0);
+                let _ = std::fs::remove_file(format!("{}-wal", self.0.display()));
+                let _ = std::fs::remove_file(format!("{}-shm", self.0.display()));
+            }
+        }
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
+        let db = std::env::temp_dir().join(format!(
+            "l2_eff_src_play_{}_{}.sqlite",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _cleanup = CleanupDb(db.clone());
+        let (mut raw_store, _) = WorldStore::open(&db).expect("open db");
+        raw_store.set_world_data(Arc::clone(&wd));
+        raw_store.ensure_account("headless_src_play", "test").unwrap();
+        let ch = raw_store
+            .create_character(NewCharacterSpec {
+                username: "headless_src_play".to_string(),
+                name: "HeadlessSrcA".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 10,
+                hp: 500.0,
+                max_hp: 1000.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 200.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap();
+        let (_, view) = super::super::packets::build_user_info_and_view(&ch, &wd, 0);
+        let store_m = Arc::new(Mutex::new(raw_store));
+        let mut hot_world = l2_hot_world_core::HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let pid = ch.id as u32;
+        let other_pid = pid.wrapping_add(1);
+        let _ = hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: pid,
+            flags: FLAG_ALIVE,
+            hp: 500.0,
+            max_hp: 1000.0,
+            mp: 200.0,
+            max_mp: 200.0,
+            cp: 100.0,
+            max_cp: 200.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 115.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let mut npc_world = super::super::npc_world::NpcWorld::new(1);
+        let enemy_summon_id = npc_world.allocate_id();
+        let own_summon_id = npc_world.allocate_id();
+        let mob_id = npc_world.allocate_id();
+        let mob_tmpl = Arc::clone(
+            wd.npc_templates
+                .values()
+                .find(|t| t.is_attackable() && t.kind != "Summon" && t.kind != "Pet")
+                .expect("monster template"),
+        );
+        npc_world.npcs.insert(
+            mob_id,
+            super::super::npc_world::NpcInstance {
+                id: mob_id,
+                template: mob_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let mk_summon = |owner_char_id: i64| {
+            super::super::summon::SummonState::new_servitor(
+                owner_char_id,
+                1128,
+                super::super::summon::SummonControlMode::Follow,
+                true,
+                60_000,
+                60_000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            )
+        };
+        npc_world.summons.insert(enemy_summon_id, mk_summon(i64::from(other_pid)));
+        npc_world.summons.insert(own_summon_id, mk_summon(i64::from(pid)));
+        let wall_clock = WallClock::new();
+        let now = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: std::collections::HashMap::new(),
+            char_to_conn: std::collections::HashMap::new(),
+            hot_world,
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world,
+            ground_items: GroundItemWorld::new(),
+            geodata: super::super::geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(now),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: std::collections::HashMap::new(),
+            last_checkpoint_ms: now,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: std::collections::HashSet::new(),
+            aoi_desired_npcs: std::collections::HashSet::new(),
+            aoi_desired_ground_items: std::collections::HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.actor = Some(view);
+        state.sessions.insert(1, sess);
+        state.char_to_conn.insert(i64::from(pid), 1);
+
+        let poison_def = wd.skill_def(1168).expect("1168 poison");
+        let poison_lv = poison_def.resolve_level_def(1).expect("1168 lv1");
+        let poison_sem = resolve_rule(
+            1168,
+            poison_lv.level,
+            &poison_def.name,
+            poison_lv.power,
+            f64::from(poison_def.buff),
+            poison_def.spell,
+            f64::from(poison_def.distance),
+        );
+        let mut out = Vec::new();
+
+        // 1. Positive control: another player's summon in npc_world.summons captures source_playable = true.
+        assert!(is_playable_effect_source(&state, enemy_summon_id, pid));
+        assert!(!is_playable_effect_source(&state, own_summon_id, pid));
+        assert!(!is_playable_effect_source(&state, mob_id, pid));
+        assert!(!is_playable_effect_source(&state, 0, pid));
+        assert!(!is_playable_effect_source(&state, pid, pid));
+
+        assert!(apply_landed_semantic_effect_to_target(
+            &wd,
+            &store_m,
+            &mut state,
+            enemy_summon_id,
+            pid,
+            1168,
+            1,
+            &poison_def.name,
+            f64::from(poison_def.buff),
+            &poison_sem,
+            false,
+            now,
+            false,
+            &mut out,
+        ));
+        let eff = state.sessions.get(&1).unwrap().effects[0].clone();
+        assert!(eff.source_playable, "enemy summon DoT must capture source_playable=true");
+
+        // JSON persistence preserves sourcePlayable=true; legacy JSON without the field defaults to false.
+        let json = serialize_effects_json(std::slice::from_ref(&eff), now);
+        assert!(json.contains("\"sourcePlayable\":true"), "expected sourcePlayable in {json}");
+        let mut seq = 10u64;
+        let restored = restore_effects_from_json(&json, now, &mut seq);
+        assert_eq!(restored.len(), 1);
+        assert!(restored[0].source_playable);
+        let legacy_json = json.replace(",\"sourcePlayable\":true", "");
+        let legacy_restored = restore_effects_from_json(&legacy_json, now, &mut seq);
+        assert_eq!(legacy_restored.len(), 1);
+        assert!(!legacy_restored[0].source_playable);
+
+        // 2. Despawn the enemy summon mid-DoT (ID is in NPC object ID range):
+        // subsequent ticks must STILL drain CP before HP because source_playable was captured.
+        state.npc_world.summons.remove(&enemy_summon_id);
+        let s_before = state.hot_world.get_entity(pid).unwrap();
+        let next_tick_at = eff.dot.as_ref().expect("poison dot").next_at_ms;
+        let events = collect_player_periodic_events(&mut state, next_tick_at);
+        assert_eq!(events.len(), 1);
+        assert!(events[0].2.source_playable);
+        apply_player_periodic_events(&wd, &store_m, &mut state, next_tick_at, events, &mut out);
+        let s_after = state.hot_world.get_entity(pid).unwrap();
+        assert!(
+            s_after.cp < s_before.cp && (s_after.hp - s_before.hp).abs() < 1e-4,
+            "despawned enemy summon DoT must drain CP first: before=({},{}) after=({},{})",
+            s_before.cp,
+            s_before.hp,
+            s_after.cp,
+            s_after.hp
+        );
+
+        // 3. Negative control: own-summon DoT (owner_char_id == pid) bypasses CP directly to HP.
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+        let _ = state.hot_world.set_vitals(pid, 500.0, 1000.0, 200.0, 200.0, 100.0, 200.0);
+        assert!(apply_landed_semantic_effect_to_target(
+            &wd,
+            &store_m,
+            &mut state,
+            own_summon_id,
+            pid,
+            1168,
+            1,
+            &poison_def.name,
+            f64::from(poison_def.buff),
+            &poison_sem,
+            false,
+            now + 10_000,
+            false,
+            &mut out,
+        ));
+        let own_eff = state.sessions.get(&1).unwrap().effects[0].clone();
+        assert!(!own_eff.source_playable, "own-summon DoT must capture source_playable=false");
+        let own_tick_at = own_eff.dot.as_ref().expect("own poison dot").next_at_ms;
+        let own_events = collect_player_periodic_events(&mut state, own_tick_at);
+        assert_eq!(own_events.len(), 1);
+        assert!(!own_events[0].2.source_playable);
+        apply_player_periodic_events(&wd, &store_m, &mut state, own_tick_at, own_events, &mut out);
+        let s_own = state.hot_world.get_entity(pid).unwrap();
+        assert!(
+            (s_own.cp - 100.0).abs() < 1e-4 && s_own.hp < 500.0,
+            "own-summon DoT must bypass CP: cp={} hp={}",
+            s_own.cp,
+            s_own.hp
+        );
+
+        // 4. Negative control: monster DoT (even after despawn) captures source_playable=false and bypasses CP.
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+        let _ = state.hot_world.set_vitals(pid, 500.0, 1000.0, 200.0, 200.0, 100.0, 200.0);
+        assert!(apply_landed_semantic_effect_to_target(
+            &wd,
+            &store_m,
+            &mut state,
+            mob_id,
+            pid,
+            1168,
+            1,
+            &poison_def.name,
+            f64::from(poison_def.buff),
+            &poison_sem,
+            false,
+            now + 20_000,
+            false,
+            &mut out,
+        ));
+        let mob_eff = state.sessions.get(&1).unwrap().effects[0].clone();
+        assert!(!mob_eff.source_playable, "monster DoT must capture source_playable=false");
+        state.npc_world.npcs.remove(&mob_id);
+        let mob_tick_at = mob_eff.dot.as_ref().expect("mob poison dot").next_at_ms;
+        let mob_events = collect_player_periodic_events(&mut state, mob_tick_at);
+        assert_eq!(mob_events.len(), 1);
+        assert!(!mob_events[0].2.source_playable);
+        apply_player_periodic_events(&wd, &store_m, &mut state, mob_tick_at, mob_events, &mut out);
+        let s_mob = state.hot_world.get_entity(pid).unwrap();
+        assert!(
+            (s_mob.cp - 100.0).abs() < 1e-4 && s_mob.hp < 500.0,
+            "despawned monster DoT must bypass CP: cp={} hp={}",
+            s_mob.cp,
+            s_mob.hp
+        );
     }
 }

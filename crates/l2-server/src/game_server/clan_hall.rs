@@ -409,14 +409,13 @@ pub(super) fn clan_hall_exp_restore_pct(store: &WorldStore, clan_id: i64, now_se
     evaluate_clan_hall_regen("exp", row.exp_level).2
 }
 
-fn clan_hall_regen_mul(kind: &str, level: i64) -> f64 {
+fn clan_hall_regen_pct(kind: &str, level: i64) -> f64 {
     let (fee, _, _) = evaluate_clan_hall_regen(kind, level);
-    let hall_pct = if fee.is_some() && level > 0 {
+    if fee.is_some() && level > 0 {
         level as f64
     } else {
         0.0
-    };
-    l2_hot_combat_core::effects::residence_regen_rate(1.0, hall_pct, 0.0)
+    }
 }
 
 /// Builds a cached regen zone descriptor for an owned clan hall row.
@@ -432,14 +431,14 @@ fn regen_zone_from_row(
         hall_id: row.hall_id,
         spawn: def.spawn,
         bounds: def.bounds,
-        hp_mul: clan_hall_regen_mul("hp", row.hp_level),
-        mp_mul: clan_hall_regen_mul("mp", row.mp_level),
+        hp_pct: clan_hall_regen_pct("hp", row.hp_level),
+        mp_pct: clan_hall_regen_pct("mp", row.mp_level),
         service_due_at: row.service_due_at,
     })
 }
 
-/// Computes `(hp_regen_mul, mp_regen_mul)` for `(x, y, z)` against a cached hall zone.
-fn regen_multipliers_for_zone(
+/// Computes `(hp_regen_pct, mp_regen_pct)` for `(x, y, z)` against a cached hall zone.
+fn regen_pcts_for_zone(
     zone: &super::simulation::ClanHallRegenZone,
     x: i32,
     y: i32,
@@ -447,16 +446,16 @@ fn regen_multipliers_for_zone(
     now_sec: i64,
 ) -> (f64, f64) {
     if !service_is_active(zone.service_due_at, now_sec) {
-        return (1.0, 1.0);
+        return (0.0, 0.0);
     }
     let inside = clan_hall_contains_point(x, y, z, zone.spawn, zone.bounds);
     if !inside {
-        return (1.0, 1.0);
+        return (0.0, 0.0);
     }
-    (zone.hp_mul, zone.mp_mul)
+    (zone.hp_pct, zone.mp_pct)
 }
 
-/// Evaluates `regen_multipliers_for_zone` via `evaluate_clan_hall_regen` for
+/// Evaluates `regen_pcts_for_zone` via `evaluate_clan_hall_regen` for
 /// inside/active, outside/active, and inside/expired positions (used by C4
 /// conformance for `regen.posture_residence`).
 pub fn probe_clan_hall_regen_zone(
@@ -467,13 +466,19 @@ pub fn probe_clan_hall_regen_zone(
         hall_id: 22,
         spawn: (0, 0, 0),
         bounds: Some((-100, 100, -100, 100, -100, 100)),
-        hp_mul: clan_hall_regen_mul("hp", hp_level),
-        mp_mul: clan_hall_regen_mul("mp", mp_level),
+        hp_pct: clan_hall_regen_pct("hp", hp_level),
+        mp_pct: clan_hall_regen_pct("mp", mp_level),
         service_due_at: 2_000,
     };
-    let inside_active = regen_multipliers_for_zone(&zone, 0, 0, 0, 1_000);
-    let outside_active = regen_multipliers_for_zone(&zone, 500, 500, 0, 1_000);
-    let inside_expired = regen_multipliers_for_zone(&zone, 0, 0, 0, 2_000);
+    let to_mul = |(hp_p, mp_p)| {
+        (
+            l2_hot_combat_core::effects::residence_regen_rate(1.0, hp_p, 0.0),
+            l2_hot_combat_core::effects::residence_regen_rate(1.0, mp_p, 0.0),
+        )
+    };
+    let inside_active = to_mul(regen_pcts_for_zone(&zone, 0, 0, 0, 1_000));
+    let outside_active = to_mul(regen_pcts_for_zone(&zone, 500, 500, 0, 1_000));
+    let inside_expired = to_mul(regen_pcts_for_zone(&zone, 0, 0, 0, 2_000));
     (inside_active, outside_active, inside_expired)
 }
 
@@ -518,6 +523,27 @@ fn sync_clan_hall_regen_zone_from_row(
     }
 }
 
+fn clan_hall_regen_pcts_for_actor(
+    world_data: &LoadedWorldData,
+    store: &WorldStore,
+    clan_id: i64,
+    x: i32,
+    y: i32,
+    z: i32,
+    now_sec: i64,
+) -> (f64, f64) {
+    if clan_id <= 0 {
+        return (0.0, 0.0);
+    }
+    let Some(row) = store.clan_hall_for_clan(clan_id) else {
+        return (0.0, 0.0);
+    };
+    let Some(zone) = regen_zone_from_row(world_data, &row) else {
+        return (0.0, 0.0);
+    };
+    regen_pcts_for_zone(&zone, x, y, z, now_sec)
+}
+
 /// Returns `(hp_regen_mul, mp_regen_mul)` for an actor belonging to `clan_id` standing
 /// inside its owned clan hall bounds; returns `(1.0, 1.0)` outside or when unowned.
 pub(super) fn clan_hall_regen_multipliers_for_actor(
@@ -529,20 +555,16 @@ pub(super) fn clan_hall_regen_multipliers_for_actor(
     z: i32,
     now_sec: i64,
 ) -> (f64, f64) {
-    if clan_id <= 0 {
-        return (1.0, 1.0);
-    }
-    let Some(row) = store.clan_hall_for_clan(clan_id) else {
-        return (1.0, 1.0);
-    };
-    let Some(zone) = regen_zone_from_row(world_data, &row) else {
-        return (1.0, 1.0);
-    };
-    regen_multipliers_for_zone(&zone, x, y, z, now_sec)
+    let (hp_pct, mp_pct) =
+        clan_hall_regen_pcts_for_actor(world_data, store, clan_id, x, y, z, now_sec);
+    (
+        l2_hot_combat_core::effects::residence_regen_rate(1.0, hp_pct, 0.0),
+        l2_hot_combat_core::effects::residence_regen_rate(1.0, mp_pct, 0.0),
+    )
 }
 
-/// Applies the clan hall HP/MP regen multipliers for `char_id` if it belongs to a clan
-/// owning a hall and is currently standing inside that hall's bounds. Zero lock when clanless.
+/// Applies residence (clan hall and owned castle grounds) HP/MP regen multipliers for
+/// `char_id`. Zero lock when clanless or served from the residence regen caches.
 pub(super) fn scaled_regen_with_clan_hall(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -558,33 +580,48 @@ pub(super) fn scaled_regen_with_clan_hall(
     let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
         return (hp_regen, mp_regen);
     };
-    let now_sec = state.epoch_now_ms() / 1000;
-    let (hp_mul, mp_mul) = if let Some(zone) = state.sim.clan_hall_regen_zones.get(&clan_id) {
-        regen_multipliers_for_zone(
-            zone,
-            snap.x.round() as i32,
-            snap.y.round() as i32,
-            snap.z.round() as i32,
-            now_sec,
-        )
-    } else {
-        let Ok(st) = store.lock() else {
-            return (hp_regen, mp_regen);
+    let x = snap.x.round() as i32;
+    let y = snap.y.round() as i32;
+    let z = snap.z.round() as i32;
+    let now_epoch_ms = state.epoch_now_ms();
+    let now_sec = now_epoch_ms / 1000;
+    let cached_hall = state
+        .sim
+        .clan_hall_regen_zones
+        .get(&clan_id)
+        .map(|zone| regen_pcts_for_zone(zone, x, y, z, now_sec));
+    let cached_castle =
+        super::siege::castle_recovery_pcts_from_cache(state, clan_id, x, y, z, now_epoch_ms);
+    let ((hall_hp_pct, hall_mp_pct), (castle_hp_pct, castle_mp_pct)) =
+        match (cached_hall, cached_castle) {
+            (Some(h), Some(c)) => (h, c),
+            _ => {
+                let Ok(st) = store.lock() else {
+                    return (hp_regen, mp_regen);
+                };
+                let hall = cached_hall.unwrap_or_else(|| {
+                    clan_hall_regen_pcts_for_actor(world_data, &st, clan_id, x, y, z, now_sec)
+                });
+                let castle = cached_castle.unwrap_or_else(|| {
+                    super::siege::owned_castle_id_at(state, clan_id, x, y, z)
+                        .map(|castle_id| {
+                            let (chp, cmp, _) =
+                                super::siege::castle_recovery_bonuses(&st, castle_id, now_epoch_ms);
+                            (chp.max(0) as f64, cmp.max(0) as f64)
+                        })
+                        .unwrap_or((0.0, 0.0))
+                });
+                (hall, castle)
+            }
         };
-        clan_hall_regen_multipliers_for_actor(
-            world_data,
-            &st,
-            clan_id,
-            snap.x.round() as i32,
-            snap.y.round() as i32,
-            snap.z.round() as i32,
-            now_sec,
-        )
-    };
-    (hp_regen * hp_mul, mp_regen * mp_mul)
+    (
+        l2_hot_combat_core::effects::residence_regen_rate(hp_regen, hall_hp_pct, castle_hp_pct),
+        l2_hot_combat_core::effects::residence_regen_rate(mp_regen, hall_mp_pct, castle_mp_pct),
+    )
 }
 
-/// Lock-free regen sync for one actor against `state.sim.clan_hall_regen_zones`.
+/// Lock-free regen sync for one actor against `state.sim.clan_hall_regen_zones` and
+/// `state.sim.castle_regen_cache`.
 /// Updates `hot_world.set_regen` only when the effective HP or MP regen rate changed.
 pub(super) fn sync_actor_clan_hall_regen_from_cache(
     state: &mut WorldState,
@@ -597,27 +634,34 @@ pub(super) fn sync_actor_clan_hall_regen_from_cache(
     let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
         return;
     };
-    let now_sec = state.epoch_now_ms() / 1000;
-    let (hp_mul, mp_mul) = if clan_id > 0 {
+    let x = snap.x.round() as i32;
+    let y = snap.y.round() as i32;
+    let z = snap.z.round() as i32;
+    let now_epoch_ms = state.epoch_now_ms();
+    let now_sec = now_epoch_ms / 1000;
+    let (hall_hp_pct, hall_mp_pct) = if clan_id > 0 {
         state
             .sim
             .clan_hall_regen_zones
             .get(&clan_id)
-            .map(|zone| {
-                regen_multipliers_for_zone(
-                    zone,
-                    snap.x.round() as i32,
-                    snap.y.round() as i32,
-                    snap.z.round() as i32,
-                    now_sec,
-                )
-            })
-            .unwrap_or((1.0, 1.0))
+            .map(|zone| regen_pcts_for_zone(zone, x, y, z, now_sec))
+            .unwrap_or((0.0, 0.0))
     } else {
-        (1.0, 1.0)
+        (0.0, 0.0)
     };
-    let target_hp = (base_hp_regen * hp_mul) as f32;
-    let target_mp = (base_mp_regen * mp_mul) as f32;
+    let (castle_hp_pct, castle_mp_pct) =
+        super::siege::castle_recovery_pcts_from_cache(state, clan_id, x, y, z, now_epoch_ms)
+            .unwrap_or((0.0, 0.0));
+    let target_hp = l2_hot_combat_core::effects::residence_regen_rate(
+        base_hp_regen,
+        hall_hp_pct,
+        castle_hp_pct,
+    ) as f32;
+    let target_mp = l2_hot_combat_core::effects::residence_regen_rate(
+        base_mp_regen,
+        hall_mp_pct,
+        castle_mp_pct,
+    ) as f32;
     let target_cp = cp_regen as f32;
     let (cur_hp_r, cur_mp_r, cur_cp_r) = state
         .hot_world
@@ -637,10 +681,10 @@ pub(super) fn sync_actor_clan_hall_regen_from_cache(
     }
 }
 
-/// Lock-free tick refresh for all online members of clans owning a clan hall.
-/// Short-circuits immediately when no owned clan halls exist.
+/// Lock-free tick refresh for all online members of clans owning a clan hall or castle.
+/// Short-circuits immediately when no owned clan halls or cached castle bonuses exist.
 pub(super) fn refresh_online_clan_hall_regen_from_cache(state: &mut WorldState) {
-    if state.sim.clan_hall_regen_zones.is_empty() {
+    if state.sim.clan_hall_regen_zones.is_empty() && state.sim.castle_regen_cache.is_empty() {
         return;
     }
     let candidates: Vec<(i64, i64, f64, f64, f64)> = state
@@ -648,16 +692,19 @@ pub(super) fn refresh_online_clan_hall_regen_from_cache(state: &mut WorldState) 
         .values()
         .filter_map(|s| {
             let a = s.actor.as_ref()?;
-            (s.phase == ConnPhase::InWorld
-                && a.clan_id > 0
-                && state.sim.clan_hall_regen_zones.contains_key(&a.clan_id))
-            .then_some((
-                a.char_id,
-                a.clan_id,
-                a.hp_regen_per_s,
-                a.mp_regen_per_s,
-                a.cp_regen_per_s,
-            ))
+            let owns_hall = state.sim.clan_hall_regen_zones.contains_key(&a.clan_id);
+            let owns_castle = state.sim.sieges.iter().any(|c| {
+                c.owner_clan_id == Some(a.clan_id)
+                    && state.sim.castle_regen_cache.contains_key(&c.id)
+            });
+            (s.phase == ConnPhase::InWorld && a.clan_id > 0 && (owns_hall || owns_castle))
+                .then_some((
+                    a.char_id,
+                    a.clan_id,
+                    a.hp_regen_per_s,
+                    a.mp_regen_per_s,
+                    a.cp_regen_per_s,
+                ))
         })
         .collect();
     for (char_id, clan_id, base_hp, base_mp, cp_regen) in candidates {
@@ -665,7 +712,29 @@ pub(super) fn refresh_online_clan_hall_regen_from_cache(state: &mut WorldState) 
     }
 }
 
-fn refresh_clan_hall_owner_regen(
+pub(super) fn refresh_clan_hall_owner_regen_from_cache(state: &mut WorldState, clan_id: i64) {
+    if clan_id <= 0 {
+        return;
+    }
+    let members: Vec<(i64, f64, f64, f64)> = state
+        .sessions
+        .values()
+        .filter_map(|s| {
+            let a = s.actor.as_ref()?;
+            (s.phase == ConnPhase::InWorld && a.clan_id == clan_id).then_some((
+                a.char_id,
+                a.hp_regen_per_s,
+                a.mp_regen_per_s,
+                a.cp_regen_per_s,
+            ))
+        })
+        .collect();
+    for (char_id, base_hp, base_mp, cp_regen) in members {
+        sync_actor_clan_hall_regen_from_cache(state, char_id, clan_id, base_hp, base_mp, cp_regen);
+    }
+}
+
+pub(super) fn refresh_clan_hall_owner_regen(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,

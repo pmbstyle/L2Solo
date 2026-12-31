@@ -3681,8 +3681,9 @@ pub(super) fn on_skill_see(
 
 /// Kill-adjacent quest hook `QuestService.onSummonDeath`: reports a dead
 /// summon/pet to every active handler that implements the hook. The pet
-/// template id is passed to handlers; the world object id is kept for future
-/// spawn-ownership checks.
+/// template id is passed to handlers, and `pet_object_id` is forwarded as
+/// both `npc_object_id` and `source_id` so handlers that lock a summon by
+/// world object id (e.g. Q230) match the dying summon.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn on_summon_death(
     world_data: &LoadedWorldData,
@@ -3690,7 +3691,7 @@ pub(super) fn on_summon_death(
     state: &mut WorldState,
     conn_id: u64,
     pet_self_id: u32,
-    _pet_object_id: u32,
+    pet_object_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let Ok(pet_id) = i32::try_from(pet_self_id) else {
@@ -3723,8 +3724,8 @@ pub(super) fn on_summon_death(
             continue;
         };
         let hook = QuestHookTarget {
-            npc_object_id: Some(_pet_object_id),
-            source_id: None,
+            npc_object_id: Some(pet_object_id),
+            source_id: Some(pet_object_id),
             damage: 0,
             skill_id: 0,
             is_party_credit: false,
@@ -4210,7 +4211,9 @@ mod tests {
         assert_eq!(super::test_hooks::skill_see_calls(), 1);
         assert_eq!(super::test_hooks::skill_id(), 254);
 
-        // onSummonDeath: pet self id reaches the handler.
+        // onSummonDeath: generic fallback receives pet self id. Real Q230
+        // summon-death object-id matching through `SecondProfQuestHandler` is
+        // verified in `q230_summon_death_matches_locked_pet_object_id_through_hook_adapter`.
         on_summon_death(&world_data, &runtime.store, &mut state, conn_id, 12006, 1, &mut out);
         assert_eq!(super::test_hooks::summon_death_calls(), 1);
         assert_eq!(super::test_hooks::pet_self_id(), 12006);
@@ -4220,6 +4223,354 @@ mod tests {
         on_skill_see(&world_data, &runtime.store, &mut state, conn_id, 7001, QuestHookTarget { npc_object_id: None, source_id: None, damage: 0, skill_id: 254, is_party_credit: false }, &mut out);
         assert_eq!(super::test_hooks::attack_calls(), 1);
         assert_eq!(super::test_hooks::skill_see_calls(), 1);
+    }
+
+    #[test]
+    fn q230_summon_death_matches_locked_pet_object_id_through_hook_adapter() {
+        use super::super::npc_world::QuestOwnedSpawn;
+        use super::super::summon::{SummonControlMode, SummonState};
+        use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_NPC};
+
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(40);
+        let world_data = Arc::clone(&runtime.world_data);
+        let player_id = char_id as u32;
+        let duel_tmpl = Arc::clone(
+            world_data
+                .npc_templates
+                .get(&5102)
+                .expect("Q230 duel mob 5102 template"),
+        );
+        let mut summon_tmpl = (*duel_tmpl).clone();
+        summon_tmpl.self_id = 12006;
+        summon_tmpl.kind = "Summon".to_string();
+        summon_tmpl.max_hp = 100.0;
+        let summon_tmpl = Arc::new(summon_tmpl);
+
+        let spawn_duel_mob = |state: &mut WorldState| -> u32 {
+            let oid = state.npc_world.allocate_id();
+            state.npc_world.npcs.insert(
+                oid,
+                NpcInstance {
+                    id: oid,
+                    template: Arc::clone(&duel_tmpl),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    show_summon_animation: false,
+                    state_attack: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: 0,
+                    home_y: 0,
+                    home_z: 0,
+                },
+            );
+            state.npc_world.quest_spawns.insert(
+                oid,
+                QuestOwnedSpawn {
+                    owner_char_id: char_id,
+                    quest_id: 230,
+                    template_id: 5102,
+                    despawn_at_ms: u64::MAX,
+                },
+            );
+            state
+                .hot_world
+                .upsert_entity(EntitySpec {
+                    entity_id: oid,
+                    flags: FLAG_ALIVE | FLAG_NPC,
+                    hp: 5000.0,
+                    max_hp: 5000.0,
+                    mp: 100.0,
+                    max_mp: 100.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    hp_regen: 0.0,
+                    mp_regen: 0.0,
+                    cp_regen: 0.0,
+                    x: 10.0,
+                    y: 0.0,
+                    z: 0.0,
+                    move_speed: 100.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                })
+                .unwrap();
+            state.aoi_grid.upsert(oid, 10.0, 0.0);
+            oid
+        };
+
+        let spawn_summon = |state: &mut WorldState| -> u32 {
+            let oid = state.npc_world.allocate_id();
+            state.npc_world.npcs.insert(
+                oid,
+                NpcInstance {
+                    id: oid,
+                    template: Arc::clone(&summon_tmpl),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    show_summon_animation: false,
+                    state_attack: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: 0,
+                    home_y: 0,
+                    home_z: 0,
+                },
+            );
+            state.npc_world.summons.insert(
+                oid,
+                SummonState::new_servitor(
+                    char_id,
+                    0,
+                    SummonControlMode::Follow,
+                    true,
+                    60_000,
+                    60_000,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ),
+            );
+            state
+                .hot_world
+                .upsert_entity(EntitySpec {
+                    entity_id: oid,
+                    flags: FLAG_ALIVE | FLAG_NPC,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 10.0,
+                    max_mp: 10.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    hp_regen: 0.0,
+                    mp_regen: 0.0,
+                    cp_regen: 0.0,
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    move_speed: 100.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                })
+                .unwrap();
+            state.aoi_grid.upsert(oid, 0.0, 0.0);
+            oid
+        };
+
+        let item_amt = |item_id: u32| -> i64 {
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(char_id)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|it| it.self_id == item_id)
+                .map(|it| it.amount)
+                .sum()
+        };
+
+        let mut state = runtime.state.lock().unwrap();
+        let t0 = state.wall_clock.now_ms();
+        state.char_to_conn.insert(char_id, conn_id);
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_id,
+                flags: FLAG_ALIVE,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 100.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.aoi_grid.upsert(player_id, 0.0, 0.0);
+
+        let duel_mob_oid = spawn_duel_mob(&mut state);
+        let pet_a_oid = spawn_summon(&mut state);
+        let pet_b_oid = spawn_summon(&mut state);
+        state.npc_world.owner_to_summon.insert(char_id, pet_a_oid);
+
+        state.sessions.get_mut(&conn_id).unwrap().quest_states_loaded = true;
+        let mut init_vars = BTreeMap::new();
+        init_vars.insert("cond".to_string(), "1".to_string());
+        init_vars.insert("duel".to_string(), "1".to_string());
+        init_vars.insert("pet".to_string(), "0".to_string());
+        let mut out = Vec::new();
+        assert!(apply_step_and_notify(
+            &world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            char_id,
+            230,
+            None,
+            &QuestStepSpec {
+                takes: Vec::new(),
+                gives: vec![(3360, 1)],
+                exp: 0,
+                sp: 0,
+                status: QuestStatus::Started,
+                variables: init_vars,
+                beginner_received: None,
+            },
+            None,
+            &mut out,
+        ));
+        // Negative control 1: unattacked duel (pet = 0) ignores summon death (real id and 0).
+        on_summon_death(&world_data, &runtime.store, &mut state, conn_id, 12006, pet_a_oid, &mut out);
+        on_summon_death(&world_data, &runtime.store, &mut state, conn_id, 12006, 0, &mut out);
+        {
+            let rec = quest_record(&state.sessions[&conn_id].quest_states, 230).unwrap();
+            assert_eq!(rec.variables.get("duel").map(String::as_str), Some("1"));
+            assert_eq!(rec.variables.get("pet").map(String::as_str), Some("0"));
+        }
+        assert_eq!(item_amt(3360), 1);
+        assert_eq!(item_amt(3363), 0);
+        assert!(state.npc_world.quest_spawns.contains_key(&duel_mob_oid));
+
+        // Lock pet_a_oid through the real combat damage hook -> quest_adapters -> q230_on_attack.
+        super::super::combat::apply_damage_with_stats(
+            &world_data,
+            &runtime.store,
+            &mut state,
+            pet_a_oid,
+            duel_mob_oid,
+            25,
+            t0,
+            &mut out,
+        );
+        {
+            let rec = quest_record(&state.sessions[&conn_id].quest_states, 230).unwrap();
+            assert_eq!(rec.variables.get("duel").map(String::as_str), Some("1"));
+            assert_eq!(rec.variables.get("pet").map(String::as_str), Some(pet_a_oid.to_string()).as_deref());
+        }
+        assert_eq!(item_amt(3360), 0);
+        assert_eq!(item_amt(3361), 1);
+
+        // Negative control 2: killing a different summon (pet_b_oid) does not advance Q230.
+        super::super::combat::apply_damage_with_stats(
+            &world_data,
+            &runtime.store,
+            &mut state,
+            player_id,
+            pet_b_oid,
+            500,
+            t0 + 100,
+            &mut out,
+        );
+        assert!(state.npc_world.npcs[&pet_b_oid].dead);
+        {
+            let rec = quest_record(&state.sessions[&conn_id].quest_states, 230).unwrap();
+            assert_eq!(rec.variables.get("duel").map(String::as_str), Some("1"));
+            assert_eq!(rec.variables.get("pet").map(String::as_str), Some(pet_a_oid.to_string()).as_deref());
+        }
+        assert_eq!(item_amt(3361), 1);
+        assert_eq!(item_amt(3363), 0);
+        assert!(state.npc_world.quest_spawns.contains_key(&duel_mob_oid));
+
+        // Positive control: killing the locked summon (pet_a_oid) flows through combat ->
+        // on_summon_death -> SecondProfQuestHandler(230) -> crystal 3363 and resets duel/pet/spawn.
+        super::super::combat::apply_damage_with_stats(
+            &world_data,
+            &runtime.store,
+            &mut state,
+            player_id,
+            pet_a_oid,
+            500,
+            t0 + 200,
+            &mut out,
+        );
+        assert!(state.npc_world.npcs[&pet_a_oid].dead);
+        {
+            let rec = quest_record(&state.sessions[&conn_id].quest_states, 230).unwrap();
+            assert_eq!(rec.variables.get("duel").map(String::as_str), Some("0"));
+            assert_eq!(rec.variables.get("pet").map(String::as_str), Some("0"));
+        }
+        assert_eq!(item_amt(3361), 0);
+        assert_eq!(item_amt(3363), 1);
+        assert!(!state.npc_world.quest_spawns.contains_key(&duel_mob_oid));
+
+        // Negative control 3: attacking a locked duel with a different summon forfeits (crystal 3362),
+        // and a subsequent summon death after duel reset does not grant crystal 3363.
+        let duel_mob_2_oid = spawn_duel_mob(&mut state);
+        let pet_c_oid = spawn_summon(&mut state);
+        let pet_d_oid = spawn_summon(&mut state);
+        state.npc_world.owner_to_summon.insert(char_id, pet_c_oid);
+        let prev_row = quest_record(&state.sessions[&conn_id].quest_states, 230)
+            .cloned()
+            .expect("Q230 row");
+        let mut reset_vars = prev_row.variables.clone();
+        reset_vars.insert("duel".to_string(), "1".to_string());
+        reset_vars.insert("pet".to_string(), pet_c_oid.to_string());
+        assert!(apply_step_and_notify(
+            &world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            char_id,
+            230,
+            Some(&prev_row),
+            &QuestStepSpec {
+                takes: Vec::new(),
+                gives: vec![(3361, 1)],
+                exp: 0,
+                sp: 0,
+                status: QuestStatus::Started,
+                variables: reset_vars,
+                beginner_received: None,
+            },
+            None,
+            &mut out,
+        ));
+        super::super::combat::apply_damage_with_stats(
+            &world_data,
+            &runtime.store,
+            &mut state,
+            pet_d_oid,
+            duel_mob_2_oid,
+            25,
+            t0 + 300,
+            &mut out,
+        );
+        {
+            let rec = quest_record(&state.sessions[&conn_id].quest_states, 230).unwrap();
+            assert_eq!(rec.variables.get("duel").map(String::as_str), Some("0"));
+            assert_eq!(rec.variables.get("pet").map(String::as_str), Some("0"));
+        }
+        assert_eq!(item_amt(3361), 0);
+        assert_eq!(item_amt(3362), 1);
+        assert_eq!(item_amt(3363), 0);
+        assert!(!state.npc_world.quest_spawns.contains_key(&duel_mob_2_oid));
+        on_summon_death(&world_data, &runtime.store, &mut state, conn_id, 12006, pet_c_oid, &mut out);
+        assert_eq!(item_amt(3362), 1);
+        assert_eq!(item_amt(3363), 0);
     }
 
     #[test]

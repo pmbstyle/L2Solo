@@ -265,16 +265,33 @@ pub(super) fn despawn_session_actor(
     state.last_committed_pos.remove(&char_id);
     super::private_store::clear_viewer_windows(state, char_id);
 
-    if let Some((lx, ly, lz, hp, max_hp, mp, max_mp, cp)) = live_state {
-        if let Ok(mut st) = store.lock() {
-            let _ = st.record_location(char_id, lx, ly, lz, actor.head, false);
-            let _ = st.record_vitals(char_id, hp, max_hp, mp, max_mp, cp, true);
-            let _ = st.save_character_effects(char_id, &effects_json);
-            let _ = st.save_character_skill_cooldowns(char_id, &cooldowns_json);
+    match store.lock() {
+        Ok(mut st) => {
+            if let Some((lx, ly, lz, hp, max_hp, mp, max_mp, cp)) = live_state {
+                if let Err(err) = st.record_location(char_id, lx, ly, lz, actor.head, false) {
+                    eprintln!("l2-server: despawn record_location failed for char {char_id}: {err}");
+                }
+                if let Err(err) = st.record_vitals(char_id, hp, max_hp, mp, max_mp, cp, false) {
+                    eprintln!("l2-server: despawn record_vitals failed for char {char_id}: {err}");
+                }
+            }
+            // Flush pending hot WAL unconditionally even when the entity is absent
+            // from hot_world so disconnect/reconnect never drops queued mutations.
+            if let Err(err) = st.flush_hot_wal() {
+                eprintln!("l2-server: despawn flush_hot_wal failed for char {char_id}: {err}");
+            }
+            if let Err(err) = st.save_character_effects(char_id, &effects_json) {
+                eprintln!("l2-server: despawn save_character_effects failed for char {char_id}: {err}");
+            }
+            if let Err(err) = st.save_character_skill_cooldowns(char_id, &cooldowns_json) {
+                eprintln!(
+                    "l2-server: despawn save_character_skill_cooldowns failed for char {char_id}: {err}"
+                );
+            }
         }
-    } else if let Ok(mut st) = store.lock() {
-        let _ = st.save_character_effects(char_id, &effects_json);
-        let _ = st.save_character_skill_cooldowns(char_id, &cooldowns_json);
+        Err(_) => {
+            eprintln!("l2-server: store lock poisoned during despawn_session_actor for char {char_id}");
+        }
     }
 
     let del_pkt = encode_delete_ob(char_id as i32);
@@ -299,4 +316,183 @@ pub(super) fn despawn_session_actor(
         offline_friends,
         outbound,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::persistence::AddItemSpec;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn despawn_flushes_hot_wal_with_and_without_live_hot_world_entity() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2_despawn_flush_{}_{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.sqlite");
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).unwrap());
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        store.ensure_account("headless_1", "pw").unwrap();
+        let mk_spec = |name: &str| crate::persistence::NewCharacterSpec {
+            username: "headless_1".to_string(),
+            name: name.to_string(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level: 1,
+            hp: 400.0,
+            max_hp: 400.0,
+            mp: 150.0,
+            max_mp: 150.0,
+            cp: 90.0,
+            max_cp: 90.0,
+            loc_x: 0,
+            loc_y: 0,
+            loc_z: 0,
+            starter_items: vec![],
+            starter_skills: vec![],
+            starter_shortcuts: vec![],
+        };
+        let ch_absent = store.create_character(mk_spec("AbsentHero")).unwrap();
+        let ch_live = store.create_character(mk_spec("LiveHero")).unwrap();
+        let item_absent = store
+            .add_item(
+                ch_absent.id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Healing Potion".to_string(),
+                    amount: 10,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()[0]
+            .id;
+        let item_live = store
+            .add_item(
+                ch_live.id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Healing Potion".to_string(),
+                    amount: 10,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()[0]
+            .id;
+
+        // Queue unflushed hot WAL updates for both characters.
+        store.record_item_amount(ch_absent.id, item_absent, 4, false).unwrap();
+        store.record_item_amount(ch_live.id, item_live, 2, false).unwrap();
+
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+
+        // Case 1: entity absent from hot_world (live_state == None).
+        let (_, view_absent) = build_user_info_and_view_with_stats(&ch_absent, &world_data, 0, true);
+        let mut s1 = ConnSession::new([0u8; 8]);
+        s1.phase = ConnPhase::InWorld;
+        s1.actor = Some(view_absent);
+        state.sessions.insert(1, s1);
+        state.char_to_conn.insert(ch_absent.id, 1);
+        let mut out = Vec::new();
+        despawn_session_actor(&mut state, &store, 1, &mut out);
+
+        let reader = rusqlite::Connection::open(&db_path).unwrap();
+        let absent_amt: i64 = reader
+            .query_row("SELECT amount FROM items WHERE id = ?1", [item_absent], |r| r.get(0))
+            .unwrap();
+        assert_eq!(absent_amt, 4, "despawn without hot_world entity must still flush hot WAL");
+
+        // Case 2 (positive control): entity present in hot_world flushes vitals, location, and WAL.
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: ch_live.id as u32,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 155.0,
+                max_hp: 400.0,
+                mp: 33.0,
+                max_mp: 150.0,
+                cp: 22.0,
+                max_cp: 90.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: 11_111.0,
+                y: 22_222.0,
+                z: -1_000.0,
+                move_speed: 115.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        let (_, view_live) = build_user_info_and_view_with_stats(&ch_live, &world_data, 0, true);
+        let mut s2 = ConnSession::new([0u8; 8]);
+        s2.phase = ConnPhase::InWorld;
+        s2.actor = Some(view_live);
+        state.sessions.insert(2, s2);
+        state.char_to_conn.insert(ch_live.id, 2);
+        despawn_session_actor(&mut state, &store, 2, &mut out);
+
+        let live_amt: i64 = reader
+            .query_row("SELECT amount FROM items WHERE id = ?1", [item_live], |r| r.get(0))
+            .unwrap();
+        assert_eq!(live_amt, 2);
+        let (hp, mp, cp, lx, ly): (f64, f64, f64, i32, i32) = reader
+            .query_row(
+                "SELECT hp, mp, cp, locX, locY FROM characters WHERE id = ?1",
+                [ch_live.id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap();
+        assert!((hp - 155.0).abs() < 1e-3 && (mp - 33.0).abs() < 1e-3 && (cp - 22.0).abs() < 1e-3);
+        assert_eq!((lx, ly), (11_111, 22_222));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -1683,6 +1683,7 @@ fn tick_priest_blessings(
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(now_u64.saturating_add(duration_ms.max(0) as u64)),
             sequence: 0,
         };

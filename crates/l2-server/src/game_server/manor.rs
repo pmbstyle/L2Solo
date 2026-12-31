@@ -3608,6 +3608,7 @@ pub(in crate::game_server) mod tests {
             mana_dot: None,
             mana_hot: None,
             source_id: 0,
+            source_playable: false,
             expires_at_ms: Some(now_ms + 5_000),
             sequence: 1,
         });

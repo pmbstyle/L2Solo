@@ -187,7 +187,7 @@ pub fn clan_hall_function_fee(kind: &str, level: i64) -> Option<i64> {
         ("mp", 5) => 2000,
         ("mp", 10) => 3750,
         ("mp", 15) => 6500,
-        ("mp", 25) => 11250,
+        ("mp", 25) => 12000,
         ("mp", 30) => 13750,
         ("mp", 40) => 20000,
         ("exp", 5) => 3000,
@@ -200,7 +200,7 @@ pub fn clan_hall_function_fee(kind: &str, level: i64) -> Option<i64> {
         ("exp", 50) => 30000,
         ("support", 1) => 2500,
         ("support", 2) => 5000,
-        ("support", 3) => 7000,
+        ("support", 3) => 5000,
         ("support", 4) => 11000,
         ("support", 5) => 21000,
         ("support", 6) => 36000,
@@ -978,6 +978,9 @@ mod tests {
 
     #[test]
     fn clan_hall_teleport_item_and_banish_match_c4() {
+        assert_eq!(clan_hall_function_fee("hp", 240), Some(3750));
+        assert_eq!(clan_hall_function_fee("mp", 25), Some(12000));
+        assert_eq!(clan_hall_function_fee("support", 3), Some(5000));
         assert_eq!(clan_hall_function_fee("teleport", 1), Some(7000));
         assert_eq!(clan_hall_function_fee("teleport", 2), Some(14000));
         assert_eq!(clan_hall_function_fee("item", 1), Some(3000));

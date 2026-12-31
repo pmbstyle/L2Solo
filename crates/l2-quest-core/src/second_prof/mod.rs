@@ -932,6 +932,48 @@ mod tests {
     }
 
     #[test]
+    fn q230_on_summon_death_requires_nonzero_matching_pet() {
+        let mut ctx = SecondProfContext {
+            status: QuestStatus::Started,
+            source_id: 9001,
+            ..Default::default()
+        };
+        ctx.variables.insert("cond".to_owned(), "1".to_owned());
+        ctx.variables.insert("duel".to_owned(), "1".to_owned());
+        ctx.variables.insert("pet".to_owned(), "0".to_owned());
+
+        // Unattacked duel (pet = 0) must not match either a real summon id or the 0 sentinel.
+        assert!(on_summon_death(230, &ctx).actions.is_empty());
+        ctx.source_id = 0;
+        assert!(on_summon_death(230, &ctx).actions.is_empty());
+
+        // Locked pet mismatch and 0 sentinel must not trigger outcome 3 (crystal 3363).
+        ctx.variables.insert("pet".to_owned(), "9001".to_owned());
+        assert!(on_summon_death(230, &ctx).actions.is_empty());
+        ctx.source_id = 9002;
+        assert!(on_summon_death(230, &ctx).actions.is_empty());
+
+        // Matching nonzero locked pet emits outcome 3 (crystal 3363), resets duel/pet, clears spawns/radars.
+        ctx.source_id = 9001;
+        let lost = on_summon_death(230, &ctx);
+        assert!(matches!(
+            lost.actions.first(),
+            Some(SecondProfAction::HStep(s))
+                if s.gives == vec![(3363, 1)]
+                    && s.variables_patch.get("duel").map(String::as_str) == Some("0")
+                    && s.variables_patch.get("pet").map(String::as_str) == Some("0")
+        ));
+        assert!(lost
+            .actions
+            .iter()
+            .any(|a| matches!(a, SecondProfAction::ClearSpawns { npc_id: None })));
+        assert!(lost
+            .actions
+            .iter()
+            .any(|a| matches!(a, SecondProfAction::ClearRadars)));
+    }
+
+    #[test]
     fn q420_and_q421_pet_mechanics_and_client_condition() {
         let mut ctx = SecondProfContext::default();
         ctx.variables.insert("cond".to_owned(), "3".to_owned());

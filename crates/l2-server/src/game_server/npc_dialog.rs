@@ -1425,6 +1425,45 @@ fn handle_bypass_html(
 }
 
 impl GameRuntime {
+    /// Handles `RequestLinkHtml` (`0x20`): serves safe HTML pages only (never bypasses).
+    pub(super) fn on_request_link_html(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        raw_link: &str,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((active_talk, fallback_actor_id)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                let actor = s.actor.as_ref()?;
+                Some((s.active_npc_talk.clone(), actor.char_id as u32))
+            })
+        else {
+            return;
+        };
+        let trimmed = raw_link.trim();
+        let target = trimmed
+            .strip_suffix(".html")
+            .or_else(|| trimmed.strip_suffix(".htm"))
+            .unwrap_or(trimmed);
+        if !is_safe_html_target(target) {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+        let Some(html) = self.world_data.html_pages.get(target) else {
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        };
+        let dialog_id = active_talk
+            .as_ref()
+            .map(|t| t.object_id)
+            .unwrap_or(fallback_actor_id);
+        send_npc_html(&mut state.sessions, conn_id, dialog_id, html, outbound);
+    }
+
     /// Routes `RequestBypassToServer` (`HtmlLink`, opcode `0x21`) through [`BypassCommand`].
     pub(super) fn on_html_link(
         &self,
@@ -3524,5 +3563,46 @@ mod tests {
         let idx = std::fs::read_to_string(admin_dir.join("teleport-mainland.html")).unwrap();
         assert!(idx.contains("Admin/teleport-mainland-west"));
         assert!(idx.contains("Admin/teleport-mainland-east"));
+    }
+
+    #[test]
+    fn request_link_html_serves_safe_page_and_blocks_traversal() {
+        let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("link_html");
+        let mut state = runtime.state.lock().unwrap();
+        let _id = super::super::clan::tests::spawn_clan_player(&runtime, &mut state, 1, "headless_lh1", "LinkUser", 20);
+        let ops = |cmds: &[OutboundCmd]| -> Vec<u8> {
+            cmds.iter()
+                .filter_map(|c| match c {
+                    OutboundCmd::Send(1, f) => l2_c4_protocol::unframe_body(f).ok().and_then(|b| b.first().copied()),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // Positive control: builtin "noquest" HTML resolves with .htm suffix stripped
+        // (send_npc_html emits NpcHtml 0x0f with exact body followed by ActionFailed 0x25).
+        let mut out = Vec::new();
+        runtime.on_request_link_html(&mut state, 1, "noquest.htm", &mut out);
+        assert_eq!(ops(&out), vec![0x0f, 0x25]);
+        let html_body = out
+            .iter()
+            .find_map(|c| match c {
+                OutboundCmd::Send(1, f) => {
+                    l2_c4_protocol::unframe_body(f).ok().filter(|b| b.first() == Some(&0x0f)).map(|b| b.to_vec())
+                }
+                _ => None,
+            })
+            .expect("0x0f NpcHtmlMessage");
+        let mut r = l2_c4_protocol::PacketReader::new(&html_body);
+        assert_eq!(r.read_d().unwrap(), state.sessions[&1].actor.as_ref().unwrap().char_id as i32);
+        let html = r.read_s().unwrap();
+        assert!(html.contains("not on a quest"), "expected noquest HTML body, got: {html}");
+
+        // Negative controls: path traversal / bypass / missing page emit ActionFailed (0x25).
+        for bad in ["../secret.htm", "bypass admin-level 80", "does_not_exist.html"] {
+            out.clear();
+            runtime.on_request_link_html(&mut state, 1, bad, &mut out);
+            assert_eq!(ops(&out), vec![0x25], "expected ActionFailed for {bad:?}");
+        }
     }
 }
