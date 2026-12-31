@@ -24,7 +24,7 @@
 //!    `8453`, `8454` Ghost of Wigoth escort + `8454-quest` menu coexistence, real live kill
 //!    of spawned Sepulcher mob `12976` (Strong Type 4x HP; `RelicHero` melee + 8-archer party)
 //!    dropping Sealed Box (`7255`), live `open_box` at `8454` (verifying HTML outcome and
-//!    live TCP kills of all four Shadow of Halisha bosses (`10339`, `10342`, `10346`,
+//!    exact inventory delta), live TCP kills of all four Shadow of Halisha bosses (`10339`, `10342`, `10346`,
 //!    `10349`) by a fresh full-HP Lv78 Sagittarius 8-archer bow party per boss + 36
 //!    three-stage retreating assist archers dropping all four goblets (`7256..=7259`),
 //!    4-goblet turn-in at `8453` -> Antique Brooch (`7262`) + `QuestList (0x80)` `cond = 2`,
@@ -595,17 +595,25 @@ impl LiveClient {
             }
         }
         let deadline = Instant::now() + timeout;
+        let mut partial_hdr_deadline: Option<Instant> = None;
         let mut hdr = [0u8; 2];
         let mut got = 0;
         while got < 2 {
-            if got > 0 && nonblocking {
-                // Switch to bounded blocking mode once a frame header starts so partial reads complete.
-                stream.set_nonblocking(false).expect("set_nonblocking(false)");
-                nonblocking = false;
-                let partial_to = Duration::from_millis(50);
-                if read_timeout != Some(partial_to) {
-                    stream.set_read_timeout(Some(partial_to)).expect("set_read_timeout");
-                    read_timeout = Some(partial_to);
+            if got > 0 {
+                let hdr_dl = *partial_hdr_deadline
+                    .get_or_insert_with(|| deadline.max(Instant::now() + Duration::from_secs(2)));
+                if Instant::now() >= hdr_dl {
+                    return (None, nonblocking, read_timeout);
+                }
+                if nonblocking {
+                    // Switch to bounded blocking mode once a frame header starts so partial reads complete.
+                    stream.set_nonblocking(false).expect("set_nonblocking(false)");
+                    nonblocking = false;
+                    let partial_to = Duration::from_millis(50);
+                    if read_timeout != Some(partial_to) {
+                        stream.set_read_timeout(Some(partial_to)).expect("set_read_timeout");
+                        read_timeout = Some(partial_to);
+                    }
                 }
             }
             if got == 0 && !timeout.is_zero() && Instant::now() >= deadline {
@@ -651,7 +659,16 @@ impl LiveClient {
         (Some(body), nonblocking, read_timeout)
     }
 
+    fn ensure_blocking(&mut self) {
+        if self.nonblocking {
+            self.stream.set_nonblocking(false).expect("set_nonblocking(false)");
+            self.nonblocking = false;
+        }
+    }
+
     fn send(&mut self, body: &[u8]) {
+        // write_all does not retry WouldBlock; guarantee blocking mode before every write.
+        self.ensure_blocking();
         let mut buf = body.to_vec();
         self.xor.encrypt_in_place(&mut buf);
         Self::write_raw_frame(&mut self.stream, &buf);
@@ -688,6 +705,7 @@ impl LiveClient {
 
     fn drain_nonblocking(&mut self) {
         while self.read_one(Duration::ZERO).is_some() {}
+        self.ensure_blocking();
     }
 
     fn pump(&mut self, dur: Duration) {
@@ -1580,10 +1598,11 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
 
     // Kill all four Shadow of Halisha bosses (10339, 10342, 10346, 10349) live over TCP
     // with an unseeded Lv78 Sagittarius bow raid: 36 persistent unpartied assist archers
-    // retreat in three non-blocking waves (24 at <= 15k HP, 8 at <= 7k HP, final 4 at
-    // <= 2.8k HP) while a fresh full-HP party of 8 Sagittarius archers per boss with
-    // RelicHero (kept out of boss aggro at 560u) lands every killing blow (Halisha has
-    // Resist Full Magic Attack skill 4045; zero admin_give_item for goblets).
+    // retreat in three non-blocking waves (24 at <= 18.5k HP, 8 at <= 9.5k HP, final 4 at
+    // <= 6k HP — each strictly above worst-case single-volley damage of all active archers)
+    // while a fresh full-HP party of 8 Sagittarius archers per boss with RelicHero (kept
+    // out of boss aggro at 560u) lands every killing blow (Halisha has Resist Full Magic
+    // Attack skill 4045; zero admin_give_item for goblets).
     assert_eq!(c.quest_cond(620), Some(1), "Q620 must be active at cond=1 before Halisha raid");
 
     let setup_start = Instant::now();
@@ -1646,7 +1665,7 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
         }
         // Build a fresh full-HP party of 8 Sagittarius archers for each Halisha boss so
         // party killing-blow DPS never decays across bosses 2-4. Park them just outside
-        // Halisha's 500u atkRadius and hold their fire until boss HP <= 22k so the 36
+        // Halisha's 500u atkRadius and hold their fire until boss HP <= 24k so the 36
         // assist archers tank all early boss hits while the party stays 8/8 full HP.
         let mut party_archers: Vec<(LiveClient, Option<i32>, (i32, i32, i32), String)> =
             Vec::with_capacity(PARTY_BOWS);
@@ -1773,8 +1792,8 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
                     }
                 }
             }
-            let engage_party = boss_cur_hp.is_some_and(|hp| hp <= 22_000)
-                || (boss_cur_hp.is_none() && boss_dmg_total >= 70_000);
+            let engage_party = boss_cur_hp.is_some_and(|hp| hp <= 24_000)
+                || (boss_cur_hp.is_none() && boss_dmg_total >= 68_000);
             if !party_engaged && engage_party {
                 party_engaged = true;
                 let &(_, cx, cy, cz) = c.npcs.get(&boss_oid).unwrap_or(&(bsid, bx, by, bz));
@@ -1789,8 +1808,11 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
                     boss_start.elapsed().as_secs_f64()
                 );
             }
-            let trigger_wave1 = boss_cur_hp.is_some_and(|hp| hp <= 15_000)
-                || (boss_cur_hp.is_none() && boss_dmg_total >= 78_000);
+            // Thresholds sit strictly above worst-case single-volley damage at 400 crit/archer:
+            // stage 0 (44 archers = 17,600) < 18,500; stage 1 (20 = 8,000) < 9,500;
+            // stage 2 (12 = 4,800) < 6,000.
+            let trigger_wave1 = boss_cur_hp.is_some_and(|hp| hp <= 18_500)
+                || (boss_cur_hp.is_none() && boss_dmg_total >= 74_000);
             if assist_stage == 0 && trigger_wave1 {
                 assist_stage = 1;
                 let sent = retreat_range(&mut assist_archers, 0, ASSIST_WAVE1_END, &mut retreat_marks);
@@ -1799,8 +1821,8 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
                     boss_start.elapsed().as_secs_f64()
                 );
             }
-            let trigger_wave2 = boss_cur_hp.is_some_and(|hp| hp <= 7_000)
-                || (boss_cur_hp.is_none() && boss_dmg_total >= 88_000);
+            let trigger_wave2 = boss_cur_hp.is_some_and(|hp| hp <= 9_500)
+                || (boss_cur_hp.is_none() && boss_dmg_total >= 85_000);
             if assist_stage == 1 && trigger_wave2 {
                 assist_stage = 2;
                 let sent = retreat_range(&mut assist_archers, ASSIST_WAVE1_END, ASSIST_WAVE2_END, &mut retreat_marks);
@@ -1809,8 +1831,8 @@ fn c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e() {
                     boss_start.elapsed().as_secs_f64()
                 );
             }
-            let trigger_wave3 = boss_cur_hp.is_some_and(|hp| hp <= 3_200)
-                || (boss_cur_hp.is_none() && boss_dmg_total >= 92_500);
+            let trigger_wave3 = boss_cur_hp.is_some_and(|hp| hp <= 6_000)
+                || (boss_cur_hp.is_none() && boss_dmg_total >= 89_500);
             if assist_stage == 2 && trigger_wave3 {
                 assist_stage = 3;
                 let sent = retreat_range(&mut assist_archers, ASSIST_WAVE2_END, ASSIST_BOWS, &mut retreat_marks);
