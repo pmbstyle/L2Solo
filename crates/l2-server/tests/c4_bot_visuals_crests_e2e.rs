@@ -22,7 +22,7 @@ use l2_c4_protocol::framing::frame_packet;
 use l2_c4_protocol::wire::{PacketReader, PacketWriter};
 use l2_clan_core::bmp_to_dxt1_dds;
 use l2_cold_resolver_core::clan_core_services::validate_bmp_header;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::Value;
 
 const GAME_PROTOCOL: i32 = 656;
@@ -35,31 +35,39 @@ const GRAND_MASTER_HANNAVALT_LOC: (i32, i32, i32) = (85_655, 146_471, -3_399);
 
 const TEST_INI: &str = r#"
 [General]
-maxLevel = 78
+; Keep hunters in range of the level 60 Bloody Queen, the only source
+; of the Blood Mark for clan level 3. Clans still pay for every promotion.
+maxLevel = 64
 progressionPreset = x50
-expRate = 60.0
-; Level-one starters must fund clan promotion and acquire a real Blood Mark.
-; Accelerate the economy of this fixture without seeding clans or items.
-spRate = 100.0
+expRate = 180.0
+spRate = 500.0
 adenaRate = 100.0
-dropChanceRate = 100.0
+dropChanceRate = 1.0
 
 [BotPopulation]
 enabled = true
 backgroundResolverEnabled = true
-maxPlayingPopulation = 120
-maxBots = 120
-starterBotsPerRace = 12
-classMix = humanFighter:12,humanMystic:6,elfFighter:10,elfMystic:6,darkFighter:10,darkMystic:6,orcFighter:6,orcMystic:4,dwarf:12
+opportunisticRaidsEnabled = false
+pvpAggression = 0
+maxPlayingPopulation = 200
+maxBots = 200
+starterBotsPerRace = 20
+; A Blood Mark expedition requires a tank, healer and buffer together.
+classMix = humanFighter:10,humanMystic:8,elfFighter:18,elfMystic:12,darkFighter:18,darkMystic:14,orcMystic:12,dwarf:4
 
 [ClanSimulation]
 enabled = true
-maxBotClans = 8
-maxBotMemberShare = 0.80
-founderMinLevel = 20
-founderQuorum = 4
+; Recruit established hunters across the full population so mark
+; drops can be deposited by members instead of sitting outside a clan.
+maxBotClans = 16
+maxBotMemberShare = 1.0
+founderMinLevel = 40
+founderQuorum = 8
 founderMinPartyHistory = 0
-founderTopShare = 0.2
+founderTopShare = 1.0
+existingClanSuitabilityThreshold = 0.0
+resolveBatchSize = 200
+strategicManagementEnabled = false
 resolveIntervalMs = 2000
 
 [WorldObserver]
@@ -583,49 +591,42 @@ fn c4_bot_visuals_crests_and_shop_titles_live_e2e() {
 
     // Wait for organically formed/leveled bot clans (zero SQL writes).
     let deadline = Instant::now() + BOT_CLAN_LV3_TIMEOUT;
-    let mut low_clan_member_loc: Option<(i64, i64, i32, i32, i32)> = None;
+    let ro = open_db_ro(&server.db_path);
     let (lv3_clan_id, lv3_crest_id) = loop {
-        if let Ok(conn) = std::panic::catch_unwind(|| open_db_ro(&server.db_path)) {
-            if low_clan_member_loc.is_none()
-                && let Ok(mut stmt) = conn.prepare(
-                    "SELECT c.id, c.leaderId, l.locX, l.locY, l.locZ \
-                     FROM clans c JOIN bot_life_state l ON l.characterId = c.leaderId \
-                     WHERE c.level < 3 LIMIT 1",
-                )
-                && let Ok(Some(row)) = stmt
-                    .query_map([], |r| {
-                        Ok((
-                            r.get::<_, i64>(0)?,
-                            r.get::<_, i64>(1)?,
-                            r.get::<_, i32>(2)?,
-                            r.get::<_, i32>(3)?,
-                            r.get::<_, i32>(4)?,
-                        ))
-                    })
-                    .map(|mut it| it.next().and_then(Result::ok))
-            {
-                low_clan_member_loc = Some(row);
-            }
-            if let Ok(mut stmt) = conn.prepare(
+        let ready = ro
+            .query_row(
                 "SELECT c.id, c.crestId \
                  FROM clans c JOIN bot_life_state l ON l.characterId = c.leaderId \
                  WHERE c.level >= 3 AND c.crestId >= 268435456 ORDER BY c.id LIMIT 1",
-            ) && let Ok(row) = stmt.query_row([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i32>(1)?)))
-            {
-                break row;
-            }
+                [],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i32>(1)?)),
+            )
+            .optional()
+            .expect("read bot clan crest progress");
+        if let Some(row) = ready {
+            break row;
         }
-        assert!(
-            Instant::now() < deadline,
-            "timed out waiting for organic level>=3 bot clan with real crest"
-        );
+        if Instant::now() >= deadline {
+            let (clans, level, holders, banked): (i64, i64, i64, i64) = ro
+                .query_row(
+                    "SELECT COUNT(*), COALESCE(MAX(level), 0), \
+                     (SELECT COUNT(DISTINCT characterId) FROM items WHERE selfId = 1419), \
+                     (SELECT COUNT(*) FROM clan_warehouse_items WHERE selfId = 1419) FROM clans",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .expect("read clan levels and Blood Mark progress");
+            panic!(
+                "no organic level 3+ bot crest: clans={clans}, highest level={level}, \
+                 Blood Mark holders={holders}, warehouse stacks={banked}"
+            );
+        }
         std::thread::sleep(Duration::from_millis(500));
     };
 
     // At x100 the leader can leave the saved location before Appearing. Use
     // the actual roster, preferring seated merchants, and include CharInfo
     // already received in Giran. Identify members independently of wire clan IDs.
-    let ro = open_db_ro(&server.db_path);
     let members = ro
         .prepare(
             "SELECT l.characterId FROM bot_life_state l \
@@ -725,11 +726,20 @@ fn c4_bot_visuals_crests_and_shop_titles_live_e2e() {
     }
 
     // 3. Visit a level<3 bot clan leader (if still < 3).
+    let low_clan_member_loc = ro
+        .query_row(
+            "SELECT c.id, c.leaderId, l.locX, l.locY, l.locZ \
+             FROM clans c JOIN bot_life_state l ON l.characterId = c.leaderId \
+             WHERE c.level < 3 ORDER BY c.id LIMIT 1",
+            [],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .optional()
+        .expect("read current low-level clan leader position");
     if let Some((low_cid, low_leader_id, lx, ly, lz)) = low_clan_member_loc {
         let low_from = client.teleport((lx, ly, lz));
         client.pump(Duration::from_millis(800));
-        let ro_now = open_db_ro(&server.db_path);
-        let cur_level: i32 = ro_now
+        let cur_level: i32 = ro
             .query_row("SELECT level FROM clans WHERE id = ?1", [low_cid], |r| r.get(0))
             .unwrap_or(0);
         for pkt in &client.logged[low_from..] {
