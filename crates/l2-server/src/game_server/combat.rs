@@ -4540,6 +4540,7 @@ fn tick_player_combat(
             let new_tid = pick_random_nearby_npc_3d(
                 state,
                 None,
+                player_id,
                 f64::from(psnap.x),
                 f64::from(psnap.y),
                 f64::from(psnap.z),
@@ -6505,6 +6506,7 @@ fn pick_engageable_hate_target(
 fn pick_random_nearby_npc_3d(
     state: &mut WorldState,
     exclude_npc_id: Option<u32>,
+    attacker_id: u32,
     ox: f64,
     oy: f64,
     oz: f64,
@@ -6517,11 +6519,15 @@ fn pick_random_nearby_npc_3d(
         .into_iter()
         .filter(|&oid| {
             exclude_npc_id != Some(oid)
-                && state
-                    .npc_world
-                    .npcs
-                    .get(&oid)
-                    .is_some_and(|n| !n.dead && n.template.is_attackable())
+                && state.npc_world.npcs.get(&oid).is_some_and(|n| {
+                    !n.dead
+                        && super::siege::is_npc_attackable_by_actor(
+                            state,
+                            oid,
+                            attacker_id,
+                            n.template.is_attackable(),
+                        )
+                })
         })
         .filter(|&oid| {
             state.hot_world.get_entity(oid).is_some_and(|s| {
@@ -6604,6 +6610,7 @@ pub(super) fn apply_npc_distrust(
     let Some(chosen_npc) = pick_random_nearby_npc_3d(
         state,
         Some(target_npc_id),
+        target_npc_id,
         f64::from(tsnap.x),
         f64::from(tsnap.y),
         f64::from(tsnap.z),
@@ -6989,6 +6996,7 @@ c.unreachable_since_ms = None;
         let alt_npc = pick_random_nearby_npc_3d(
             state,
             Some(npc_id),
+            npc_id,
             f64::from(nsnap.x),
             f64::from(nsnap.y),
             f64::from(nsnap.z),
@@ -15903,5 +15911,153 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         for (_, mx, _my) in west_spawned {
             assert!(mx < 512, "minion spawned inside east wall at mx={mx}");
         }
+    }
+
+    #[test]
+    fn pick_random_nearby_npc_3d_respects_siege_hq_attackability() {
+        let (_world_data, _store, mut state, player_id, mob_id, _helper_id) =
+            test_world_state(500.0);
+        let hq_owner_clan = 8001i64;
+        let rival_clan = 8002i64;
+        let hq_oid = 950_001u32;
+
+        // Place player at origin, Siege HQ at (100, 0, 0), and remove default mob initially.
+        let _ = state.hot_world.set_position(player_id, 0.0, 0.0, 0.0);
+        let mob_tmpl = Arc::clone(&state.npc_world.npcs[&mob_id].template);
+        state.aoi_grid.remove(mob_id);
+        state.npc_world.npcs.remove(&mob_id);
+        state.hot_world.remove_entity(mob_id);
+        let spawn_npc = |state: &mut WorldState, oid: u32, x: f32, y: f32, z: f32| {
+            state.npc_world.npcs.insert(
+                oid,
+                NpcInstance {
+                    id: oid,
+                    template: Arc::clone(&mob_tmpl),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    state_attack: false,
+                    show_summon_animation: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: x as i32,
+                    home_y: y as i32,
+                    home_z: z as i32,
+                },
+            );
+            state
+                .hot_world
+                .upsert_entity(EntitySpec {
+                    entity_id: oid,
+                    flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                    hp: 50_000.0,
+                    max_hp: 50_000.0,
+                    mp: 0.0,
+                    max_mp: 0.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    hp_regen: 0.0,
+                    mp_regen: 0.0,
+                    cp_regen: 0.0,
+                    x,
+                    y,
+                    z,
+                    move_speed: 0.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                })
+                .unwrap();
+            state.aoi_grid.upsert(oid, f64::from(x), f64::from(y));
+        };
+        spawn_npc(&mut state, hq_oid, 100.0, 0.0, 0.0);
+        state.npc_world.siege_runtime.hqs.insert(
+            (1, hq_owner_clan),
+            super::super::siege::SiegeHqState {
+                x: 100.0,
+                y: 0.0,
+                z: 0.0,
+                alive: true,
+                clan_name: "HeadlessHqOwner".to_string(),
+            },
+        );
+        state
+            .npc_world
+            .siege_runtime
+            .hq_by_object_id
+            .insert(hq_oid, (1, hq_owner_clan));
+
+        // Only HQ nearby: clanless and owning clan must get None; rival clan picks HQ.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 0;
+        assert_eq!(
+            pick_random_nearby_npc_3d(&mut state, None, player_id, 0.0, 0.0, 0.0, 500.0),
+            None,
+            "confused clanless player must not be redirected to Siege HQ"
+        );
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = hq_owner_clan;
+        assert_eq!(
+            pick_random_nearby_npc_3d(&mut state, None, player_id, 0.0, 0.0, 0.0, 500.0),
+            None,
+            "confused owning-clan player must not be redirected to own Siege HQ"
+        );
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = rival_clan;
+        assert_eq!(
+            pick_random_nearby_npc_3d(&mut state, None, player_id, 0.0, 0.0, 0.0, 500.0),
+            Some(hq_oid),
+            "confused rival-clan player must still be eligible for alive Siege HQ"
+        );
+
+        // Dead HQ is excluded even for rival clan.
+        state
+            .npc_world
+            .siege_runtime
+            .hqs
+            .get_mut(&(1, hq_owner_clan))
+            .unwrap()
+            .alive = false;
+        assert_eq!(
+            pick_random_nearby_npc_3d(&mut state, None, player_id, 0.0, 0.0, 0.0, 500.0),
+            None,
+            "dead Siege HQ must not be selected even for rival clan"
+        );
+        state
+            .npc_world
+            .siege_runtime
+            .hqs
+            .get_mut(&(1, hq_owner_clan))
+            .unwrap()
+            .alive = true;
+
+        // Add a normal attackable NPC nearby: clanless and owning clan must always pick it (never HQ).
+        let normal_oid = 950_002u32;
+        spawn_npc(&mut state, normal_oid, 120.0, 0.0, 0.0);
+        for (clan_id, label) in [(0i64, "clanless"), (hq_owner_clan, "owner_clan")] {
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = clan_id;
+            for _ in 0..32 {
+                assert_eq!(
+                    pick_random_nearby_npc_3d(&mut state, None, player_id, 0.0, 0.0, 0.0, 500.0),
+                    Some(normal_oid),
+                    "{label} confused player must pick normal NPC and never HQ"
+                );
+            }
+        }
+
+        // Positive control: rival clan can pick BOTH the alive HQ and the normal NPC.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = rival_clan;
+        let mut saw_hq = false;
+        let mut saw_normal = false;
+        for _ in 0..64 {
+            match pick_random_nearby_npc_3d(&mut state, None, player_id, 0.0, 0.0, 0.0, 500.0) {
+                Some(id) if id == hq_oid => saw_hq = true,
+                Some(id) if id == normal_oid => saw_normal = true,
+                other => panic!("unexpected candidate {other:?}"),
+            }
+            if saw_hq && saw_normal {
+                break;
+            }
+        }
+        assert!(saw_hq && saw_normal, "rival clan must be able to pick both HQ and normal NPC");
     }
 }

@@ -1831,63 +1831,87 @@ pub(super) fn handle_bypass_admin_full_buff(
     );
 
     let mut summon_applied = 0usize;
-    if let Some(summon_id) = state.npc_world.active_summon_for_owner(char_id) {
-        if state.npc_world.npcs.get(&summon_id).is_some_and(|n| !n.dead) {
-            let mut next_seq = state.npc_world.next_effect_seq;
-            for &(skill_id, level) in SERVITOR_BUFFS {
-                let Some(effect) =
-                    build_admin_buff_effect(&runtime.world_data, skill_id, level, now_ms)
-                else {
-                    continue;
-                };
-                let entry = state.npc_world.npc_effects.entry(summon_id).or_default();
-                if apply_to_store(entry, &mut next_seq, effect, now_ms).is_some() {
-                    summon_applied += 1;
-                }
+    let is_pending_appear = super::progression::is_pending_appear(state, conn_id);
+    let summon_id_opt = state.npc_world.active_summon_for_owner(char_id).or_else(|| {
+        if !is_pending_appear {
+            return None;
+        }
+        let npc_id = *state.npc_world.owner_to_summon.get(&char_id)?;
+        let has_moved_summon = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.pending_appear.as_ref())
+            .is_some_and(|p| {
+                p.moved_summon
+                    .as_ref()
+                    .is_some_and(|m| m.npc_id() == npc_id && !m.is_dead())
+            });
+        if !has_moved_summon {
+            return None;
+        }
+        let summon = state.npc_world.summons.get(&npc_id)?;
+        if summon.owner_char_id != char_id || summon.pet_dead {
+            return None;
+        }
+        // Dead in-world summons remain in `npc_world.npcs` and are already excluded
+        // by `active_summon_for_owner`; only a detached `moved_summon` is absent.
+        (!state.npc_world.npcs.contains_key(&npc_id)).then_some(npc_id)
+    });
+    if let Some(summon_id) = summon_id_opt {
+        let mut next_seq = state.npc_world.next_effect_seq;
+        for &(skill_id, level) in SERVITOR_BUFFS {
+            let Some(effect) =
+                build_admin_buff_effect(&runtime.world_data, skill_id, level, now_ms)
+            else {
+                continue;
+            };
+            let entry = state.npc_world.npc_effects.entry(summon_id).or_default();
+            if apply_to_store(entry, &mut next_seq, effect, now_ms).is_some() {
+                summon_applied += 1;
             }
-            state.npc_world.next_effect_seq = next_seq;
-            let next_exp = state
+        }
+        state.npc_world.next_effect_seq = next_seq;
+        let next_exp = state
+            .npc_world
+            .npc_effects
+            .get(&summon_id)
+            .and_then(|e| next_expiry_ms(e));
+        state.npc_world.schedule_effect_expiry(summon_id, next_exp);
+
+        if !is_pending_appear {
+            let triples = state
                 .npc_world
                 .npc_effects
                 .get(&summon_id)
-                .and_then(|e| next_expiry_ms(e));
-            state.npc_world.schedule_effect_expiry(summon_id, next_exp);
+                .map(|effs| collect_packet_effect_triples(effs, now_ms, true, PARTY_PACKET_LIMIT))
+                .unwrap_or_default();
+            let spelled = encode_party_spelled(1, summon_id as i32, &triples);
+            queue_send(&mut state.sessions, conn_id, &spelled, outbound);
 
-            if !super::progression::is_pending_appear(state, conn_id) {
-                let triples = state
+            if let Some(pet_status) = build_pet_status_update_packet(state, summon_id, now_ms) {
+                queue_send(&mut state.sessions, conn_id, &pet_status, outbound);
+            }
+            if let (Some(npc), Some(snap)) = (
+                state.npc_world.npcs.get(&summon_id),
+                state.hot_world.get_entity(summon_id),
+            ) {
+                let effs = state
                     .npc_world
                     .npc_effects
                     .get(&summon_id)
-                    .map(|effs| collect_packet_effect_triples(effs, now_ms, true, PARTY_PACKET_LIMIT))
-                    .unwrap_or_default();
-                let spelled = encode_party_spelled(1, summon_id as i32, &triples);
-                queue_send(&mut state.sessions, conn_id, &spelled, outbound);
-
-                if let Some(pet_status) = build_pet_status_update_packet(state, summon_id, now_ms) {
-                    queue_send(&mut state.sessions, conn_id, &pet_status, outbound);
-                }
-                if let (Some(npc), Some(snap)) = (
-                    state.npc_world.npcs.get(&summon_id),
-                    state.hot_world.get_entity(summon_id),
-                ) {
-                    let effs = state
-                        .npc_world
-                        .npc_effects
-                        .get(&summon_id)
-                        .map(Vec::as_slice)
-                        .unwrap_or(&[]);
-                    let npc_pkt = build_npc_info_packet_with_effects(
-                        npc,
-                        &snap,
-                        runtime.opts.show_monster_level,
-                        effs,
-                        now_ms,
-                    );
-                    broadcast_to_npc_viewers(state, summon_id, Some(char_id as u32), &npc_pkt, outbound);
-                }
-            } else {
-                super::progression::mark_pending_summon_effect_refresh(state, conn_id);
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let npc_pkt = build_npc_info_packet_with_effects(
+                    npc,
+                    &snap,
+                    runtime.opts.show_monster_level,
+                    effs,
+                    now_ms,
+                );
+                broadcast_to_npc_viewers(state, summon_id, Some(char_id as u32), &npc_pkt, outbound);
             }
+        } else {
+            super::progression::mark_pending_summon_effect_refresh(state, conn_id);
         }
     }
 

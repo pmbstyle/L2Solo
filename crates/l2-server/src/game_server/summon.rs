@@ -1843,10 +1843,13 @@ pub(super) struct MovedSummonTravel {
     was_following: bool,
 }
 
-#[cfg(test)]
 impl MovedSummonTravel {
     pub(super) fn npc_id(&self) -> u32 {
         self.npc_id
+    }
+
+    pub(super) fn is_dead(&self) -> bool {
+        self.npc.dead
     }
 }
 
@@ -7003,7 +7006,15 @@ pub(super) fn tick_cubics(
                 .npc_world
                 .npcs
                 .get(&target_npc_id)
-                .filter(|n| !n.dead && n.template.is_attackable())
+                .filter(|n| {
+                    !n.dead
+                        && super::siege::is_npc_attackable_by_actor(
+                            state,
+                            target_npc_id,
+                            owner_id,
+                            n.template.is_attackable(),
+                        )
+                })
                 .map(|n| n.template.m_def.max(1.0))
             else {
                 continue;
@@ -12790,5 +12801,292 @@ mod tests {
         assert_eq!(shot_count(&store), 3, "rival summon skill 1016 must debit 1 Beast Soulshot");
 
         let _ = std::fs::remove_file(db_path);
+    }
+
+    #[test]
+    fn tick_cubics_hq_guard_blocks_offensive_and_debuff_cubics_for_ineligible_clans() {
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        let _ = state.hot_world.set_position(player_id, 116_500.0, 145_000.0, -2500.0);
+        let hq_oid = 931_002u32;
+        let hq_owner_clan = 8001i64;
+        let rival_clan = 8002i64;
+        let hq_tmpl = Arc::clone(world_data.npc_templates.get(&12024).expect("HQ 12024 template"));
+        state.npc_world.npcs.insert(
+            hq_oid,
+            NpcInstance {
+                id: hq_oid,
+                template: hq_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 116_550,
+                home_y: 145_000,
+                home_z: -2500,
+            },
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: hq_oid,
+                flags: FLAG_ALIVE | FLAG_NPC,
+                hp: 50_000.0,
+                max_hp: 50_000.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 116_550.0,
+                y: 145_000.0,
+                z: -2500.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.npc_world.siege_runtime.hqs.insert(
+            (1, hq_owner_clan),
+            super::siege::SiegeHqState {
+                x: 116_550.0,
+                y: 145_000.0,
+                z: -2500.0,
+                alive: true,
+                clan_name: "HeadlessHqOwner".to_string(),
+            },
+        );
+        state
+            .npc_world
+            .siege_runtime
+            .hq_by_object_id
+            .insert(hq_oid, (1, hq_owner_clan));
+        state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(hq_oid);
+        // Grant Cubic Mastery (143) Lv 5 so all 3 cubic slots stay active simultaneously.
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(143, (5, true));
+
+        // Place Storm (1 -> 4049), Vampiric (2 -> 4050), and Viper (4 -> 4052) cubics.
+        for (sid, cid) in [(10u32, 1u32), (22, 2), (278, 4)] {
+            let def = world_data.skill_def(sid).unwrap();
+            let ld = def.resolve_level_def(1).unwrap();
+            assert!(place_cubic(
+                &world_data,
+                &store,
+                &mut state,
+                1,
+                i64::from(player_id),
+                def,
+                ld,
+                cid,
+                now_ms,
+                &mut out,
+            ));
+        }
+        for c in &mut state.sessions.get_mut(&1).unwrap().cubics {
+            c.expires_at_ms = now_ms + 10_000_000;
+            c.activation_chance = 100;
+            c.m_atk = 10_000.0;
+        }
+        let cast_skill_ids = |cmds: &[OutboundCmd]| -> Vec<i32> {
+            packets_of(cmds)
+                .into_iter()
+                .filter(|p| p.first() == Some(&0x48))
+                .filter_map(|p| {
+                    let mut r = PacketReader::new(&p);
+                    let _attacker = r.read_d().ok()?;
+                    let _target = r.read_d().ok()?;
+                    r.read_d().ok()
+                })
+                .collect()
+        };
+
+        // Negative controls: clanless (0) and owning clan (8001) block Storm (1), Vampiric (2),
+        // and Viper (4) BEFORE 0x48 MagicSkillUse cast emission, damage, drain, or debuff.
+        for (clan_id, label) in [(0i64, "clanless"), (hq_owner_clan, "owner_clan")] {
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = clan_id;
+            for c in &mut state.sessions.get_mut(&1).unwrap().cubics {
+                c.next_action_ms = 0;
+            }
+            let psnap = state.hot_world.get_entity(player_id).unwrap();
+            let _ = state.hot_world.set_vitals(
+                player_id,
+                400.0,
+                1000.0,
+                psnap.mp,
+                psnap.max_mp,
+                0.0,
+                0.0,
+            );
+            out.clear();
+            tick_cubics(&world_data, &store, &mut state, now_ms + 20_000, &mut out);
+            assert!(
+                cast_skill_ids(&out).is_empty(),
+                "{label} cubics must not emit 0x48 cast on unattackable HQ: {:?}",
+                cast_skill_ids(&out)
+            );
+            assert_eq!(state.hot_world.get_entity(hq_oid).unwrap().hp, 50_000.0);
+            assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 400.0);
+            assert!(
+                state.npc_world.npc_effects.get(&hq_oid).is_none_or(Vec::is_empty),
+                "{label} Viper cubic must not apply Poison 4052 to HQ"
+            );
+        }
+
+        // Beneficial Life Cubic (3 -> 4051) must NOT be blocked when owner targets own HQ.
+        let def67 = world_data.skill_def(67).unwrap();
+        let ld67 = def67.resolve_level_def(1).unwrap();
+        state.sessions.get_mut(&1).unwrap().cubics.retain(|c| c.cubic_id == 4);
+        assert!(place_cubic(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            i64::from(player_id),
+            def67,
+            ld67,
+            3,
+            now_ms + 21_000,
+            &mut out,
+        ));
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = hq_owner_clan;
+        let psnap = state.hot_world.get_entity(player_id).unwrap();
+        assert!(state.hot_world.set_vitals(
+            player_id,
+            200.0,
+            1000.0,
+            psnap.mp,
+            psnap.max_mp,
+            0.0,
+            0.0,
+        ));
+        let mut life_healed = false;
+        for step in 1..=30u64 {
+            if let Some(c) = state
+                .sessions
+                .get_mut(&1)
+                .unwrap()
+                .cubics
+                .iter_mut()
+                .find(|c| c.cubic_id == 3)
+            {
+                c.expires_at_ms = now_ms + 10_000_000;
+                c.next_action_ms = 0;
+            }
+            if let Some(c) = state
+                .sessions
+                .get_mut(&1)
+                .unwrap()
+                .cubics
+                .iter_mut()
+                .find(|c| c.cubic_id == 4)
+            {
+                c.next_action_ms = now_ms + 10_000_000;
+            }
+            out.clear();
+            tick_cubics(
+                &world_data,
+                &store,
+                &mut state,
+                now_ms + 25_000 + step * 1_000,
+                &mut out,
+            );
+            let cur_hp = state.hot_world.get_entity(player_id).unwrap().hp;
+            if cur_hp > 200.0 {
+                let ids = cast_skill_ids(&out);
+                let ops: Vec<Option<u8>> = packets_of(&out).iter().map(|p| p.first().copied()).collect();
+                assert!(
+                    ids.contains(&4051),
+                    "Life Cubic heal must emit skill 4051 (hp={cur_hp}, step={step}, ids={ids:?}, ops={ops:?})"
+                );
+                life_healed = true;
+                break;
+            }
+        }
+        assert!(life_healed, "beneficial Life Cubic must still heal owner targeting own HQ");
+
+        // Positive control: rival clan (8002) Storm (1), Vampiric (2), and Viper (4) all fire on alive HQ.
+        state.sessions.get_mut(&1).unwrap().cubics.clear();
+        for (sid, cid) in [(10u32, 1u32), (22, 2), (278, 4)] {
+            let def = world_data.skill_def(sid).unwrap();
+            let ld = def.resolve_level_def(1).unwrap();
+            assert!(place_cubic(
+                &world_data,
+                &store,
+                &mut state,
+                1,
+                i64::from(player_id),
+                def,
+                ld,
+                cid,
+                now_ms + 100_000,
+                &mut out,
+            ));
+        }
+        for c in &mut state.sessions.get_mut(&1).unwrap().cubics {
+            c.expires_at_ms = now_ms + 10_000_000;
+            c.activation_chance = 100;
+            c.m_atk = 10_000.0;
+        }
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = rival_clan;
+        let psnap = state.hot_world.get_entity(player_id).unwrap();
+        let _ = state.hot_world.set_vitals(
+            player_id,
+            400.0,
+            1000.0,
+            psnap.mp,
+            psnap.max_mp,
+            0.0,
+            0.0,
+        );
+        let mut saw_4049 = false;
+        let mut saw_4050 = false;
+        let mut saw_4052 = false;
+        let mut viper_landed = false;
+        for step in 1..=20u64 {
+            for c in &mut state.sessions.get_mut(&1).unwrap().cubics {
+                c.next_action_ms = 0;
+            }
+            out.clear();
+            tick_cubics(
+                &world_data,
+                &store,
+                &mut state,
+                now_ms + 200_000 + step * 1_000,
+                &mut out,
+            );
+            let ids = cast_skill_ids(&out);
+            saw_4049 |= ids.contains(&4049);
+            saw_4050 |= ids.contains(&4050);
+            saw_4052 |= ids.contains(&4052);
+            viper_landed |= state
+                .npc_world
+                .npc_effects
+                .get(&hq_oid)
+                .is_some_and(|effs| effs.iter().any(|e| e.id == 4052));
+            if saw_4049 && saw_4050 && saw_4052 && viper_landed {
+                break;
+            }
+        }
+        assert!(saw_4049, "rival Storm Cubic (4049) must emit 0x48 cast on alive HQ");
+        assert!(saw_4050, "rival Vampiric Cubic (4050) must emit 0x48 cast on alive HQ");
+        assert!(saw_4052, "rival Viper Cubic (4052) must emit 0x48 cast on alive HQ");
+        assert!(viper_landed, "rival Viper Cubic (4052) must apply Poison debuff on alive HQ");
+        assert!(
+            state.hot_world.get_entity(hq_oid).unwrap().hp < 50_000.0,
+            "rival Storm/Vampiric cubics must damage alive HQ"
+        );
+        assert!(
+            state.hot_world.get_entity(player_id).unwrap().hp > 400.0,
+            "rival Vampiric cubic must drain HP to owner"
+        );
     }
 }

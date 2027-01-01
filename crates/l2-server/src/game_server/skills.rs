@@ -3191,6 +3191,27 @@ pub(super) fn tick_player_skill_cast(
                 }
             }
 
+            // Re-check Siege HQ attackability before charging MP/HP in case the
+            // caster left or switched clans mid-cast (single-target enemy casts).
+            let is_single_target_enemy_non_aoe = cast.is_enemy_target
+                && cast.target_id != player_id
+                && !cast.is_seed_skill
+                && !cast.is_resurrect_skill
+                && !cast.target_is_party
+                && !cast.target_is_ally
+                && cast.area_radius <= 0.0
+                && !cast.is_aura;
+            if is_single_target_enemy_non_aoe
+                && !super::siege::is_npc_attackable_by_actor(state, cast.target_id, player_id, true)
+            {
+                if let Some(s) = state.sessions.get_mut(&conn_id) {
+                    s.combat.active_cast = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+
             // Consume MP (and HP if any) + broadcast StatusUpdate vitals to caster
             let new_mp = (f64::from(psnap.mp) - cast.mp_cost).max(0.0) as f32;
             let new_hp = if cast.hp_cost > 0.0 {
@@ -3658,6 +3679,16 @@ pub(super) fn tick_player_skill_cast(
                             );
                         }
                     }
+                } else if !reflected_to_caster
+                    && cast.target_id != player_id
+                    && !super::siege::is_npc_attackable_by_actor(
+                        state,
+                        cast.target_id,
+                        player_id,
+                        true,
+                    )
+                {
+                    effect_landed = false;
                 } else {
                     let (landed, refl_hit) = if !reflected_to_caster
                         && cast.is_enemy_target
@@ -4026,7 +4057,14 @@ pub(super) fn tick_player_skill_cast(
                                 let proc_is_offensive =
                                     proc_def.semantic.effect_type.as_deref() != Some("buff");
                                 if proc_is_offensive == offensive
-                                    && (!offensive || cast.target_id != player_id)
+                                    && (!offensive
+                                        || (cast.target_id != player_id
+                                            && super::siege::is_npc_attackable_by_actor(
+                                                state,
+                                                cast.target_id,
+                                                player_id,
+                                                true,
+                                            )))
                                     && l2_hot_combat_core::sa_proc_triggered(
                                         trigger.chance,
                                         state.npc_world.rng.next_f64(),
@@ -16598,5 +16636,623 @@ mod tests {
         );
         assert!(state.npc_world.get_npc_hate(hq_oid, player_id) > 0.0, "rival AggroHate must record hate on HQ");
         assert!(state.npc_world.npcs[&hq_oid].combat.is_none(), "passive Siege HQ must never fight back even when hated");
+    }
+
+    #[test]
+    fn tick_player_skill_cast_hq_guard_blocks_non_damage_effects() {
+        let (mut world_data, store, mut state, player_id, mob_id) = mystic_test_world(1000.0, 50);
+        let real_data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        if let Ok(full) = LoadedWorldData::load_from_dir(&real_data_dir) {
+            world_data = full;
+        }
+        let now = state.wall_clock.now_ms();
+        let hq_oid = 941_001u32;
+        let hq_owner_clan = 8001i64;
+        let rival_clan = 8002i64;
+        let hq_tmpl = Arc::clone(world_data.npc_templates.get(&12024).expect("HQ 12024 template"));
+        state.npc_world.npcs.insert(
+            hq_oid,
+            NpcInstance {
+                id: hq_oid,
+                template: hq_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 10,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: hq_oid,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                hp: 50_000.0,
+                max_hp: 50_000.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 10.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.npc_world.siege_runtime.hqs.insert(
+            (1, hq_owner_clan),
+            super::super::siege::SiegeHqState {
+                x: 10.0,
+                y: 0.0,
+                z: 0.0,
+                alive: true,
+                clan_name: "HeadlessHqOwner".to_string(),
+            },
+        );
+        state
+            .npc_world
+            .siege_runtime
+            .hq_by_object_id
+            .insert(hq_oid, (1, hq_owner_clan));
+        let _ = state.hot_world.set_position(player_id, 0.0, 0.0, 0.0);
+        let _ = state.hot_world.set_position(mob_id, 15.0, 0.0, 0.0);
+
+        let poison_cast = |target_id: u32, is_enemy_target: bool, now_ms: u64| PlayerActiveCast {
+            skill_id: 129,
+            skill_level: 1,
+            magic_skill: true,
+            uses_magic_formula: true,
+            trait_kind: DamageTrait::None,
+            target_id,
+            hp_cost: 0.0,
+            mp_cost: 25.0,
+            power: 0.0,
+            base_crit_rate: 0.0,
+            magic_level: 20.0,
+            level_depend: 0.0,
+            rolls_magic_level: false,
+            is_enemy_target,
+            is_damage_skill: false,
+            is_effect_skill: true,
+            is_spoil: false,
+            is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            unlock_door_chance: 0.0,
+            landing_kind: CastLandingKind::None,
+            area_radius: 0.0,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
+            over_hit: false,
+            hp_link: false,
+            turn_back: false,
+            remove_target: false,
+            is_aura: false,
+            force: false,
+            is_seed_skill: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            effect_range: 0.0,
+            lethal: None,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms: now_ms,
+            cool_end_ms: now_ms,
+            landed: false,
+            is_item_skill: false,
+            weapon_self_id: 0,
+        };
+        let has_action_failed = |cmds: &[OutboundCmd]| {
+            cmds.iter().any(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else {
+                    return false;
+                };
+                l2_c4_protocol::unframe_body(frame)
+                    .ok()
+                    .is_some_and(|body| body.first() == Some(&0x25))
+            })
+        };
+
+        // Negative controls: clanless and owning clan rejected pre-spend for enemy casts
+        // and blocked at the single-target effect branch even when `is_enemy_target` is false.
+        // Inject poisonVuln = 10.0 on the HQ so resistance/RNG cannot mask a broken guard.
+        inject_npc_effect(&mut state, hq_oid, vec![("poisonVuln", 10.0)], vec![]);
+        inject_npc_effect(&mut state, mob_id, vec![("poisonVuln", 10.0)], vec![]);
+        let mut out = Vec::new();
+        for (clan_id, label) in [(0i64, "clanless"), (hq_owner_clan, "owner_clan")] {
+            {
+                let s = state.sessions.get_mut(&1).unwrap();
+                s.actor.as_mut().unwrap().clan_id = clan_id;
+                s.actor.as_mut().unwrap().combat.m_atk = 10_000.0;
+                s.combat.active_cast = Some(poison_cast(hq_oid, true, now));
+            }
+            let p_snap = state.hot_world.get_entity(player_id).unwrap();
+            assert!(state.hot_world.set_vitals(
+                player_id,
+                p_snap.hp,
+                p_snap.max_hp,
+                1000.0,
+                1000.0,
+                p_snap.cp,
+                p_snap.max_cp,
+            ));
+            out.clear();
+            tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, now, &mut out);
+            assert!(
+                state.sessions[&1].combat.active_cast.is_none(),
+                "{label} rejected non-damage HQ cast must clear active_cast"
+            );
+            assert!(
+                has_action_failed(&out),
+                "{label} rejected non-damage HQ cast must emit ActionFailed"
+            );
+            assert_eq!(
+                state.hot_world.get_entity(player_id).unwrap().mp,
+                1000.0,
+                "{label} rejected non-damage HQ cast must not spend MP"
+            );
+            assert!(
+                !state
+                    .npc_world
+                    .npc_effects
+                    .get(&hq_oid)
+                    .is_some_and(|effs| effs.iter().any(|e| e.id == 129)),
+                "{label} enemy non-damage cast must not apply Poison (129) to HQ"
+            );
+            assert!(state.npc_world.npcs[&hq_oid].combat.is_none());
+
+            // Direct single-target effect-branch guard when `is_enemy_target` is false.
+            // Loop 200 deterministic steps per clan (matching Positive Control 1) so deleting
+            // the guard cannot silently pass against HQ 12024's 10% abnormal rate cap.
+            for step in 0..200u64 {
+                let t = now + 100 + step * 100;
+                let p_snap = state.hot_world.get_entity(player_id).unwrap();
+                assert!(state.hot_world.set_vitals(
+                    player_id,
+                    p_snap.hp,
+                    p_snap.max_hp,
+                    1000.0,
+                    1000.0,
+                    p_snap.cp,
+                    p_snap.max_cp,
+                ));
+                state.sessions.get_mut(&1).unwrap().combat.active_cast =
+                    Some(poison_cast(hq_oid, false, t));
+                out.clear();
+                tick_player_skill_cast(
+                    &world_data,
+                    &store,
+                    &mut state,
+                    1,
+                    player_id,
+                    true,
+                    t,
+                    &mut out,
+                );
+                assert!(
+                    !state
+                        .npc_world
+                        .npc_effects
+                        .get(&hq_oid)
+                        .is_some_and(|effs| effs.iter().any(|e| e.id == 129)),
+                    "{label} non-enemy single-target effect must not apply Poison (129) to HQ"
+                );
+                assert!(state.npc_world.npcs[&hq_oid].combat.is_none());
+            }
+        }
+
+        // Positive control 1: rival clan single-target non-damage debuff spends MP and lands on alive HQ.
+        // Real HQ template 12024 carries passive 4045 (`abnormalRateLimit`, 10% debuff cap), so allow
+        // enough deterministic attempts for the 10%-capped Poison roll to land.
+        let mut rival_landed = false;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = rival_clan;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat.m_atk = 10_000.0;
+        for step in 0..200u64 {
+            let t = now + 30_000 + step * 100;
+            let p_snap = state.hot_world.get_entity(player_id).unwrap();
+            assert!(state.hot_world.set_vitals(
+                player_id,
+                p_snap.hp,
+                p_snap.max_hp,
+                1000.0,
+                1000.0,
+                p_snap.cp,
+                p_snap.max_cp,
+            ));
+            state.sessions.get_mut(&1).unwrap().combat.active_cast =
+                Some(poison_cast(hq_oid, true, t));
+            out.clear();
+            tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, t, &mut out);
+            assert!(
+                !has_action_failed(&out),
+                "rival clan single-target non-damage cast on alive HQ must not emit ActionFailed"
+            );
+            assert_eq!(
+                state.hot_world.get_entity(player_id).unwrap().mp,
+                975.0,
+                "rival clan non-damage cast on alive HQ must spend MP"
+            );
+            if state
+                .npc_world
+                .npc_effects
+                .get(&hq_oid)
+                .is_some_and(|effs| effs.iter().any(|e| e.id == 129))
+            {
+                rival_landed = true;
+                break;
+            }
+        }
+        let pkts_info: Vec<(Option<u8>, Option<i32>)> = out
+            .iter()
+            .filter_map(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else {
+                    return None;
+                };
+                let body = l2_c4_protocol::unframe_body(frame).ok()?;
+                let op = body.first().copied();
+                let msg = if op == Some(0x64) && body.len() >= 5 {
+                    Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+                } else {
+                    None
+                };
+                Some((op, msg))
+            })
+            .collect();
+        assert!(
+            rival_landed,
+            "rival clan Poison (129) must land on alive HQ (effects={:?}, has_def={}, attackable={}, pkts={pkts_info:?})",
+            state.npc_world.npc_effects.get(&hq_oid),
+            world_data.skill_def(129).is_some(),
+            super::super::siege::is_npc_attackable_by_actor(&state, hq_oid, player_id, true),
+        );
+        assert!(
+            state.npc_world.npcs[&hq_oid].combat.is_none(),
+            "passive Siege HQ must not enter combat when debuffed"
+        );
+
+        // Positive control 2: clanless player casting the same debuff on a normal non-HQ mob succeeds.
+        let mut mob_landed = false;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 0;
+        for step in 0..20u64 {
+            let t = now + 60_000 + step * 100;
+            let p_snap = state.hot_world.get_entity(player_id).unwrap();
+            assert!(state.hot_world.set_vitals(
+                player_id,
+                p_snap.hp,
+                p_snap.max_hp,
+                1000.0,
+                1000.0,
+                p_snap.cp,
+                p_snap.max_cp,
+            ));
+            state.sessions.get_mut(&1).unwrap().combat.active_cast =
+                Some(poison_cast(mob_id, true, t));
+            out.clear();
+            tick_player_skill_cast(&world_data, &store, &mut state, 1, player_id, true, t, &mut out);
+            assert!(
+                !has_action_failed(&out),
+                "clanless single-target debuff on normal NPC must not emit ActionFailed"
+            );
+            assert_eq!(state.hot_world.get_entity(player_id).unwrap().mp, 975.0);
+            if state
+                .npc_world
+                .npc_effects
+                .get(&mob_id)
+                .is_some_and(|effs| effs.iter().any(|e| e.id == 129))
+            {
+                mob_landed = true;
+                break;
+            }
+        }
+        assert!(mob_landed, "clanless Poison (129) must land on normal non-HQ NPC");
+    }
+
+    #[test]
+    fn tick_player_skill_cast_hq_guard_blocks_on_cast_weapon_sa_on_aoe() {
+        let (mut world_data, store, mut state, player_id, mob_id) = mystic_test_world(1000.0, 50);
+        let real_data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        if let Ok(full) = LoadedWorldData::load_from_dir(&real_data_dir) {
+            world_data = full;
+        }
+        let mut sa_cat = super::super::combat::load_weapon_sa_proc_catalog(&real_data_dir);
+        let trig = sa_cat
+            .oncast
+            .get_mut(&5639)
+            .expect("weapon 5639 on-cast SA entry");
+        assert_eq!(trig.skill_id, 3075);
+        assert!(trig.chance > 0.0);
+        let proc_def = sa_cat
+            .procs
+            .get(&(trig.skill_id, trig.level))
+            .expect("3075-1 SA proc def");
+        assert_ne!(proc_def.semantic.effect_type.as_deref(), Some("buff"));
+        // Force the on-cast trigger to 100% on the test clone so negative and positive controls
+        // exercise the real 3075-1 debuff path on every cast without 5% trigger RNG noise.
+        trig.chance = 100.0;
+        state.sim.weapon_sa_procs = Arc::new(sa_cat);
+
+        let now = state.wall_clock.now_ms();
+        let hq_oid = 941_002u32;
+        let hq_owner_clan = 8011i64;
+        let rival_clan = 8012i64;
+        let hq_tmpl = Arc::clone(world_data.npc_templates.get(&12024).expect("HQ 12024 template"));
+        state.npc_world.npcs.insert(
+            hq_oid,
+            NpcInstance {
+                id: hq_oid,
+                template: hq_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 10,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: hq_oid,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                hp: 50_000.0,
+                max_hp: 50_000.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 10.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.npc_world.siege_runtime.hqs.insert(
+            (1, hq_owner_clan),
+            super::super::siege::SiegeHqState {
+                x: 10.0,
+                y: 0.0,
+                z: 0.0,
+                alive: true,
+                clan_name: "HeadlessHqOwner".to_string(),
+            },
+        );
+        state
+            .npc_world
+            .siege_runtime
+            .hq_by_object_id
+            .insert(hq_oid, (1, hq_owner_clan));
+        let _ = state.hot_world.set_position(player_id, 0.0, 0.0, 0.0);
+        let _ = state.hot_world.set_position(mob_id, 15.0, 0.0, 0.0);
+
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.known_npcs.insert(hq_oid);
+            s.known_npcs.insert(mob_id);
+            let a = s.actor.as_mut().unwrap();
+            a.paperdoll[7] = PaperdollSlot {
+                id: 99_5639,
+                self_id: 5639,
+                enchant: 0,
+            };
+            a.combat.m_atk = 10_000.0;
+        }
+        inject_npc_effect(
+            &mut state,
+            hq_oid,
+            vec![("poisonVuln", 10.0), ("paralyzeVuln", 10.0)],
+            vec![],
+        );
+        inject_npc_effect(
+            &mut state,
+            mob_id,
+            vec![("poisonVuln", 10.0), ("paralyzeVuln", 10.0)],
+            vec![],
+        );
+
+        let poison_cloud_cast = |target_id: u32, now_ms: u64| PlayerActiveCast {
+            skill_id: 1167,
+            skill_level: 6,
+            magic_skill: true,
+            uses_magic_formula: true,
+            trait_kind: DamageTrait::None,
+            target_id,
+            hp_cost: 0.0,
+            mp_cost: 25.0,
+            power: 0.0,
+            base_crit_rate: 0.0,
+            magic_level: 64.0,
+            level_depend: 0.0,
+            rolls_magic_level: false,
+            is_enemy_target: true,
+            is_damage_skill: false,
+            is_effect_skill: true,
+            is_spoil: false,
+            is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            unlock_door_chance: 0.0,
+            landing_kind: CastLandingKind::None,
+            area_radius: 200.0,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
+            over_hit: false,
+            hp_link: false,
+            turn_back: false,
+            remove_target: false,
+            is_aura: false,
+            force: false,
+            is_seed_skill: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            effect_range: 0.0,
+            lethal: None,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms: now_ms,
+            cool_end_ms: now_ms,
+            landed: false,
+            is_item_skill: false,
+            weapon_self_id: 5639,
+        };
+
+        let mut out = Vec::new();
+        for (clan_id, label) in [(0i64, "clanless"), (hq_owner_clan, "owner_clan")] {
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = clan_id;
+            if let Some(effs) = state.npc_world.npc_effects.get_mut(&mob_id) {
+                effs.retain(|e| e.id != 1167 && e.id != 3075);
+            }
+            let mut mob_aoe_landed = false;
+            for step in 0..200u64 {
+                let t = now + 100 + step * 100;
+                let p_snap = state.hot_world.get_entity(player_id).unwrap();
+                assert!(state.hot_world.set_vitals(
+                    player_id,
+                    p_snap.hp,
+                    p_snap.max_hp,
+                    1000.0,
+                    1000.0,
+                    p_snap.cp,
+                    p_snap.max_cp,
+                ));
+                state.sessions.get_mut(&1).unwrap().combat.active_cast =
+                    Some(poison_cloud_cast(hq_oid, t));
+                out.clear();
+                tick_player_skill_cast(
+                    &world_data,
+                    &store,
+                    &mut state,
+                    1,
+                    player_id,
+                    true,
+                    t,
+                    &mut out,
+                );
+                assert!(
+                    !state
+                        .npc_world
+                        .npc_effects
+                        .get(&hq_oid)
+                        .is_some_and(|effs| effs.iter().any(|e| e.id == 3075 || e.id == 1167)),
+                    "{label} targeted AoE aimed at unattackable HQ must not apply 3075 or 1167 to HQ"
+                );
+                assert!(state.npc_world.npcs[&hq_oid].combat.is_none());
+                if state
+                    .npc_world
+                    .npc_effects
+                    .get(&mob_id)
+                    .is_some_and(|effs| effs.iter().any(|e| e.id == 1167))
+                {
+                    mob_aoe_landed = true;
+                }
+            }
+            assert!(
+                mob_aoe_landed,
+                "{label} targeted AoE aimed at unattackable HQ must still splash nearby mob"
+            );
+        }
+
+        // Positive control: rival clan targeted AoE aimed at alive HQ lands on-cast SA 3075.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = rival_clan;
+        let mut rival_sa_landed = false;
+        for step in 0..200u64 {
+            let t = now + 50_000 + step * 100;
+            let p_snap = state.hot_world.get_entity(player_id).unwrap();
+            assert!(state.hot_world.set_vitals(
+                player_id,
+                p_snap.hp,
+                p_snap.max_hp,
+                1000.0,
+                1000.0,
+                p_snap.cp,
+                p_snap.max_cp,
+            ));
+            state.sessions.get_mut(&1).unwrap().combat.active_cast =
+                Some(poison_cloud_cast(hq_oid, t));
+            out.clear();
+            tick_player_skill_cast(
+                &world_data,
+                &store,
+                &mut state,
+                1,
+                player_id,
+                true,
+                t,
+                &mut out,
+            );
+            if state
+                .npc_world
+                .npc_effects
+                .get(&hq_oid)
+                .is_some_and(|effs| effs.iter().any(|e| e.id == 3075))
+            {
+                rival_sa_landed = true;
+                break;
+            }
+        }
+        assert!(
+            rival_sa_landed,
+            "rival clan targeted AoE with weapon 5639 must land on-cast SA 3075 on alive HQ"
+        );
+        assert!(
+            state.npc_world.npcs[&hq_oid].combat.is_none(),
+            "passive Siege HQ must not enter combat when debuffed by on-cast SA"
+        );
     }
 }

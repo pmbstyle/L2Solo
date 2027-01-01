@@ -4791,6 +4791,8 @@ mod tests {
                 needs_shortcut_refresh: false,
                 needs_ex_storage_max_count: false,
                 needs_status_update: None,
+                needs_abnormal_status_update: false,
+                needs_short_buff_status_update: false,
                 needs_summon_effect_refresh: false,
             });
         let hp_before = hs.hp;
