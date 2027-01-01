@@ -2435,13 +2435,14 @@ exit 127\n",
                 full.summary.mapped_oracle_checks
             ));
         }
-        if !full.summary.c4_parity_complete {
-            return Err("c4ParityComplete must be true once all 221 contracts are green and JS debt is 0".to_string());
+        if full.summary.c4_parity_complete {
+            return Err("c4ParityComplete must stay false while d10.conformance_63_remaining_rules is incomplete (siege.castle_services_and_recovery 3/17 pass, 14/17 unsupported)".to_string());
         }
-        if full.summary.verified_e2e_green != 221 {
+        if full.summary.verified_e2e_green != 220 || full.summary.blind != 1 {
             return Err(format!(
-                "expected exactly 221 VerifiedE2eGreen checks, got {}",
-                full.summary.verified_e2e_green
+                "expected 220 VerifiedE2eGreen and 1 Blind contract, got green={}, blind={}",
+                full.summary.verified_e2e_green,
+                full.summary.blind
             ));
         }
         let d6 = build_completeness_map_report(repo_root, Some(DomainId::Domain6));

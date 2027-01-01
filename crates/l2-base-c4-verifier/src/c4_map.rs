@@ -2567,9 +2567,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d10.conformance_63_remaining_rules",
         domain: DomainId::Domain10,
         title: "Close all 63 unsupported/not-executed C4 conformance rules",
-        status: ContractStatus::VerifiedE2eGreen,
+        status: ContractStatus::Blind,
         linked_checks: &[],
-        gap_reason: "",
+        gap_reason: "315/316 blocking C4 conformance rules pass (coreOnly=0); siege.castle_services_and_recovery is honestly partial/advisory (3/17 runtime-wired vectors pass, 14/17 Unsupported until auto-renewal, recoveryScope, regalia lord gating, and mercenary placement are wired in l2-server; tracked in TON14/L2Solo#212).",
         temporary_shortcut: None,
     },
 ];

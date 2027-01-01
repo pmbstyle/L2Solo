@@ -588,7 +588,7 @@ pub fn oracle_env_with_geodata(data_dir: &Path) -> HashMap<String, String> {
 }
 
 // ---------------------------------------------------------------------------
-// Exhaustive 63-rule coverage matrix (54 unsupported + 9 not-executed)
+// Exhaustive 64-rule coverage matrix (55 unsupported/advisory + 9 not-executed)
 // ---------------------------------------------------------------------------
 
 /// Pillar assigned to cover a conformance rule that is currently `unsupported` or `not-executed`.
@@ -624,9 +624,9 @@ pub struct RuleCoverageEntry {
     pub issue_ref: Option<&'static str>,
 }
 
-/// Exhaustive matrix covering all 54 `unsupported` and 9 `not-executed` rules.
+/// Exhaustive matrix covering all 55 tracked `unsupported`/advisory and 9 `not-executed` rules.
 pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
-    // --- unsupported (54) ---
+    // --- unsupported (55) ---
     RuleCoverageEntry {
         rule_id: "alliance.management",
         group: "clans_wars_alliances_kh_sieges",
@@ -872,6 +872,14 @@ pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
         group: "clans_wars_alliances_kh_sieges",
         target: RuleCoverageTarget::LiveOracle("clans_economy_endgame::siege_artifacts_capture"),
         issue_ref: None,
+    },
+    // Partial/advisory: 3/17 runtime-wired vectors pass; 14/17 remain Unsupported until
+    // auto-renewal, recoveryScope, regalia lord gating, and mercenary placement are wired.
+    RuleCoverageEntry {
+        rule_id: "siege.castle_services_and_recovery",
+        group: "clans_wars_alliances_kh_sieges",
+        target: RuleCoverageTarget::LeanFsm("formal/c4-spec:C4Spec.Siege.autoRenewAllowed"),
+        issue_ref: Some("TON14/L2Solo#212"),
     },
     RuleCoverageEntry {
         rule_id: "siege.headquarters_and_siege_skills",
