@@ -40,7 +40,9 @@ use l2_world_data::spawn::grand_boss_respawn_hours;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
-const ADENA_ITEM_ID: i64 = 57;
+#[path = "support/clan_warehouse.rs"]
+mod clan_warehouse;
+
 const OPEN_WORLD_GRAND_BOSS_IDS: [i64; 3] = [12001, 12052, 12169];
 const KEY_GATED_COLD_GRAND_BOSS_IDS: [i64; 2] = [12372, 12374];
 const ALLIANCE_GATED_GRAND_BOSS_IDS: [i64; 2] = [12211, 12899];
@@ -861,9 +863,7 @@ struct DbSnapshot {
     open_world_gb_respawns: BTreeMap<i64, i64>,
     key_gated_cold_gb_respawns: BTreeMap<i64, i64>,
     alliance_gated_gb_rows: Vec<i64>,
-    cwh_bot_rows: i64,
-    cwh_bot_adena: i64,
-    cwh_dup_adena_stacks: i64,
+    cwh: clan_warehouse::Warehouse,
     ch_open_count: i64,
     ch_owned_by_bot: i64,
     ch_bot_bids: i64,
@@ -1045,39 +1045,7 @@ fn read_db_snapshot(db_path: &Path, world: &LoadedWorldData) -> DbSnapshot {
         }
     }
 
-    snap.cwh_bot_rows = conn
-        .query_row(
-            "SELECT COUNT(*) FROM clan_warehouse_items w \
-             JOIN clans c ON c.id = w.clanId \
-             JOIN characters ch ON ch.id = c.leaderId \
-             WHERE ch.username LIKE 'bot\\_%' ESCAPE '\\' AND w.amount > 0",
-            [],
-            |r| r.get(0),
-        )
-        .expect("query cwh_bot_rows");
-    snap.cwh_bot_adena = conn
-        .query_row(
-            "SELECT COALESCE(SUM(w.amount), 0) FROM clan_warehouse_items w \
-             JOIN clans c ON c.id = w.clanId \
-             JOIN characters ch ON ch.id = c.leaderId \
-             WHERE ch.username LIKE 'bot\\_%' ESCAPE '\\' AND w.selfId = ?1 AND w.amount > 0",
-            [ADENA_ITEM_ID],
-            |r| r.get(0),
-        )
-        .expect("query cwh_bot_adena");
-    snap.cwh_dup_adena_stacks = conn
-        .query_row(
-            "SELECT COUNT(*) FROM ( \
-                 SELECT w.clanId FROM clan_warehouse_items w \
-                 JOIN clans c ON c.id = w.clanId \
-                 JOIN characters ch ON ch.id = c.leaderId \
-                 WHERE ch.username LIKE 'bot\\_%' ESCAPE '\\' AND w.selfId = ?1 AND w.amount > 0 \
-                 GROUP BY w.clanId HAVING COUNT(*) > 1 \
-             )",
-            [ADENA_ITEM_ID],
-            |r| r.get(0),
-        )
-        .expect("query cwh_dup_adena_stacks");
+    snap.cwh = clan_warehouse::Warehouse::read(&conn).expect("read clan warehouse");
 
     snap.ch_open_count = conn
         .query_row(
@@ -1532,9 +1500,9 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
         p1_db.clan_lv2_plus,
         p1_db.clan_lv4_plus,
         p1_db.clan_war_pairs.len(),
-        p1_db.cwh_bot_rows,
-        p1_db.cwh_bot_adena,
-        p1_db.cwh_dup_adena_stacks,
+        p1_db.cwh.rows,
+        p1_db.cwh.adena,
+        p1_db.cwh.duplicate_adena_stacks,
         p1_db.ch_open_count,
         p1_db.ch_owned_by_bot,
         p1_db.ch_bot_bids,
@@ -1565,10 +1533,10 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
             p1_perf.api_failures, p1_perf.samples
         ));
     }
-    if p1_db.cwh_dup_adena_stacks > 0 {
+    if p1_db.cwh.duplicate_adena_stacks > 0 {
         failures.push(format!(
             "(f) Phase 1 clan_warehouse_items has {} duplicate Adena stacks",
-            p1_db.cwh_dup_adena_stacks
+            p1_db.cwh.duplicate_adena_stacks
         ));
     }
     if p1_db.bot_count < 180 {
@@ -1794,12 +1762,12 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
     );
     println!(
         "cwh: rows {} -> {}, adena {} -> {}, dupAdena {} -> {}, chBids: {} -> {}, chOwnedBot: {} -> {}",
-        p1_db.cwh_bot_rows,
-        p2_db.cwh_bot_rows,
-        p1_db.cwh_bot_adena,
-        p2_db.cwh_bot_adena,
-        p1_db.cwh_dup_adena_stacks,
-        p2_db.cwh_dup_adena_stacks,
+        p1_db.cwh.rows,
+        p2_db.cwh.rows,
+        p1_db.cwh.adena,
+        p2_db.cwh.adena,
+        p1_db.cwh.duplicate_adena_stacks,
+        p2_db.cwh.duplicate_adena_stacks,
         p1_db.ch_bot_bids,
         p2_db.ch_bot_bids,
         p1_db.ch_owned_by_bot,
@@ -1912,14 +1880,7 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
             p2_db.manor_procure_period1
         ));
     }
-    if p2_db.cwh_bot_rows < p1_db.cwh_bot_rows
-        || (p1_db.cwh_bot_rows > 0 && p2_db.cwh_bot_adena != p1_db.cwh_bot_adena)
-    {
-        failures.push(format!(
-            "(f) reboot regressed CWH (rows {} -> {}, adena {} -> {})",
-            p1_db.cwh_bot_rows, p2_db.cwh_bot_rows, p1_db.cwh_bot_adena, p2_db.cwh_bot_adena
-        ));
-    }
+    p1_db.cwh.check_reboot(&p2_db.cwh, &mut failures);
     if p2_db.ch_bot_bids < p1_db.ch_bot_bids || p2_db.ch_owned_by_bot < p1_db.ch_owned_by_bot {
         failures.push(format!(
             "(f) reboot regressed clan hall state (bids {} -> {}, owned {} -> {})",
@@ -1982,12 +1943,6 @@ fn layer2_endgame_soak_live_unseeded_and_reboot() {
                 p2_db.bot_pvp_chars.get(&char_id)
             ));
         }
-    }
-    if p2_db.cwh_dup_adena_stacks > 0 {
-        failures.push(format!(
-            "(f) reboot introduced {} duplicate CWH Adena stack(s)",
-            p2_db.cwh_dup_adena_stacks
-        ));
     }
 
     if !failures.is_empty() {

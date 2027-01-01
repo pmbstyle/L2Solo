@@ -30,8 +30,10 @@ use l2_world_data::spawn::grand_boss_respawn_hours;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
+#[path = "support/clan_warehouse.rs"]
+mod clan_warehouse;
+
 const GAME_PROTOCOL: i32 = 656;
-const ADENA_ITEM_ID: i64 = 57;
 const DAY_SEC: i64 = 86_400;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 const READY_TIMEOUT: Duration = Duration::from_secs(60);
@@ -564,10 +566,7 @@ struct DbSnapshot {
     open_world_gb_respawns: BTreeMap<i64, i64>,
     key_gated_cold_gb_respawns: BTreeMap<i64, i64>,
     alliance_gated_gb_respawns: Vec<i64>,
-    cwh_bot_rows: i64,
-    cwh_bot_adena: i64,
-    cwh_bot_duplicate_adena_stacks: i64,
-    cwh_bot_by_key: BTreeMap<(i64, i64, i32), i64>,
+    cwh: clan_warehouse::Warehouse,
     clan_halls_open_ids: BTreeSet<i64>,
     clan_halls_owned_by_bot: i64,
     clan_hall_auction_end_range: Option<(i64, i64)>,
@@ -729,55 +728,7 @@ fn read_db_snapshot_conn(conn: &Connection) -> DbSnapshot {
         }
     }
 
-    {
-        let mut stmt = conn
-            .prepare(
-                "SELECT w.clanId, w.selfId, w.enchant, SUM(w.amount), COUNT(*) \
-                 FROM clan_warehouse_items w \
-                 JOIN clans c ON c.id = w.clanId \
-                 JOIN characters ch ON ch.id = c.leaderId \
-                 WHERE ch.username LIKE 'bot\\_%' ESCAPE '\\' AND w.amount > 0 \
-                 GROUP BY w.clanId, w.selfId, w.enchant \
-                 ORDER BY w.clanId, w.selfId, w.enchant",
-            )
-            .expect("prepare cwh_bot_by_key");
-        let rows = stmt
-            .query_map([], |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, i64>(1)?,
-                    r.get::<_, i32>(2)?,
-                    r.get::<_, i64>(3)?,
-                    r.get::<_, i64>(4)?,
-                ))
-            })
-            .expect("query cwh_bot_by_key");
-        for row in rows {
-            let (clan_id, self_id, enchant, sum_amt, cnt) = row.expect("cwh row");
-            snap.cwh_bot_rows += cnt;
-            if self_id == ADENA_ITEM_ID {
-                snap.cwh_bot_adena += sum_amt;
-            }
-            snap.cwh_bot_by_key
-                .insert((clan_id, self_id, enchant), sum_amt);
-        }
-    }
-
-    snap.cwh_bot_duplicate_adena_stacks = conn
-        .query_row(
-            "SELECT COUNT(*) FROM ( \
-                 SELECT w.clanId \
-                 FROM clan_warehouse_items w \
-                 JOIN clans c ON c.id = w.clanId \
-                 JOIN characters ch ON ch.id = c.leaderId \
-                 WHERE ch.username LIKE 'bot\\_%' ESCAPE '\\' AND w.selfId = ?1 AND w.amount > 0 \
-                 GROUP BY w.clanId \
-                 HAVING COUNT(*) > 1 \
-             )",
-            [ADENA_ITEM_ID],
-            |r| r.get(0),
-        )
-        .expect("query cwh_bot_duplicate_adena_stacks");
+    snap.cwh = clan_warehouse::Warehouse::read(conn).expect("read clan warehouse");
 
     {
         let mut stmt = conn
@@ -976,7 +927,7 @@ fn recovery_world(dir: &TempDirGuard, path: &Path, failures: &mut Vec<String>) {
     let (code, timeout, stderr) = world.stop_clean();
     check_stderr_hygiene("growth", code, timeout, &stderr, failures);
     let grown = read_db_snapshot(path);
-    assert!(grown.cwh_bot_adena > 0 && !grown.ch_bot_bids.is_empty());
+    assert!(grown.cwh.adena > 0 && !grown.ch_bot_bids.is_empty());
     let (mut store, _) = WorldStore::open(path).expect("open isolated recovery fixture");
     let mut clans = store.fetch_clans();
     assert!(clans.len() >= 2, "missing clans after growth");
@@ -1092,9 +1043,9 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         p1_db.open_world_gb_respawns,
         p1_db.key_gated_cold_gb_respawns,
         p1_db.alliance_gated_gb_respawns,
-        p1_db.cwh_bot_rows,
-        p1_db.cwh_bot_adena,
-        p1_db.cwh_bot_duplicate_adena_stacks,
+        p1_db.cwh.rows,
+        p1_db.cwh.adena,
+        p1_db.cwh.duplicate_adena_stacks,
         p1_db.clan_halls_open_ids.len(),
         p1_db.clan_halls_owned_by_bot,
         p1_db.ch_bot_bids.len(),
@@ -1168,15 +1119,15 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         &mut failures,
     );
 
-    if p1_db.cwh_bot_rows < 1 {
+    if p1_db.cwh.rows < 1 {
         failures.push(
             "P1-4 clan_warehouse_items: expected >= 1 row deposited by a bot clan (amount > 0), got 0"
                 .to_string(),
         );
-    } else if p1_db.cwh_bot_duplicate_adena_stacks > 0 {
+    } else if p1_db.cwh.duplicate_adena_stacks > 0 {
         failures.push(format!(
             "P1-4 clan_warehouse_items: expected 0 duplicate adena stacks in Phase 1, got {}",
-            p1_db.cwh_bot_duplicate_adena_stacks
+            p1_db.cwh.duplicate_adena_stacks
         ));
     }
 
@@ -1267,9 +1218,9 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         p2_db.open_world_gb_respawns,
         p2_db.key_gated_cold_gb_respawns,
         p2_db.alliance_gated_gb_respawns,
-        p2_db.cwh_bot_rows,
-        p2_db.cwh_bot_adena,
-        p2_db.cwh_bot_duplicate_adena_stacks,
+        p2_db.cwh.rows,
+        p2_db.cwh.adena,
+        p2_db.cwh.duplicate_adena_stacks,
         p2_db.clan_halls_open_ids.len(),
         p2_db.clan_halls_owned_by_bot,
         p2_db.ch_bot_bids.len(),
@@ -1426,32 +1377,7 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         ));
     }
 
-    if p1_db.cwh_bot_by_key.is_empty() {
-        println!("[phase2 skip] clan_warehouse_items reboot check blocked by Phase 1=0");
-    } else {
-        if p2_db.cwh_bot_duplicate_adena_stacks != 0 {
-            failures.push(format!(
-                "P2-4 clan_warehouse_items: expected 0 duplicate adena stacks after reboot, got {}",
-                p2_db.cwh_bot_duplicate_adena_stacks
-            ));
-        }
-        for (key, &p1_amt) in &p1_db.cwh_bot_by_key {
-            match p2_db.cwh_bot_by_key.get(key).copied() {
-                None => failures.push(format!(
-                    "P2-4 clan_warehouse_items: key {key:?} (amount={p1_amt}) wiped after reboot"
-                )),
-                Some(p2_amt) if p2_amt < p1_amt => failures.push(format!(
-                    "P2-4 clan_warehouse_items: key {key:?} shrank after reboot ({p1_amt} -> {p2_amt})"
-                )),
-                Some(p2_amt) if p1_amt > 0 && p2_amt == p1_amt.saturating_mul(2) => {
-                    failures.push(format!(
-                        "P2-4 clan_warehouse_items: key {key:?} doubled exactly after reboot ({p1_amt} -> {p2_amt})"
-                    ))
-                }
-                Some(_) => {}
-            }
-        }
-    }
+    p1_db.cwh.check_reboot(&p2_db.cwh, &mut failures);
 
     if p1_db.ch_bot_bids.is_empty() {
         println!("[phase2 skip] clan_hall_bids reboot check blocked by Phase 1=0");
@@ -1640,7 +1566,7 @@ fn layer2_bot_clan_hall_bid_settles_and_survives_reboot() {
                  open_auctions={}, auction_end_range={:?})",
                 last_live.clans_lv2_plus,
                 db_after_a.clan_lv2_plus_count,
-                db_after_a.cwh_bot_rows,
+                db_after_a.cwh.rows,
                 db_after_a.clan_halls_open_ids.len(),
                 db_after_a.clan_hall_auction_end_range
             ));
@@ -2038,14 +1964,7 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
             post_db.alliance_gated_gb_respawns
         ));
     }
-    for (key, &amt) in &pre_reboot_db.cwh_bot_by_key {
-        match post_db.cwh_bot_by_key.get(key).copied() {
-            Some(post_amt) if post_amt >= amt && !(amt > 0 && post_amt == amt.saturating_mul(2)) => {}
-            other => failures.push(format!(
-                "SIGKILL continuity: cwh key {key:?} corrupted ({amt} -> {other:?})"
-            )),
-        }
-    }
+    pre_reboot_db.cwh.check_reboot(&post_db.cwh, &mut failures);
     for (&item_id, &enc) in &pre_reboot_db.bot_enchanted_items {
         if post_db.bot_enchanted_items.get(&item_id).copied().unwrap_or(0) < enc {
             failures.push(format!(
