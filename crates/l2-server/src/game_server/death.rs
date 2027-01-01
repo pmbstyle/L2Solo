@@ -411,6 +411,33 @@ fn derive_death_context_inputs(
     }
 }
 
+/// Reduces a death EXP penalty outcome by an active castle `EXP_RESTORE` percentage,
+/// using the shared `death_restoration` rounding/clamping contract.
+pub(super) fn apply_castle_exp_restore_to_penalty(
+    mut outcome: l2_cold_world_core::death::DeathPenaltyOutcome,
+    exp_restore_pct: i64,
+) -> l2_cold_world_core::death::DeathPenaltyOutcome {
+    if !outcome.eligible || outcome.exp_lost <= 0 || exp_restore_pct <= 0 {
+        return outcome;
+    }
+    let restored = l2_cold_world_core::resurrect::death_restoration(
+        outcome.exp_lost,
+        outcome.exp_before,
+        outcome.exp_after,
+        exp_restore_pct.clamp(0, 100) as f64,
+    );
+    if restored.credited_exp <= 0 {
+        return outcome;
+    }
+    outcome.exp_after = restored.total_exp;
+    outcome.exp_lost = (outcome.exp_before - outcome.exp_after).max(0);
+    if outcome.exp_lost == 0 {
+        outcome.eligible = false;
+        outcome.reason = "no_experience_to_lose";
+    }
+    outcome
+}
+
 /// Runs the player-facing consequences of a lethal hit on a player:
 /// 1. context derivation (`Die.js`) from live state: playable/owner-resolved
 ///    killer, active siege participant, outgoing clan war, Lucky skill;
@@ -533,11 +560,32 @@ pub(super) fn on_player_died(
         );
     }
 
-    // 3. Death EXP penalty (C4 brackets, quartered in clan war/festival).
+    // 3. Death EXP penalty (C4 brackets, quartered in clan war/festival, reduced
+    // by active castle EXP_RESTORE when dying inside the owning castle's territory).
     let max_level = state.sim.config.general.max_level;
     let effective_cap = state.sim.config.effective_max_level().max(1);
     let thresholds = &world_data.static_world.experience().levels;
-    let outcome = c4_death_penalty(ch_before.exp, ch_before.level, max_level, thresholds, ctx);
+    let base_outcome = c4_death_penalty(ch_before.exp, ch_before.level, max_level, thresholds, ctx);
+    let castle_exp_restore_pct = if base_outcome.eligible && inputs.victim_clan_id > 0 {
+        store
+            .lock()
+            .ok()
+            .map(|st| {
+                super::clan_hall::castle_exp_restore_pct_at(
+                    state,
+                    &st,
+                    inputs.victim_clan_id,
+                    f64_to_i32(death_x),
+                    f64_to_i32(death_y),
+                    f64_to_i32(death_z),
+                    epoch_ms,
+                )
+            })
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let outcome = apply_castle_exp_restore_to_penalty(base_outcome, castle_exp_restore_pct);
 
     if !outcome.eligible {
         // JS clears any stale pending entitlement when the death is not penalized.
@@ -585,6 +633,7 @@ pub(super) fn on_player_died(
         "explicitNoPenalty": ctx.explicit_no_penalty,
         "explicitReason": ctx.explicit_reason,
         "lucky": ctx.lucky || (known_lucky && outcome.level <= 4),
+        "castleExpRestorePct": castle_exp_restore_pct,
     })
     .to_string();
     let spec = DeathExperienceApplySpec {
@@ -4725,5 +4774,192 @@ mod tests {
             state.npc_world.summons[&pet_oid].pet_inventory.len(),
             orig_inv.len() - dropped
         );
+    }
+
+    #[test]
+    fn castle_exp_restore_reduces_death_loss_only_in_owned_territory_when_active() {
+        use l2_siege_core::rules::CASTLE_FUNC_EXP_RESTORE;
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        let owner_clan_id = 100_i64;
+        let other_clan_id = 200_i64;
+        state.sim.sieges.push(super::super::siege::CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            starts_at: 0,
+            ends_at: 0,
+            active: false,
+            owner_clan_id: Some(owner_clan_id),
+            attacker_clan_id: None,
+            tax_percent: 0,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 86_400_000,
+            lead_ms: 3_600_000,
+            duration_ms: 7_200_000,
+            route: None,
+            route_requested: false,
+        });
+        state.sim.epoch_origin_ms = 1_700_000_000_000;
+        let epoch_ms = state.epoch_now_ms();
+        assert!(epoch_ms > 0);
+        let (gludio_tx, gludio_ty, gludio_tz) = (-18_408_i32, 113_250_i32, -3_000_i32);
+        assert_eq!(l2_siege_core::rules::territory_castle_id(gludio_tx, gludio_ty), Some(1));
+        assert_eq!(
+            super::super::siege::owned_castle_id_at(&state, owner_clan_id, gludio_tx, gludio_ty, gludio_tz),
+            None,
+            "test point must lie in Gludio territory outside Gludio castle grounds"
+        );
+        let (aden_tx, aden_ty) = (147_456_i32, 5_834_i32);
+        assert_eq!(l2_siege_core::rules::territory_castle_id(aden_tx, aden_ty), Some(5));
+        let (outside_x, outside_y) = (-200_000_i32, -200_000_i32);
+        assert_eq!(l2_siege_core::rules::territory_castle_id(outside_x, outside_y), None);
+
+        let thresholds = &world_data.static_world.experience().levels;
+        let base_loss = c4_death_penalty(
+            55_000,
+            10,
+            state.sim.config.general.max_level,
+            thresholds,
+            l2_cold_world_core::death::DeathPenaltyContext::default(),
+        )
+        .exp_lost;
+        assert!(base_loss > 0);
+        let expected_lv3_loss = apply_castle_exp_restore_to_penalty(
+            c4_death_penalty(
+                55_000,
+                10,
+                state.sim.config.general.max_level,
+                thresholds,
+                l2_cold_world_core::death::DeathPenaltyContext::default(),
+            ),
+            35,
+        )
+        .exp_lost;
+        assert!(expected_lv3_loss < base_loss);
+
+        let run_death = |state: &mut WorldState, clan_id: i64, x: i32, y: i32| {
+            set_actor_clan(state, conn_id, clan_id);
+            {
+                let mut st = store.lock().unwrap();
+                st.record_experience(char_id, 10, 55_000, 0, true).unwrap();
+            }
+            let _ = state.hot_world.set_position(char_id as u32, x as f32, y as f32, gludio_tz as f32);
+            let mut out = Vec::new();
+            let now_ms = state.wall_clock.now_ms() + 10;
+            let outcome = on_player_died(
+                &world_data,
+                &store,
+                state,
+                conn_id,
+                char_id as u32,
+                0,
+                now_ms,
+                &mut out,
+            )
+            .expect("death outcome");
+            let ctx_json = store
+                .lock()
+                .unwrap()
+                .fetch_character_death_experience(char_id)
+                .unwrap()
+                .expect("death row")
+                .death_context;
+            (outcome.exp_lost, ctx_json)
+        };
+
+        // Active EXP_RESTORE level 3 (35%): owning clan member inside Gludio territory gets reduced loss.
+        store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&crate::persistence::CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_EXP_RESTORE,
+                level: 3,
+                lease: 21_000,
+                rate: 35,
+                end_time: epoch_ms + 60_000,
+            })
+            .unwrap();
+        let (owner_loss, owner_ctx) = run_death(&mut state, owner_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(owner_loss, expected_lv3_loss);
+        assert!(owner_ctx.contains("\"castleExpRestorePct\":35"), "{owner_ctx}");
+
+        // Negative controls: outside owning territory (Aden territory or unmapped) -> 0 bonus.
+        let (aden_loss, aden_ctx) = run_death(&mut state, owner_clan_id, aden_tx, aden_ty);
+        assert_eq!(aden_loss, base_loss);
+        assert!(aden_ctx.contains("\"castleExpRestorePct\":0"), "{aden_ctx}");
+        let (outside_loss, outside_ctx) = run_death(&mut state, owner_clan_id, outside_x, outside_y);
+        assert_eq!(outside_loss, base_loss);
+        assert!(outside_ctx.contains("\"castleExpRestorePct\":0"), "{outside_ctx}");
+
+        // Negative controls: non-owner clan and clanless inside Gludio territory -> 0 bonus.
+        let (other_loss, other_ctx) = run_death(&mut state, other_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(other_loss, base_loss);
+        assert!(other_ctx.contains("\"castleExpRestorePct\":0"), "{other_ctx}");
+        let (clanless_loss, clanless_ctx) = run_death(&mut state, 0, gludio_tx, gludio_ty);
+        assert_eq!(clanless_loss, base_loss);
+        assert!(clanless_ctx.contains("\"castleExpRestorePct\":0"), "{clanless_ctx}");
+
+        // Negative controls: expired, rate=0, and deleted/disabled function -> 0 bonus.
+        store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&crate::persistence::CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_EXP_RESTORE,
+                level: 3,
+                lease: 21_000,
+                rate: 35,
+                end_time: epoch_ms,
+            })
+            .unwrap();
+        let (expired_loss, expired_ctx) = run_death(&mut state, owner_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(expired_loss, base_loss);
+        assert!(expired_ctx.contains("\"castleExpRestorePct\":0"), "{expired_ctx}");
+
+        store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&crate::persistence::CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_EXP_RESTORE,
+                level: 0,
+                lease: 0,
+                rate: 0,
+                end_time: epoch_ms + 60_000,
+            })
+            .unwrap();
+        let (zero_loss, zero_ctx) = run_death(&mut state, owner_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(zero_loss, base_loss);
+        assert!(zero_ctx.contains("\"castleExpRestorePct\":0"), "{zero_ctx}");
+
+        store.lock().unwrap().delete_castle_function(1, CASTLE_FUNC_EXP_RESTORE).unwrap();
+        let (deleted_loss, deleted_ctx) = run_death(&mut state, owner_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(deleted_loss, base_loss);
+        assert!(deleted_ctx.contains("\"castleExpRestorePct\":0"), "{deleted_ctx}");
+
+        // Rounding edge: 50% of 1 EXP rounds up to 1 restored -> ineligible, 0 lost.
+        let tiny = apply_castle_exp_restore_to_penalty(
+            l2_cold_world_core::death::DeathPenaltyOutcome {
+                eligible: true,
+                reason: "c4_death_penalty",
+                level: 10,
+                exp_before: 100,
+                exp_lost: 1,
+                exp_after: 99,
+            },
+            50,
+        );
+        assert!(!tiny.eligible);
+        assert_eq!(tiny.exp_lost, 0);
+        assert_eq!(tiny.exp_after, 100);
+        assert_eq!(tiny.reason, "no_experience_to_lose");
     }
 }

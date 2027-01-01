@@ -873,8 +873,8 @@ pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
         target: RuleCoverageTarget::LiveOracle("clans_economy_endgame::siege_artifacts_capture"),
         issue_ref: None,
     },
-    // Partial/advisory: 3/17 runtime-wired vectors pass; 14/17 remain Unsupported until
-    // auto-renewal, recoveryScope, regalia lord gating, and mercenary placement are wired.
+    // Partial/advisory: 12/17 runtime-wired vectors pass; 5/17 mercenary-* remain Unsupported until
+    // mercenary ticket catalog, persistence, and spawn AI are wired in l2-server.
     RuleCoverageEntry {
         rule_id: "siege.castle_services_and_recovery",
         group: "clans_wars_alliances_kh_sieges",

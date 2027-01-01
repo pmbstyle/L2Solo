@@ -5,14 +5,14 @@
 ## Snapshot
 
 - Rules mapped: **316** (D1-D8); executed: **316**; not executed: **0**.
-- Oracle vectors: **7,532** in **103** files; adapter-handled (incl. unsupported) **7,484** (99.36%), adapter supported (pass+fail, vectors with a verdict) **7,470** (99.18%); existing oracle-corpus tests execute **549** (7.29%; file-level linked vectors: **638**); combined per-rule union **7,518..7,518** (99.81%..99.81%) - exact at rule level; overlap 12 rule(s) / 501..501 vector(s).
-- Coverage statement: at least 99.18% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.29%; file-level linked vectors: 638). Adapter-handled (7,484) includes unsupported outcomes and is not a verdict count.
-- Adapters: **315** rules with adapter (315 with supported verdict, 0 all-unsupported/not executable); vectors: 7,484 adapter-handled (incl. unsupported), 7,470 supported (pass+fail): 7,470 pass, 0 fail, 14 unsupported.
+- Oracle vectors: **7,532** in **103** files; adapter-handled (incl. unsupported) **7,484** (99.36%), adapter supported (pass+fail, vectors with a verdict) **7,479** (99.3%); existing oracle-corpus tests execute **549** (7.29%; file-level linked vectors: **638**); combined per-rule union **7,527..7,527** (99.93%..99.93%) - exact at rule level; overlap 12 rule(s) / 501..501 vector(s).
+- Coverage statement: at least 99.3% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.29%; file-level linked vectors: 638). Adapter-handled (7,484) includes unsupported outcomes and is not a verdict count.
+- Adapters: **315** rules with adapter (315 with supported verdict, 0 all-unsupported/not executable); vectors: 7,484 adapter-handled (incl. unsupported), 7,479 supported (pass+fail): 7,479 pass, 0 fail, 5 unsupported.
 - Existing C4 Rust tests: **40/40** passed across **6** binaries; failed: **0**.
 - Blocking gate: **PASS**; blocking rules configured: **315**.
-- Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **14** across **1** rule(s).
+- Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **5** across **1** rule(s).
 - Model correction status: **0** pending model correction rule(s); follow-up **0**; open **0**.
-- Provenance: mapping.json `b7853cce93c867a33abd75c73bf82a7ec24db03e0a4e9d04f9d4a4722c6eea5e`; adapter-results.json `a6e3e2b8dc47ca807149b8f03768c684b13604fe003b1b1d47d8e75a8e0120f3`; existing-test-results.json `e375d5afbd0b06034ed09f507a99f96e9c4a576566af6c94a265c17cac3466fa`; blocking-rules.json `105e88e5ddce0c8494dd92af7066561528d907a8d6b3ae7cabfc04e635c27c7a`; reference-divergences.json `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c`; divergence-crosswalk.json `be85fc57a89403adf0af33d5c643b45449c07245f2670652fd6219ff80b41db6`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
+- Provenance: mapping.json `32a643e87190469bad42f0b3e719c103caaf04dd9a5c5d53ff516ca7f1b311e0`; adapter-results.json `d42ea70ed4d0cee9b2cc3dc433a1742ce636aaca3168e9e7a68485854e90ba67`; existing-test-results.json `e375d5afbd0b06034ed09f507a99f96e9c4a576566af6c94a265c17cac3466fa`; blocking-rules.json `13aef4fc707eb4dd8e5b5c11be0f969b780966706102c7cb7e1da3c8d5786aa9`; reference-divergences.json `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c`; divergence-crosswalk.json `be85fc57a89403adf0af33d5c643b45449c07245f2670652fd6219ff80b41db6`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
 
 ## Model correction status (lead decisions)
 
@@ -40,7 +40,7 @@ This draft reflects the state at the provenance hashes above (final regeneration
 
 - Mismatch candidates: **0** vector(s) across **0** rule(s): **0** documented-divergence rule(s) (0 vector(s)) and **0** new finding rule(s) (0 vector(s)).
 - Existing C4 Rust test failures: **0** (separate from divergence cross-reference; runtime/test regressions).
-- Unsupported vectors (adapter limitations, not mismatches): **14** across **1** rule(s); matching documented divergence ids on **0** rule(s).
+- Unsupported vectors (adapter limitations, not mismatches): **5** across **1** rule(s); matching documented divergence ids on **0** rule(s).
 - Divergence crosswalk entries: **0**.
 
 ### 1.1 Mismatch candidates by assessment
@@ -60,13 +60,13 @@ No adapter vector mismatches in the current run.
 
 None.
 
-### 1.3 Unsupported vectors - adapter limitations, not mismatches (14 across 1 rules)
+### 1.3 Unsupported vectors - adapter limitations, not mismatches (5 across 1 rules)
 
 An unsupported vector means an adapter was selected for the rule but could not execute that vector shape against the pure kernel; it is not a mismatch candidate. Matching documented divergence ids, when present, are informational only.
 
 | Rule | Vectors | Adapter state | Matching divergence IDs | Assessment | Model correction | Messages |
 | --- | --- | --- | --- | --- | --- | --- |
-| `siege.castle_services_and_recovery` | 14 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server; siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wi... |
+| `siege.castle_services_and_recovery` | 5 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | siege.castle_services_and_recovery: castle mercenary ticket placement/spawn is not runtime-wired in l2-server |
 
 ## 2. Rules without executor or test (clean-core handoff priority)
 

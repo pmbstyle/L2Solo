@@ -208,6 +208,21 @@ pub struct CastleFunctionRow {
     pub end_time: i64,
 }
 
+/// Outcome of [`WorldStore::renew_castle_function_from_cwh_atomic`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CastleFunctionRenewalOutcome {
+    /// Row missing, `end_time == 0`, or `now_epoch_ms < end_time`.
+    Skipped,
+    /// Debited `debited` Adena from `clan_warehouse_items` and updated `endTime` to `new_end_time`.
+    Renewed {
+        missed_periods: i64,
+        debited: i64,
+        new_end_time: i64,
+    },
+    /// Insufficient spendable CWH Adena (or invalid lease/level or `due_total` overflow); deleted row with 0 debited.
+    Disabled { due_total: i64 },
+}
+
 /// Persisted castle ownership snapshot stored inside `castle_sieges.state`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CastleOwnershipRow {
@@ -17050,6 +17065,174 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Atomically renews an expired `castle_functions` row from `clan_id`'s
+    /// `clan_warehouse_items` (`selfId = 57`, `enchant = 0`, `petData IS NULL`,
+    /// `amount > 0`, ordered by `id ASC`, spendable `max(0, amount - max(0, reservedAmount))`),
+    /// advancing `endTime = end_time + period_ms * missed_periods` where
+    /// `missed_periods = (now_epoch_ms - end_time) / period_ms + 1`.
+    /// On shortfall (strictly `< due_total`; no weekly-rent reserve), deletes the
+    /// `castle_functions` row with 0 Adena debited.
+    /// Re-reads `endTime` inside one `IMMEDIATE` transaction so repeated ticks /
+    /// restarts cannot double-bill.
+    pub fn renew_castle_function_from_cwh_atomic(
+        &mut self,
+        castle_id: i64,
+        clan_id: i64,
+        func_type: i32,
+        period_ms: i64,
+        now_epoch_ms: i64,
+    ) -> io::Result<CastleFunctionRenewalOutcome> {
+        if castle_id <= 0 || clan_id <= 0 || period_ms <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid castle function renewal parameters",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let row: Option<(i32, i64, i64)> = tx
+            .query_row(
+                "SELECT level, lease, endTime FROM castle_functions \
+                 WHERE castleId = ?1 AND type = ?2",
+                params![castle_id, func_type],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((level, lease, end_time)) = row else {
+            return Ok(CastleFunctionRenewalOutcome::Skipped);
+        };
+        if end_time <= 0 || now_epoch_ms < end_time {
+            return Ok(CastleFunctionRenewalOutcome::Skipped);
+        }
+        if level <= 0 || lease < 0 {
+            tx.execute(
+                "DELETE FROM castle_functions WHERE castleId = ?1 AND type = ?2",
+                params![castle_id, func_type],
+            )
+            .map_err(sql_err)?;
+            tx.commit().map_err(sql_err)?;
+            return Ok(CastleFunctionRenewalOutcome::Disabled { due_total: 0 });
+        }
+        let elapsed = now_epoch_ms.checked_sub(end_time).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "castle function elapsed overflow",
+            )
+        })?;
+        let missed_periods = (elapsed / period_ms).checked_add(1).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "castle function missed_periods overflow",
+            )
+        })?;
+        let Some(due_total) = lease.checked_mul(missed_periods) else {
+            tx.execute(
+                "DELETE FROM castle_functions WHERE castleId = ?1 AND type = ?2",
+                params![castle_id, func_type],
+            )
+            .map_err(sql_err)?;
+            tx.commit().map_err(sql_err)?;
+            return Ok(CastleFunctionRenewalOutcome::Disabled {
+                due_total: i64::MAX,
+            });
+        };
+        let new_end_time = period_ms
+            .checked_mul(missed_periods)
+            .and_then(|delta| end_time.checked_add(delta))
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "castle function end_time overflow",
+                )
+            })?;
+        if due_total == 0 {
+            tx.execute(
+                "UPDATE castle_functions SET endTime = ?1 WHERE castleId = ?2 AND type = ?3",
+                params![new_end_time, castle_id, func_type],
+            )
+            .map_err(sql_err)?;
+            tx.commit().map_err(sql_err)?;
+            return Ok(CastleFunctionRenewalOutcome::Renewed {
+                missed_periods,
+                debited: 0,
+                new_end_time,
+            });
+        }
+        let adena_rows: Vec<(i64, i64, i64)> = {
+            let mut stmt = tx
+                .prepare_cached(
+                    "SELECT id, amount, reservedAmount FROM clan_warehouse_items \
+                     WHERE clanId = ?1 AND selfId = 57 AND enchant = 0 \
+                       AND petData IS NULL AND amount > 0 \
+                     ORDER BY id ASC",
+                )
+                .map_err(sql_err)?;
+            let mapped = stmt
+                .query_map(params![clan_id], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
+                })
+                .map_err(sql_err)?;
+            mapped.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
+        };
+        let spendable: i128 = adena_rows.iter().fold(0i128, |acc, &(_, amount, reserved)| {
+            acc + i128::from(amount.saturating_sub(reserved.max(0)).max(0))
+        });
+        if spendable < i128::from(due_total) {
+            tx.execute(
+                "DELETE FROM castle_functions WHERE castleId = ?1 AND type = ?2",
+                params![castle_id, func_type],
+            )
+            .map_err(sql_err)?;
+            tx.commit().map_err(sql_err)?;
+            return Ok(CastleFunctionRenewalOutcome::Disabled { due_total });
+        }
+        let mut remaining = due_total;
+        for (row_id, amount, reserved) in adena_rows {
+            if remaining == 0 {
+                break;
+            }
+            let avail = amount.saturating_sub(reserved.max(0)).max(0);
+            if avail == 0 {
+                continue;
+            }
+            let take = avail.min(remaining);
+            let new_amount = amount - take;
+            if new_amount == 0 {
+                tx.execute(
+                    "DELETE FROM clan_warehouse_items WHERE id = ?1",
+                    params![row_id],
+                )
+                .map_err(sql_err)?;
+            } else {
+                tx.execute(
+                    "UPDATE clan_warehouse_items SET amount = ?1, updatedAt = ?2 WHERE id = ?3",
+                    params![new_amount, now_epoch_ms, row_id],
+                )
+                .map_err(sql_err)?;
+            }
+            remaining -= take;
+        }
+        if remaining != 0 {
+            return Err(io::Error::other(
+                "clan warehouse adena debit did not settle full castle function fee",
+            ));
+        }
+        tx.execute(
+            "UPDATE castle_functions SET endTime = ?1 WHERE castleId = ?2 AND type = ?3",
+            params![new_end_time, castle_id, func_type],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(CastleFunctionRenewalOutcome::Renewed {
+            missed_periods,
+            debited: due_total,
+            new_end_time,
+        })
+    }
+
     /// Atomically debits `total_cost` Adena and credits `qty` of stackable `item_id`
     /// while enforcing C4 inventory slot and weight limits inside ONE `IMMEDIATE`
     /// transaction. Any error rolls back the Adena debit and item writes together.
@@ -26606,6 +26789,241 @@ mod tests {
             PlayerTradeFailure::SlotsFull
         );
         assert_eq!(trade_item_rows(&s2, b2, 10).len(), 94);
+    }
+
+    #[test]
+    fn renew_castle_function_from_cwh_atomic_handles_edge_cases() {
+        let dir = TempDirGuard::new("castle-func-renew");
+        let (mut store, _) = WorldStore::open(&dir.db()).unwrap();
+        store.ensure_account("headless-account-renew", "").unwrap();
+        let leader = store
+            .create_character(spec("headless-account-renew", "RenewLead"))
+            .unwrap()
+            .id;
+        let clan_id = store.create_clan("RenewClan", leader).unwrap().id;
+        let period_ms = 86_400_000i64;
+
+        // Invalid parameters are rejected before opening a write.
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(0, clan_id, 3, period_ms, 10_000)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, 0, 3, period_ms, 10_000)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 3, 0, 10_000)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+
+        // Missing row and non-expired / end_time=0 rows skip cleanly.
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 3, period_ms, 10_000)
+                .unwrap(),
+            CastleFunctionRenewalOutcome::Skipped
+        );
+        store
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: 3,
+                level: 1,
+                lease: 50_000,
+                rate: 80,
+                end_time: 0,
+            })
+            .unwrap();
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 3, period_ms, 10_000)
+                .unwrap(),
+            CastleFunctionRenewalOutcome::Skipped
+        );
+        store
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: 3,
+                level: 1,
+                lease: 50_000,
+                rate: 80,
+                end_time: 100_001,
+            })
+            .unwrap();
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 3, period_ms, 100_000)
+                .unwrap(),
+            CastleFunctionRenewalOutcome::Skipped
+        );
+
+        // Multi-row CWH debit respects reservedAmount and ignores enchanted/pet rows.
+        // Total spendable = (40_000 - 10_000) + 120_000 = 150_000 across 3 missed periods.
+        let conn = Connection::open(dir.db()).unwrap();
+        conn.execute(
+            "INSERT INTO clan_warehouse_items(clanId, selfId, name, kind, amount, enchant, petData, reservedAmount, createdAt, updatedAt) \
+             VALUES (?1, 57, 'Adena', 'etc', 40000, 0, NULL, 10000, 1, 1), \
+                    (?1, 57, 'Adena', 'etc', 120000, 0, NULL, 0, 2, 2), \
+                    (?1, 57, 'Adena', 'etc', 99999, 1, NULL, 0, 3, 3), \
+                    (?1, 57, 'Adena', 'etc', 99999, 0, '{}', 0, 4, 4)",
+            params![clan_id],
+        )
+        .unwrap();
+        let start_end = 100_000i64;
+        let now_3 = start_end + 2 * period_ms; // 3 missed periods (exact boundary)
+        store
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: 3,
+                level: 1,
+                lease: 50_000,
+                rate: 80,
+                end_time: start_end,
+            })
+            .unwrap();
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 3, period_ms, now_3)
+                .unwrap(),
+            CastleFunctionRenewalOutcome::Renewed {
+                missed_periods: 3,
+                debited: 150_000,
+                new_end_time: start_end + 3 * period_ms,
+            }
+        );
+        // Repeated tick / restart at same timestamp does not double-bill.
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 3, period_ms, now_3)
+                .unwrap(),
+            CastleFunctionRenewalOutcome::Skipped
+        );
+        // First row retains its 10_000 reserved Adena; second row (emptied) is deleted.
+        let remaining_plain: Vec<(i64, i64)> = {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT amount, reservedAmount FROM clan_warehouse_items \
+                     WHERE clanId = ?1 AND selfId = 57 AND enchant = 0 AND petData IS NULL ORDER BY id",
+                )
+                .unwrap();
+            stmt.query_map(params![clan_id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        assert_eq!(remaining_plain, vec![(10_000, 10_000)]);
+
+        // Shortfall (only reserved 10_000 left; due 1) deletes row with 0 debited.
+        store
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: 4,
+                level: 1,
+                lease: 1,
+                rate: 5,
+                end_time: start_end,
+            })
+            .unwrap();
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 4, period_ms, start_end)
+                .unwrap(),
+            CastleFunctionRenewalOutcome::Disabled { due_total: 1 }
+        );
+        assert!(store.castle_function(1, 4).unwrap().is_none());
+        let reserved_after: i64 = conn
+            .query_row(
+                "SELECT amount FROM clan_warehouse_items WHERE clanId = ?1 AND enchant = 0 AND petData IS NULL",
+                params![clan_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(reserved_after, 10_000);
+
+        // lease * missed_periods overflow (synthetic DB row above MAX_ADENA) disables with 0 debited.
+        conn.execute(
+            "INSERT INTO castle_functions(castleId, type, level, lease, rate, endTime) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![1, 2, 1, i64::MAX / 2 + 10, 1, start_end],
+        )
+        .unwrap();
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 2, period_ms, start_end + period_ms)
+                .unwrap(),
+            CastleFunctionRenewalOutcome::Disabled { due_total: i64::MAX }
+        );
+        assert!(store.castle_function(1, 2).unwrap().is_none());
+
+        // Explicit level=0 row disables cleanly without debiting.
+        store
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: 1,
+                level: 0,
+                lease: 7_000,
+                rate: 1,
+                end_time: start_end,
+            })
+            .unwrap();
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 1, period_ms, start_end)
+                .unwrap(),
+            CastleFunctionRenewalOutcome::Disabled { due_total: 0 }
+        );
+        assert!(store.castle_function(1, 1).unwrap().is_none());
+
+        // lease == 0 advances end_time without charging.
+        store
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: 5,
+                level: 1,
+                lease: 0,
+                rate: 15,
+                end_time: start_end,
+            })
+            .unwrap();
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 5, period_ms, start_end)
+                .unwrap(),
+            CastleFunctionRenewalOutcome::Renewed {
+                missed_periods: 1,
+                debited: 0,
+                new_end_time: start_end + period_ms,
+            }
+        );
+
+        // end_time overflow returns Err without deleting row.
+        store
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: 5,
+                level: 1,
+                lease: 100,
+                rate: 15,
+                end_time: i64::MAX - 10,
+            })
+            .unwrap();
+        assert_eq!(
+            store
+                .renew_castle_function_from_cwh_atomic(1, clan_id, 5, period_ms, i64::MAX - 5)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert!(store.castle_function(1, 5).unwrap().is_some());
     }
 
 }

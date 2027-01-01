@@ -764,12 +764,10 @@ pub const fn castle_function_spec(func_type: i32, level: i32) -> Option<(i64, i6
         (CASTLE_FUNC_MP_REGEN, 2) => Some((6_500, 15)),
         (CASTLE_FUNC_MP_REGEN, 3) => Some((13_750, 30)),
         (CASTLE_FUNC_MP_REGEN, 4) => Some((20_000, 40)),
-        (CASTLE_FUNC_MP_REGEN, 5) => Some((24_000, 50)),
         (CASTLE_FUNC_EXP_RESTORE, 1) => Some((9_000, 15)),
         (CASTLE_FUNC_EXP_RESTORE, 2) => Some((15_000, 25)),
         (CASTLE_FUNC_EXP_RESTORE, 3) => Some((21_000, 35)),
         (CASTLE_FUNC_EXP_RESTORE, 4) => Some((30_000, 50)),
-        (CASTLE_FUNC_EXP_RESTORE, 5) => Some((30_000, 65)),
         _ => None,
     }
 }
@@ -955,6 +953,10 @@ mod tests {
         assert_eq!(castle_function_spec(CASTLE_FUNC_HP_REGEN, 4), Some((3_750, 240)));
         assert_eq!(castle_function_spec(CASTLE_FUNC_HP_REGEN, 5), Some((5_166, 300)));
         assert_eq!(castle_function_spec(CASTLE_FUNC_MP_REGEN, 3), Some((13_750, 30)));
+        assert_eq!(castle_function_spec(CASTLE_FUNC_MP_REGEN, 4), Some((20_000, 40)));
+        assert_eq!(castle_function_spec(CASTLE_FUNC_MP_REGEN, 5), None);
+        assert_eq!(castle_function_spec(CASTLE_FUNC_EXP_RESTORE, 4), Some((30_000, 50)));
+        assert_eq!(castle_function_spec(CASTLE_FUNC_EXP_RESTORE, 5), None);
         assert_eq!(castle_function_spec(CASTLE_FUNC_HP_REGEN, 99), None);
         assert_eq!(evaluate_castle_regen("hp", 4), (Some(3_750), 3.4, 240));
         assert_eq!(evaluate_castle_regen("hp", 5), (Some(5_166), 4.0, 300));

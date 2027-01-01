@@ -85,12 +85,13 @@ mod progression;
 mod pvp;
 mod quest_adapters;
 mod quests;
-pub use clan_hall::probe_clan_hall_regen_zone;
+pub use clan_hall::{castle_recovery_scope_matches, probe_clan_hall_regen_zone};
 pub use combat::{probe_weapon_sa_proc_catalog, SaProcBindingProbe, SaProcCatalogProbe, SaProcSkillProbe};
 pub use effects::{
     probe_effect_restore_before_userinfo, probe_effect_restore_roundtrip, EffectRestoreOrderProbe,
     EffectRestoreProbe,
 };
+pub use items::{castle_circlet_castle_id, castle_regalia_equip_allowed, LORDS_CROWN_ITEM_ID};
 pub use kill_rewards::probe_drop_scatter_and_instances;
 pub use npc_world::probe_npc_and_quest_regen;
 pub use quest_adapters::{probe_quest_family_context_fields, resolve_quest_action_item_give};
