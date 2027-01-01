@@ -4695,16 +4695,39 @@ function buildHitCrit() {
     mCritRateAddSkillCount: skillStatRows("mCritRateAdd").length,
   }, "integer+data", citations, "reference_data_comparison"));
   const criticalAngerWeapon = weaponSa.weapons["4681"] || {};
+  // Explicit frozen C4 delta table over pinned b7df731ac skill_rules_data.rs
+  // (never reads live crates/): 5 pCritDamageMul buff rules added in a90d6c5d5
+  // (present at 5d3d7d5c54de9ba3ed18a79ce4c67710052a400d).
+  const C4_CRIT_DAMAGE_MUL_SKILL_ADDITIONS = [
+    { skillId: 4360, skillType: "effect", values: [1.25, 1.3, 1.35] },
+    { skillId: 4405, skillType: "effect", values: [1.25, 1.3, 1.35] },
+    { skillId: 4611, skillType: "effect", values: [1.25, 1.3, 1.35] },
+    { skillId: 4646, skillType: "effect", values: [1.25, 1.3, 1.35] },
+    { skillId: 4699, skillType: "effect", values: [1.15, 1.15, 1.15, 1.2, 1.2, 1.2, 1.2, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25] },
+  ];
+  const pCritDamageMulSkills = skillStatRows("pCritDamageMul");
+  for (const addition of C4_CRIT_DAMAGE_MUL_SKILL_ADDITIONS) {
+    if (pCritDamageMulSkills.some((row) => row.skillId === addition.skillId)) {
+      throw new Error("frozen pCritDamageMul addition already present in pinned b7df731ac snapshot for skill " + addition.skillId);
+    }
+    pCritDamageMulSkills.push({
+      skillId: addition.skillId,
+      name: nameOf(addition.skillId),
+      skillType: addition.skillType,
+      values: [...addition.values],
+    });
+  }
+  pCritDamageMulSkills.sort((a, b) => a.skillId - b.skillId);
   const critStatKeyAudit = vec("stats.effect_stat_keys", "data-audit-crit-stat-keys", {
     sources: [
-      "crates/l2-skills-core/src/skill_rules_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
+      "crates/l2-skills-core/src/skill_rules_data.rs @ 5d3d7d5c54de9ba3ed18a79ce4c67710052a400d",
       "crates/l2-items-core/src/equipment_skills_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
       "data/Items/weapon_sa.json @ b7df731ac2c00d773611f4e354ed4615398aa414",
     ],
     relation: "EffectStats multiplier keys default 1 and multiply; add keys default 0 and sum (EffectStatModifiers::apply_stat). Skill stats are base RuleAttr::Stats/StatsByLevel only; SituationalStats are listed separately because hot does not apply situational crit stats yet. Weapon SA pCritDamageAdd includes both inline unconditional stats and conditionalStats gated by minEnchantLevel.",
   }, {
     pCritDamageAddSkills: skillStatRows("pCritDamageAdd"),
-    pCritDamageMulSkills: skillStatRows("pCritDamageMul"),
+    pCritDamageMulSkills,
     pCritDamageMulSituationalSkills: skillSituationalRows("pCritDamageMul"),
     mCritRateMulSkills: skillStatRows("mCritRateMul"),
     mCritRateAddSkills: skillStatRows("mCritRateAdd"),
