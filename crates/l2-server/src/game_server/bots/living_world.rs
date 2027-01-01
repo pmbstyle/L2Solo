@@ -5695,14 +5695,20 @@ impl LivingWorld {
                 slot
             };
 
-            let want_buy = force_giran_buy
-                || (active_sell > 0
-                    && ((active_buy < 2 && active_total >= 2)
-                        || active_buy.saturating_mul(10)
-                            < active_total.saturating_add(1).saturating_mul(3)));
             let bot_adena = self.bots[idx].adena.max(0);
             let salt = hash64(bot_id.unsigned_abs() ^ now_ms.unsigned_abs() ^ 0xA4F1_5409);
-            let Some(plan) = self.suppliers.stall_plan(world, &self.bots[idx], &target_town, want_buy, salt) else {
+            let plan = if force_giran_buy {
+                // Only a funded buy order may exceed the regular shop budget.
+                // A fallback sale would leave the same vacancy on every review.
+                self.suppliers.giran_bid(world, &self.bots[idx], salt)
+            } else {
+                let want_buy = active_sell > 0
+                    && ((active_buy < 2 && active_total >= 2)
+                        || active_buy.saturating_mul(10)
+                            < active_total.saturating_add(1).saturating_mul(3));
+                self.suppliers.stall_plan(world, &self.bots[idx], &target_town, want_buy, salt)
+            };
+            let Some(plan) = plan else {
                 if !is_valid_existing_stall {
                     self.shop_places.release(&afk_key);
                 }

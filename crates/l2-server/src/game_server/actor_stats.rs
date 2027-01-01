@@ -2,6 +2,11 @@
 use super::{f64_to_i32, stat_sources::StatSourceAdditions};
 use crate::{data_loader::LoadedWorldData, persistence::CharacterRecord};
 
+/// Most C4 shields specify defence but omit the standard block chance.
+pub(super) fn effective_shield_rate(rate: f64) -> f64 {
+    if rate > 0.0 { rate } else { l2_hot_combat_core::DEFAULT_SHIELD_RATE }
+}
+
 pub(super) fn rules_weapon_kind_id(kind: &str) -> u8 {
     let lower = kind.trim().to_ascii_lowercase();
     match lower.as_str() {
@@ -156,11 +161,7 @@ pub(super) fn calculate(
                         6 => head_p_def = Some(it.p_def + def_bonus),
                         8 => {
                             shield_p_def = it.p_def + def_bonus;
-                            shield_rate = if it.shield_rate > 0.0 {
-                                it.shield_rate
-                            } else {
-                                l2_hot_combat_core::DEFAULT_SHIELD_RATE
-                            };
+                            shield_rate = effective_shield_rate(it.shield_rate);
                         }
                         9 => hands_p_def = Some(it.p_def + def_bonus),
                         10 => chest_p_def = Some(it.p_def + def_bonus),

@@ -2,7 +2,7 @@
 //! Only committed item IDs are eligible. Newly bought gear is considered
 //! when its receipt arrives, and no speculative gear enters combat stats.
 use super::*;
-use crate::game_server::actor_stats::rules_weapon_kind_id;
+use crate::game_server::actor_stats::{effective_shield_rate, rules_weapon_kind_id};
 pub(super) mod bridges;
 pub(super) mod counter;
 pub(super) mod vendors;
@@ -155,7 +155,7 @@ impl<'a> Policy<'a> {
                 if additional && (kind != "Armor.Shield" || !self.kinds.shield) {
                     return None;
                 }
-                (etc.p_def + def) * etc.shield_rate / 100.
+                (etc.p_def + def) * effective_shield_rate(etc.shield_rate) / 100.
             }
             SLOT_EAR_R..=SLOT_FINGER_L => etc.m_def + def,
             SLOT_HEAD | SLOT_HANDS | SLOT_CHEST | SLOT_PANTS | SLOT_FEET | SLOT_FULL_ARMOR => {
@@ -833,6 +833,20 @@ mod tests {
         };
         profile::refresh(b, world, kit, &[], false);
     }
+
+    #[test]
+    fn tank_values_an_ordinary_shield_at_its_combat_block_rate() {
+        let (_dir, w, _store, living) = setup(40, 5);
+        let policy = Policy::new(&w, &living.bots[0]);
+        let shield = w.static_world.get_item(19).unwrap();
+        assert_eq!(shield.shield_rate, 0.);
+        let offer = policy.piece(19, 0, None, 0).expect("Small Shield for a Paladin");
+        assert_eq!(offer.slot, SLOT_SHIELD);
+        assert_eq!(offer.value, shield.p_def * l2_hot_combat_core::DEFAULT_SHIELD_RATE / 100.);
+        assert!(policy.score(&[offer]) > policy.score(&[]));
+        assert_eq!(effective_shield_rate(15.), 15.);
+    }
+
     #[test]
     fn an_affordable_upgrade_uses_real_rows_and_obeys_grade_and_reserve() {
         let (_dir, world, store, mut l) = setup(12, 0);

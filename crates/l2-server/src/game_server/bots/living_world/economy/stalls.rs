@@ -237,6 +237,19 @@ impl Suppliers {
         None
     }
 
+    pub(in crate::game_server::bots::living_world) fn giran_bid(
+        &self,
+        world: &LoadedWorldData,
+        b: &BotState,
+        salt: u64,
+    ) -> Option<Plan> {
+        // At high rates the entire C+ basket can exceed the escrow ceiling.
+        // A high-level trader can still bid for cheaper D-grade materials.
+        self.bids(world, b.level, salt, b.adena).or_else(|| {
+            if b.level >= 40 { self.bids(world, 20, salt, b.adena) } else { None }
+        })
+    }
+
     pub(in crate::game_server::bots::living_world) fn stall_plan(
         &self,
         world: &LoadedWorldData,
@@ -509,6 +522,23 @@ impl LivingWorld {
 mod tests {
     use super::*;
     use crate::game_server::tests::TempDirGuard;
+
+    #[test]
+    fn giran_buyer_can_downshift_but_never_open_a_sell_shop() {
+        use super::super::trips::tests::new_hunter;
+        let (_dir, _db, mut living, _) = new_hunter();
+        let b = &mut living.bots[0];
+        let world = LoadedWorldData::minimal_builtin();
+        let suppliers = Suppliers::default();
+        b.level = 50;
+        b.adena = 600; // below the cheapest C material but enough for D
+        assert!(suppliers.bids(&world, b.level, 1, b.adena).is_none());
+        let plan = suppliers.giran_bid(&world, b, 1).expect("funded D order");
+        assert_eq!(plan.kind(), 3);
+        assert!((1..=b.adena).contains(&plan.escrow));
+        b.adena = 0;
+        assert!(suppliers.giran_bid(&world, b, 1).is_none());
+    }
 
     #[test]
     fn single_recipe_shortens_only_the_sign() {
