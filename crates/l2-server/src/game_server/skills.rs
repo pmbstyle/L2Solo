@@ -4261,6 +4261,12 @@ fn apply_skill_damage(
             outbound,
         ) > 0;
     }
+    let is_hostile_aoe = cast.area_radius > 0.0 && !cast.target_is_party && !cast.target_is_ally;
+    if !is_hostile_aoe
+        && !super::siege::is_npc_attackable_by_actor(state, cast.target_id, player_id, true)
+    {
+        return false;
+    }
     // Blow skills (`Formulas.calcBlowDamage` + land roll) and sonic/force charge
     // skills have their own landing rules; everything else uses the generic
     // physical / magic formula below.
@@ -4278,7 +4284,6 @@ fn apply_skill_damage(
     else {
         return true;
     };
-    let is_hostile_aoe = cast.area_radius > 0.0 && !cast.target_is_party && !cast.target_is_ally;
     let primary_target = (cast.target_id != player_id).then_some(cast.target_id);
     let targets: Vec<u32> = if is_hostile_aoe {
         let origin_id = if cast.is_aura { player_id } else { cast.target_id };
@@ -6350,6 +6355,9 @@ fn apply_skill_aggro(
     let mut any_reflected = false;
 
     for tid in target_ids {
+        if !super::siege::is_npc_attackable_by_actor(state, tid, player_id, true) {
+            continue;
+        }
         let npc_level_opt = state
             .npc_world
             .npcs
@@ -16347,5 +16355,248 @@ mod tests {
             checked >= 18,
             "expected all 18 production SYSMSG_S1_S2/614 call sites to be checked, got {checked}"
         );
+    }
+
+    #[test]
+    fn mid_cast_hq_guard_blocks_blow_charge_and_aggro() {
+        let (mut world_data, store, mut state, player_id, _mob_id) = mystic_test_world(1000.0, 50);
+        let real_data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        if let Ok(full) = LoadedWorldData::load_from_dir(&real_data_dir) {
+            world_data = full;
+        }
+        let now = state.wall_clock.now_ms();
+        let hq_oid = 940_001u32;
+        let hq_owner_clan = 8001i64;
+        let rival_clan = 8002i64;
+        let hq_tmpl = Arc::clone(world_data.npc_templates.get(&12024).expect("HQ 12024 template"));
+        state.npc_world.npcs.insert(
+            hq_oid,
+            NpcInstance {
+                id: hq_oid,
+                template: hq_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 10,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: hq_oid,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                hp: 50_000.0,
+                max_hp: 50_000.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 10.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.npc_world.siege_runtime.hqs.insert(
+            (1, hq_owner_clan),
+            super::super::siege::SiegeHqState {
+                x: 10.0,
+                y: 0.0,
+                z: 0.0,
+                alive: true,
+                clan_name: "HeadlessHqOwner".to_string(),
+            },
+        );
+        state
+            .npc_world
+            .siege_runtime
+            .hq_by_object_id
+            .insert(hq_oid, (1, hq_owner_clan));
+        let _ = state.hot_world.set_position(player_id, 0.0, 0.0, 0.0);
+
+        let sys_msg_ids = |cmds: &[OutboundCmd]| -> Vec<i32> {
+            cmds.iter()
+                .filter_map(|cmd| {
+                    let OutboundCmd::Send(_, frame) = cmd else {
+                        return None;
+                    };
+                    let body = l2_c4_protocol::unframe_body(frame).ok()?;
+                    if body.first() != Some(&0x62) || body.len() < 5 {
+                        return None;
+                    }
+                    Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+                })
+                .collect()
+        };
+
+        let base_cast = |skill_id: u32, landing_kind: CastLandingKind, power: f64| PlayerActiveCast {
+            skill_id,
+            skill_level: 1,
+            magic_skill: false,
+            uses_magic_formula: false,
+            trait_kind: DamageTrait::None,
+            target_id: hq_oid,
+            hp_cost: 0.0,
+            mp_cost: 0.0,
+            power,
+            base_crit_rate: 0.0,
+            magic_level: 1.0,
+            level_depend: 0.0,
+            rolls_magic_level: false,
+            is_enemy_target: true,
+            is_damage_skill: true,
+            is_effect_skill: false,
+            is_spoil: false,
+            is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            unlock_door_chance: 0.0,
+            landing_kind,
+            area_radius: 0.0,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
+            over_hit: false,
+            hp_link: false,
+            turn_back: false,
+            remove_target: false,
+            is_aura: false,
+            force: false,
+            is_seed_skill: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            effect_range: 0.0,
+            lethal: None,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms: now,
+            cool_end_ms: now,
+            landed: false,
+            is_item_skill: false,
+            weapon_self_id: 0,
+        };
+
+        let sonic_cast = base_cast(6, CastLandingKind::None, 120.0);
+        let blow_cast = base_cast(30, CastLandingKind::None, 300.0);
+        let mut out = Vec::new();
+        // Mid-cast clan departure (clan_id = 0) and owning clan both abort before blow_skills.
+        for (clan_id, label) in [(0i64, "departed_clanless"), (hq_owner_clan, "owner_clan")] {
+            {
+                let s = state.sessions.get_mut(&1).unwrap();
+                s.actor.as_mut().unwrap().clan_id = clan_id;
+                s.actor.as_mut().unwrap().combat.p_atk = 500.0;
+                s.charges = 2;
+            }
+            out.clear();
+            let mut reflected = false;
+            let ok = apply_skill_damage(
+                &world_data, &store, &mut state, 1, player_id, &sonic_cast, now, &mut reflected, &mut out,
+            );
+            assert!(!ok, "{label} Sonic Blaster must return false");
+            assert_eq!(state.sessions[&1].charges, 2, "{label} Sonic Blaster must not consume charges");
+            let msgs = sys_msg_ids(&out);
+            assert!(!msgs.contains(&35) && !msgs.contains(&43), "{label} Sonic Blaster must not emit hit/miss msg: {msgs:?}");
+            assert!(state.npc_world.npcs[&hq_oid].combat.is_none(), "{label} HQ must not enter combat");
+            assert_eq!(state.hot_world.get_entity(hq_oid).unwrap().hp, 50_000.0);
+
+            out.clear();
+            let ok = apply_skill_damage(
+                &world_data, &store, &mut state, 1, player_id, &blow_cast, now, &mut reflected, &mut out,
+            );
+            assert!(!ok, "{label} Backstab must return false");
+            let msgs = sys_msg_ids(&out);
+            assert!(!msgs.contains(&35) && !msgs.contains(&43), "{label} Backstab must not emit hit/miss msg: {msgs:?}");
+            assert!(state.npc_world.npcs[&hq_oid].combat.is_none());
+            assert_eq!(state.hot_world.get_entity(hq_oid).unwrap().hp, 50_000.0);
+
+            // Direct blow_skills::try_handle_cast_damage guard also rejects cleanly.
+            out.clear();
+            assert_eq!(
+                super::super::blow_skills::try_handle_cast_damage(
+                    &world_data, &store, &mut state, 1, player_id, &sonic_cast, now, &mut out,
+                ),
+                super::super::blow_skills::CastDamageResult::Rejected
+            );
+            assert_eq!(state.sessions[&1].charges, 2);
+
+            // apply_skill_aggro refuses AggroHate and AggroReduceChar (Bluff 358) without hate/combat/effects.
+            for aggro_cast in [
+                base_cast(28, CastLandingKind::AggroHate, 200.0),
+                base_cast(358, CastLandingKind::AggroReduceChar, 0.0),
+            ] {
+                out.clear();
+                let (landed, reflected_aggro) = apply_skill_aggro(
+                    &world_data, &store, &mut state, player_id, &aggro_cast, now, &mut out,
+                );
+                assert!(!landed && !reflected_aggro, "{label} aggro skill {} must not land on HQ", aggro_cast.skill_id);
+                assert_eq!(state.npc_world.get_npc_hate(hq_oid, player_id), 0.0);
+                assert!(state.npc_world.npcs[&hq_oid].combat.is_none());
+                assert_eq!(state.hot_world.get_entity(hq_oid).unwrap().flags & FLAG_COMBAT, 0);
+                assert!(state.npc_world.npc_effects.get(&hq_oid).is_none_or(Vec::is_empty));
+            }
+        }
+
+        // Rival clan with dead HQ is also refused before blow_skills.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = rival_clan;
+        state.sessions.get_mut(&1).unwrap().charges = 2;
+        state.npc_world.siege_runtime.hqs.get_mut(&(1, hq_owner_clan)).unwrap().alive = false;
+        out.clear();
+        let mut reflected = false;
+        assert!(!apply_skill_damage(
+            &world_data, &store, &mut state, 1, player_id, &sonic_cast, now, &mut reflected, &mut out,
+        ));
+        assert_eq!(state.sessions[&1].charges, 2, "dead HQ must not consume charges");
+        assert!(!sys_msg_ids(&out).contains(&35));
+        assert!(state.npc_world.npcs[&hq_oid].combat.is_none());
+
+        // Positive control: rival clan hitting alive HQ consumes charge, deals damage, and records aggro.
+        state.npc_world.siege_runtime.hqs.get_mut(&(1, hq_owner_clan)).unwrap().alive = true;
+        out.clear();
+        assert!(apply_skill_damage(
+            &world_data, &store, &mut state, 1, player_id, &sonic_cast, now, &mut reflected, &mut out,
+        ));
+        assert_eq!(state.sessions[&1].charges, 1, "rival Sonic Blaster must consume 1 charge");
+        assert!(state.hot_world.get_entity(hq_oid).unwrap().hp < 50_000.0, "rival Sonic Blaster must damage HQ");
+        out.clear();
+        apply_skill_aggro(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            &base_cast(28, CastLandingKind::AggroHate, 200.0),
+            now,
+            &mut out,
+        );
+        assert!(state.npc_world.get_npc_hate(hq_oid, player_id) > 0.0, "rival AggroHate must record hate on HQ");
+        assert!(state.npc_world.npcs[&hq_oid].combat.is_none(), "passive Siege HQ must never fight back even when hated");
     }
 }

@@ -200,6 +200,9 @@ pub(super) fn try_handle_cast_damage(
         .max(0);
     match semantic.skill_type.as_str() {
         "blow" => {
+            if !super::siege::is_npc_attackable_by_actor(state, cast.target_id, player_id, true) {
+                return CastDamageResult::Rejected;
+            }
             apply_blow_damage(
                 world_data, store, state, conn_id, player_id, cast, &semantic, now_ms, outbound,
             );
@@ -222,6 +225,9 @@ pub(super) fn try_handle_cast_damage(
             CastDamageResult::Handled
         }
         _ if required_charges > 0 && !cast.magic_skill => {
+            if !super::siege::is_npc_attackable_by_actor(state, cast.target_id, player_id, true) {
+                return CastDamageResult::Rejected;
+            }
             if apply_charge_spender_damage(
                 world_data, store, state, conn_id, player_id, cast, required_charges, now_ms,
                 outbound,
