@@ -382,6 +382,8 @@ pub(super) fn handle_bypass_admin_set_level(
     };
     if super::progression::is_pending_appear(state, conn_id) {
         super::progression::mark_pending_skills_list(state, conn_id);
+        super::progression::mark_pending_shortcut_refresh(state, conn_id);
+        super::progression::mark_pending_status_update(state, conn_id, true);
     } else {
         queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
 
@@ -1851,36 +1853,38 @@ pub(super) fn handle_bypass_admin_full_buff(
                 .and_then(|e| next_expiry_ms(e));
             state.npc_world.schedule_effect_expiry(summon_id, next_exp);
 
-            let triples = state
-                .npc_world
-                .npc_effects
-                .get(&summon_id)
-                .map(|effs| collect_packet_effect_triples(effs, now_ms, true, PARTY_PACKET_LIMIT))
-                .unwrap_or_default();
-            let spelled = encode_party_spelled(1, summon_id as i32, &triples);
-            queue_send(&mut state.sessions, conn_id, &spelled, outbound);
-
-            if let Some(pet_status) = build_pet_status_update_packet(state, summon_id, now_ms) {
-                queue_send(&mut state.sessions, conn_id, &pet_status, outbound);
-            }
-            if let (Some(npc), Some(snap)) = (
-                state.npc_world.npcs.get(&summon_id),
-                state.hot_world.get_entity(summon_id),
-            ) {
-                let effs = state
+            if !super::progression::is_pending_appear(state, conn_id) {
+                let triples = state
                     .npc_world
                     .npc_effects
                     .get(&summon_id)
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[]);
-                let npc_pkt = build_npc_info_packet_with_effects(
-                    npc,
-                    &snap,
-                    runtime.opts.show_monster_level,
-                    effs,
-                    now_ms,
-                );
-                broadcast_to_npc_viewers(state, summon_id, Some(char_id as u32), &npc_pkt, outbound);
+                    .map(|effs| collect_packet_effect_triples(effs, now_ms, true, PARTY_PACKET_LIMIT))
+                    .unwrap_or_default();
+                let spelled = encode_party_spelled(1, summon_id as i32, &triples);
+                queue_send(&mut state.sessions, conn_id, &spelled, outbound);
+
+                if let Some(pet_status) = build_pet_status_update_packet(state, summon_id, now_ms) {
+                    queue_send(&mut state.sessions, conn_id, &pet_status, outbound);
+                }
+                if let (Some(npc), Some(snap)) = (
+                    state.npc_world.npcs.get(&summon_id),
+                    state.hot_world.get_entity(summon_id),
+                ) {
+                    let effs = state
+                        .npc_world
+                        .npc_effects
+                        .get(&summon_id)
+                        .map(Vec::as_slice)
+                        .unwrap_or(&[]);
+                    let npc_pkt = build_npc_info_packet_with_effects(
+                        npc,
+                        &snap,
+                        runtime.opts.show_monster_level,
+                        effs,
+                        now_ms,
+                    );
+                    broadcast_to_npc_viewers(state, summon_id, Some(char_id as u32), &npc_pkt, outbound);
+                }
             }
         }
     }
@@ -1945,16 +1949,20 @@ pub(super) fn handle_bypass_admin_restore_mp(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
-    let status = build_vitals_status_update(
-        player_id as i32,
-        f64::from(snap.hp),
-        f64::from(snap.max_hp),
-        f64::from(snap.max_mp),
-        f64::from(snap.max_mp),
-        f64::from(snap.cp),
-        f64::from(snap.max_cp),
-    );
-    queue_send(&mut state.sessions, conn_id, &status, outbound);
+    if super::progression::is_pending_appear(state, conn_id) {
+        super::progression::mark_pending_status_update(state, conn_id, true);
+    } else {
+        let status = build_vitals_status_update(
+            player_id as i32,
+            f64::from(snap.hp),
+            f64::from(snap.max_hp),
+            f64::from(snap.max_mp),
+            f64::from(snap.max_mp),
+            f64::from(snap.cp),
+            f64::from(snap.max_cp),
+        );
+        queue_send(&mut state.sessions, conn_id, &status, outbound);
+    }
 }
 
 fn check_class_transfer_eligibility(current_class_id: i32, target_class_id: i32) -> Option<i32> {
@@ -2109,6 +2117,9 @@ fn promote_character_class_inner(
     };
     if super::progression::is_pending_appear(state, conn_id) {
         super::progression::mark_pending_skills_list(state, conn_id);
+        super::progression::mark_pending_shortcut_refresh(state, conn_id);
+        super::progression::mark_pending_ex_storage_max_count(state, conn_id);
+        super::progression::mark_pending_status_update(state, conn_id, false);
     } else {
         let social = encode_social_action(char_id as i32, 15);
         broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
@@ -2184,6 +2195,9 @@ pub(super) fn refresh_character_class_skills(
     };
     if super::progression::is_pending_appear(state, conn_id) {
         super::progression::mark_pending_skills_list(state, conn_id);
+        super::progression::mark_pending_shortcut_refresh(state, conn_id);
+        super::progression::mark_pending_ex_storage_max_count(state, conn_id);
+        super::progression::mark_pending_status_update(state, conn_id, false);
     } else {
         if let Ok(st) = store.lock() {
             send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);

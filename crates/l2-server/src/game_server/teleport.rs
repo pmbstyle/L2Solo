@@ -336,6 +336,37 @@ const VALAKAS_EXIT_CUBE_NPC_ID: u32 = 8_759;
 /// Public ref: https://l2hub.info/c4/npcs/8759
 const VALAKAS_EXIT_DEST: (i32, i32, i32) = (150_037, -57_720, -2_976);
 
+const HEART_OF_VOLCANO_NPC_ID: u32 = 8_385;
+const VALAKAS_BOSS_ID: u32 = 12_899;
+/// Canonical C4 Valakas' Lair safe platform coordinates (outside all `balakas_lava_*` zones).
+/// Public ref: https://l2hub.info/c4/npcs/8385
+const VALAKAS_LAIR_DEST: (i32, i32, i32) = (204_328, -111_874, 70);
+
+struct FreeEpicLairEntry {
+    boss_id: u32,
+    npc_title: &'static str,
+    boss_name: &'static str,
+    lair_name: &'static str,
+    loc_x: i32,
+    loc_y: i32,
+    loc_z: i32,
+}
+
+fn free_epic_lair_entry(npc_id: u32, key: &str) -> Option<FreeEpicLairEntry> {
+    match (npc_id, key) {
+        (HEART_OF_VOLCANO_NPC_ID, "valakas-lair") => Some(FreeEpicLairEntry {
+            boss_id: VALAKAS_BOSS_ID,
+            npc_title: "Heart of Volcano",
+            boss_name: "Valakas",
+            lair_name: "Valakas' Lair",
+            loc_x: VALAKAS_LAIR_DEST.0,
+            loc_y: VALAKAS_LAIR_DEST.1,
+            loc_z: VALAKAS_LAIR_DEST.2,
+        }),
+        _ => None,
+    }
+}
+
 fn baium_lair_entry(npc_id: u32, key: &str) -> Option<crate::data_loader::GrandBossLairDef> {
     if npc_id == BAIUM_VORTEX_NPC_ID && key == "baium" {
         Some(crate::data_loader::GrandBossLairDef {
@@ -383,6 +414,13 @@ fn epic_lair_portal_html(npc_id: u32) -> Option<String> {
         VALAKAS_EXIT_CUBE_NPC_ID => Some(
             "<html><body>Teleport Cube:<br><br>\
              <a action=\"bypass -h gatekeeper-teleport valakas-exit\">Leave Valakas's Nest.</a>\
+             </body></html>"
+                .to_string(),
+        ),
+        HEART_OF_VOLCANO_NPC_ID => Some(
+            "<html><body>Heart of Volcano:<br>\
+             A tremendous wave of heat surges from deep within Valakas' Lair.<br><br>\
+             <a action=\"bypass -h gatekeeper-teleport valakas-lair\">Enter Valakas' Lair.</a>\
              </body></html>"
                 .to_string(),
         ),
@@ -622,17 +660,24 @@ fn refuse_karma_teleport(
 /// `StopMove` (`0x36`) packets are ignored until `Appearing` (`0x30`) clears the gate.
 pub(super) const TELEPORT_PENDING_TIMEOUT_MS: u64 = 1_000;
 
+/// Scales a teleport timeout (in real-time ms) by `wall_clock_scale`, clamped via
+/// `l2_sim_clock::clamp_wall_time_scale`, rounding up with `ceil()` so accelerated worlds
+/// never undershoot the intended real-time window.
+pub(super) fn scaled_teleport_timeout_ms(base_ms: u64, wall_clock_scale: f64) -> u64 {
+    let scale = l2_sim_clock::clamp_wall_time_scale(wall_clock_scale);
+    let scaled_f = (base_ms as f64) * scale;
+    if !scaled_f.is_finite() || scaled_f <= 0.0 {
+        base_ms
+    } else {
+        scaled_f.ceil() as u64
+    }
+}
+
 /// Arms the post-teleport stale-packet suppression window for `conn_id`, scaling
 /// [`TELEPORT_PENDING_TIMEOUT_MS`] by `state.wall_clock.scale()` so accelerated worlds
 /// preserve the full real-time window.
 pub(super) fn mark_teleport_pending(state: &mut WorldState, conn_id: u64, now_ms: u64) {
-    let scale = l2_sim_clock::clamp_wall_time_scale(state.wall_clock.scale());
-    let scaled_f = (TELEPORT_PENDING_TIMEOUT_MS as f64) * scale;
-    let window_ms = if !scaled_f.is_finite() || scaled_f <= 0.0 {
-        TELEPORT_PENDING_TIMEOUT_MS
-    } else {
-        scaled_f.ceil() as u64
-    };
+    let window_ms = scaled_teleport_timeout_ms(TELEPORT_PENDING_TIMEOUT_MS, state.wall_clock.scale());
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.teleport_pending_until_ms = now_ms.saturating_add(window_ms);
     }
@@ -653,11 +698,14 @@ pub(super) struct PendingTeleportArrival {
     pub(super) fallback_deadline_ms: u64,
     pub(super) moved_summon: Option<MovedSummonTravel>,
     pub(super) needs_skills_list: bool,
+    pub(super) needs_shortcut_refresh: bool,
+    pub(super) needs_ex_storage_max_count: bool,
+    pub(super) needs_status_update: Option<bool>,
 }
 
 /// Shared outbound teleport transition:
 /// - arms `teleport_pending_until_ms` and `pending_appear` (preserving any already
-///   detached summon and deferred `SkillsList` flag across back-to-back teleports before `0x30`),
+///   detached summon and deferred refresh flags across back-to-back teleports before `0x30`),
 /// - clears any active arena duel if teleporting outside Giran Arena,
 /// - emits `TeleportToLocation` (`0x28`, `fast_tp=false`) to **self only**,
 /// - optionally detaches the active summon (`begin_summon_travel`),
@@ -676,6 +724,10 @@ pub(super) fn begin_outbound_teleport(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let now_ms = state.wall_clock.now_ms();
+    let fallback_window_ms = scaled_teleport_timeout_ms(
+        TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS,
+        state.wall_clock.scale(),
+    );
     let Some(session) = state
         .sessions
         .get_mut(&conn_id)
@@ -684,18 +736,35 @@ pub(super) fn begin_outbound_teleport(
         return;
     };
     session.awaiting_initial_appear = false;
-    let (prev_summon, prev_needs_skills_list) = session
+    let (
+        prev_summon,
+        prev_needs_skills_list,
+        prev_needs_shortcut_refresh,
+        prev_needs_ex_storage_max_count,
+        prev_needs_status_update,
+    ) = session
         .pending_appear
         .take()
-        .map_or((None, false), |p| (p.moved_summon, p.needs_skills_list));
+        .map_or((None, false, false, false, None), |p| {
+            (
+                p.moved_summon,
+                p.needs_skills_list,
+                p.needs_shortcut_refresh,
+                p.needs_ex_storage_max_count,
+                p.needs_status_update,
+            )
+        });
     session.pending_appear = Some(PendingTeleportArrival {
         loc_x,
         loc_y,
         loc_z,
         head,
-        fallback_deadline_ms: now_ms.saturating_add(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS),
+        fallback_deadline_ms: now_ms.saturating_add(fallback_window_ms),
         moved_summon: prev_summon,
         needs_skills_list: prev_needs_skills_list,
+        needs_shortcut_refresh: prev_needs_shortcut_refresh,
+        needs_ex_storage_max_count: prev_needs_ex_storage_max_count,
+        needs_status_update: prev_needs_status_update,
     });
     mark_teleport_pending(state, conn_id, now_ms);
 
@@ -836,18 +905,75 @@ pub(super) fn complete_pending_teleport(
         outbound,
     );
 
-    if pending.needs_skills_list {
-        let skills_pkt = store.lock().ok().and_then(|st| {
-            let ch = st.character_by_id(char_id)?;
-            let armor_set_ids = super::skills_list::armor_set_skill_ids_for_items(&ch.items);
-            let learned = st.skills_for_character(char_id);
-            Some(super::skills_list::build_skills_list_packet(
-                &learned,
-                &armor_set_ids,
-            ))
-        });
+    if pending.needs_skills_list || pending.needs_shortcut_refresh {
+        let (skills_pkt, skill_shortcuts) = store
+            .lock()
+            .ok()
+            .map(|st| {
+                let learned = st.skills_for_character(char_id);
+                let skills_pkt = if pending.needs_skills_list {
+                    st.character_by_id(char_id).map(|ch| {
+                        let armor_set_ids =
+                            super::skills_list::armor_set_skill_ids_for_items(&ch.items);
+                        super::skills_list::build_skills_list_packet(&learned, &armor_set_ids)
+                    })
+                } else {
+                    None
+                };
+                let shortcuts = if pending.needs_shortcut_refresh {
+                    Some((learned, st.shortcuts_for_character(char_id)))
+                } else {
+                    None
+                };
+                (skills_pkt, shortcuts)
+            })
+            .unwrap_or((None, None));
         if let Some(pkt) = skills_pkt {
             queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+        if let Some((learned, shortcuts)) = skill_shortcuts {
+            super::progression::send_skill_shortcut_refresh_pkts(
+                state,
+                conn_id,
+                &learned,
+                &shortcuts,
+                outbound,
+            );
+        }
+    }
+
+    if pending.needs_ex_storage_max_count {
+        super::private_store::send_ex_storage_max_count(state, conn_id, outbound);
+    }
+
+    if let Some(include_exp_and_load) = pending.needs_status_update {
+        if let Some(mut ch) =
+            super::progression::load_actor_record_for_refresh(store, state, conn_id, char_id)
+        {
+            if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+                ch.hp = f64::from(snap.hp);
+                ch.max_hp = f64::from(snap.max_hp);
+                ch.mp = f64::from(snap.mp);
+                ch.max_mp = f64::from(snap.max_mp);
+                ch.cp = f64::from(snap.cp);
+                ch.max_cp = f64::from(snap.max_cp);
+            }
+            if let Some(view) = state.sessions.get(&conn_id).and_then(|s| s.actor.clone()) {
+                super::progression::send_full_status_update(
+                    state,
+                    conn_id,
+                    &ch,
+                    &view,
+                    ch.hp,
+                    ch.max_hp,
+                    ch.mp,
+                    ch.max_mp,
+                    ch.cp,
+                    ch.max_cp,
+                    include_exp_and_load,
+                    outbound,
+                );
+            }
         }
     }
 
@@ -1460,8 +1586,13 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         .grand_boss_lair_by_key(talk.self_id, raw_dest)
         .cloned()
         .or_else(|| baium_lair_entry(talk.self_id, raw_dest));
+    let free_lair_entry = free_epic_lair_entry(talk.self_id, raw_dest);
     let exit_cube_dest = epic_exit_cube_dest(talk.self_id, raw_dest);
-    let opt_dest = if lair_entry.is_some() || exit_cube_dest.is_some() || noble_charge.is_some() {
+    let opt_dest = if lair_entry.is_some()
+        || free_lair_entry.is_some()
+        || exit_cube_dest.is_some()
+        || noble_charge.is_some()
+    {
         None
     } else {
         let Some(dest) = raw_dest
@@ -1714,6 +1845,41 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
                 true,
                 outbound,
             );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+        return;
+    }
+
+    if let Some(entry) = free_lair_entry {
+        if !coords_within_world_bounds(entry.loc_x, entry.loc_y, entry.loc_z)
+            || super::olympiad::is_spectating(state, char_id)
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if !is_grand_boss_alive(state, entry.boss_id) {
+            let html = format!(
+                "<html><body>{}:<br>{} is currently slumbering after defeat. You cannot enter {} right now.</body></html>",
+                super::npc_dialog::html_esc(entry.npc_title),
+                super::npc_dialog::html_esc(entry.boss_name),
+                super::npc_dialog::html_esc(entry.lair_name),
+            );
+            send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+            return;
+        }
+        if !teleport_to(
+            runtime,
+            state,
+            conn_id,
+            entry.loc_x,
+            entry.loc_y,
+            entry.loc_z,
+            head,
+            false,
+            outbound,
+        ) {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
         }
@@ -3654,7 +3820,7 @@ pub(super) mod tests {
         assert_eq!(stone_count(&runtime, char_id, 7267), 1, "Floating Stone must remain when karma blocks entry");
         state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 0;
 
-        // 4. Positive control: alive Valakas + Floating Stone + 0 karma + nearby Klein -> consumes 1 stone & teleports.
+        // 4. Positive control: alive Valakas + Floating Stone + 0 karma + nearby Klein -> consumes 1 stone & teleports to Hall of Flames outside all lava zones.
         out.clear();
         runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
         let pos_pkts = packets_for(&out, 1);
@@ -3662,11 +3828,253 @@ pub(super) mod tests {
         let tp = pos_pkts
             .into_iter()
             .find(|p| p[0] == 0x28)
-            .expect("expected TeleportToLocation (0x28) into Valakas' Lair");
+            .expect("expected TeleportToLocation (0x28) into Hall of Flames");
         let mut r = PacketReader::new(&tp);
         let _oid = r.read_d().unwrap();
-        assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (212_552, -114_842, -1_632));
+        let (dx, dy, dz) = (r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap());
+        assert_eq!((dx, dy, dz), (183_813, -115_157, -3_303));
         assert_eq!(stone_count(&runtime, char_id, 7267), 0, "Floating Stone must be consumed (1 -> 0) on entry");
+        let klein_lava_zones: Vec<&str> = runtime
+            .world_data
+            .env_zones
+            .poison
+            .iter()
+            .filter(|z| z.name.starts_with("balakas_lava_") && z.shape.contains(f64::from(dx), f64::from(dy), f64::from(dz)))
+            .map(|z| z.name.as_str())
+            .collect();
+        assert!(klein_lava_zones.is_empty(), "Hall of Flames landing must be outside all balakas_lava_* zones: {klein_lava_zones:?}");
+        assert!(
+            runtime
+                .world_data
+                .env_zones
+                .active_poison_zones_at(f64::from(dx), f64::from(dy), f64::from(dz))
+                .next()
+                .is_none(),
+            "Hall of Flames landing must be outside all active poison zones"
+        );
+        assert!(
+            runtime
+                .world_data
+                .env_zones
+                .active_damage_zones_at(f64::from(dx), f64::from(dy), f64::from(dz))
+                .next()
+                .is_none(),
+            "Hall of Flames landing must be outside all active damage zones"
+        );
+    }
+
+    #[test]
+    fn heart_of_volcano_enters_safe_valakas_lair_and_lava_6_still_deals_dot() {
+        let (_temp, runtime) = setup_runtime();
+        let wd = Arc::clone(&runtime.world_data);
+        let mut state = runtime.state.lock().unwrap();
+        let (hx, hy, hz) = (189_872, -105_152, -724);
+        let hov_obj = spawn_npc_in_world(&wd, &mut state, HEART_OF_VOLCANO_NPC_ID, hx, hy, hz);
+        let char_id = add_player_in_world(&runtime, &mut state, 1, "headless_1", "VolcanoHero", hx, hy, hz, 0);
+
+        let talk_html = epic_lair_portal_html(HEART_OF_VOLCANO_NPC_ID).expect("Heart of Volcano 8385 dialog");
+        assert!(talk_html.contains("gatekeeper-teleport valakas-lair"));
+        assert!(!talk_html.contains("Floating Stone"));
+        let mut talk_out = Vec::new();
+        assert!(on_npc_talk_teleport(&wd, &runtime.store, &mut state, 1, hov_obj, HEART_OF_VOLCANO_NPC_ID, &mut talk_out));
+        let html_of = |pkts: &[Vec<u8>]| -> String {
+            pkts.iter().find_map(|p| {
+                if p.first() == Some(&0x0f) {
+                    let mut r = PacketReader::new(p);
+                    let _ = r.read_d();
+                    r.read_s().ok()
+                } else {
+                    None
+                }
+            }).unwrap_or_default()
+        };
+        assert!(html_of(&packets_for(&talk_out, 1)).contains("gatekeeper-teleport valakas-lair"));
+
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: HEART_OF_VOLCANO_NPC_ID,
+            object_id: hov_obj,
+            name: "Heart of Volcano".to_string(),
+            title: String::new(),
+        });
+
+        // 1. Negative: Valakas absent.
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas-lair", &mut out);
+        assert!(html_of(&packets_for(&out, 1)).contains("slumbering"));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+
+        // Spawn Valakas dead (corpse window) -> blocked.
+        let val_obj = spawn_npc_in_world(&wd, &mut state, l2_world_data::spawn::VALAKAS_SELF_ID, 212_852, -114_842, -1_632);
+        state.npc_world.npcs.get_mut(&val_obj).unwrap().dead = true;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas-lair", &mut out);
+        assert!(html_of(&packets_for(&out, 1)).contains("slumbering"));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        state.npc_world.npcs.get_mut(&val_obj).unwrap().dead = false;
+
+        // 2. Negative: Valakas suppressed.
+        state.npc_world.suppressed_boss_spawns.insert(l2_world_data::spawn::VALAKAS_SELF_ID);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas-lair", &mut out);
+        assert!(html_of(&packets_for(&out, 1)).contains("slumbering"));
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        state.npc_world.suppressed_boss_spawns.remove(&l2_world_data::spawn::VALAKAS_SELF_ID);
+
+        // 3. Negative: karma > 0.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 50;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas-lair", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 0;
+
+        // 4. Negative: out of talk distance (>250u).
+        let _ = state.hot_world.set_position(char_id as u32, (hx + 400) as f32, hy as f32, hz as f32);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas-lair", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        let _ = state.hot_world.set_position(char_id as u32, hx as f32, hy as f32, hz as f32);
+
+        // 5. Negative: dead player.
+        let orig_flags = state.hot_world.get_entity(char_id as u32).unwrap().flags;
+        let _ = state.hot_world.set_flags(char_id as u32, orig_flags & !FLAG_ALIVE);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas-lair", &mut out);
+        assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        let _ = state.hot_world.set_flags(char_id as u32, orig_flags);
+
+        // 6. Positive control: NO Floating Stone (7267) required -> teleports onto safe platform outside all balakas_lava_* zones.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas-lair", &mut out);
+        let tp = packets_for(&out, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x28)
+            .expect("Heart of Volcano must teleport without Floating Stone");
+        let mut r = PacketReader::new(&tp);
+        let _oid = r.read_d().unwrap();
+        let (dx, dy, dz) = (r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap());
+        assert_eq!((dx, dy, dz), VALAKAS_LAIR_DEST);
+        let hov_lava_zones: Vec<&str> = wd
+            .env_zones
+            .poison
+            .iter()
+            .filter(|z| z.name.starts_with("balakas_lava_") && z.shape.contains(f64::from(dx), f64::from(dy), f64::from(dz)))
+            .map(|z| z.name.as_str())
+            .collect();
+        assert!(hov_lava_zones.is_empty(), "Valakas' Lair platform must be outside all balakas_lava_* zones: {hov_lava_zones:?}");
+        assert!(
+            wd.env_zones
+                .active_poison_zones_at(f64::from(dx), f64::from(dy), f64::from(dz))
+                .next()
+                .is_none(),
+            "Valakas' Lair platform must be outside all active poison zones"
+        );
+        assert!(
+            wd.env_zones
+                .active_damage_zones_at(f64::from(dx), f64::from(dy), f64::from(dz))
+                .next()
+                .is_none(),
+            "Valakas' Lair platform must be outside all active damage zones"
+        );
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+
+        // 7. Holding a Floating Stone (7267) does NOT consume it at Heart of Volcano.
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 7267,
+                    name: "Floating Stone".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        let _ = state.hot_world.set_position(char_id as u32, hx as f32, hy as f32, hz as f32);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: HEART_OF_VOLCANO_NPC_ID,
+            object_id: hov_obj,
+            name: "Heart of Volcano".to_string(),
+            title: String::new(),
+        });
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas-lair", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x28));
+        let stones_after: i64 = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|it| it.self_id == 7267)
+            .map(|it| it.amount)
+            .sum();
+        assert_eq!(stones_after, 1, "Heart of Volcano must NOT consume Floating Stone (7267)");
+        let mut app_out2 = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out2);
+
+        // 8. Positive control: stepping inside balakas_lava_6 (old Klein spot) STILL deals fire DoT deterministically.
+        let (lx, ly, lz) = (212_552, -114_842, -1_632);
+        let lava_zone = wd
+            .env_zones
+            .active_poison_zones_at(f64::from(lx), f64::from(ly), f64::from(lz))
+            .find(|z| z.name == "balakas_lava_6")
+            .expect("old landing spot (212552,-114842,-1632) must be inside balakas_lava_6");
+        let lava_zid = lava_zone.id;
+        let lava_skill_id = lava_zone.skill_id;
+        let lava_dmg = lava_zone.dmg_per_tick;
+        let lava_init = lava_zone.initial_delay_ms;
+        let lava_reuse = lava_zone.reuse_ms.max(100);
+        let lava_tick = lava_zone.tick_ms.max(100);
+        assert_eq!(lava_skill_id, 4150);
+        assert!((lava_dmg - 68.0).abs() < 0.01);
+
+        let _ = state.hot_world.set_position(char_id as u32, lx as f32, ly as f32, lz as f32);
+        let snap0 = state.hot_world.get_entity(char_id as u32).unwrap();
+        let _ = state.hot_world.set_vitals(
+            char_id as u32,
+            snap0.max_hp,
+            snap0.max_hp,
+            snap0.max_mp,
+            snap0.max_mp,
+            snap0.max_cp,
+            snap0.max_cp,
+        );
+        let hp_before = snap0.max_hp;
+        // Fixed seed for deterministic 50% lava roll across CI runs.
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(0xC402_8385_0001);
+        let mut t = state.wall_clock.now_ms();
+        let mut env_out = Vec::new();
+        super::super::movement::sync_environmental_zones(&wd, &runtime.store, &mut state, 1, lx, ly, lz, t, &mut env_out);
+        assert!(state.sessions[&1].env_poison_next_ms.contains_key(&lava_zid));
+        let mut landed = false;
+        t = t.saturating_add(lava_init);
+        for _ in 0..32 {
+            env_out.clear();
+            super::super::movement::tick_environmental_zones(&wd, &runtime.store, &mut state, t, &mut env_out);
+            if state.sessions[&1].effects.iter().any(|e| e.id == lava_skill_id) {
+                landed = true;
+                break;
+            }
+            t = t.saturating_add(lava_reuse);
+        }
+        assert!(landed, "balakas_lava_6 fire DoT (skill 4150) must land within 32 deterministic ticks");
+        let mut dot_out = Vec::new();
+        super::super::effects::tick_effects(&wd, &runtime.store, &mut state, t.saturating_add(lava_tick), runtime.opts.show_monster_level, &mut dot_out);
+        let hp_after = state.hot_world.get_entity(char_id as u32).unwrap().hp;
+        assert!(
+            hp_after < hp_before && (f64::from(hp_before - hp_after) - lava_dmg).abs() < 1.0,
+            "balakas_lava_6 DoT tick must deal {lava_dmg} damage: before={hp_before} after={hp_after}"
+        );
     }
 
     #[test]
@@ -4632,14 +5040,33 @@ pub(super) mod tests {
         assert!(early_out.is_empty());
         assert!(state.sessions[&1].pending_appear.is_some());
 
-        // Fallback timer MUST flush once deadline is reached.
+        // Fallback timer MUST flush once scaled deadline is reached (read exact deadline
+        // to avoid flaking if WallClock ticks forward by 1ms inside begin_outbound_teleport).
+        let fallback_window_ms =
+            scaled_teleport_timeout_ms(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS, state.wall_clock.scale());
+        let deadline_ms = state.sessions[&1].pending_appear.as_ref().unwrap().fallback_deadline_ms;
+        assert!(deadline_ms >= before_ms.saturating_add(fallback_window_ms));
+        let mut just_early = Vec::new();
+        assert_eq!(
+            flush_expired_pending_teleports(
+                &wd,
+                &runtime.store,
+                &mut state,
+                deadline_ms - 1,
+                runtime.opts.aoi_radius,
+                runtime.opts.show_monster_level,
+                &mut just_early,
+            ),
+            0,
+            "fallback must NOT flush 1ms before scaled deadline"
+        );
         let mut late_out = Vec::new();
         assert_eq!(
             flush_expired_pending_teleports(
                 &wd,
                 &runtime.store,
                 &mut state,
-                before_ms + TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS,
+                deadline_ms,
                 runtime.opts.aoi_radius,
                 runtime.opts.show_monster_level,
                 &mut late_out,
@@ -5455,5 +5882,551 @@ pub(super) mod tests {
         assert!(live_adm_pkts.iter().any(|p| p[0] == 0x0e));
         assert!(live_adm_pkts.iter().any(|p| p[0] == 0x2d));
         assert!(live_adm_pkts.iter().any(|p| p[0] == 0x58));
+    }
+
+    #[test]
+    fn teleport_appear_fallback_timeout_scales_with_world_time_scale() {
+        // Constants stay distinct.
+        assert_eq!(TELEPORT_PENDING_TIMEOUT_MS, 1_000);
+        assert_eq!(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS, 10_000);
+
+        // Shared helper: exact 1x, 100x, fractional ceil(), and clamp/non-finite guards.
+        assert_eq!(scaled_teleport_timeout_ms(TELEPORT_PENDING_TIMEOUT_MS, 1.0), 1_000);
+        assert_eq!(scaled_teleport_timeout_ms(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS, 1.0), 10_000);
+        assert_eq!(scaled_teleport_timeout_ms(TELEPORT_PENDING_TIMEOUT_MS, 100.0), 100_000);
+        assert_eq!(scaled_teleport_timeout_ms(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS, 100.0), 1_000_000);
+        assert_eq!(
+            scaled_teleport_timeout_ms(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS, 1.00004),
+            10_001,
+            "ceil() must round 10_000.4 up to 10_001 instead of truncating"
+        );
+        assert_eq!(scaled_teleport_timeout_ms(TELEPORT_PENDING_TIMEOUT_MS, 1.0004), 1_001);
+        assert_eq!(scaled_teleport_timeout_ms(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS, 1.0004), 10_004);
+        assert_eq!(scaled_teleport_timeout_ms(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS, 0.2), 10_000);
+        assert_eq!(scaled_teleport_timeout_ms(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS, 250.0), 1_000_000);
+        assert_eq!(scaled_teleport_timeout_ms(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS, f64::NAN), 10_000);
+        assert_eq!(scaled_teleport_timeout_ms(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS, f64::INFINITY), 10_000);
+
+        let (_temp, runtime) = setup_runtime();
+        let wd = Arc::clone(&runtime.world_data);
+        let mut state = runtime.state.lock().unwrap();
+        let _p1 = add_player_in_world(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "ScaleTp1",
+            83_400,
+            147_943,
+            -3_404,
+            0,
+        );
+
+        // 100x wall clock: fallback deadline is 1_000_000 scaled ms (10 real seconds), never 10_000 (100 real ms).
+        state.wall_clock = l2_sim_clock::WallClock::with_scale(100.0);
+        let before_100 = state.wall_clock.now_ms();
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &wd,
+            &runtime.store,
+            &mut state,
+            1,
+            83_500,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp_out,
+        ));
+        let after_100 = state.wall_clock.now_ms();
+        let deadline_100 = state.sessions[&1].pending_appear.as_ref().unwrap().fallback_deadline_ms;
+        assert!(
+            deadline_100 >= before_100.saturating_add(1_000_000)
+                && deadline_100 <= after_100.saturating_add(1_000_000),
+            "100x fallback deadline mismatch: before={before_100} after={after_100} deadline={deadline_100}"
+        );
+        let mut early_out = Vec::new();
+        assert_eq!(
+            flush_expired_pending_teleports(
+                &wd,
+                &runtime.store,
+                &mut state,
+                before_100 + 10_000,
+                runtime.opts.aoi_radius,
+                runtime.opts.show_monster_level,
+                &mut early_out,
+            ),
+            0,
+            "old unscaled 10_000ms deadline must NOT flush at worldTimeScale=100"
+        );
+        assert_eq!(
+            flush_expired_pending_teleports(
+                &wd,
+                &runtime.store,
+                &mut state,
+                deadline_100 - 1,
+                runtime.opts.aoi_radius,
+                runtime.opts.show_monster_level,
+                &mut early_out,
+            ),
+            0,
+            "fallback must NOT flush 1ms before scaled deadline"
+        );
+        assert!(early_out.is_empty());
+        assert!(state.sessions[&1].pending_appear.is_some());
+
+        let mut fire_out = Vec::new();
+        assert_eq!(
+            flush_expired_pending_teleports(
+                &wd,
+                &runtime.store,
+                &mut state,
+                deadline_100,
+                runtime.opts.aoi_radius,
+                runtime.opts.show_monster_level,
+                &mut fire_out,
+            ),
+            1,
+            "fallback MUST flush exactly at scaled deadline"
+        );
+        assert!(state.sessions[&1].pending_appear.is_none());
+        assert_eq!(state.sessions[&1].teleport_pending_until_ms, 0);
+
+        // Fractional scale (1.00004): 10_000 * 1.00004 = 10_000.4 -> ceil = 10_001.
+        state.wall_clock = l2_sim_clock::WallClock::with_scale(1.00004);
+        let before_frac = state.wall_clock.now_ms();
+        let mut tp_frac = Vec::new();
+        assert!(teleport_to_with_deps(
+            &wd,
+            &runtime.store,
+            &mut state,
+            1,
+            83_600,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp_frac,
+        ));
+        let deadline_frac = state.sessions[&1].pending_appear.as_ref().unwrap().fallback_deadline_ms;
+        assert!(
+            deadline_frac >= before_frac.saturating_add(10_001),
+            "fractional scale must round fallback deadline up via ceil()"
+        );
+        let mut frac_early = Vec::new();
+        assert_eq!(
+            flush_expired_pending_teleports(
+                &wd,
+                &runtime.store,
+                &mut state,
+                deadline_frac - 1,
+                runtime.opts.aoi_radius,
+                runtime.opts.show_monster_level,
+                &mut frac_early,
+            ),
+            0,
+            "fractional fallback must NOT flush 1ms before ceil deadline"
+        );
+        let mut frac_fire = Vec::new();
+        assert_eq!(
+            flush_expired_pending_teleports(
+                &wd,
+                &runtime.store,
+                &mut state,
+                deadline_frac,
+                runtime.opts.aoi_radius,
+                runtime.opts.show_monster_level,
+                &mut frac_fire,
+            ),
+            1
+        );
+        assert!(state.sessions[&1].pending_appear.is_none());
+    }
+
+    #[test]
+    fn deferred_shortcuts_storage_status_and_admin_packets_flush_on_appearing() {
+        let is_ex_storage = |p: &[u8]| -> bool {
+            p.len() >= 3 && p[0] == 0xfe && u16::from_le_bytes([p[1], p[2]]) == 0x2e
+        };
+        let decode_add_shortcut = |p: &[u8]| -> (i32, i32, i32, i32) {
+            let mut r = PacketReader::new(p);
+            let kind = r.read_d().unwrap();
+            let slot = r.read_d().unwrap();
+            let id = r.read_d().unwrap();
+            let level = if kind == 2 { r.read_d().unwrap() } else { 0 };
+            (kind, slot, id, level)
+        };
+        let decode_status_attrs = |p: &[u8]| -> Vec<(i32, i32)> {
+            let mut r = PacketReader::new(p);
+            let _oid = r.read_d().unwrap();
+            let count = r.read_d().unwrap();
+            (0..count)
+                .map(|_| (r.read_d().unwrap(), r.read_d().unwrap()))
+                .collect()
+        };
+        let has_deferred = |cmds: &[OutboundCmd]| -> bool {
+            packets_for(cmds, 1).iter().any(|p| {
+                matches!(p[0], 0x03 | 0x04 | 0x0e | 0x16 | 0x2d | 0x44 | 0x58 | 0xb5 | 0xee | 0xf3)
+                    || is_ex_storage(p)
+            })
+        };
+
+        let (_temp, mut runtime) = setup_runtime();
+        runtime.opts.allow_direct_zero_auth = true;
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "DefPkt1",
+            83_400,
+            147_943,
+            -3_404,
+            0,
+        );
+        state.sessions.get_mut(&1).unwrap().active_admin_panel = true;
+        state.sim.config.general.auto_learn_skills = true;
+        // Register active skill shortcut (Power Strike 3, slot 0) and non-skill shortcut (slot 1).
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.set_shortcut(
+                p1,
+                &crate::persistence::NewShortcutSpec {
+                    id: 3,
+                    kind: 2,
+                    slot: 0,
+                    unknown: 0,
+                },
+            )
+            .unwrap();
+            st.set_shortcut(
+                p1,
+                &crate::persistence::NewShortcutSpec {
+                    id: 1060,
+                    kind: 1,
+                    slot: 1,
+                    unknown: 0,
+                },
+            )
+            .unwrap();
+        }
+
+        // 1. Level-up while pending_appear defers UserInfo, SkillsList, AddShortcut,
+        //    ExStorageMaxCount, and StatusUpdate; back-to-back teleport preserves all flags.
+        let mut tp1 = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_500,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp1,
+        ));
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .record_experience(p1, 10, 20_000, 500, true)
+            .unwrap();
+        let mut lvl_out = Vec::new();
+        assert!(super::super::progression::apply_level_up_sequence(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            0,
+            10,
+            &mut lvl_out,
+        ));
+        assert!(!has_deferred(&lvl_out), "level-up leaked deferred packets before 0x30");
+        {
+            let pending = state.sessions[&1].pending_appear.as_ref().unwrap();
+            assert!(pending.needs_skills_list);
+            assert!(pending.needs_shortcut_refresh);
+            assert!(pending.needs_ex_storage_max_count);
+            assert_eq!(pending.needs_status_update, Some(true));
+        }
+
+        // Back-to-back teleport must preserve all deferred flags, and admin-restore-mp
+        // must NOT downgrade needs_status_update from Some(true) to Some(false).
+        let mut tp2 = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_600,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp2,
+        ));
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        let _ = state
+            .hot_world
+            .set_vitals(p1 as u32, snap.hp, snap.max_hp, 1.0, snap.max_mp, snap.cp, snap.max_cp);
+        let mut mp_out = Vec::new();
+        super::super::admin::handle_bypass_admin_restore_mp(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-restore-mp"],
+            &mut mp_out,
+        );
+        assert!(!has_deferred(&mp_out), "admin-restore-mp leaked StatusUpdate before 0x30");
+        assert!(
+            (state.hot_world.get_entity(p1 as u32).unwrap().mp - snap.max_mp).abs() < 0.01,
+            "admin-restore-mp must still mutate hot_world MP immediately"
+        );
+        {
+            let pending = state.sessions[&1].pending_appear.as_ref().unwrap();
+            assert!(pending.needs_skills_list);
+            assert!(pending.needs_shortcut_refresh);
+            assert!(pending.needs_ex_storage_max_count);
+            assert_eq!(pending.needs_status_update, Some(true));
+        }
+
+        let mut app1 = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app1);
+        let pkts1 = packets_for(&app1, 1);
+        let pos_ui = pkts1.iter().position(|p| p[0] == 0x04).expect("UserInfo 0x04 on 0x30");
+        let pos_sl = pkts1.iter().position(|p| p[0] == 0x58).expect("SkillsList 0x58 on 0x30");
+        let pos_sc = pkts1.iter().position(|p| p[0] == 0x44).expect("AddShortcut 0x44 on 0x30");
+        let pos_ex = pkts1.iter().position(|p| is_ex_storage(p)).expect("ExStorageMaxCount on 0x30");
+        let pos_su = pkts1.iter().position(|p| p[0] == 0x0e).expect("StatusUpdate 0x0e on 0x30");
+        assert!(
+            pos_ui < pos_sl && pos_sl < pos_sc && pos_sc < pos_ex && pos_ex < pos_su,
+            "expected order 0x04 < 0x58 < 0x44 < ExStorageMaxCount < 0x0e, got ui={pos_ui} sl={pos_sl} sc={pos_sc} ex={pos_ex} su={pos_su}"
+        );
+        let sc_pkts: Vec<(i32, i32, i32, i32)> = pkts1
+            .iter()
+            .filter(|p| p[0] == 0x44)
+            .map(|p| decode_add_shortcut(p))
+            .collect();
+        let expected_ps_lv = runtime
+            .store
+            .lock()
+            .unwrap()
+            .skills_for_character(p1)
+            .into_iter()
+            .find(|&(id, _, _)| id == 3)
+            .expect("Power Strike (3) learned at Lv10 with auto_learn_skills")
+            .1;
+        assert_eq!(sc_pkts.len(), 1, "only kind==2 active skill shortcut must refresh");
+        assert_eq!((sc_pkts[0].0, sc_pkts[0].1, sc_pkts[0].2, sc_pkts[0].3), (2, 0, 3, expected_ps_lv));
+        assert!(expected_ps_lv >= 2, "expected upgraded Power Strike level on shortcut, got {expected_ps_lv}");
+        let su_attrs = decode_status_attrs(&pkts1[pos_su]);
+        assert_eq!(su_attrs.len(), 22, "full StatusUpdate must include EXP/load attrs");
+        assert_eq!(su_attrs.iter().find(|&&(a, _)| a == 0x01).map(|&(_, v)| v), Some(10));
+        assert_eq!(
+            su_attrs.iter().find(|&&(a, _)| a == 0x0b).map(|&(_, v)| v),
+            Some(snap.max_mp.round() as i32)
+        );
+
+        // 2. admin-restore-mp upgrades Some(false) -> Some(true) so CP (0x21/0x22) and MP (0x0b)
+        //    all flush freshly on 0x30 (send_full_status_update only emits CP when include_exp_and_load=true).
+        let mut tp_mp = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_650,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp_mp,
+        ));
+        let snap_mp = state.hot_world.get_entity(p1 as u32).unwrap();
+        let _ = state.hot_world.set_vitals(
+            p1 as u32,
+            snap_mp.hp,
+            snap_mp.max_hp,
+            5.0,
+            snap_mp.max_mp,
+            snap_mp.cp,
+            snap_mp.max_cp,
+        );
+        super::super::progression::mark_pending_status_update(&mut state, 1, false);
+        assert_eq!(state.sessions[&1].pending_appear.as_ref().unwrap().needs_status_update, Some(false));
+        let mut mp_only_out = Vec::new();
+        super::super::admin::handle_bypass_admin_restore_mp(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-restore-mp"],
+            &mut mp_only_out,
+        );
+        assert!(!has_deferred(&mp_only_out));
+        assert_eq!(state.sessions[&1].pending_appear.as_ref().unwrap().needs_status_update, Some(true));
+        let mut app_mp = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_mp);
+        let mp_su = packets_for(&app_mp, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x0e)
+            .expect("StatusUpdate 0x0e on 0x30 after admin-restore-mp");
+        let mp_attrs = decode_status_attrs(&mp_su);
+        assert_eq!(
+            mp_attrs.iter().find(|&&(a, _)| a == 0x0b).map(|&(_, v)| v),
+            Some(snap_mp.max_mp.round() as i32)
+        );
+        assert!(mp_attrs.iter().any(|&(a, _)| a == 0x21));
+        assert!(mp_attrs.iter().any(|&(a, _)| a == 0x22));
+
+        // 3. admin-full-buff with unmoved summon while pending_appear mutates npc_effects
+        //    but emits zero PartySpelled (0xee), PetStatusUpdate (0xb5), or NpcInfo (0x16).
+        let now_ms = state.wall_clock.now_ms();
+        let def = runtime.world_data.skill_def(1111).expect("Summon Kat the Cat");
+        let level_def = def.resolve_level_def(1).expect("lv1");
+        let mut sum_out = Vec::new();
+        let summon_id = super::super::summon::place_summon(
+            &runtime.world_data,
+            &mut state,
+            1,
+            p1,
+            def,
+            level_def,
+            level_def.npc_id as u32,
+            now_ms,
+            runtime.opts.aoi_radius,
+            &mut sum_out,
+        )
+        .expect("place_summon");
+        let mut tp_buf = Vec::new();
+        begin_outbound_teleport(&mut state, 1, p1, 83_700, 147_943, -3_404, 0, false, &mut tp_buf);
+        let mut buff_pend_out = Vec::new();
+        super::super::admin::handle_bypass_admin_full_buff(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-full-buff"],
+            &mut buff_pend_out,
+        );
+        let buff_pend_pkts = packets_for(&buff_pend_out, 1);
+        assert!(!buff_pend_pkts.iter().any(|p| p[0] == 0xee), "PartySpelled must be gated while pending");
+        assert!(!buff_pend_pkts.iter().any(|p| p[0] == 0xb5), "PetStatusUpdate must be gated while pending");
+        assert!(!buff_pend_pkts.iter().any(|p| p[0] == 0x16), "NpcInfo must be gated while pending");
+        assert!(
+            state.npc_world.npc_effects.get(&summon_id).is_some_and(|e| !e.is_empty()),
+            "summon buffs must still be applied in npc_effects while pending"
+        );
+        let mut app_buf = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_buf);
+
+        // 4. items.rs CP potion heal (5591) while pending defers StatusUpdate until 0x30.
+        let cp_obj = runtime
+            .store
+            .lock()
+            .unwrap()
+            .add_item(
+                p1,
+                crate::persistence::AddItemSpec {
+                    self_id: 5591,
+                    name: "CP Potion".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()[0]
+            .id;
+        let snap_cp = state.hot_world.get_entity(p1 as u32).unwrap();
+        let _ = state.hot_world.set_vitals(
+            p1 as u32,
+            snap_cp.hp,
+            snap_cp.max_hp,
+            snap_cp.mp,
+            snap_cp.max_mp,
+            0.0,
+            snap_cp.max_cp,
+        );
+        let mut tp_cp = Vec::new();
+        begin_outbound_teleport(&mut state, 1, p1, 83_720, 147_943, -3_404, 0, false, &mut tp_cp);
+        let mut pot_out = Vec::new();
+        runtime.on_use_item(&mut state, 1, cp_obj as i32, &mut pot_out);
+        assert!(
+            !packets_for(&pot_out, 1).iter().any(|p| p[0] == 0x0e),
+            "CP potion StatusUpdate must defer while pending_appear"
+        );
+        let cp_after_pot = state.hot_world.get_entity(p1 as u32).unwrap().cp;
+        assert!(cp_after_pot > 0.0, "CP potion must still mutate hot_world CP immediately");
+        let mut app_cp = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_cp);
+        let cp_su = packets_for(&app_cp, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x0e)
+            .expect("CP potion StatusUpdate must flush on 0x30");
+        assert!(
+            decode_status_attrs(&cp_su)
+                .iter()
+                .find(|&&(a, _)| a == 0x21)
+                .is_some_and(|&(_, v)| v > 0),
+            "flushed StatusUpdate must reflect restored CP"
+        );
+
+        // 5. Positive control: non-pending admin-full-buff, admin-restore-mp, and level-up emit immediately.
+        let mut live_buff = Vec::new();
+        super::super::admin::handle_bypass_admin_full_buff(&runtime, &mut state, 1, &["admin-full-buff"], &mut live_buff);
+        let live_buff_pkts = packets_for(&live_buff, 1);
+        assert!(live_buff_pkts.iter().any(|p| p[0] == 0xee), "live admin-full-buff emits PartySpelled");
+        assert!(live_buff_pkts.iter().any(|p| p[0] == 0xb5), "live admin-full-buff emits PetStatusUpdate");
+        assert!(live_buff_pkts.iter().any(|p| p[0] == 0x16), "live admin-full-buff emits NpcInfo");
+
+        let mut live_mp = Vec::new();
+        super::super::admin::handle_bypass_admin_restore_mp(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-restore-mp"],
+            &mut live_mp,
+        );
+        assert!(packets_for(&live_mp, 1).iter().any(|p| p[0] == 0x0e), "live admin-restore-mp emits StatusUpdate");
+
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .record_experience(p1, 11, 25_000, 600, true)
+            .unwrap();
+        let mut live_lvl = Vec::new();
+        assert!(super::super::progression::apply_level_up_sequence(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            0,
+            11,
+            &mut live_lvl,
+        ));
+        let live_lvl_pkts = packets_for(&live_lvl, 1);
+        let pos_soc = live_lvl_pkts.iter().position(|p| p[0] == 0x2d).expect("SocialAction 15");
+        let pos_96 = live_lvl_pkts
+            .iter()
+            .position(|p| p[0] == 0x64 && p.len() >= 5 && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == 96)
+            .expect("ConsoleText 96");
+        assert!(pos_soc < pos_96, "SocialAction(15) must precede ConsoleText 96");
+        assert!(live_lvl_pkts.iter().any(|p| p[0] == 0x44), "live level-up emits AddShortcut");
+        assert!(live_lvl_pkts.iter().any(|p| is_ex_storage(p)), "live level-up emits ExStorageMaxCount");
+        assert!(live_lvl_pkts.iter().any(|p| p[0] == 0x0e), "live level-up emits StatusUpdate");
     }
 }

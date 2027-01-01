@@ -5249,12 +5249,16 @@ fn teleport_pending_blocks_stale_packets_and_unblocks_safely() {
     rt.on_move_to_location(&mut w.state, 1, 5040, 5000, -400, &mut move_out);
     assert!(move_out.is_empty(), "stale 0x01 MoveToLocation must be ignored while pending_appear is active");
     let mut flush_out = Vec::new();
+    let fallback_window_ms = teleport::scaled_teleport_timeout_ms(
+        teleport::TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS,
+        w.state.wall_clock.scale(),
+    );
     assert_eq!(
         teleport::flush_expired_pending_teleports(
             &w.world_data,
             &w.store,
             &mut w.state,
-            now_after_tp + teleport::TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS,
+            now_after_tp + fallback_window_ms,
             2000.0,
             false,
             &mut flush_out,
@@ -5297,7 +5301,11 @@ fn teleport_pending_blocks_stale_packets_and_unblocks_safely() {
     // Real 334u cliff fall after expired fallback timeout (no Appeared) still fires.
     reset_vitals(&mut w);
     tp_to(&mut w, 5000, 5000, -66);
-    let fallback_now = w.state.wall_clock.now_ms() + teleport::TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS;
+    let fallback_now = w.state.wall_clock.now_ms()
+        + teleport::scaled_teleport_timeout_ms(
+            teleport::TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS,
+            w.state.wall_clock.scale(),
+        );
     let mut flush_out2 = Vec::new();
     assert_eq!(
         teleport::flush_expired_pending_teleports(

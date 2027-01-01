@@ -1501,16 +1501,20 @@ impl GameRuntime {
                         new_cp,
                         snap.max_cp,
                     );
-                    let status = build_vitals_status_update(
-                        player_id as i32,
-                        f64::from(snap.hp),
-                        f64::from(snap.max_hp),
-                        f64::from(snap.mp),
-                        f64::from(snap.max_mp),
-                        f64::from(new_cp),
-                        f64::from(snap.max_cp),
-                    );
-                    queue_send(&mut state.sessions, conn_id, &status, outbound);
+                    if super::progression::is_pending_appear(state, conn_id) {
+                        super::progression::mark_pending_status_update(state, conn_id, true);
+                    } else {
+                        let status = build_vitals_status_update(
+                            player_id as i32,
+                            f64::from(snap.hp),
+                            f64::from(snap.max_hp),
+                            f64::from(snap.mp),
+                            f64::from(snap.max_mp),
+                            f64::from(new_cp),
+                            f64::from(snap.max_cp),
+                        );
+                        queue_send(&mut state.sessions, conn_id, &status, outbound);
+                    }
                 }
             }
             "manaHeal" | "manaHealPercent" => {
@@ -1539,16 +1543,20 @@ impl GameRuntime {
                         snap.cp,
                         snap.max_cp,
                     );
-                    let status = build_vitals_status_update(
-                        player_id as i32,
-                        f64::from(snap.hp),
-                        f64::from(snap.max_hp),
-                        f64::from(new_mp),
-                        f64::from(snap.max_mp),
-                        f64::from(snap.cp),
-                        f64::from(snap.max_cp),
-                    );
-                    queue_send(&mut state.sessions, conn_id, &status, outbound);
+                    if super::progression::is_pending_appear(state, conn_id) {
+                        super::progression::mark_pending_status_update(state, conn_id, true);
+                    } else {
+                        let status = build_vitals_status_update(
+                            player_id as i32,
+                            f64::from(snap.hp),
+                            f64::from(snap.max_hp),
+                            f64::from(new_mp),
+                            f64::from(snap.max_mp),
+                            f64::from(snap.cp),
+                            f64::from(snap.max_cp),
+                        );
+                        queue_send(&mut state.sessions, conn_id, &status, outbound);
+                    }
                 }
             }
             "healStatic" | "heal" => {
@@ -1569,16 +1577,20 @@ impl GameRuntime {
                         snap.cp,
                         snap.max_cp,
                     );
-                    let status = build_vitals_status_update(
-                        player_id as i32,
-                        f64::from(new_hp),
-                        f64::from(snap.max_hp),
-                        f64::from(snap.mp),
-                        f64::from(snap.max_mp),
-                        f64::from(snap.cp),
-                        f64::from(snap.max_cp),
-                    );
-                    queue_send(&mut state.sessions, conn_id, &status, outbound);
+                    if super::progression::is_pending_appear(state, conn_id) {
+                        super::progression::mark_pending_status_update(state, conn_id, true);
+                    } else {
+                        let status = build_vitals_status_update(
+                            player_id as i32,
+                            f64::from(new_hp),
+                            f64::from(snap.max_hp),
+                            f64::from(snap.mp),
+                            f64::from(snap.max_mp),
+                            f64::from(snap.cp),
+                            f64::from(snap.max_cp),
+                        );
+                        queue_send(&mut state.sessions, conn_id, &status, outbound);
+                    }
                     refresh_player_conditional_stats_after_hp_change(
                         &self.world_data,
                         &self.store,

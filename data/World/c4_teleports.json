@@ -9069,10 +9069,10 @@
       "itemName": "Floating Stone",
       "npcTitle": "Watcher of Valakas Klein",
       "bossName": "Valakas",
-      "lairName": "Valakas' Lair",
-      "x": 212552,
-      "y": -114842,
-      "z": -1632
+      "lairName": "Hall of Flames",
+      "x": 183813,
+      "y": -115157,
+      "z": -3303
     }
   ],
   "specialTeleporters": [
