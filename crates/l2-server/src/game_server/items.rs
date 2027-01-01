@@ -102,12 +102,90 @@ pub(super) fn can_equip_castle_regalia(
     castle_regalia_equip_allowed(self_id, owned_castle_id, clan.leader_id == char_id)
 }
 
+/// Unequips any equipped castle regalia (`6834..=6841`) that `char_id` is no
+/// longer eligible to wear under live castle ownership and SQLite clan
+/// leadership. When `char_id` is online in-world, emits `CONSOLE_UNEQUIPPED`
+/// and refreshes `UserInfo (0x04)`, `CharInfo (0x03)`, and `ItemsList (0x1b)`.
+/// Callers in `ConnPhase::Lobby` (e.g. `enter_world`) receive the stripped item
+/// IDs with SQLite already updated and no premature in-world packets.
+pub(super) fn revalidate_actor_castle_regalia(
+    state: &mut WorldState,
+    store: &Arc<Mutex<WorldStore>>,
+    world_data: &LoadedWorldData,
+    conn_id_opt: Option<u64>,
+    char_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Vec<u32> {
+    let removed_self_ids = {
+        let Ok(mut st) = store.lock() else {
+            eprintln!(
+                "l2-server: store lock poisoned while revalidating castle regalia for char {char_id}"
+            );
+            return Vec::new();
+        };
+        let Some(ch) = st.character_by_id(char_id) else {
+            return Vec::new();
+        };
+        let mut changes = Vec::new();
+        let mut removed = Vec::new();
+        for it in &ch.items {
+            if !it.equipped || it.amount <= 0 || !is_castle_regalia(it.self_id) {
+                continue;
+            }
+            if !can_equip_castle_regalia(state, &st, char_id, ch.clan_id, it.self_id) {
+                changes.push(EquipStateChange {
+                    item_id: it.id,
+                    equipped: false,
+                    slot: 0,
+                });
+                removed.push(it.self_id);
+            }
+        }
+        if changes.is_empty() {
+            return Vec::new();
+        }
+        if let Err(err) = st.apply_equip_changes(char_id, &changes) {
+            eprintln!(
+                "l2-server: failed to strip ineligible castle regalia for char {char_id}: {err}"
+            );
+            return Vec::new();
+        }
+        removed
+    };
+
+    let target_conn = conn_id_opt.or_else(|| state.char_to_conn.get(&char_id).copied());
+    if let Some(conn_id) = target_conn {
+        let in_world = state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.phase == ConnPhase::InWorld && s.actor.is_some());
+        if in_world {
+            for self_id in &removed_self_ids {
+                let msg = encode_console_text(CONSOLE_UNEQUIPPED, &console_item(*self_id));
+                queue_send(&mut state.sessions, conn_id, &msg, outbound);
+            }
+            refresh_actor_equipment_and_stats(
+                world_data,
+                store,
+                state,
+                conn_id,
+                true,
+                true,
+                true,
+                outbound,
+            );
+        }
+    }
+    removed_self_ids
+}
+
 /// Unequips castle regalia no longer owned by `clan_id` (the circlet for
 /// `castle_id`, plus The Lord's Crown when `clan_id` owns no other castle)
 /// across all offline and online clan members, notifying online members and
-/// refreshing their equipment views. Returns the count of updated characters.
+/// refreshing `UserInfo (0x04)`, `CharInfo (0x03)`, and `ItemsList (0x1b)`.
+/// Returns the count of updated characters.
 pub(super) fn unequip_castle_regalia_for_castle_loss(
-    world_data: Option<&LoadedWorldData>,
+    world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     castle_id: u32,
@@ -117,82 +195,233 @@ pub(super) fn unequip_castle_regalia_for_castle_loss(
     if clan_id <= 0 {
         return 0;
     }
-    let owns_other_castle = state
-        .sim
-        .sieges
-        .iter()
-        .any(|c| c.id != castle_id && c.owner_clan_id == Some(clan_id));
-    let mut updated_members: Vec<(i64, Vec<u32>, Option<Vec<ItemRecord>>)> = Vec::new();
-    {
-        let Ok(mut st) = store.lock() else {
+    let member_ids: Vec<i64> = {
+        let Ok(st) = store.lock() else {
+            eprintln!(
+                "l2-server: store lock poisoned while unequipping castle {castle_id} regalia for clan {clan_id}"
+            );
             return 0;
         };
-        for member in st.fetch_clan_members(clan_id) {
-            let Some(ch) = st.character_by_id(member.id) else {
-                continue;
-            };
-            let mut changes = Vec::new();
-            let mut removed_self_ids = Vec::new();
-            for it in &ch.items {
-                if !it.equipped || it.amount <= 0 {
-                    continue;
-                }
-                let matches_lost_circlet = castle_circlet_castle_id(it.self_id) == Some(castle_id);
-                let matches_lost_crown = it.self_id == LORDS_CROWN_ITEM_ID && !owns_other_castle;
-                if matches_lost_circlet || matches_lost_crown {
-                    changes.push(EquipStateChange {
-                        item_id: it.id,
-                        equipped: false,
-                        slot: 0,
-                    });
-                    removed_self_ids.push(it.self_id);
-                }
-            }
-            if changes.is_empty() {
-                continue;
-            }
-            if st.apply_equip_changes(member.id, &changes).is_err() {
-                continue;
-            }
-            let items_for_wire = if world_data.is_none() && state.char_to_conn.contains_key(&member.id) {
-                st.character_by_id(member.id).map(|updated| updated.items)
-            } else {
-                None
-            };
-            updated_members.push((member.id, removed_self_ids, items_for_wire));
-        }
-    }
-
-    let updated_count = updated_members.len();
-    for (member_id, removed_self_ids, items_for_wire) in updated_members {
-        let Some(&conn_id) = state.char_to_conn.get(&member_id) else {
-            continue;
-        };
-        for self_id in &removed_self_ids {
-            let msg = encode_console_text(CONSOLE_UNEQUIPPED, &console_item(*self_id));
-            queue_send(&mut state.sessions, conn_id, &msg, outbound);
-        }
-        if let Some(wd) = world_data {
-            refresh_actor_equipment_and_stats(wd, store, state, conn_id, true, true, true, outbound);
-        } else {
-            if let Some(actor) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
-                for slot in &mut actor.paperdoll {
-                    if slot.self_id > 0 && removed_self_ids.contains(&(slot.self_id as u32)) {
-                        *slot = PaperdollSlot {
-                            id: 0,
-                            self_id: 0,
-                            enchant: 0,
-                        };
-                    }
-                }
-            }
-            if let Some(items) = items_for_wire {
-                let pkt = build_items_list_sorted_packet(false, &items);
-                queue_send(&mut state.sessions, conn_id, &pkt, outbound);
-            }
+        st.fetch_clan_members(clan_id)
+            .into_iter()
+            .map(|m| m.id)
+            .collect()
+    };
+    let mut updated_count = 0usize;
+    for member_id in member_ids {
+        if !revalidate_actor_castle_regalia(state, store, world_data, None, member_id, outbound)
+            .is_empty()
+        {
+            updated_count += 1;
         }
     }
     updated_count
+}
+
+/// Exercises the real `GameRuntime::on_use_item` castle-regalia gating path
+/// against an isolated temp `WorldStore` and `WorldState` (used by C4
+/// conformance for `siege.castle_services_and_recovery`).
+pub fn probe_castle_regalia_use_item(
+    world_data: Arc<LoadedWorldData>,
+    item_ids: &[u32],
+    owner_member: bool,
+    lord: bool,
+) -> Result<bool, String> {
+    if item_ids.is_empty() {
+        return Err("probe_castle_regalia_use_item requires at least one item id".to_string());
+    }
+    let (_dir, rt) = new_isolated_probe_runtime(Arc::clone(&world_data), "regalia-probe")?;
+    let mut state = rt
+        .state
+        .lock()
+        .map_err(|_| "runtime state lock poisoned".to_string())?;
+    let mk_char = |st: &mut WorldStore, user: &str, name: &str| -> Result<i64, String> {
+        st.ensure_account(user, "test")
+            .map_err(|e| format!("ensure_account({user}) failed: {e}"))?;
+        let spawn = rt.world_data.default_spawn_for_class(0);
+        st.create_character(NewCharacterSpec {
+            username: user.to_string(),
+            name: name.to_string(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level: 40,
+            hp: 500.0,
+            max_hp: 500.0,
+            mp: 400.0,
+            max_mp: 400.0,
+            cp: 50.0,
+            max_cp: 50.0,
+            loc_x: spawn.loc_x,
+            loc_y: spawn.loc_y,
+            loc_z: spawn.loc_z,
+            starter_items: Vec::new(),
+            starter_skills: Vec::new(),
+            starter_shortcuts: Vec::new(),
+        })
+        .map(|c| c.id)
+        .map_err(|e| format!("create_character({name}) failed: {e:?}"))
+    };
+    let (leader_id, member_id, outsider_id, owner_clan_id) = {
+        let mut st = rt
+            .store
+            .lock()
+            .map_err(|_| "store lock poisoned".to_string())?;
+        let leader = mk_char(&mut st, "headless_1", "RegLead")?;
+        let member = mk_char(&mut st, "headless_2", "RegMember")?;
+        let outsider = mk_char(&mut st, "headless_3", "RegOutsider")?;
+        let owner_clan = st
+            .create_clan("RegOwners", leader)
+            .map_err(|e| format!("create_clan failed: {e}"))?;
+        if !st
+            .add_clan_member(member, owner_clan.id, 0)
+            .map_err(|e| format!("add_clan_member failed: {e}"))?
+        {
+            return Err("add_clan_member returned false".to_string());
+        }
+        let _other_clan = st
+            .create_clan("RegOthers", outsider)
+            .map_err(|e| format!("create_clan(other) failed: {e}"))?;
+        (leader, member, outsider, owner_clan.id)
+    };
+    let (actor_conn, actor_char_id) = match (owner_member, lord) {
+        (true, true) => (1u64, leader_id),
+        (true, false) => (2u64, member_id),
+        (false, _) => (3u64, outsider_id),
+    };
+    attach_probe_player(&rt, &mut state, actor_conn, actor_char_id)?;
+
+    let make_castle = |id: u32, owner: Option<i64>| super::siege::CastleState {
+        id,
+        name: format!("Castle{id}"),
+        starts_at: 0,
+        ends_at: 0,
+        active: false,
+        owner_clan_id: owner,
+        attacker_clan_id: None,
+        tax_percent: 0,
+        treasury: 0,
+        registrations: Vec::new(),
+        score: 0.0,
+        herald_x: 0,
+        herald_y: 0,
+        herald_z: 0,
+        interval_ms: 86_400_000,
+        lead_ms: 3_600_000,
+        duration_ms: 7_200_000,
+        route: None,
+        route_requested: false,
+    };
+
+    let mut verdict: Option<bool> = None;
+    for &self_id in item_ids {
+        let target_castle_id = castle_circlet_castle_id(self_id).unwrap_or(1);
+        state.sim.sieges = vec![make_castle(target_castle_id, Some(owner_clan_id))];
+        let (obj_id, name, slot) = {
+            let mut st = rt
+                .store
+                .lock()
+                .map_err(|_| "store lock poisoned".to_string())?;
+            let meta = rt.world_data.static_world.get_item_meta(self_id);
+            let wire = rt.world_data.item_wire.get(&self_id);
+            let name = meta
+                .map(|m| m.name.clone())
+                .unwrap_or_else(|| format!("Regalia{self_id}"));
+            let slot = wire.map(|w| w.slot as i32).unwrap_or(0);
+            let added = st
+                .add_item(
+                    actor_char_id,
+                    crate::persistence::AddItemSpec {
+                        self_id,
+                        name: name.clone(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .map_err(|e| format!("add_item({self_id}) failed: {e}"))?;
+            let obj_id = added
+                .first()
+                .map(|it| it.id)
+                .ok_or_else(|| format!("add_item({self_id}) returned no row"))?;
+            (obj_id, name, slot)
+        };
+        let mut out = Vec::new();
+        rt.on_use_item(&mut state, actor_conn, obj_id as i32, &mut out);
+        let equipped = rt
+            .store
+            .lock()
+            .map_err(|_| "store lock poisoned".to_string())?
+            .character_by_id(actor_char_id)
+            .and_then(|c| c.items.into_iter().find(|it| it.id == obj_id))
+            .map(|it| it.equipped)
+            .ok_or_else(|| format!("item {self_id} ({name}) missing after on_use_item"))?;
+        if !equipped {
+            let saw_action_failed = out.iter().any(|cmd| match cmd {
+                OutboundCmd::Send(cid, frame) if *cid == actor_conn => {
+                    unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25))
+                }
+                _ => false,
+            });
+            if !saw_action_failed {
+                return Err(format!(
+                    "on_use_item denied {self_id} without ActionFailed (0x25)"
+                ));
+            }
+        } else {
+            // Unequip via real handler before checking wrong-castle or next item.
+            out.clear();
+            rt.on_use_item(&mut state, actor_conn, obj_id as i32, &mut out);
+            let still_equipped = rt
+                .store
+                .lock()
+                .map_err(|_| "store lock poisoned".to_string())?
+                .character_by_id(actor_char_id)
+                .and_then(|c| c.items.into_iter().find(|it| it.id == obj_id))
+                .is_some_and(|it| it.equipped);
+            if still_equipped {
+                return Err(format!(
+                    "on_use_item failed to unequip {self_id} (slot={slot})"
+                ));
+            }
+        }
+        if owner_member && castle_circlet_castle_id(self_id).is_some() {
+            let wrong_cid = if target_castle_id == 7 {
+                1
+            } else {
+                target_castle_id + 1
+            };
+            state.sim.sieges = vec![make_castle(wrong_cid, Some(owner_clan_id))];
+            out.clear();
+            rt.on_use_item(&mut state, actor_conn, obj_id as i32, &mut out);
+            let wrong_equipped = rt
+                .store
+                .lock()
+                .map_err(|_| "store lock poisoned".to_string())?
+                .character_by_id(actor_char_id)
+                .and_then(|c| c.items.into_iter().find(|it| it.id == obj_id))
+                .is_some_and(|it| it.equipped);
+            if wrong_equipped {
+                return Err(format!(
+                    "on_use_item allowed circlet {self_id} when owning wrong castle {wrong_cid}"
+                ));
+            }
+        }
+        match verdict {
+            None => verdict = Some(equipped),
+            Some(prev) if prev == equipped => {}
+            Some(prev) => {
+                return Err(format!(
+                    "on_use_item disagreed on {self_id}: got={equipped} prev={prev}"
+                ));
+            }
+        }
+    }
+    Ok(verdict.unwrap_or(false))
 }
 
 #[inline]
@@ -4875,21 +5104,67 @@ mod tests {
         rt.on_use_item(&mut state, 3, item_id(other_leader_id, 6839) as i32, &mut out);
         assert!(is_equipped(other_leader_id, 6839));
 
-        // Castle-loss unequip helper (with world_data = None path) strips online leader's crown & member's circlet.
+        // Castle-loss unequip helper always refreshes equipment/stats and emits
+        // UserInfo (0x04), CharInfo (0x03) to neighbors, and ItemsList (0x1b).
+        let spectator_id = {
+            let mut st = store.lock().unwrap();
+            st.ensure_account("headless_4", "").unwrap();
+            let spawn = rt.world_data.default_spawn_for_class(0);
+            st.create_character(NewCharacterSpec {
+                username: "headless_4".to_string(),
+                name: "RegSpectator".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 40,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 400.0,
+                max_mp: 400.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: spawn.loc_x,
+                loc_y: spawn.loc_y,
+                loc_z: spawn.loc_z,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id
+        };
+        attach_session(&mut state, 4, spectator_id);
+        state.sessions.get_mut(&1).unwrap().known_actors.insert(spectator_id);
+        state.sessions.get_mut(&2).unwrap().known_actors.insert(spectator_id);
+
         state.sim.sieges[0].owner_clan_id = Some(clan_b_id);
         out.clear();
-        let removed = unequip_castle_regalia_for_castle_loss(None, &store, &mut state, 1, clan_a_id, &mut out);
+        let removed = unequip_castle_regalia_for_castle_loss(
+            &rt.world_data,
+            &store,
+            &mut state,
+            1,
+            clan_a_id,
+            &mut out,
+        );
         assert_eq!(removed, 2);
         assert!(!is_equipped(leader_id, 6841));
         assert!(!is_equipped(member_id, 6838));
         assert!(is_equipped(other_leader_id, 6839));
-        assert!(unframe_opcodes(&out).iter().any(|(c, op, _)| *c == 1 && *op == 0x1b));
-        assert!(unframe_opcodes(&out).iter().any(|(c, op, _)| *c == 2 && *op == 0x1b));
+        let loss_frames = unframe_opcodes(&out);
+        assert!(loss_frames.iter().any(|(c, op, _)| *c == 1 && *op == 0x04), "leader must receive UserInfo (0x04)");
+        assert!(loss_frames.iter().any(|(c, op, _)| *c == 2 && *op == 0x04), "member must receive UserInfo (0x04)");
+        assert!(loss_frames.iter().any(|(c, op, _)| *c == 4 && *op == 0x03), "neighbor must receive CharInfo (0x03)");
+        assert!(loss_frames.iter().any(|(c, op, _)| *c == 1 && *op == 0x1b), "leader must receive ItemsList (0x1b)");
+        assert!(loss_frames.iter().any(|(c, op, _)| *c == 2 && *op == 0x1b), "member must receive ItemsList (0x1b)");
         assert!(state.sessions[&1].actor.as_ref().unwrap().paperdoll.iter().all(|s| s.self_id != 6841));
         assert!(state.sessions[&2].actor.as_ref().unwrap().paperdoll.iter().all(|s| s.self_id != 6838));
 
         // Re-equip while owned, lose castle, then verify manual unequip via on_use_item still succeeds;
-        // also verify unequip helper with Some(&world_data) handles offline members too.
+        // also verify unequip helper handles offline members and login revalidation strips stale regalia.
         state.sim.sieges[0].owner_clan_id = Some(clan_a_id);
         rt.on_use_item(&mut state, 1, item_id(leader_id, 6841) as i32, &mut out);
         assert!(is_equipped(leader_id, 6841));
@@ -4897,17 +5172,37 @@ mod tests {
         rt.on_use_item(&mut state, 1, item_id(leader_id, 6841) as i32, &mut out);
         assert!(!is_equipped(leader_id, 6841));
 
+        // Offline clan-leader transfer while wearing Crown: enter_world strips Crown on login.
         state.sim.sieges[0].owner_clan_id = Some(clan_a_id);
+        rt.on_use_item(&mut state, 1, item_id(leader_id, 6841) as i32, &mut out);
+        assert!(is_equipped(leader_id, 6841));
+        state.char_to_conn.remove(&leader_id);
+        state.sessions.remove(&1);
+        store
+            .lock()
+            .unwrap()
+            .transfer_clan_leader_atomic(clan_a_id, leader_id, member_id)
+            .unwrap()
+            .expect("offline leader transfer succeeds");
+        let mut lobby = ConnSession::new([0u8; 8]);
+        lobby.phase = ConnPhase::Lobby;
+        lobby.username = Some("headless_1".to_string());
+        lobby.selected_char_id = Some(leader_id);
+        state.sessions.insert(10, lobby);
+        out.clear();
+        rt.on_enter_world(&mut state, 10, &mut out);
+        assert!(!is_equipped(leader_id, 6841), "enter_world must strip Crown after offline leader transfer");
+
+        // Offline member before castle loss: stripped by unequip_castle_regalia_for_castle_loss.
         rt.on_use_item(&mut state, 2, item_id(member_id, 6838) as i32, &mut out);
         assert!(is_equipped(member_id, 6838));
-        // Simulate offline member before castle loss.
         state.char_to_conn.remove(&member_id);
         state.sessions.remove(&2);
         state.sim.sieges[0].owner_clan_id = None;
         out.clear();
         assert_eq!(
             unequip_castle_regalia_for_castle_loss(
-                Some(&rt.world_data),
+                &rt.world_data,
                 &store,
                 &mut state,
                 1,

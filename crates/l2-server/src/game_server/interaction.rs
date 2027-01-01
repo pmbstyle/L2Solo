@@ -1563,35 +1563,67 @@ impl GameRuntime {
             (destination.loc_x, destination.loc_y, destination.loc_z)
         };
 
-        // Non-resurrection restart resolves the pending death entitlement without
-        // restoring EXP, except at an owned clan hall (non-arena) with an active
-        // EXP recovery function. Run restoration only after destination validation
-        // so arena releases never trigger CH EXP restore, and without sending a
-        // premature hp=0 UserInfo at the death coordinates.
-        let ch_exp_restore_pct = if location == 1 && !restart_decision.release_arena && clan_id > 0
-        {
+        // Non-resurrection restart applies `max(castleExpRestorePct, chExpRestorePct)`
+        // once (never double-stacking with Clan Hall EXP_RESTORE or Resurrection).
+        // Arena releases never restore EXP. Run restoration only after destination
+        // validation, without sending a premature hp=0 UserInfo at death coordinates.
+        let (ch_exp_restore_pct, castle_exp_restore_pct) = if !restart_decision.release_arena {
             let now_sec = state.epoch_now_ms() / 1000;
-            self.store
-                .lock()
-                .ok()
-                .map(|st| super::clan_hall::clan_hall_exp_restore_pct(&st, clan_id, now_sec))
-                .unwrap_or(0)
+            match self.store.lock() {
+                Ok(st) => {
+                    let ch_pct = if location == 1 && clan_id > 0 {
+                        super::clan_hall::clan_hall_exp_restore_pct(&st, clan_id, now_sec)
+                    } else {
+                        0
+                    };
+                    let castle_pct = st
+                        .fetch_character_death_experience(char_id)
+                        .ok()
+                        .flatten()
+                        .filter(|row| row.pending_restoration)
+                        .and_then(|row| {
+                            serde_json::from_str::<serde_json::Value>(&row.death_context)
+                                .ok()
+                                .and_then(|v| {
+                                    v.get("castleExpRestorePct")
+                                        .and_then(serde_json::Value::as_i64)
+                                })
+                        })
+                        .unwrap_or(0)
+                        .clamp(0, 100);
+                    (ch_pct, castle_pct)
+                }
+                Err(_) => {
+                    eprintln!(
+                        "l2-server: store lock poisoned while resolving restart EXP restore for char {char_id}"
+                    );
+                    (0, 0)
+                }
+            }
         } else {
-            0
+            (0, 0)
         };
-        let restored_exp_outcome = if ch_exp_restore_pct > 0 {
+        let effective_exp_restore_pct = castle_exp_restore_pct.max(ch_exp_restore_pct);
+        let restored_exp_outcome = if effective_exp_restore_pct > 0 {
             let resolved_at = state.epoch_now_ms();
             let max_level = state.sim.config.effective_max_level().max(1);
-            self.store.lock().ok().and_then(|mut st| {
-                st.restore_character_death_experience(
-                    char_id,
-                    ch_exp_restore_pct as f64,
-                    resolved_at,
-                    max_level,
-                )
-                .ok()
-                .flatten()
-            })
+            match self.store.lock() {
+                Ok(mut st) => st
+                    .restore_character_death_experience(
+                        char_id,
+                        effective_exp_restore_pct as f64,
+                        resolved_at,
+                        max_level,
+                    )
+                    .ok()
+                    .flatten(),
+                Err(_) => {
+                    eprintln!(
+                        "l2-server: store lock poisoned while applying restart EXP restore for char {char_id}"
+                    );
+                    None
+                }
+            }
         } else {
             super::death::clear_pending_restoration_on_restart(
                 &self.store,
@@ -1609,7 +1641,7 @@ impl GameRuntime {
             .aoi_grid
             .upsert(entity_id, f64::from(dest_x), f64::from(dest_y));
 
-        // If CH EXP recovery restored EXP/level, recompute max vitals and regen
+        // If CH or castle EXP recovery restored EXP/level, recompute max vitals and regen
         // rates from the updated character record so hot_world, SQLite, and the
         // single post-revive UserInfo never overwrite them with stale pre-restore caps.
         let now_ms = state.wall_clock.now_ms();
@@ -2363,5 +2395,168 @@ mod tests {
             runtime.on_action(&mut state, 1, oid as i32, &mut out);
             assert_eq!(opcodes_for(&out, 1), vec![0x25], "door {did} second click denied");
         }
+    }
+
+    #[test]
+    fn restart_exp_restore_takes_max_of_castle_and_ch_without_stacking() {
+        use l2_siege_core::rules::CASTLE_FUNC_EXP_RESTORE;
+        let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("exp_restore_max");
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.epoch_origin_ms = 1_700_000_000_000;
+        state.sim.manual_now_ms = Some(1_000);
+        let epoch_ms = state.epoch_now_ms();
+        let epoch_sec = epoch_ms / 1000;
+        let start_exp = 55_000_i64;
+        let char_id = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_e1",
+            "ExpHero",
+            10,
+        );
+        let hall_id = runtime.world_data.clan_halls[0].id;
+        let clan_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.create_clan("ExpClan", char_id).unwrap();
+            st.record_experience(char_id, 10, start_exp, 0, true).unwrap();
+            st.upsert_castle_function(&crate::persistence::CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_EXP_RESTORE,
+                level: 4,
+                lease: 30_000,
+                rate: 50,
+                end_time: epoch_ms + 86_400_000,
+            })
+            .unwrap();
+            st.upsert_clan_hall(&crate::persistence::ClanHallRow {
+                hall_id,
+                owner_clan_id: clan.id,
+                state: 1,
+                exp_level: 50,
+                service_due_at: epoch_sec + 86_400,
+                ..Default::default()
+            })
+            .unwrap();
+            clan.id
+        };
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .actor
+            .as_mut()
+            .unwrap()
+            .clan_id = clan_id;
+        state.sim.sieges.push(super::super::siege::CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            starts_at: 0,
+            ends_at: 0,
+            active: false,
+            owner_clan_id: Some(clan_id),
+            attacker_clan_id: None,
+            tax_percent: 0,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 86_400_000,
+            lead_ms: 3_600_000,
+            duration_ms: 7_200_000,
+            route: None,
+            route_requested: false,
+        });
+
+        let thresholds = &runtime.world_data.static_world.experience().levels;
+        let raw_loss = l2_cold_world_core::death::c4_death_penalty(
+            start_exp,
+            10,
+            state.sim.config.general.max_level,
+            thresholds,
+            l2_cold_world_core::death::DeathPenaltyContext::default(),
+        )
+        .exp_lost;
+        assert!(raw_loss > 0);
+
+        let kill_and_restart = |state: &mut WorldState, x: i32, y: i32, z: i32, location: i32| {
+            {
+                let mut st = runtime.store.lock().unwrap();
+                st.record_experience(char_id, 10, start_exp, 0, true).unwrap();
+            }
+            let _ = state
+                .hot_world
+                .set_position(char_id as u32, x as f32, y as f32, z as f32);
+            let f = state.hot_world.get_entity(char_id as u32).unwrap().flags;
+            let _ = state.hot_world.set_flags(char_id as u32, f | FLAG_ALIVE);
+            let mut out = Vec::new();
+            let death = super::super::death::on_player_died(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                1,
+                char_id as u32,
+                0,
+                1_010,
+                &mut out,
+            )
+            .expect("death outcome");
+            assert_eq!(death.exp_lost, raw_loss);
+            let f2 = state.hot_world.get_entity(char_id as u32).unwrap().flags;
+            let _ = state.hot_world.set_flags(char_id as u32, f2 & !FLAG_ALIVE);
+            runtime.on_restart_point(state, 1, location, &mut out);
+            let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+            let row = runtime
+                .store
+                .lock()
+                .unwrap()
+                .fetch_character_death_experience(char_id)
+                .unwrap()
+                .unwrap();
+            (ch.exp, row.pending_restoration, row.death_context)
+        };
+
+        // (a) Castle 50% + Clan Hall 50% on To Clan Hall (location=1) = 50% total (NOT 75%).
+        let (gludio_x, gludio_y, gludio_z) = (-18_408, 113_250, -3_000);
+        assert_eq!(l2_siege_core::rules::territory_castle_id(gludio_x, gludio_y), Some(1));
+        let (exp_ch, pending_ch, ctx_ch) =
+            kill_and_restart(&mut state, gludio_x, gludio_y, gludio_z, 1);
+        let expected_50 = l2_cold_world_core::resurrect::death_restoration(
+            raw_loss,
+            start_exp,
+            start_exp - raw_loss,
+            50.0,
+        )
+        .total_exp;
+        assert_eq!(exp_ch, expected_50, "Castle 50% + CH 50% must restore 50%, not 75%");
+        assert!(!pending_ch);
+        assert!(ctx_ch.contains("\"castleExpRestorePct\":50"), "{ctx_ch}");
+
+        // (b) Death outside owning castle territory + To Village (location=0) = 0% restore.
+        let (exp_out, pending_out, ctx_out) =
+            kill_and_restart(&mut state, -200_000, -200_000, 0, 0);
+        assert_eq!(exp_out, start_exp - raw_loss);
+        assert!(!pending_out);
+        assert!(ctx_out.contains("\"castleExpRestorePct\":0"), "{ctx_out}");
+
+        // (c) Death inside castle territory + To Village (location=0) = 50% once (no double-restore).
+        let (exp_vil, pending_vil, _) =
+            kill_and_restart(&mut state, gludio_x, gludio_y, gludio_z, 0);
+        assert_eq!(exp_vil, expected_50);
+        assert!(!pending_vil);
+        let mut out2 = Vec::new();
+        let f = state.hot_world.get_entity(char_id as u32).unwrap().flags;
+        let _ = state.hot_world.set_flags(char_id as u32, f & !FLAG_ALIVE);
+        runtime.on_restart_point(&mut state, 1, 1, &mut out2);
+        let exp_vil_repeat = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .exp;
+        assert_eq!(exp_vil_repeat, expected_50, "repeat restart must not double-restore EXP");
     }
 }

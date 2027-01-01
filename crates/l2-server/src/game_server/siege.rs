@@ -4273,6 +4273,7 @@ pub(super) fn place_siege_hq(
 /// Validates and executes Seal of Ruler (`246`) on a Holy Artifact.
 /// Calls `l2_siege_core::rules::check_seal_of_ruler` and `evaluate_artifact_capture`.
 pub(super) fn cast_seal_of_ruler(
+    world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
@@ -4479,7 +4480,7 @@ pub(super) fn cast_seal_of_ruler(
         if outcome.new_owner != previous_owner {
             if previous_owner > 0 {
                 super::items::unequip_castle_regalia_for_castle_loss(
-                    None,
+                    world_data,
                     store,
                     state,
                     castle_id,
@@ -4772,7 +4773,7 @@ pub(super) fn apply_siege_skill_landing(
             (psnap.x.round() as i32, psnap.y.round() as i32, psnap.z.round() as i32),
             (tsnap.x.round() as i32, tsnap.y.round() as i32, tsnap.z.round() as i32),
         );
-        cast_seal_of_ruler(store, state, conn_id, target_id, los, outbound).map(|_| ())
+        cast_seal_of_ruler(world_data, store, state, conn_id, target_id, los, outbound).map(|_| ())
     } else if skill_id == HEADQUARTERS as u32 || skill_id == ADVANCED_HEADQUARTERS as u32 {
         let player_id = state
             .sessions
@@ -5253,6 +5254,9 @@ pub(super) fn castle_recovery_pcts_from_cache(
 
 /// Updates `castle_regen_cache` and refreshes online members of the previous and
 /// new owning clans after a castle ownership change.
+/// Callers with `world_data` and `outbound` (such as cold-siege owner changes
+/// and `admin-castle-owner`) should also invoke
+/// `items::unequip_castle_regalia_for_castle_loss` when `prev_owner > 0 && prev_owner != new_owner`.
 pub(super) fn on_castle_owner_changed(
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -5383,6 +5387,218 @@ pub(super) fn tick_castle_function_renewals(
     for (castle_id, owner_clan_id) in dirty_regen {
         refresh_castle_regen_cache_and_owners(store, state, castle_id, owner_clan_id);
     }
+}
+
+/// Result of running `tick_siege_structures` / `tick_castle_function_renewals`
+/// in an isolated `l2-server` runtime probe (used by C4 conformance for
+/// `siege.castle_services_and_recovery`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CastleAutoRenewProbe {
+    pub renewed: bool,
+    pub due_total: i64,
+    pub deleted: bool,
+    pub pay_periods: i64,
+    pub cwh_after: i64,
+    pub cache_hp_pct: i64,
+    pub cache_hp_end_ms: i64,
+    pub repeat_tick_cwh_after: i64,
+}
+
+/// Drives real `tick_siege_structures` -> `tick_castle_function_renewals` on an
+/// isolated temp `WorldStore` and `WorldState` (including a second tick to prove
+/// no double-billing).
+pub fn probe_castle_function_auto_renew(
+    world_data: Arc<LoadedWorldData>,
+    spendable: i64,
+    due: i64,
+    missed_periods: i64,
+) -> Result<CastleAutoRenewProbe, String> {
+    if spendable < 0 || due < 0 || missed_periods < 1 {
+        return Err(format!(
+            "invalid auto-renew probe inputs: spendable={spendable}, due={due}, missed_periods={missed_periods}"
+        ));
+    }
+    let (_dir, rt) = new_isolated_probe_runtime(world_data, "castle-auto-renew")?;
+    let mut state = rt
+        .state
+        .lock()
+        .map_err(|_| "runtime state lock poisoned".to_string())?;
+    state.sim.epoch_origin_ms = 1_700_000_000_000;
+    state.sim.manual_now_ms = Some(1_000);
+    let now_epoch_ms = state.epoch_now_ms();
+    let period_ms = l2_siege_core::rules::CASTLE_FUNC_DAILY_LEASE_MS;
+    let adena_id: u32 = 57;
+    let start_end = missed_periods
+        .checked_sub(1)
+        .and_then(|k| k.checked_mul(period_ms))
+        .and_then(|d| now_epoch_ms.checked_sub(d))
+        .and_then(|t| t.checked_sub(1_000))
+        .ok_or_else(|| "auto-renew probe timestamp overflow".to_string())?;
+
+    let (leader_id, clan_id) = {
+        let mut st = rt
+            .store
+            .lock()
+            .map_err(|_| "store lock poisoned".to_string())?;
+        st.ensure_account("headless_1", "test")
+            .map_err(|e| format!("ensure_account failed: {e}"))?;
+        let leader = st
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "RenewLead".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 50,
+                hp: 1000.0,
+                max_hp: 1000.0,
+                mp: 500.0,
+                max_mp: 500.0,
+                cp: 200.0,
+                max_cp: 200.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .map_err(|e| format!("create_character failed: {e:?}"))?
+            .id;
+        let clan = st
+            .create_clan("RenewClan", leader)
+            .map_err(|e| format!("create_clan failed: {e}"))?;
+        st.set_clan_level(clan.id, 4)
+            .map_err(|e| format!("set_clan_level failed: {e}"))?;
+        if spendable > 0 {
+            let added = st
+                .add_item(
+                    leader,
+                    crate::persistence::AddItemSpec {
+                        self_id: adena_id,
+                        name: "Adena".to_string(),
+                        amount: spendable,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .map_err(|e| format!("add_item adena failed: {e}"))?;
+            let lines: Vec<crate::persistence::WarehouseLineSpec> = added
+                .into_iter()
+                .filter(|it| it.self_id == adena_id && it.amount > 0)
+                .map(|it| crate::persistence::WarehouseLineSpec {
+                    item_id: it.id,
+                    self_id: adena_id,
+                    amount: it.amount,
+                    stackable: true,
+                })
+                .collect();
+            st.clan_warehouse_deposit_batch(leader, clan.id, &lines, 100, 0, start_end)
+                .map_err(|e| format!("CWH deposit failed: {e:?}"))?;
+        }
+        st.upsert_castle_function(&CastleFunctionRow {
+            castle_id: 1,
+            func_type: CASTLE_FUNC_HP_REGEN,
+            level: 1,
+            lease: due,
+            rate: 80,
+            end_time: start_end,
+        })
+        .map_err(|e| format!("upsert_castle_function failed: {e}"))?;
+        (leader, clan.id)
+    };
+
+    state.sim.sieges.push(CastleState {
+        id: 1,
+        name: "Gludio".to_string(),
+        starts_at: 0,
+        ends_at: 0,
+        active: false,
+        owner_clan_id: Some(clan_id),
+        attacker_clan_id: None,
+        tax_percent: 0,
+        treasury: 0,
+        registrations: Vec::new(),
+        score: 0.0,
+        herald_x: 0,
+        herald_y: 0,
+        herald_z: 0,
+        interval_ms: 86_400_000,
+        lead_ms: 3_600_000,
+        duration_ms: 7_200_000,
+        route: None,
+        route_requested: false,
+    });
+    let mut out = Vec::new();
+    state.npc_world.siege_runtime.next_tick_ms = 0;
+    tick_siege_structures(&rt.world_data, &rt.store, &mut state, 1_000, &mut out);
+
+    let read_cwh = |store: &Arc<Mutex<WorldStore>>| -> Result<i64, String> {
+        store
+            .lock()
+            .map_err(|_| "store lock poisoned".to_string())?
+            .fetch_clan_warehouse_items(leader_id, clan_id)
+            .map(|items| {
+                items
+                    .into_iter()
+                    .filter(|it| it.self_id == adena_id && it.amount > 0)
+                    .fold(0i64, |acc, it| acc.saturating_add(it.amount))
+            })
+            .map_err(|e| format!("fetch_clan_warehouse_items failed: {e:?}"))
+    };
+    let row_after = rt
+        .store
+        .lock()
+        .map_err(|_| "store lock poisoned".to_string())?
+        .castle_function(1, CASTLE_FUNC_HP_REGEN)
+        .map_err(|e| format!("castle_function query failed: {e}"))?;
+    let cwh_after = read_cwh(&rt.store)?;
+    let (cache_hp_pct, cache_hp_end_ms) = state
+        .sim
+        .castle_regen_cache
+        .get(&1)
+        .map(|c| (c.hp_pct, c.hp_end_ms))
+        .unwrap_or((0, 0));
+
+    // Second tick at the same epoch must never double-bill.
+    state.npc_world.siege_runtime.next_tick_ms = 0;
+    tick_siege_structures(&rt.world_data, &rt.store, &mut state, 2_000, &mut out);
+    let repeat_tick_cwh_after = read_cwh(&rt.store)?;
+
+    let (renewed, deleted, pay_periods, due_total) = match row_after {
+        Some(row) => {
+            let delta = row.end_time.saturating_sub(start_end);
+            if delta <= 0 || delta % period_ms != 0 {
+                return Err(format!(
+                    "unexpected renewed end_time delta={delta} period_ms={period_ms}"
+                ));
+            }
+            let paid = delta / period_ms;
+            let debited = spendable.saturating_sub(cwh_after);
+            (true, false, paid, debited)
+        }
+        None => (
+            false,
+            true,
+            0,
+            due.checked_mul(missed_periods)
+                .ok_or_else(|| "due_total overflow".to_string())?,
+        ),
+    };
+    Ok(CastleAutoRenewProbe {
+        renewed,
+        due_total,
+        deleted,
+        pay_periods,
+        cwh_after,
+        cache_hp_pct,
+        cache_hp_end_ms,
+        repeat_tick_cwh_after,
+    })
 }
 
 fn refresh_castle_regen_cache_and_owners(
@@ -6157,24 +6373,10 @@ pub(super) fn chamberlain_bypass(
                     return;
                 }
                 if matches!(func_type, CASTLE_FUNC_HP_REGEN | CASTLE_FUNC_MP_REGEN) {
-                    match runtime.store.lock() {
-                        Ok(st) => {
-                            state
-                                .sim
-                                .castle_regen_cache
-                                .insert(castle_id, castle_regen_cache_from_store(&st, castle_id));
-                        }
-                        Err(_) => {
-                            eprintln!(
-                                "l2-server: store lock poisoned while refreshing castle {castle_id} regen cache"
-                            );
-                            state.sim.castle_regen_cache.remove(&castle_id);
-                        }
-                    }
-                    super::clan_hall::refresh_clan_hall_owner_regen(
-                        &runtime.world_data,
+                    refresh_castle_regen_cache_and_owners(
                         &runtime.store,
                         state,
+                        castle_id,
                         clan_id,
                     );
                 }
@@ -7427,13 +7629,13 @@ mod tests {
         let art = state.npc_world.siege_runtime.artifacts.get(&1).unwrap()[0].clone();
         // Negative control: out of effective range (>400) rejected on completion.
         let _ = state.hot_world.set_position(attacker_id as u32, (art.x + 401.0) as f32, art.y as f32, art.z as f32);
-        assert!(cast_seal_of_ruler(&runtime.store, &mut state, 2, art.object_id, true, &mut out).is_err());
+        assert!(cast_seal_of_ruler(&runtime.world_data, &runtime.store, &mut state, 2, art.object_id, true, &mut out).is_err());
         // Negative control: non-leader in range rejected.
         let _ = state.hot_world.set_position(member_id as u32, art.x as f32, art.y as f32, art.z as f32);
-        assert!(cast_seal_of_ruler(&runtime.store, &mut state, 3, art.object_id, true, &mut out).is_err());
+        assert!(cast_seal_of_ruler(&runtime.world_data, &runtime.store, &mut state, 3, art.object_id, true, &mut out).is_err());
         // Positive control: leader within effective range (250 <= 400) with outer door breached captures castle.
         let _ = state.hot_world.set_position(attacker_id as u32, (art.x + 250.0) as f32, art.y as f32, art.z as f32);
-        let captured = cast_seal_of_ruler(&runtime.store, &mut state, 2, art.object_id, true, &mut out)
+        let captured = cast_seal_of_ruler(&runtime.world_data, &runtime.store, &mut state, 2, art.object_id, true, &mut out)
             .expect("seal succeeds within effective range");
         assert!(captured);
         assert_eq!(state.sim.sieges[0].owner_clan_id, Some(atk_clan));
@@ -7809,7 +8011,7 @@ mod tests {
         assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, SEAL as u32, art.object_id).is_err());
         let _ = state.hot_world.set_position(atk_id as u32, (art.x + 85.0) as f32, art.y as f32, art.z as f32);
         assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, SEAL as u32, art.object_id).is_ok());
-        assert!(cast_seal_of_ruler(&runtime.store, &mut state, 3, art.object_id, true, &mut out).unwrap());
+        assert!(cast_seal_of_ruler(&runtime.world_data, &runtime.store, &mut state, 3, art.object_id, true, &mut out).unwrap());
         assert!(state.npc_world.siege_runtime.hqs.is_empty());
         assert!(runtime.store.lock().unwrap().castle_function(1, CASTLE_FUNC_HP_REGEN).unwrap().is_none());
         // Peace Seal rejected!

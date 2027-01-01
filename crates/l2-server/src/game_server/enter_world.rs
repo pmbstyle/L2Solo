@@ -125,9 +125,26 @@ impl GameRuntime {
             }
             Some(ch)
         };
-        let Some(ch) = ch_opt else {
+        let Some(mut ch) = ch_opt else {
             return;
         };
+        if !super::items::revalidate_actor_castle_regalia(
+            state,
+            &self.store,
+            &self.world_data,
+            None,
+            ch.id,
+            outbound,
+        )
+        .is_empty()
+        {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            if let Some(reloaded) = st.character_by_id(ch.id) {
+                ch.items = reloaded.items;
+            }
+        }
 
         let auto_learn_skills = state.sim.config.general.auto_learn_skills;
         let auto_class_master = state.sim.config.general.auto_class_master;
