@@ -8188,7 +8188,17 @@ pub(super) mod tests {
         assert!(living.bots[0].profile.as_ref().unwrap().kit.items.iter()
             .any(|r| r.id == knife && r.equipped));
 
+        // Hold the upgrade until the tick has finished. A fast worker can
+        // otherwise commit AND refresh the profile in before_dispatch.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let writer = living.persist_tx.replace(tx);
         living.tick(&world, &config, &store, 4000, &[]);
+        living.persist_tx = writer;
+        assert!(living.changing_kit(id));
+        let PersistCmd::Save(batch) = rx.try_recv().expect("queued gear upgrade") else {
+            panic!("expected a gear save");
+        };
+        batch.execute(&store);
         living.finish_checkpoint(true);
         // A committed upgrade stays fenced until the profile reload.
         assert!(living.changing_kit(id));
