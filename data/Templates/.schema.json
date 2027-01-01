@@ -138,6 +138,12 @@
                     },
                     "size": {
                         "type": "number"
+                    },
+                    "femaleRadius": {
+                        "type": "number"
+                    },
+                    "femaleSize": {
+                        "type": "number"
                     }
                 },
                 "required": [

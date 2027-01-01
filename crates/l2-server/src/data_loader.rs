@@ -72,7 +72,22 @@ pub struct ClassMotionMeta {
     pub max_load: f64,
     pub radius: f64,
     pub size: f64,
+    pub female_radius: f64,
+    pub female_size: f64,
     pub is_crafter: bool,
+}
+
+impl ClassMotionMeta {
+    /// Resolve the collision cylinder `(radius, height)` for the character's sex
+    /// (`1` = female, otherwise male).
+    #[inline]
+    pub fn collision_for_sex(&self, sex: i32) -> (f64, f64) {
+        if sex == 1 {
+            (self.female_radius, self.female_size)
+        } else {
+            (self.radius, self.size)
+        }
+    }
 }
 
 /// Per-level numeric attributes for a skill (`data/Skills/*/*.json`).
@@ -870,6 +885,24 @@ pub fn class_lineage(class_id: u32) -> Vec<u32> {
     chain
 }
 
+/// Canonical Chronicle 4 female PC collision cylinder `(radius, height)` for a
+/// base starter class or any class derived from it via [`class_lineage`].
+pub fn c4_female_collision_for_class(class_id: u32) -> Option<(f64, f64)> {
+    let base_id = class_lineage(class_id).into_iter().next().unwrap_or(class_id);
+    match base_id {
+        0 => Some((8.0, 23.5)),  // Human Fighter
+        10 => Some((6.5, 22.5)), // Human Mystic
+        18 => Some((7.5, 23.0)), // Elven Fighter
+        25 => Some((7.5, 23.0)), // Elven Mystic
+        31 => Some((7.0, 23.5)), // Dark Elven Fighter
+        38 => Some((7.0, 23.5)), // Dark Elven Mystic
+        44 => Some((7.0, 27.0)), // Orc Fighter
+        49 => Some((8.0, 25.5)), // Orc Mystic
+        53 => Some((5.0, 19.0)), // Dwarven Fighter
+        _ => None,
+    }
+}
+
 pub struct LoadedWorldData {
     pub static_world: Arc<StaticWorldData>,
     pub class_spawns: HashMap<u32, Vec<SpawnPoint>>,
@@ -1527,6 +1560,8 @@ impl LoadedWorldData {
                     run_spd: c.speed[1] as f64,
                 },
             );
+            let (female_radius, female_size) =
+                c4_female_collision_for_class(c.class_id).unwrap_or((c.collision[0], c.collision[1]));
             class_motion.insert(
                 c.class_id,
                 ClassMotionMeta {
@@ -1539,6 +1574,8 @@ impl LoadedWorldData {
                     max_load: c.max_load,
                     radius: c.collision[0],
                     size: c.collision[1],
+                    female_radius,
+                    female_size,
                     is_crafter: c.crafter,
                 },
             );
@@ -2293,6 +2330,20 @@ fn load_templates(path: &Path) -> Result<LoadedTemplates, DataLoadError> {
             run_spd: run_speed as f64,
         });
 
+        let radius = collision
+            .map(|c| get_f64_or(c, "radius", 9.0))
+            .unwrap_or(9.0);
+        let size = collision
+            .map(|c| get_f64_or(c, "size", 23.0))
+            .unwrap_or(23.0);
+        let fallback_female = c4_female_collision_for_class(class_id).unwrap_or((radius, size));
+        let female_radius = collision
+            .map(|c| get_f64_or(c, "femaleRadius", fallback_female.0))
+            .unwrap_or(fallback_female.0);
+        let female_size = collision
+            .map(|c| get_f64_or(c, "femaleSize", fallback_female.1))
+            .unwrap_or(fallback_female.1);
+
         motion.entry(class_id).or_insert(ClassMotionMeta {
             class_name,
             walk_speed,
@@ -2307,12 +2358,10 @@ fn load_templates(path: &Path) -> Result<LoadedTemplates, DataLoadError> {
             max_load: vitals
                 .map(|v| get_f64_or(v, "maxLoad", 69000.0))
                 .unwrap_or(69000.0),
-            radius: collision
-                .map(|c| get_f64_or(c, "radius", 9.0))
-                .unwrap_or(9.0),
-            size: collision
-                .map(|c| get_f64_or(c, "size", 23.0))
-                .unwrap_or(23.0),
+            radius,
+            size,
+            female_radius,
+            female_size,
             is_crafter,
         });
     }
@@ -8781,6 +8830,134 @@ mod tests {
         assert_eq!(world.base_skills_for_class(10).len(), 7);
         assert_eq!(world.starter_shortcuts_for_class(0).len(), 3);
         assert!(world.skill_def(1320).is_some());
+    }
+
+    #[test]
+    fn class_motion_collision_matches_c4_table_for_loaded_and_builtin() {
+        const BASE_COLLISIONS: &[(u32, (f64, f64), (f64, f64))] = &[
+            (0, (9.0, 23.0), (8.0, 23.5)),   // Human Fighter
+            (10, (7.5, 22.8), (6.5, 22.5)),  // Human Mystic
+            (18, (7.5, 24.0), (7.5, 23.0)),  // Elven Fighter
+            (25, (7.5, 24.0), (7.5, 23.0)),  // Elven Mystic
+            (31, (7.5, 24.0), (7.0, 23.5)),  // Dark Elven Fighter
+            (38, (7.5, 24.0), (7.0, 23.5)),  // Dark Elven Mystic
+            (44, (11.0, 28.0), (7.0, 27.0)), // Orc Fighter
+            (49, (7.0, 27.5), (8.0, 25.5)),  // Orc Mystic
+            (53, (9.0, 18.0), (5.0, 19.0)),  // Dwarven Fighter
+        ];
+
+        let templates_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/Templates/templates.json");
+        let (_templates, loaded) = load_templates(&templates_path).expect("load templates.json");
+        let builtin = LoadedWorldData::minimal_builtin();
+
+        for &(base_id, male, female) in BASE_COLLISIONS {
+            assert_ne!(male, female, "base class {base_id} male and female must differ");
+            for (label, map) in [("templates.json", &loaded), ("minimal_builtin", &builtin.class_motion)] {
+                let meta = map
+                    .get(&base_id)
+                    .unwrap_or_else(|| panic!("{label} missing base class {base_id}"));
+                assert_eq!(meta.radius, male.0, "{label} class {base_id} male radius");
+                assert_eq!(meta.size, male.1, "{label} class {base_id} male size");
+                assert_eq!(meta.female_radius, female.0, "{label} class {base_id} female radius");
+                assert_eq!(meta.female_size, female.1, "{label} class {base_id} female size");
+                assert_eq!(meta.collision_for_sex(0), male, "{label} class {base_id} sex=0");
+                assert_eq!(meta.collision_for_sex(1), female, "{label} class {base_id} sex=1");
+                assert_eq!(meta.collision_for_sex(2), male, "{label} class {base_id} sex=2 fallback");
+                assert_eq!(meta.collision_for_sex(-1), male, "{label} class {base_id} sex=-1 fallback");
+            }
+        }
+
+        let expected_for_class = |class_id: u32| -> ((f64, f64), (f64, f64)) {
+            let root = class_lineage(class_id).into_iter().next().unwrap_or(class_id);
+            let &(_, male, female) = BASE_COLLISIONS
+                .iter()
+                .find(|&&(base_id, _, _)| base_id == root)
+                .unwrap_or_else(|| panic!("class {class_id} mapped to unexpected root {root}"));
+            (male, female)
+        };
+
+        // Every loaded 0..=57 class and every synthesized 3rd-class route (88..=118).
+        for class_id in 0u32..=57 {
+            let (male, female) = expected_for_class(class_id);
+            let meta = loaded
+                .get(&class_id)
+                .unwrap_or_else(|| panic!("missing class {class_id}"));
+            assert_eq!(meta.collision_for_sex(0), male, "class {class_id} sex=0");
+            assert_eq!(meta.collision_for_sex(1), female, "class {class_id} sex=1");
+        }
+        for route in l2_quest_core::third_profession::ROUTES {
+            let third_id = u32::try_from(route.class_id).expect("valid third class id");
+            let (male, female) = expected_for_class(third_id);
+            let meta = loaded
+                .get(&third_id)
+                .unwrap_or_else(|| panic!("missing synthesized 3rd class {third_id}"));
+            assert_eq!(meta.collision_for_sex(0), male, "3rd class {third_id} ({}) sex=0", route.class_name);
+            assert_eq!(meta.collision_for_sex(1), female, "3rd class {third_id} ({}) sex=1", route.class_name);
+        }
+
+        // Spot-check key promoted 2nd/3rd professions explicitly.
+        assert_eq!(loaded[&16].collision_for_sex(1), (6.5, 22.5));  // Bishop
+        assert_eq!(loaded[&34].collision_for_sex(1), (7.0, 23.5));  // Bladedancer
+        assert_eq!(loaded[&43].collision_for_sex(1), (7.0, 23.5));  // Shillien Elder
+        assert_eq!(loaded[&55].collision_for_sex(1), (5.0, 19.0));  // Bounty Hunter
+        assert_eq!(loaded[&97].collision_for_sex(1), (6.5, 22.5));  // Cardinal
+        assert_eq!(loaded[&107].collision_for_sex(1), (7.0, 23.5)); // Spectral Dancer
+        assert_eq!(loaded[&112].collision_for_sex(1), (7.0, 23.5)); // Shillien Saint
+        assert_eq!(loaded[&117].collision_for_sex(1), (5.0, 19.0)); // Fortune Seeker
+        assert_eq!(loaded[&118].collision_for_sex(1), (5.0, 19.0)); // Maestro
+    }
+
+    #[test]
+    fn load_templates_legacy_json_without_female_collision_falls_back_to_c4() {
+        struct TempDirGuard(PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let guard = TempDirGuard(std::env::temp_dir().join(format!(
+            "l2_legacy_templates_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        )));
+        fs::create_dir_all(&guard.0).expect("create temp dir");
+        let legacy_path = guard.0.join("templates.json");
+        fs::write(
+            &legacy_path,
+            r#"[
+                {"classId": 0, "template": {"class": "Human Fighter", "race": 0, "crafter": false}, "collision": {"radius": 9, "size": 23}},
+                {"classId": 31, "template": {"class": "Dark Elven Fighter", "race": 2, "crafter": false}, "collision": {"radius": 7.5, "size": 24, "femaleRadius": 6.25, "femaleSize": 21.5}},
+                {"classId": 43, "template": {"class": "Shillien Elder", "race": 2, "crafter": false}, "collision": {"radius": 7.5, "size": 24}},
+                {"classId": 53, "template": {"class": "Dwarven Fighter", "race": 4, "crafter": true}, "collision": {"radius": 9, "size": 18}},
+                {"classId": 55, "template": {"class": "Bounty Hunter", "race": 4, "crafter": true}, "collision": {"radius": 9, "size": 18}},
+                {"classId": 999, "template": {"class": "Custom Class", "race": 0, "crafter": false}, "collision": {"radius": 12, "size": 30}}
+            ]"#,
+        )
+        .expect("write legacy templates");
+
+        let (_templates, motion) = load_templates(&legacy_path).expect("load legacy templates");
+
+        // Legacy entries without female fields recover authentic C4 female dimensions.
+        assert_eq!(motion[&0].collision_for_sex(0), (9.0, 23.0));
+        assert_eq!(motion[&0].collision_for_sex(1), (8.0, 23.5));
+        assert_eq!(motion[&43].collision_for_sex(0), (7.5, 24.0));
+        assert_eq!(motion[&43].collision_for_sex(1), (7.0, 23.5));
+        assert_eq!(motion[&53].collision_for_sex(1), (5.0, 19.0));
+        assert_eq!(motion[&55].collision_for_sex(1), (5.0, 19.0));
+        // Synthesized 3rd classes inherit the fallback female dimensions from their parent.
+        assert_eq!(motion[&112].collision_for_sex(1), (7.0, 23.5)); // Shillien Saint
+        assert_eq!(motion[&117].collision_for_sex(1), (5.0, 19.0)); // Fortune Seeker
+        // Positive control: explicit JSON female fields override the C4 fallback.
+        assert_eq!(motion[&31].collision_for_sex(0), (7.5, 24.0));
+        assert_eq!(motion[&31].collision_for_sex(1), (6.25, 21.5));
+        // Unknown custom class falls back to its own male dimensions.
+        assert_eq!(motion[&999].collision_for_sex(0), (12.0, 30.0));
+        assert_eq!(motion[&999].collision_for_sex(1), (12.0, 30.0));
+        assert_eq!(c4_female_collision_for_class(999), None);
     }
 
     #[test]

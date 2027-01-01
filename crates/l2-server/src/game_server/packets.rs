@@ -652,8 +652,9 @@ pub(super) fn build_user_info_and_view_with_context(
     } else {
         motion.map(|m| m.max_load).unwrap_or(69000.0)
     };
-    let radius = motion.map(|m| m.radius).unwrap_or(9.0);
-    let size = motion.map(|m| m.size).unwrap_or(23.0);
+    let (radius, size) = motion
+        .map(|m| m.collision_for_sex(ch.sex))
+        .unwrap_or_else(|| if ch.sex == 1 { (8.0, 23.5) } else { (9.0, 23.0) });
     let is_crafter = i32::from(motion.map(|m| m.is_crafter).unwrap_or(false));
     let is_spellcaster = matches!(
         ch.class_id,
@@ -1641,5 +1642,171 @@ mod tests {
             assert_eq!(pd[slot].id, 0, "slot {slot} must be cleared by alldress");
         }
         assert_eq!(pd[16].self_id, 5808, "hair accessory slot 16 must remain equipped");
+    }
+
+    /// Extracts `(sex, class_id, radius, size)` from a C4 UserInfo (0x04) packet.
+    fn read_user_info_collision(pkt: &[u8]) -> (i32, i32, f64, f64) {
+        let mut r = PacketReader::new(pkt);
+        assert_eq!(r.opcode(), Some(0x04));
+        for _ in 0..5 {
+            r.read_d().unwrap(); // x, y, z, boat_id, actor_id
+        }
+        let _ = r.read_s().unwrap(); // name
+        let _race = r.read_d().unwrap();
+        let sex = r.read_d().unwrap();
+        let class_id = r.read_d().unwrap();
+        for _ in 0..8 {
+            r.read_d().unwrap(); // level..MEN
+        }
+        for _ in 0..5 {
+            r.read_d().unwrap(); // max_hp, hp, max_mp, mp, sp
+        }
+        let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // total_load, max_load
+        let _ = r.read_d().unwrap(); // 0x28
+        for _ in 0..32 {
+            r.read_d().unwrap(); // paperdoll ids + self ids
+        }
+        for _ in 0..10 {
+            r.read_d().unwrap(); // combat stats including repeated atk_spd
+        }
+        let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // pvp_flag, karma
+        for _ in 0..8 {
+            r.read_d().unwrap(); // run, walk, swim, floating, flying speeds
+        }
+        let _ = (r.read_f().unwrap(), r.read_f().unwrap()); // move_mult, atk_spd_mult
+        let radius = r.read_f().unwrap();
+        let size = r.read_f().unwrap();
+        (sex, class_id, radius, size)
+    }
+
+    /// Extracts `(sex, class_id, radius, size)` from a C4 CharInfo (0x03) packet.
+    fn read_char_info_collision(pkt: &[u8]) -> (i32, i32, f64, f64) {
+        let mut r = PacketReader::new(pkt);
+        assert_eq!(r.opcode(), Some(0x03));
+        for _ in 0..5 {
+            r.read_d().unwrap(); // x, y, z, boat_id, actor_id
+        }
+        let _ = r.read_s().unwrap(); // name
+        let _race = r.read_d().unwrap();
+        let sex = r.read_d().unwrap();
+        let class_id = r.read_d().unwrap();
+        for _ in 0..11 {
+            r.read_d().unwrap(); // hair_all..hair_slot
+        }
+        for _ in 0..6 {
+            r.read_d().unwrap(); // pvp, karma, cast_spd, atk_spd, pvp, karma
+        }
+        for _ in 0..8 {
+            r.read_d().unwrap(); // run, walk, swim, floating, flying speeds
+        }
+        let _ = (r.read_f().unwrap(), r.read_f().unwrap()); // move_mult, atk_spd_mult
+        let radius = r.read_f().unwrap();
+        let size = r.read_f().unwrap();
+        (sex, class_id, radius, size)
+    }
+
+    #[test]
+    fn user_info_and_char_info_emit_c4_collision_by_class_and_sex() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load world data");
+
+        // (class_id, race, male (radius, height), female (radius, height))
+        let cases: &[(i32, i32, (f64, f64), (f64, f64))] = &[
+            (0, 0, (9.0, 23.0), (8.0, 23.5)),   // Human Fighter
+            (10, 0, (7.5, 22.8), (6.5, 22.5)),  // Human Mystic
+            (18, 1, (7.5, 24.0), (7.5, 23.0)),  // Elven Fighter
+            (25, 1, (7.5, 24.0), (7.5, 23.0)),  // Elven Mystic
+            (31, 2, (7.5, 24.0), (7.0, 23.5)),  // Dark Elven Fighter
+            (38, 2, (7.5, 24.0), (7.0, 23.5)),  // Dark Elven Mystic
+            (44, 3, (11.0, 28.0), (7.0, 27.0)), // Orc Fighter
+            (49, 3, (7.0, 27.5), (8.0, 25.5)),  // Orc Mystic
+            (53, 4, (9.0, 18.0), (5.0, 19.0)),  // Dwarven Fighter
+            (34, 2, (7.5, 24.0), (7.0, 23.5)),  // Bladedancer
+            (43, 2, (7.5, 24.0), (7.0, 23.5)),  // Shillien Elder
+            (55, 4, (9.0, 18.0), (5.0, 19.0)),  // Bounty Hunter
+            (107, 2, (7.5, 24.0), (7.0, 23.5)), // Spectral Dancer
+            (112, 2, (7.5, 24.0), (7.0, 23.5)), // Shillien Saint
+            (117, 4, (9.0, 18.0), (5.0, 19.0)), // Fortune Seeker
+        ];
+
+        for &(class_id, race, male_expected, female_expected) in cases {
+            assert_ne!(
+                female_expected, male_expected,
+                "class {class_id} negative control expects distinct male/female collision"
+            );
+
+            let mut male = fighter_with(vec![]);
+            male.class_id = class_id;
+            male.race = race;
+            male.sex = 0;
+            let (male_ui, male_view) = build_user_info_and_view_with_stats(&male, &world, 0, true);
+            let male_ci = build_char_info_packet(&male_view, 0, 0, 0, false);
+
+            let mut female = fighter_with(vec![]);
+            female.class_id = class_id;
+            female.race = race;
+            female.sex = 1;
+            let (female_ui, female_view) =
+                build_user_info_and_view_with_stats(&female, &world, 0, true);
+            let female_ci = build_char_info_packet(&female_view, 0, 0, 0, false);
+
+            let (m_ui_sex, m_ui_cls, m_ui_r, m_ui_h) = read_user_info_collision(&male_ui);
+            let (m_ci_sex, m_ci_cls, m_ci_r, m_ci_h) = read_char_info_collision(&male_ci);
+            assert_eq!(
+                (m_ui_sex, m_ui_cls, m_ui_r, m_ui_h),
+                (0, class_id, male_expected.0, male_expected.1),
+                "UserInfo male collision mismatch for class {class_id}"
+            );
+            assert_eq!(
+                (m_ci_sex, m_ci_cls, m_ci_r, m_ci_h),
+                (0, class_id, male_expected.0, male_expected.1),
+                "CharInfo male collision mismatch for class {class_id}"
+            );
+
+            let (f_ui_sex, f_ui_cls, f_ui_r, f_ui_h) = read_user_info_collision(&female_ui);
+            let (f_ci_sex, f_ci_cls, f_ci_r, f_ci_h) = read_char_info_collision(&female_ci);
+            assert_eq!(
+                (f_ui_sex, f_ui_cls, f_ui_r, f_ui_h),
+                (1, class_id, female_expected.0, female_expected.1),
+                "UserInfo female collision mismatch for class {class_id}"
+            );
+            assert_eq!(
+                (f_ci_sex, f_ci_cls, f_ci_r, f_ci_h),
+                (1, class_id, female_expected.0, female_expected.1),
+                "CharInfo female collision mismatch for class {class_id}"
+            );
+            assert_ne!((f_ui_r, f_ui_h), (m_ui_r, m_ui_h));
+            assert_ne!((f_ci_r, f_ci_h), (m_ci_r, m_ci_h));
+        }
+
+        // Non-female sex value falls back to male dimensions.
+        let mut unknown_sex = fighter_with(vec![]);
+        unknown_sex.class_id = 31;
+        unknown_sex.race = 2;
+        unknown_sex.sex = 2;
+        let (unk_ui, unk_view) = build_user_info_and_view_with_stats(&unknown_sex, &world, 0, true);
+        let unk_ci = build_char_info_packet(&unk_view, 0, 0, 0, false);
+        assert_eq!(read_user_info_collision(&unk_ui), (2, 31, 7.5, 24.0));
+        assert_eq!(read_char_info_collision(&unk_ci), (2, 31, 7.5, 24.0));
+    }
+
+    #[test]
+    fn user_info_and_char_info_fallback_collision_respects_sex_when_motion_missing() {
+        let mut world = LoadedWorldData::minimal_builtin();
+        world.class_motion.clear();
+
+        let mut male = fighter_with(vec![]);
+        male.sex = 0;
+        let (male_ui, male_view) = build_user_info_and_view_with_stats(&male, &world, 0, true);
+        let male_ci = build_char_info_packet(&male_view, 0, 0, 0, false);
+        assert_eq!(read_user_info_collision(&male_ui), (0, 0, 9.0, 23.0));
+        assert_eq!(read_char_info_collision(&male_ci), (0, 0, 9.0, 23.0));
+
+        let mut female = fighter_with(vec![]);
+        female.sex = 1;
+        let (female_ui, female_view) = build_user_info_and_view_with_stats(&female, &world, 0, true);
+        let female_ci = build_char_info_packet(&female_view, 0, 0, 0, false);
+        assert_eq!(read_user_info_collision(&female_ui), (1, 0, 8.0, 23.5));
+        assert_eq!(read_char_info_collision(&female_ci), (1, 0, 8.0, 23.5));
     }
 }

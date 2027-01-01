@@ -35,7 +35,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 23
+            "size": 23,
+            "femaleRadius": 8,
+            "femaleSize": 23.5
         }
     },
     {
@@ -74,7 +76,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 23
+            "size": 23,
+            "femaleRadius": 8,
+            "femaleSize": 23.5
         }
     },
     {
@@ -113,7 +117,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 23
+            "size": 23,
+            "femaleRadius": 8,
+            "femaleSize": 23.5
         }
     },
     {
@@ -152,7 +158,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 23
+            "size": 23,
+            "femaleRadius": 8,
+            "femaleSize": 23.5
         }
     },
     {
@@ -191,7 +199,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 23
+            "size": 23,
+            "femaleRadius": 8,
+            "femaleSize": 23.5
         }
     },
     {
@@ -230,7 +240,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 23
+            "size": 23,
+            "femaleRadius": 8,
+            "femaleSize": 23.5
         }
     },
     {
@@ -269,7 +281,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 23
+            "size": 23,
+            "femaleRadius": 8,
+            "femaleSize": 23.5
         }
     },
     {
@@ -308,7 +322,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 23
+            "size": 23,
+            "femaleRadius": 8,
+            "femaleSize": 23.5
         }
     },
     {
@@ -347,7 +363,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 23
+            "size": 23,
+            "femaleRadius": 8,
+            "femaleSize": 23.5
         }
     },
     {
@@ -386,7 +404,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 23
+            "size": 23,
+            "femaleRadius": 8,
+            "femaleSize": 23.5
         }
     },
     {
@@ -425,7 +445,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 22.8
+            "size": 22.8,
+            "femaleRadius": 6.5,
+            "femaleSize": 22.5
         }
     },
     {
@@ -464,7 +486,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 22.8
+            "size": 22.8,
+            "femaleRadius": 6.5,
+            "femaleSize": 22.5
         }
     },
     {
@@ -503,7 +527,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 22.8
+            "size": 22.8,
+            "femaleRadius": 6.5,
+            "femaleSize": 22.5
         }
     },
     {
@@ -542,7 +568,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 22.8
+            "size": 22.8,
+            "femaleRadius": 6.5,
+            "femaleSize": 22.5
         }
     },
     {
@@ -581,7 +609,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 22.8
+            "size": 22.8,
+            "femaleRadius": 6.5,
+            "femaleSize": 22.5
         }
     },
     {
@@ -620,7 +650,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 22.8
+            "size": 22.8,
+            "femaleRadius": 6.5,
+            "femaleSize": 22.5
         }
     },
     {
@@ -659,7 +691,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 22.8
+            "size": 22.8,
+            "femaleRadius": 6.5,
+            "femaleSize": 22.5
         }
     },
     {
@@ -698,7 +732,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 22.8
+            "size": 22.8,
+            "femaleRadius": 6.5,
+            "femaleSize": 22.5
         }
     },
     {
@@ -737,7 +773,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -776,7 +814,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -815,7 +855,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -854,7 +896,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -893,7 +937,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -932,7 +978,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -971,7 +1019,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -1010,7 +1060,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -1049,7 +1101,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -1088,7 +1142,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -1127,7 +1183,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -1166,7 +1224,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -1205,7 +1265,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7.5,
+            "femaleSize": 23
         }
     },
     {
@@ -1244,7 +1306,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1283,7 +1347,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1322,7 +1388,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1361,7 +1429,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1400,7 +1470,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1439,7 +1511,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1478,7 +1552,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1517,7 +1593,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1556,7 +1634,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1595,7 +1675,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1634,7 +1716,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1673,7 +1757,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1712,7 +1798,9 @@
         },
         "collision": {
             "radius": 7.5,
-            "size": 24
+            "size": 24,
+            "femaleRadius": 7,
+            "femaleSize": 23.5
         }
     },
     {
@@ -1751,7 +1839,9 @@
         },
         "collision": {
             "radius": 11,
-            "size": 28
+            "size": 28,
+            "femaleRadius": 7,
+            "femaleSize": 27
         }
     },
     {
@@ -1790,7 +1880,9 @@
         },
         "collision": {
             "radius": 11,
-            "size": 28
+            "size": 28,
+            "femaleRadius": 7,
+            "femaleSize": 27
         }
     },
     {
@@ -1829,7 +1921,9 @@
         },
         "collision": {
             "radius": 11,
-            "size": 28
+            "size": 28,
+            "femaleRadius": 7,
+            "femaleSize": 27
         }
     },
     {
@@ -1868,7 +1962,9 @@
         },
         "collision": {
             "radius": 11,
-            "size": 28
+            "size": 28,
+            "femaleRadius": 7,
+            "femaleSize": 27
         }
     },
     {
@@ -1907,7 +2003,9 @@
         },
         "collision": {
             "radius": 11,
-            "size": 28
+            "size": 28,
+            "femaleRadius": 7,
+            "femaleSize": 27
         }
     },
     {
@@ -1946,7 +2044,9 @@
         },
         "collision": {
             "radius": 7,
-            "size": 27.5
+            "size": 27.5,
+            "femaleRadius": 8,
+            "femaleSize": 25.5
         }
     },
     {
@@ -1985,7 +2085,9 @@
         },
         "collision": {
             "radius": 7,
-            "size": 27.5
+            "size": 27.5,
+            "femaleRadius": 8,
+            "femaleSize": 25.5
         }
     },
     {
@@ -2024,7 +2126,9 @@
         },
         "collision": {
             "radius": 7,
-            "size": 27.5
+            "size": 27.5,
+            "femaleRadius": 8,
+            "femaleSize": 25.5
         }
     },
     {
@@ -2063,7 +2167,9 @@
         },
         "collision": {
             "radius": 7,
-            "size": 27.5
+            "size": 27.5,
+            "femaleRadius": 8,
+            "femaleSize": 25.5
         }
     },
     {
@@ -2102,7 +2208,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 18
+            "size": 18,
+            "femaleRadius": 5,
+            "femaleSize": 19
         }
     },
     {
@@ -2141,7 +2249,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 18
+            "size": 18,
+            "femaleRadius": 5,
+            "femaleSize": 19
         }
     },
     {
@@ -2180,7 +2290,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 18
+            "size": 18,
+            "femaleRadius": 5,
+            "femaleSize": 19
         }
     },
     {
@@ -2219,7 +2331,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 18
+            "size": 18,
+            "femaleRadius": 5,
+            "femaleSize": 19
         }
     },
     {
@@ -2258,7 +2372,9 @@
         },
         "collision": {
             "radius": 9,
-            "size": 18
+            "size": 18,
+            "femaleRadius": 5,
+            "femaleSize": 19
         }
     }
 ]
