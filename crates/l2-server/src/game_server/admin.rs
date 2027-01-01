@@ -4,8 +4,11 @@
 //! `World/Generics/NpcBypasses/Admin{FullBuff,GiveAdena,SavedLocations,SetLevel,Shop,Teleport,TeleportRandom}.js`,
 //! `World/Generics/NpcBypasses/ChangeClass.js`, and `ClassTransfer.js`.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::SystemTime;
 
 use l2_c4_protocol::economy_responses::{encode_purchase_list, PURCHASE_LIST_F64_STRIDE};
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_social_action, encode_speak};
@@ -200,44 +203,485 @@ enum AdminShopSource {
 struct AdminShopCatalog {
     categories: HashMap<String, AdminShopSource>,
     pet_gear_ids: HashSet<u32>,
+    b_grade_armor_ids: HashSet<u32>,
+    tattoo_armor_ids: HashSet<u32>,
 }
 
-fn admin_shop_catalog() -> &'static AdminShopCatalog {
-    static CATALOG: OnceLock<AdminShopCatalog> = OnceLock::new();
-    CATALOG.get_or_init(|| {
-        let mut categories = HashMap::new();
-        if let Ok(JsonValue::Object(map)) = parse_json(ADMIN_SHOP_JSON) {
-            for (k, v) in map {
-                match v {
-                    JsonValue::Array(arr) => {
-                        let ids = arr
-                            .iter()
-                            .filter_map(JsonValue::as_u32)
-                            .collect::<Vec<_>>();
-                        categories.insert(k, AdminShopSource::ExplicitIds(ids));
-                    }
-                    JsonValue::String(tag) => {
-                        categories.insert(k, AdminShopSource::KindTag(tag));
-                    }
-                    _ => {}
+struct CachedAdminShop {
+    sig: Option<(Option<SystemTime>, u64)>,
+    content_hash: u64,
+    last_err_hash: Option<u64>,
+    catalog: Arc<AdminShopCatalog>,
+}
+
+struct CachedAdminHtml {
+    sig: (Option<SystemTime>, u64),
+    content_hash: u64,
+    html: String,
+}
+
+#[derive(Default)]
+struct AdminHtmlDirCache {
+    files: HashMap<String, CachedAdminHtml>,
+    last_dir_err_hash: Option<u64>,
+    last_entry_err_hash: Option<u64>,
+    file_err_hashes: HashMap<String, u64>,
+}
+
+const HOT_RELOAD_RECHECK_WINDOW: Duration = Duration::from_secs(2);
+
+/// Skips full file reads and hashing when `(mtime, len)` matches the cached snapshot and `mtime`
+/// is older than the same-tick/same-length edit window.
+fn should_reread_asset(
+    prev_sig: Option<(Option<SystemTime>, u64)>,
+    new_sig: (Option<SystemTime>, u64),
+    now: SystemTime,
+) -> bool {
+    if prev_sig != Some(new_sig) {
+        return true;
+    }
+    match new_sig.0 {
+        None => true,
+        Some(mtime) => now
+            .duration_since(mtime)
+            .map_or(true, |age| age < HOT_RELOAD_RECHECK_WINDOW),
+    }
+}
+
+fn io_error_hash(stage: &str, err: &std::io::Error) -> u64 {
+    let key = format!("{stage}:{:?}:{err}", err.kind());
+    fnv1a_64(key.as_bytes())
+}
+
+fn record_admin_shop_io_error(data_dir: &Path, shop_path: &Path, stage: &str, err: &std::io::Error) {
+    let err_hash = io_error_hash(stage, err);
+    let embedded = admin_shop_catalog();
+    let mut guard = admin_shop_cache().lock().unwrap_or_else(|e| e.into_inner());
+    let should_log = match guard.get_mut(data_dir) {
+        Some(entry) if entry.last_err_hash == Some(err_hash) => false,
+        Some(entry) => {
+            entry.last_err_hash = Some(err_hash);
+            true
+        }
+        None => {
+            guard.insert(
+                data_dir.to_path_buf(),
+                CachedAdminShop {
+                    sig: None,
+                    content_hash: 0,
+                    last_err_hash: Some(err_hash),
+                    catalog: embedded,
+                },
+            );
+            true
+        }
+    };
+    drop(guard);
+    if should_log {
+        eprintln!(
+            "l2-server: admin shop {stage} failed ({}): {err}; keeping cached catalog",
+            shop_path.display()
+        );
+    }
+}
+
+#[inline]
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+fn normalize_newlines(raw: &str) -> String {
+    if raw.contains('\r') {
+        raw.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        raw.to_string()
+    }
+}
+
+fn admin_shop_cache() -> &'static Mutex<HashMap<PathBuf, CachedAdminShop>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedAdminShop>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn admin_html_cache() -> &'static Mutex<HashMap<PathBuf, AdminHtmlDirCache>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, AdminHtmlDirCache>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn parse_admin_shop_catalog(
+    shop_json_raw: &str,
+    fallback_b_grade: Option<&HashSet<u32>>,
+    fallback_tattoo_armor: Option<&HashSet<u32>>,
+) -> Option<AdminShopCatalog> {
+    let JsonValue::Object(map) = parse_json(shop_json_raw).ok()? else {
+        return None;
+    };
+    let mut categories = HashMap::new();
+    for (k, v) in map {
+        match v {
+            JsonValue::Array(arr) => {
+                let ids = arr
+                    .iter()
+                    .filter_map(JsonValue::as_u32)
+                    .collect::<Vec<_>>();
+                categories.insert(k, AdminShopSource::ExplicitIds(ids));
+            }
+            JsonValue::String(tag) => {
+                categories.insert(k, AdminShopSource::KindTag(tag));
+            }
+            _ => {}
+        }
+    }
+    let b_grade_armor_ids = match categories.get("armor-b") {
+        Some(AdminShopSource::ExplicitIds(ids)) if !ids.is_empty() => ids.iter().copied().collect(),
+        _ => fallback_b_grade.cloned().unwrap_or_default(),
+    };
+    let tattoo_armor_ids = match categories.get("tattoo-armor") {
+        Some(AdminShopSource::ExplicitIds(ids)) => ids.iter().copied().collect(),
+        _ => fallback_tattoo_armor.cloned().unwrap_or_default(),
+    };
+    let mut pet_gear_ids = HashSet::new();
+    if let Ok(root) = parse_json(PET_GEAR_JSON) {
+        if let Some(gear) = root.get("gear").and_then(JsonValue::as_object) {
+            for key in gear.keys() {
+                if let Ok(id) = key.parse::<u32>() {
+                    pet_gear_ids.insert(id);
                 }
             }
         }
-        let mut pet_gear_ids = HashSet::new();
-        if let Ok(root) = parse_json(PET_GEAR_JSON) {
-            if let Some(gear) = root.get("gear").and_then(JsonValue::as_object) {
-                for key in gear.keys() {
-                    if let Ok(id) = key.parse::<u32>() {
-                        pet_gear_ids.insert(id);
-                    }
-                }
-            }
-        }
-        AdminShopCatalog {
-            categories,
-            pet_gear_ids,
-        }
+    }
+    Some(AdminShopCatalog {
+        categories,
+        pet_gear_ids,
+        b_grade_armor_ids,
+        tattoo_armor_ids,
     })
+}
+
+fn admin_shop_catalog() -> Arc<AdminShopCatalog> {
+    static EMBEDDED: OnceLock<Arc<AdminShopCatalog>> = OnceLock::new();
+    Arc::clone(EMBEDDED.get_or_init(|| {
+        Arc::new(
+            parse_admin_shop_catalog(ADMIN_SHOP_JSON, None, None).unwrap_or(AdminShopCatalog {
+                categories: HashMap::new(),
+                pet_gear_ids: HashSet::new(),
+                b_grade_armor_ids: HashSet::new(),
+                tattoo_armor_ids: HashSet::new(),
+            }),
+        )
+    }))
+}
+
+/// Refreshes `<data_dir>/Admin/Shop/shop.json` and `<data_dir>/Html/Admin/*.html` caches
+/// outside the `WorldState` lock and without holding any cache mutex during file I/O or parsing.
+pub(super) fn refresh_admin_assets_from_disk(data_dir: &Path) {
+    let now = SystemTime::now();
+
+    // 1. Refresh shop.json (per-data_dir cache; never poisons across directories).
+    let shop_path = data_dir.join("Admin").join("Shop").join("shop.json");
+    match std::fs::metadata(&shop_path) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            let mut guard = admin_shop_cache().lock().unwrap_or_else(|e| e.into_inner());
+            guard.remove(data_dir);
+        }
+        Err(err) => {
+            record_admin_shop_io_error(data_dir, &shop_path, "stat", &err);
+        }
+        Ok(meta) => {
+            let new_sig = (meta.modified().ok(), meta.len());
+            let prev_state = {
+                let guard = admin_shop_cache().lock().unwrap_or_else(|e| e.into_inner());
+                guard
+                    .get(data_dir)
+                    .map(|entry| (entry.sig, entry.content_hash, entry.last_err_hash))
+            };
+            let prev_sig = prev_state.and_then(|(sig, _, _)| sig);
+            let skip_unchanged = prev_state.is_some_and(|(_, _, err_h)| err_h.is_none())
+                && !should_reread_asset(prev_sig, new_sig, now);
+            if !skip_unchanged {
+                // Read and hash outside the cache mutex; recent mtimes remain inside the
+                // recheck window so same-length/same-tick writes are still detected.
+                match std::fs::read_to_string(&shop_path) {
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                        let mut guard = admin_shop_cache().lock().unwrap_or_else(|e| e.into_inner());
+                        guard.remove(data_dir);
+                    }
+                    Err(err) => {
+                        record_admin_shop_io_error(data_dir, &shop_path, "read", &err);
+                    }
+                    Ok(raw) => {
+                        let hash = fnv1a_64(raw.as_bytes());
+                        let unchanged_ok = prev_state.is_some_and(|(sig, h, err_h)| {
+                            sig == Some(new_sig) && h == hash && err_h.is_none()
+                        });
+                        let unchanged_err =
+                            prev_state.is_some_and(|(_, _, err_h)| err_h == Some(hash));
+                        if !unchanged_ok && !unchanged_err {
+                            let embedded = admin_shop_catalog();
+                            let parsed = parse_admin_shop_catalog(
+                                &raw,
+                                Some(&embedded.b_grade_armor_ids),
+                                Some(&embedded.tattoo_armor_ids),
+                            );
+                            let mut log_parse_err = false;
+                            let mut guard =
+                                admin_shop_cache().lock().unwrap_or_else(|e| e.into_inner());
+                            match parsed {
+                                Some(cat) => {
+                                    guard.insert(
+                                        data_dir.to_path_buf(),
+                                        CachedAdminShop {
+                                            sig: Some(new_sig),
+                                            content_hash: hash,
+                                            last_err_hash: None,
+                                            catalog: Arc::new(cat),
+                                        },
+                                    );
+                                }
+                                None => {
+                                    log_parse_err = true;
+                                    if let Some(entry) = guard.get_mut(data_dir) {
+                                        entry.sig = Some(new_sig);
+                                        entry.last_err_hash = Some(hash);
+                                    } else {
+                                        guard.insert(
+                                            data_dir.to_path_buf(),
+                                            CachedAdminShop {
+                                                sig: Some(new_sig),
+                                                content_hash: 0,
+                                                last_err_hash: Some(hash),
+                                                catalog: embedded,
+                                            },
+                                        );
+                                    }
+                                }
+                            }
+                            drop(guard);
+                            if log_parse_err {
+                                eprintln!(
+                                    "l2-server: admin shop hot-reload parse failed ({}); keeping previous catalog for this data_dir",
+                                    shop_path.display()
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Refresh Html/Admin/*.html (outside WorldState and cache mutexes).
+    let html_dir = data_dir.join("Html").join("Admin");
+    let entries = match std::fs::read_dir(&html_dir) {
+        Ok(rd) => rd,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            let mut guard = admin_html_cache().lock().unwrap_or_else(|e| e.into_inner());
+            guard.remove(data_dir);
+            return;
+        }
+        Err(err) => {
+            let err_hash = io_error_hash("html_dir", &err);
+            let mut guard = admin_html_cache().lock().unwrap_or_else(|e| e.into_inner());
+            let dir_cache = guard.entry(data_dir.to_path_buf()).or_default();
+            let should_log = dir_cache.last_dir_err_hash != Some(err_hash);
+            dir_cache.last_dir_err_hash = Some(err_hash);
+            drop(guard);
+            if should_log {
+                eprintln!(
+                    "l2-server: admin html dir read failed ({}): {err}; keeping cached pages",
+                    html_dir.display()
+                );
+            }
+            return;
+        }
+    };
+    let (prev_sigs, prev_file_errs): (
+        HashMap<String, ((Option<SystemTime>, u64), u64)>,
+        HashMap<String, u64>,
+    ) = {
+        let guard = admin_html_cache().lock().unwrap_or_else(|e| e.into_inner());
+        guard
+            .get(data_dir)
+            .map(|c| {
+                let sigs = c
+                    .files
+                    .iter()
+                    .map(|(k, v)| (k.clone(), (v.sig, v.content_hash)))
+                    .collect();
+                (sigs, c.file_err_hashes.clone())
+            })
+            .unwrap_or_default()
+    };
+    let mut updates: Vec<(String, CachedAdminHtml)> = Vec::new();
+    let mut seen_keys: HashSet<String> = HashSet::new();
+    let mut clear_err_keys: Vec<String> = Vec::new();
+    let mut file_errs: Vec<(String, u64, String)> = Vec::new();
+    let mut first_entry_err: Option<(u64, String)> = None;
+    let mut had_entry_err = false;
+    for entry_res in entries {
+        let entry = match entry_res {
+            Ok(e) => e,
+            Err(err) => {
+                had_entry_err = true;
+                if first_entry_err.is_none() {
+                    first_entry_err = Some((
+                        io_error_hash("html_entry", &err),
+                        format!("{err}"),
+                    ));
+                }
+                continue;
+            }
+        };
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("html") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let key = format!("Admin/{stem}");
+        if !super::npc_dialog::is_safe_html_target(&key) {
+            continue;
+        }
+        let meta = match std::fs::metadata(&path) {
+            Ok(m) => m,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                clear_err_keys.push(key);
+                continue;
+            }
+            Err(err) => {
+                seen_keys.insert(key.clone());
+                file_errs.push((
+                    key,
+                    io_error_hash("html_stat", &err),
+                    format!("stat failed ({}): {err}", path.display()),
+                ));
+                continue;
+            }
+        };
+        let sig = (meta.modified().ok(), meta.len());
+        let prev = prev_sigs.get(&key).copied();
+        if !prev_file_errs.contains_key(&key)
+            && !should_reread_asset(prev.map(|(ps, _)| ps), sig, now)
+        {
+            seen_keys.insert(key);
+            continue;
+        }
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                clear_err_keys.push(key);
+                continue;
+            }
+            Err(err) => {
+                seen_keys.insert(key.clone());
+                file_errs.push((
+                    key,
+                    io_error_hash("html_read", &err),
+                    format!("read failed ({}): {err}", path.display()),
+                ));
+                continue;
+            }
+        };
+        seen_keys.insert(key.clone());
+        if prev_file_errs.contains_key(&key) {
+            clear_err_keys.push(key.clone());
+        }
+        let hash = fnv1a_64(raw.as_bytes());
+        if prev.is_some_and(|(ps, ph)| ps == sig && ph == hash) {
+            continue;
+        }
+        updates.push((
+            key,
+            CachedAdminHtml {
+                sig,
+                content_hash: hash,
+                html: normalize_newlines(&raw),
+            },
+        ));
+    }
+    let mut logs_to_emit: Vec<String> = Vec::new();
+    let mut guard = admin_html_cache().lock().unwrap_or_else(|e| e.into_inner());
+    let dir_cache = guard.entry(data_dir.to_path_buf()).or_default();
+    dir_cache.last_dir_err_hash = None;
+    match first_entry_err {
+        Some((err_hash, msg)) => {
+            if dir_cache.last_entry_err_hash != Some(err_hash) {
+                dir_cache.last_entry_err_hash = Some(err_hash);
+                logs_to_emit.push(format!(
+                    "l2-server: admin html dir entry failed ({}): {msg}; keeping cached pages",
+                    html_dir.display()
+                ));
+            }
+        }
+        None => {
+            dir_cache.last_entry_err_hash = None;
+        }
+    }
+    if !had_entry_err {
+        dir_cache.files.retain(|k, _| seen_keys.contains(k));
+        dir_cache.file_err_hashes.retain(|k, _| seen_keys.contains(k));
+    }
+    for k in clear_err_keys {
+        dir_cache.file_err_hashes.remove(&k);
+    }
+    for (k, err_hash, msg) in file_errs {
+        if dir_cache.file_err_hashes.get(&k).copied() != Some(err_hash) {
+            dir_cache.file_err_hashes.insert(k, err_hash);
+            logs_to_emit.push(format!(
+                "l2-server: admin html hot-reload {msg}; keeping cached page"
+            ));
+        }
+    }
+    for (k, v) in updates {
+        dir_cache.file_err_hashes.remove(&k);
+        dir_cache.files.insert(k, v);
+    }
+    drop(guard);
+    for line in logs_to_emit {
+        eprintln!("{line}");
+    }
+}
+
+/// Returns the cached admin shop catalog snapshot with zero disk I/O inside `WorldState` lock.
+fn admin_shop_catalog_for(data_dir: &Path) -> Arc<AdminShopCatalog> {
+    let guard = admin_shop_cache().lock().unwrap_or_else(|e| e.into_inner());
+    guard
+        .get(data_dir)
+        .map(|entry| Arc::clone(&entry.catalog))
+        .unwrap_or_else(admin_shop_catalog)
+}
+
+/// Returns an `Admin/*` HTML snapshot from the per-`data_dir` hot-reload cache (zero disk I/O
+/// under `WorldState` lock), falling back to `world_data.html_pages` with zero allocation for
+/// non-`Admin/` targets.
+pub(super) fn load_admin_html_live<'a>(
+    data_dir: &Path,
+    world_data: &'a LoadedWorldData,
+    target: &str,
+) -> Option<Cow<'a, str>> {
+    if !super::npc_dialog::is_safe_html_target(target) {
+        return None;
+    }
+    if target.starts_with("Admin/") {
+        let guard = admin_html_cache().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(html) = guard
+            .get(data_dir)
+            .and_then(|c| c.files.get(target))
+            .map(|entry| entry.html.clone())
+        {
+            return Some(Cow::Owned(html));
+        }
+    }
+    world_data
+        .html_pages
+        .get(target)
+        .map(|s| Cow::Borrowed(s.as_str()))
 }
 
 /// Opens the `.admin` panel (`Actor/Generics/AdminPanel.js`).
@@ -262,12 +706,9 @@ pub(super) fn open_admin_panel(
         return;
     };
 
-    let html = world_data
-        .html_pages
-        .get("Admin/main")
-        .map(String::as_str)
-        .unwrap_or("<html><body>Admin panel unavailable.</body></html>");
-    send_npc_html(&mut state.sessions, conn_id, char_id as u32, html, outbound);
+    let html = load_admin_html_live(&state.sim.config.data_dir, world_data, "Admin/main")
+        .unwrap_or(Cow::Borrowed("<html><body>Admin panel unavailable.</body></html>"));
+    send_npc_html(&mut state.sessions, conn_id, char_id as u32, &html, outbound);
 }
 
 pub(super) fn broadcast_char_info_to_viewers(
@@ -1121,8 +1562,402 @@ pub(super) fn handle_bypass_admin_saved_locations(
     render_saved_locations(runtime, state, conn_id, char_id, page, "", outbound);
 }
 
+// Unused/prototype C, A, and S armor items retained in data/Items/Armors but not part of retail C4 sets.
+const NON_PLAYER_CAS_ARMOR_IDS: &[u32] = &[
+    // C-grade unused helmets
+    529, 531, 533, 535, 537, 539, 541, 543, 545, 549, 551,
+    // A-grade unused prototypes (incl. 7 generic pre-C4 gloves/boots without H/L/R suffix)
+    410, 459, 509, 510, 515, 516, 518, 520, 555, 561, 563, 573, 575, 583, 589, 592, 593, 598, 613,
+    868, 872, 899, 903, 930, 934, 2440, 2441, 2442, 2445, 2469, 2470, 2471, 2472, 2474, 2478, 2479,
+    2482, 2483, 2484, 2488, 2489,
+    // S-grade unused prototypes (superseded by Imperial Crusader / Draconic / Major Arcana)
+    375, 389, 411, 460, 504, 634, 2420, 2421, 2443, 2444, 2473, 2476, 2477,
+];
+
+#[inline]
+fn is_nonplayer_cas_armor(id: u32) -> bool {
+    NON_PLAYER_CAS_ARMOR_IDS.contains(&id)
+}
+
+#[inline]
+fn is_valid_shop_rank(rank: &str) -> bool {
+    matches!(rank, "none" | "d" | "c" | "b" | "a" | "s")
+}
+
+#[inline]
+fn shop_rank_order(rank: &str) -> u8 {
+    match rank {
+        "none" => 0,
+        "d" => 1,
+        "c" => 2,
+        "b" => 3,
+        "a" => 4,
+        "s" => 5,
+        _ => 99,
+    }
+}
+
+#[inline]
+fn stat_bits(v: f64) -> u64 {
+    if v == 0.0 {
+        0.0f64.to_bits()
+    } else {
+        v.to_bits()
+    }
+}
+
+fn is_magic_weapon(rank: &str, kind: &str, slot: u32, p_atk: f64, m_atk: f64) -> bool {
+    if kind == "Weapon.Etc" && slot == 7 {
+        return true;
+    }
+    if kind == "Weapon.Blunt" && slot == 14 {
+        return m_atk * 100.0 >= p_atk * 55.0;
+    }
+    if matches!(kind, "Weapon.Blunt" | "Weapon.Sword") && slot == 7 {
+        return if rank == "none" {
+            m_atk > p_atk
+        } else {
+            m_atk * 100.0 >= p_atk * 70.0
+        };
+    }
+    if kind == "Weapon.Knife" && slot == 7 {
+        return if rank == "none" {
+            m_atk > p_atk
+        } else {
+            m_atk * 100.0 >= p_atk * 95.0
+        };
+    }
+    false
+}
+
+fn classify_weapon_type(
+    rank: &str,
+    kind: &str,
+    slot: u32,
+    p_atk: f64,
+    m_atk: f64,
+) -> Option<&'static str> {
+    if is_magic_weapon(rank, kind, slot, p_atk, m_atk) {
+        return if slot == 14 {
+            Some("magic2h")
+        } else {
+            Some("magic1h")
+        };
+    }
+    match kind {
+        "Weapon.Sword" => Some("sword"),
+        "Weapon.GreatSword" => Some("greatsword"),
+        "Weapon.Blunt" => Some("blunt"),
+        "Weapon.Knife" => Some("dagger"),
+        "Weapon.Bow" => Some("bow"),
+        "Weapon.Pole" => Some("pole"),
+        "Weapon.DualFist" => Some("fist"),
+        "Weapon.Dual" => Some("dual"),
+        _ => None,
+    }
+}
+
+fn parse_weapon_bucket(bucket: &str) -> Option<(bool, &'static str)> {
+    let (is_sa, base) = match bucket.strip_prefix("sa:") {
+        Some(rest) => (true, rest),
+        None => (false, bucket),
+    };
+    let canonical = match base {
+        "magic1h" => "magic1h",
+        "magic2h" => "magic2h",
+        "sword" => "sword",
+        "greatsword" => "greatsword",
+        "blunt" => "blunt",
+        "blunt1h" => "blunt1h",
+        "blunt2h" => "blunt2h",
+        "dagger" => "dagger",
+        "bow" => "bow",
+        "pole" => "pole",
+        "fist" => "fist",
+        "dual" => "dual",
+        _ => return None,
+    };
+    Some((is_sa, canonical))
+}
+
+fn classify_armor_bucket(kind: &str, slot: u32) -> Option<&'static str> {
+    match kind {
+        "Armor.Chain" => Some("heavy"),
+        "Armor.Leather" => Some("light"),
+        "Armor.Fabric" => Some("robe"),
+        "Armor.Shield" => Some("shield"),
+        "Armor.Jewel" => Some("jewel"),
+        "Armor.Wear" => match slot {
+            6 => Some("helm"),
+            9 => Some("gloves"),
+            12 => Some("boots"),
+            13 => Some("cloak"),
+            0 => Some("underwear"),
+            _ => None,
+        },
+        "Armor.None" if slot == 16 => Some("accessory"),
+        _ => None,
+    }
+}
+
+#[inline]
+fn armor_slot_order(is_jewel: bool, slot: u32) -> u8 {
+    if is_jewel {
+        match slot {
+            3 => 0,
+            1 => 1,
+            4 => 2,
+            _ => 99,
+        }
+    } else {
+        match slot {
+            15 => 0,
+            10 => 1,
+            11 => 2,
+            6 => 3,
+            9 => 4,
+            12 => 5,
+            8 => 6,
+            13 => 7,
+            0 => 8,
+            17 => 9,
+            16 => 10,
+            _ => 99,
+        }
+    }
+}
+
+fn is_excluded_weapon_name(name: &str, name_lower: &str) -> bool {
+    name.is_empty()
+        || matches!(name, "0" | "_")
+        || name_lower.contains("monster only")
+        || name_lower.starts_with("chrono ")
+        || name_lower.ends_with(" - for beginners")
+}
+
+fn resolve_weapon_fishing(world_data: &LoadedWorldData, catalog: &AdminShopCatalog) -> Vec<u32> {
+    let mut rows: Vec<(u8, u32)> = world_data
+        .item_wire
+        .keys()
+        .copied()
+        .filter_map(|id| {
+            if catalog.pet_gear_ids.contains(&id)
+                || (5791..=5802).contains(&id)
+                || (6611..=6621).contains(&id)
+            {
+                return None;
+            }
+            let meta = world_data.static_world.get_item_meta(id)?;
+            if meta.kind != "Weapon.FishingRod" {
+                return None;
+            }
+            let name_lower = meta.name.to_ascii_lowercase();
+            if is_excluded_weapon_name(&meta.name, &name_lower) {
+                return None;
+            }
+            let rank_lower = meta.rank.to_ascii_lowercase();
+            Some((shop_rank_order(&rank_lower), id))
+        })
+        .collect();
+    rows.sort_unstable();
+    rows.into_iter().map(|(_, id)| id).collect()
+}
+
+fn resolve_weapon_bucket(
+    world_data: &LoadedWorldData,
+    catalog: &AdminShopCatalog,
+    rank: &str,
+    bucket: &str,
+) -> Option<Vec<u32>> {
+    if !is_valid_shop_rank(rank) {
+        return None;
+    }
+    let (is_sa, target_type) = parse_weapon_bucket(bucket)?;
+
+    struct WeaponRow<'a> {
+        id: u32,
+        name: &'a str,
+        kind: &'a str,
+        slot: u32,
+        p_atk: f64,
+        m_atk: f64,
+    }
+
+    let mut candidates: Vec<WeaponRow<'_>> = world_data
+        .item_wire
+        .keys()
+        .copied()
+        .filter_map(|id| {
+            if catalog.pet_gear_ids.contains(&id)
+                || (5791..=5802).contains(&id)
+                || (6611..=6621).contains(&id)
+            {
+                return None;
+            }
+            let meta = world_data.static_world.get_item_meta(id)?;
+            if !meta.kind.starts_with("Weapon.")
+                || meta.kind.ends_with(".Pet")
+                || meta.kind == "Weapon.Fist"
+                || meta.kind == "Weapon.FishingRod"
+                || !meta.rank.eq_ignore_ascii_case(rank)
+            {
+                return None;
+            }
+            let tpl = world_data.static_world.get_item(id)?;
+            if meta.kind == "Weapon.Etc" && tpl.slot != 7 {
+                return None;
+            }
+            let name_lower = meta.name.to_ascii_lowercase();
+            if is_excluded_weapon_name(&meta.name, &name_lower) {
+                return None;
+            }
+            if tpl.p_atk <= 1.0 || tpl.p_atk >= 1000.0 {
+                return None;
+            }
+            if tpl.m_atk == 6.0 && tpl.price >= 66600.0 {
+                return None;
+            }
+            if tpl.p_atk == 5.0 && tpl.m_atk == 5.0 && tpl.price >= 409000.0 {
+                return None;
+            }
+            if meta.name.contains(" - ") != is_sa {
+                return None;
+            }
+            let classified = classify_weapon_type(rank, &meta.kind, tpl.slot, tpl.p_atk, tpl.m_atk);
+            let bucket_matches = match target_type {
+                "blunt1h" => classified == Some("blunt") && tpl.slot == 7,
+                "blunt2h" => classified == Some("blunt") && tpl.slot == 14,
+                _ => classified == Some(target_type),
+            };
+            if !bucket_matches {
+                return None;
+            }
+            Some(WeaponRow {
+                id,
+                name: &meta.name,
+                kind: &meta.kind,
+                slot: tpl.slot,
+                p_atk: tpl.p_atk,
+                m_atk: tpl.m_atk,
+            })
+        })
+        .collect();
+
+    // Sort ascending before deduplicating so the lowest self_id wins ties.
+    candidates.sort_unstable_by_key(|row| row.id);
+    let mut seen: HashSet<(&str, &str, u32, u64, u64)> = HashSet::with_capacity(candidates.len());
+    candidates.retain(|row| {
+        seen.insert((
+            row.name,
+            row.kind,
+            row.slot,
+            stat_bits(row.p_atk),
+            stat_bits(row.m_atk),
+        ))
+    });
+
+    if matches!(target_type, "magic1h" | "magic2h") {
+        candidates.sort_by(|a, b| {
+            b.m_atk
+                .total_cmp(&a.m_atk)
+                .then_with(|| b.p_atk.total_cmp(&a.p_atk))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+    } else {
+        candidates.sort_by(|a, b| {
+            b.p_atk
+                .total_cmp(&a.p_atk)
+                .then_with(|| b.m_atk.total_cmp(&a.m_atk))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+    }
+    Some(candidates.into_iter().map(|row| row.id).collect())
+}
+
+fn resolve_armor_bucket(
+    world_data: &LoadedWorldData,
+    catalog: &AdminShopCatalog,
+    rank: &str,
+    bucket: &str,
+) -> Option<Vec<u32>> {
+    if !is_valid_shop_rank(rank)
+        || !matches!(
+            bucket,
+            "heavy" | "light" | "robe" | "helm" | "gloves" | "boots" | "shield" | "jewel" | "cloak" | "underwear" | "accessory"
+        )
+    {
+        return None;
+    }
+
+    let is_jewel = bucket == "jewel";
+    let mut candidates: Vec<(u8, f64, u32)> = world_data
+        .item_wire
+        .keys()
+        .copied()
+        .filter_map(|id| {
+            if catalog.pet_gear_ids.contains(&id)
+                || (7839..=7849).contains(&id)
+                || catalog.tattoo_armor_ids.contains(&id)
+                || (1308..=1332).contains(&id)
+                || (5791..=5802).contains(&id)
+                || is_nonplayer_cas_armor(id)
+            {
+                return None;
+            }
+            if rank == "b" && !catalog.b_grade_armor_ids.contains(&id) {
+                return None;
+            }
+            let meta = world_data.static_world.get_item_meta(id)?;
+            if !meta.kind.starts_with("Armor.")
+                || meta.kind.ends_with(".Pet")
+                || !meta.rank.eq_ignore_ascii_case(rank)
+            {
+                return None;
+            }
+            let name_lower = meta.name.to_ascii_lowercase();
+            if name_lower.contains("monster only")
+                || name_lower.contains("sound test")
+                || name_lower.starts_with("sealed ")
+            {
+                return None;
+            }
+            let tpl = world_data.static_world.get_item(id)?;
+            if classify_armor_bucket(&meta.kind, tpl.slot) != Some(bucket) {
+                return None;
+            }
+            let primary_stat = if is_jewel { tpl.m_def } else { tpl.p_def };
+            Some((armor_slot_order(is_jewel, tpl.slot), primary_stat, id))
+        })
+        .collect();
+
+    candidates.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| b.1.total_cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+    Some(candidates.into_iter().map(|(_, _, id)| id).collect())
+}
+
+#[cfg(test)]
 fn resolve_admin_shop_items(world_data: &LoadedWorldData, category: &str) -> Option<Vec<u32>> {
     let catalog = admin_shop_catalog();
+    resolve_admin_shop_items_with_catalog(&catalog, world_data, category)
+}
+
+fn resolve_admin_shop_items_from(
+    data_dir: &Path,
+    world_data: &LoadedWorldData,
+    category: &str,
+) -> Option<Vec<u32>> {
+    let catalog = admin_shop_catalog_for(data_dir);
+    resolve_admin_shop_items_with_catalog(&catalog, world_data, category)
+}
+
+fn resolve_admin_shop_items_with_catalog(
+    catalog: &AdminShopCatalog,
+    world_data: &LoadedWorldData,
+    category: &str,
+) -> Option<Vec<u32>> {
     let source = catalog.categories.get(category)?;
     let available = |ids: &[u32]| -> Vec<u32> {
         ids.iter()
@@ -1161,38 +1996,278 @@ fn resolve_admin_shop_items(world_data: &LoadedWorldData, category: &str) -> Opt
                 ids.sort_unstable();
                 Some(ids)
             }
-            other => {
-                let (kind_prefix, rank) = if let Some(r) = other.strip_prefix("armor:") {
-                    ("Armor.", r)
-                } else if let Some(r) = other.strip_prefix("weapon:") {
-                    ("Weapon.", r)
-                } else {
-                    return None;
-                };
-                if !matches!(rank, "none" | "d" | "c" | "b" | "a" | "s") {
-                    return None;
-                }
+            "tattoo:dyes:normal" | "tattoo:dyes:greater" => {
+                let want_greater = tag == "tattoo:dyes:greater";
                 let mut ids: Vec<u32> = world_data
                     .item_wire
                     .keys()
                     .copied()
                     .filter(|id| {
-                        if catalog.pet_gear_ids.contains(id) {
-                            return false;
-                        }
-                        let Some(meta) = world_data.static_world.get_item_meta(*id) else {
-                            return false;
-                        };
-                        meta.kind.starts_with(kind_prefix)
-                            && !meta.kind.ends_with(".Pet")
-                            && meta.rank.eq_ignore_ascii_case(rank)
+                        world_data.static_world.get_item_meta(*id).is_some_and(|m| {
+                            if m.kind != "Other.Tattoo" {
+                                return false;
+                            }
+                            let nl = m.name.to_ascii_lowercase();
+                            let is_greater = nl.contains("greater") || nl.contains("+4");
+                            is_greater == want_greater
+                        })
                     })
                     .collect();
                 ids.sort_unstable();
                 Some(ids)
             }
+            "weapon:hero" => Some(available(&[
+                6611, 6612, 6613, 6614, 6615, 6616, 6617, 6618, 6619, 6620, 6621,
+            ])),
+            "weapon:fishing" => Some(resolve_weapon_fishing(world_data, catalog)),
+            other => {
+                if let Some(rest) = other.strip_prefix("armor:") {
+                    if let Some((rank, bucket)) = rest.split_once(':') {
+                        return resolve_armor_bucket(world_data, catalog, rank, bucket);
+                    }
+                    if !is_valid_shop_rank(rest) {
+                        return None;
+                    }
+                    let mut ids: Vec<u32> = world_data
+                        .item_wire
+                        .keys()
+                        .copied()
+                        .filter(|id| {
+                            if catalog.pet_gear_ids.contains(id) {
+                                return false;
+                            }
+                            let Some(meta) = world_data.static_world.get_item_meta(*id) else {
+                                return false;
+                            };
+                            meta.kind.starts_with("Armor.")
+                                && !meta.kind.ends_with(".Pet")
+                                && meta.rank.eq_ignore_ascii_case(rest)
+                        })
+                        .collect();
+                    ids.sort_unstable();
+                    return Some(ids);
+                }
+                if let Some(rest) = other.strip_prefix("weapon:") {
+                    if let Some((rank, bucket)) = rest.split_once(':') {
+                        return resolve_weapon_bucket(world_data, catalog, rank, bucket);
+                    }
+                    if !is_valid_shop_rank(rest) {
+                        return None;
+                    }
+                    let mut ids: Vec<u32> = world_data
+                        .item_wire
+                        .keys()
+                        .copied()
+                        .filter(|id| {
+                            if catalog.pet_gear_ids.contains(id) {
+                                return false;
+                            }
+                            let Some(meta) = world_data.static_world.get_item_meta(*id) else {
+                                return false;
+                            };
+                            meta.kind.starts_with("Weapon.")
+                                && !meta.kind.ends_with(".Pet")
+                                && meta.rank.eq_ignore_ascii_case(rest)
+                        })
+                        .collect();
+                    ids.sort_unstable();
+                    return Some(ids);
+                }
+                if let Some(rest) = other.strip_prefix("armorset:") {
+                    let idx: usize = rest.parse().ok()?;
+                    let set = l2_items_core::armor_sets::ARMOR_SETS.get(idx)?;
+                    let ids = [set.chest, set.legs, set.head, set.gloves, set.feet, set.shield]
+                        .into_iter()
+                        .filter(|&id| id > 0)
+                        .map(|id| id as u32)
+                        .filter(|id| world_data.item_wire.contains_key(id))
+                        .collect();
+                    return Some(ids);
+                }
+                if let Some(rest) = other.strip_prefix("nonplayer:") {
+                    return resolve_nonplayer_items(world_data, catalog, rest);
+                }
+                None
+            }
         },
     }
+}
+
+/// Resolves non-player, monster, placeholder, unused-prototype, cloak, and underwear buckets.
+fn resolve_nonplayer_items(
+    world_data: &LoadedWorldData,
+    catalog: &AdminShopCatalog,
+    selector: &str,
+) -> Option<Vec<u32>> {
+    let mut rows: Vec<(u8, u32)> = world_data
+        .item_wire
+        .keys()
+        .copied()
+        .filter_map(|id| {
+            if catalog.pet_gear_ids.contains(&id) {
+                return None;
+            }
+            let meta = world_data.static_world.get_item_meta(id)?;
+            if meta.kind.ends_with(".Pet") {
+                return None;
+            }
+            let rank_lower = meta.rank.to_ascii_lowercase();
+            let name_lower = meta.name.to_ascii_lowercase();
+            let tpl = world_data.static_world.get_item(id)?;
+            let matched = match selector {
+                "weapons:npc" => {
+                    meta.kind.starts_with("Weapon.")
+                        && (name_lower.contains("monster only")
+                            || name_lower.contains("sound test")
+                            || (5791..=5802).contains(&id)
+                            || meta.name.is_empty()
+                            || matches!(meta.name.as_str(), "0" | "_"))
+                }
+                "weapons:misc" => {
+                    meta.kind.starts_with("Weapon.")
+                        && meta.kind != "Weapon.FishingRod"
+                        && !(name_lower.contains("monster only")
+                            || name_lower.contains("sound test")
+                            || (5791..=5802).contains(&id)
+                            || meta.name.is_empty()
+                            || matches!(meta.name.as_str(), "0" | "_"))
+                        && (meta.kind == "Weapon.Fist"
+                            || (meta.kind == "Weapon.Etc" && tpl.slot != 7)
+                            || name_lower.starts_with("chrono ")
+                            || name_lower.ends_with(" - for beginners")
+                            || tpl.p_atk <= 1.0
+                            || tpl.p_atk >= 1000.0
+                            || (tpl.m_atk == 6.0 && tpl.price >= 66600.0)
+                            || (tpl.p_atk == 5.0 && tpl.m_atk == 5.0 && tpl.price >= 409000.0))
+                }
+                "armor:npc" => {
+                    meta.kind.starts_with("Armor.")
+                        && (name_lower.contains("monster only")
+                            || name_lower.contains("sound test")
+                            || (5791..=5802).contains(&id)
+                            || (7839..=7849).contains(&id)
+                            || (1308..=1332).contains(&id))
+                }
+                "armor:b-unused" => {
+                    meta.kind.starts_with("Armor.")
+                        && rank_lower == "b"
+                        && !catalog.b_grade_armor_ids.contains(&id)
+                        && !catalog.tattoo_armor_ids.contains(&id)
+                        && !name_lower.starts_with("sealed ")
+                        && !name_lower.contains("monster only")
+                        && !name_lower.contains("sound test")
+                        && tpl.slot != 0
+                        && tpl.slot != 13
+                }
+                "armor:cas-unused" => meta.kind.starts_with("Armor.") && is_nonplayer_cas_armor(id),
+                "armor:cloak" => meta.kind == "Armor.Wear" && tpl.slot == 13,
+                "armor:underwear" => meta.kind == "Armor.Wear" && tpl.slot == 0,
+                "armor:formal" => meta.kind == "Armor.Wear" && tpl.slot == 17,
+                _ => return None,
+            };
+            if !matched {
+                return None;
+            }
+            Some((shop_rank_order(&rank_lower), id))
+        })
+        .collect();
+    rows.sort_unstable();
+    Some(rows.into_iter().map(|(_, id)| id).collect())
+}
+
+/// Handles `bypass -h admin-give-set <setIndex>` (grants all pieces of `ARMOR_SETS[idx]`).
+pub(super) fn handle_bypass_admin_give_set(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(char_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        Some(s.actor.as_ref()?.char_id)
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(idx) = parts.get(1).and_then(|s| s.parse::<usize>().ok()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(set) = l2_items_core::armor_sets::ARMOR_SETS.get(idx) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let mut granted = 0usize;
+    let mut failed = 0usize;
+    {
+        let Ok(mut st) = runtime.store.lock() else {
+            return;
+        };
+        for raw_id in [set.chest, set.legs, set.head, set.gloves, set.feet, set.shield] {
+            if raw_id <= 0 {
+                continue;
+            }
+            let Ok(self_id) = u32::try_from(raw_id) else {
+                continue;
+            };
+            let Some(wire) = runtime.world_data.item_wire.get(&self_id) else {
+                continue;
+            };
+            match st.add_item(
+                char_id,
+                AddItemSpec {
+                    self_id,
+                    name: wire.name.clone(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: wire.stackable,
+                },
+            ) {
+                Ok(_) => granted += 1,
+                Err(err) => {
+                    failed += 1;
+                    eprintln!(
+                        "l2-server: admin-give-set {} failed for item {self_id}: {err}",
+                        set.name
+                    );
+                }
+            }
+        }
+    }
+    if granted == 0 {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    refresh_actor_equipment_and_stats(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        true,
+        false,
+        true,
+        outbound,
+    );
+    let summary = if failed == 0 {
+        format!("Granted {} ({granted} pieces).", set.name)
+    } else {
+        format!("Granted {} ({granted} pieces, {failed} failed).", set.name)
+    };
+    let msg = encode_speak(
+        i32::try_from(char_id).unwrap_or(0),
+        10,
+        "Admin",
+        &summary,
+    );
+    queue_send(&mut state.sessions, conn_id, &msg, outbound);
 }
 
 /// Handles `bypass -h admin-give-item <targetName> <selfId> <amount>` (requires open `.admin` panel).
@@ -1446,7 +2521,9 @@ pub(super) fn handle_bypass_admin_shop(
     };
 
     let category = parts.get(1).copied().unwrap_or("");
-    let Some(item_ids) = resolve_admin_shop_items(&runtime.world_data, category) else {
+    let Some(item_ids) =
+        resolve_admin_shop_items_from(&state.sim.config.data_dir, &runtime.world_data, category)
+    else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
@@ -5556,6 +6633,879 @@ pub(super) mod tests {
             runtime.store.lock().unwrap().character_by_id(ch_id).unwrap().level,
             20
         );
+    }
+
+    fn decode_purchase_list_for_test(pkt: &[u8]) -> (i32, Vec<(u32, i32)>) {
+        assert_eq!(pkt.first().copied(), Some(0x11), "expected PurchaseList 0x11");
+        let mut r = PacketReader::new(pkt);
+        let _adena = r.read_d().unwrap();
+        let list_id = r.read_d().unwrap();
+        let count = r.read_h().unwrap() as usize;
+        let mut out = Vec::with_capacity(count);
+        for _ in 0..count {
+            let _c1 = r.read_h().unwrap();
+            let _obj = r.read_d().unwrap();
+            let self_id = r.read_d().unwrap() as u32;
+            let _amt = r.read_d().unwrap();
+            let _c2 = r.read_h().unwrap();
+            let _z0 = r.read_h().unwrap();
+            let _bp = r.read_d().unwrap();
+            let _ench = r.read_h().unwrap();
+            let _z1 = r.read_h().unwrap();
+            let _z2 = r.read_h().unwrap();
+            let price = r.read_d().unwrap();
+            out.push((self_id, price));
+        }
+        (list_id, out)
+    }
+
+    fn matches_shop_selector_schema(tag: &str) -> bool {
+        if matches!(
+            tag,
+            "weapon:fishing"
+                | "weapon:hero"
+                | "nonplayer:weapons:npc"
+                | "nonplayer:weapons:misc"
+                | "nonplayer:armor:npc"
+                | "nonplayer:armor:b-unused"
+                | "nonplayer:armor:cas-unused"
+                | "nonplayer:armor:cloak"
+                | "nonplayer:armor:underwear"
+                | "nonplayer:armor:formal"
+                | "pet:food"
+                | "pet:equipment"
+                | "pet:summons"
+                | "tattoo:dyes"
+                | "tattoo:dyes:normal"
+                | "tattoo:dyes:greater"
+        ) {
+            return true;
+        }
+        if let Some(rest) = tag.strip_prefix("armor:") {
+            return match rest.split_once(':') {
+                None => is_valid_shop_rank(rest),
+                Some((rank, bucket)) => {
+                    is_valid_shop_rank(rank)
+                        && matches!(
+                            bucket,
+                            "heavy" | "light" | "robe" | "helm" | "gloves" | "boots" | "shield" | "jewel" | "cloak" | "underwear" | "accessory"
+                        )
+                }
+            };
+        }
+        if let Some(rest) = tag.strip_prefix("armorset:") {
+            return rest.parse::<usize>().ok().is_some_and(|idx| {
+                idx < l2_items_core::armor_sets::ARMOR_SETS.len()
+            });
+        }
+        if let Some(rest) = tag.strip_prefix("weapon:") {
+            return match rest.split_once(':') {
+                None => is_valid_shop_rank(rest),
+                Some((rank, bucket)) => {
+                    is_valid_shop_rank(rank) && parse_weapon_bucket(bucket).is_some()
+                }
+            };
+        }
+        false
+    }
+
+    #[test]
+    fn admin_shop_legacy_keys_stay_backward_compatible() {
+        let (_tmp, runtime) = setup_runtime();
+        let catalog = admin_shop_catalog();
+
+        let legacy_keys = [
+            "epic-jewels",
+            "pet-food",
+            "pet-equipment",
+            "pet-summons",
+            "armor-none",
+            "armor-d",
+            "armor-c",
+            "armor-b",
+            "armor-a",
+            "armor-s",
+            "weapon-none",
+            "weapon-d",
+            "weapon-c",
+            "weapon-b",
+            "weapon-a",
+            "weapon-s",
+            "enchant-weapon-normal",
+            "enchant-weapon-blessed",
+            "enchant-armor-normal",
+            "enchant-armor-blessed",
+            "enchant-skill-books",
+            "sa-red",
+            "sa-green",
+            "sa-blue",
+            "supply-crystals",
+            "supply-soulshots",
+            "supply-spiritshots",
+            "supply-blessed-spiritshots",
+            "supply-arrows",
+            "supply-potions",
+            "supply-resurrect",
+            "supply-spellbooks",
+            "supply-scrolls",
+            "clan-proofs",
+            "tattoo-dyes",
+            "tattoo-armor",
+            "craft-recipes",
+            "craft-materials",
+            "supply-misc",
+        ];
+        assert_eq!(legacy_keys.len(), 39);
+        for key in legacy_keys {
+            assert!(
+                catalog.categories.contains_key(key),
+                "missing legacy shop key {key}"
+            );
+            let resolved = resolve_admin_shop_items(&runtime.world_data, key)
+                .unwrap_or_else(|| panic!("legacy key {key} failed to resolve"));
+            assert!(!resolved.is_empty(), "legacy key {key} resolved empty");
+        }
+
+        let expected_armor_b: [u32; 55] = [
+            357, 383, 503, 5710, 5726, 2384, 2388, 5711, 5727, 2397, 2402, 5712, 5728, 2376, 2379,
+            2415, 5714, 5730, 673, 2390, 5715, 5731, 2406, 5716, 5732, 358, 2380, 2416, 5718, 5734,
+            2391, 5719, 5735, 2398, 2403, 5720, 5736, 2381, 2417, 5722, 5738, 110, 2392, 5723, 5739,
+            2399, 2404, 5724, 5740, 856, 887, 918, 864, 895, 926,
+        ];
+        assert_eq!(
+            resolve_admin_shop_items(&runtime.world_data, "armor-b").unwrap(),
+            expected_armor_b
+        );
+
+        // Legacy grade lists stay strictly unfiltered (except pet gear) and sorted by self_id asc.
+        for rank in ["none", "d", "c", "b", "a", "s"] {
+            let weapon_key = format!("weapon-{rank}");
+            let mut expected_weapons: Vec<u32> = runtime
+                .world_data
+                .item_wire
+                .keys()
+                .copied()
+                .filter(|id| {
+                    !catalog.pet_gear_ids.contains(id)
+                        && runtime
+                            .world_data
+                            .static_world
+                            .get_item_meta(*id)
+                            .is_some_and(|m| {
+                                m.kind.starts_with("Weapon.")
+                                    && !m.kind.ends_with(".Pet")
+                                    && m.rank.eq_ignore_ascii_case(rank)
+                            })
+                })
+                .collect();
+            expected_weapons.sort_unstable();
+            assert_eq!(
+                resolve_admin_shop_items(&runtime.world_data, &weapon_key).unwrap(),
+                expected_weapons,
+                "{weapon_key} diverged from legacy resolution"
+            );
+
+            if rank == "b" {
+                continue;
+            }
+            let armor_key = format!("armor-{rank}");
+            let mut expected_armors: Vec<u32> = runtime
+                .world_data
+                .item_wire
+                .keys()
+                .copied()
+                .filter(|id| {
+                    !catalog.pet_gear_ids.contains(id)
+                        && runtime
+                            .world_data
+                            .static_world
+                            .get_item_meta(*id)
+                            .is_some_and(|m| {
+                                m.kind.starts_with("Armor.")
+                                    && !m.kind.ends_with(".Pet")
+                                    && m.rank.eq_ignore_ascii_case(rank)
+                            })
+                })
+                .collect();
+            expected_armors.sort_unstable();
+            assert_eq!(
+                resolve_admin_shop_items(&runtime.world_data, &armor_key).unwrap(),
+                expected_armors,
+                "{armor_key} diverged from legacy resolution"
+            );
+        }
+
+        // B-grade sub-buckets must cover the exact 55 curated IDs (ignoring 4036 row spacers;
+        // full 6-slot set rows in heavy/light/robe intentionally repeat set helms/gloves/boots/shields).
+        let mut b_union: HashSet<u32> = HashSet::new();
+        for bucket in [
+            "heavy", "light", "robe", "helm", "gloves", "boots", "shield", "jewel",
+        ] {
+            let key = format!("armor-b-{bucket}");
+            let ids = resolve_admin_shop_items(&runtime.world_data, &key)
+                .unwrap_or_else(|| panic!("missing {key}"));
+            assert!(!ids.is_empty(), "{key} must be non-empty");
+            for id in ids {
+                if id == 4036 {
+                    continue;
+                }
+                b_union.insert(id);
+            }
+        }
+        let expected_set: HashSet<u32> = expected_armor_b.into_iter().collect();
+        assert_eq!(b_union, expected_set);
+    }
+
+    #[test]
+    fn admin_shop_html_pages_size_tags_and_bypasses_are_valid() {
+        let (_tmp, runtime) = setup_runtime();
+        let catalog = admin_shop_catalog();
+        let html_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/Html");
+        let admin_dir = html_root.join("Admin");
+
+        let mut shop_html_count = 0usize;
+        let mut linked_shop_keys: HashSet<String> = HashSet::new();
+
+        for entry in std::fs::read_dir(&admin_dir).expect("read data/Html/Admin") {
+            let path = entry.expect("dir entry").path();
+            if path.extension().and_then(|s| s.to_str()) != Some("html") {
+                continue;
+            }
+            let file_name = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_string();
+            let is_shop = file_name.starts_with("shop") && file_name.ends_with(".html");
+            let text = std::fs::read_to_string(&path).expect("read admin html");
+            if is_shop {
+                shop_html_count += 1;
+                let utf16_bytes = text.encode_utf16().count() * 2;
+                assert!(
+                    utf16_bytes <= 8192,
+                    "{file_name} exceeds 8192 UTF-16LE bytes ({utf16_bytes})"
+                );
+                assert!(
+                    text.len() <= 4096,
+                    "{file_name} exceeds 4096 UTF-8 bytes ({})",
+                    text.len()
+                );
+                let lower = text.to_ascii_lowercase();
+                for forbidden in [
+                    "<style",
+                    "style=",
+                    "<script",
+                    "javascript:",
+                    "onclick=",
+                    "class=",
+                    "<div",
+                    "<span",
+                ] {
+                    assert!(
+                        !lower.contains(forbidden),
+                        "{file_name} contains unsupported C4 HTML token {forbidden:?}"
+                    );
+                }
+            }
+
+            let mut rest = text.as_str();
+            while let Some(idx) = rest.find("bypass -h html ") {
+                rest = &rest[idx + "bypass -h html ".len()..];
+                let end = rest.find('"').unwrap_or(rest.len());
+                let target = &rest[..end];
+                assert!(
+                    html_root.join(format!("{target}.html")).is_file(),
+                    "dead html link {target:?} in {file_name}"
+                );
+                rest = &rest[end..];
+            }
+
+            let mut shop_rest = text.as_str();
+            while let Some(idx) = shop_rest.find("bypass -h admin-shop ") {
+                shop_rest = &shop_rest[idx + "bypass -h admin-shop ".len()..];
+                let end = shop_rest.find('"').unwrap_or(shop_rest.len());
+                let key = shop_rest[..end].trim();
+                assert!(
+                    catalog.categories.contains_key(key),
+                    "dead admin-shop key {key:?} in {file_name}"
+                );
+                let items = resolve_admin_shop_items(&runtime.world_data, key)
+                    .unwrap_or_else(|| panic!("admin-shop key {key:?} in {file_name} returned None"));
+                assert!(
+                    !items.is_empty(),
+                    "admin-shop key {key:?} in {file_name} resolved empty"
+                );
+                linked_shop_keys.insert(key.to_string());
+                shop_rest = &shop_rest[end..];
+            }
+
+            let mut set_rest = text.as_str();
+            while let Some(idx) = set_rest.find("bypass -h admin-give-set ") {
+                set_rest = &set_rest[idx + "bypass -h admin-give-set ".len()..];
+                let end = set_rest.find('"').unwrap_or(set_rest.len());
+                let raw_idx = set_rest[..end].trim();
+                let parsed_idx: usize = raw_idx
+                    .parse()
+                    .unwrap_or_else(|_| panic!("bad admin-give-set index {raw_idx:?} in {file_name}"));
+                assert!(
+                    parsed_idx < l2_items_core::armor_sets::ARMOR_SETS.len(),
+                    "out-of-range admin-give-set index {parsed_idx} in {file_name}"
+                );
+                set_rest = &set_rest[end..];
+            }
+        }
+        assert_eq!(
+            shop_html_count, 25,
+            "expected 7 existing + 12 grade subpages + jewelry + non-player + 4 armor-sets pages in data/Html/Admin/shop*.html"
+        );
+
+        let shop_index = std::fs::read_to_string(admin_dir.join("shop.html")).unwrap();
+        let pos_weapons = shop_index.find("Admin/shop-weapons").expect("Weapons link in shop.html");
+        let pos_armor = shop_index.find("Admin/shop-armor").expect("Armor link in shop.html");
+        let pos_jewelry = shop_index.find("Admin/shop-jewelry").expect("Jewelry link in shop.html");
+        assert!(pos_weapons < pos_armor && pos_armor < pos_jewelry, "shop.html order must be Weapons -> Armor -> Jewelry");
+
+        let armor_index = std::fs::read_to_string(admin_dir.join("shop-armor.html")).unwrap();
+        let weapon_index = std::fs::read_to_string(admin_dir.join("shop-weapons.html")).unwrap();
+        let jewelry_index = std::fs::read_to_string(admin_dir.join("shop-jewelry.html")).unwrap();
+        for grade in ["none", "d", "c", "b", "a", "s"] {
+            assert!(armor_index.contains(&format!("bypass -h admin-shop armor-{grade}-heavy")));
+            assert!(weapon_index.contains(&format!("Admin/shop-weapons-{grade}")));
+            assert!(jewelry_index.contains(&format!("bypass -h admin-shop armor-{grade}-jewel")));
+            let armor_page = std::fs::read_to_string(admin_dir.join(format!("shop-armor-{grade}.html"))).unwrap();
+            assert!(!armor_page.contains(&format!("armor-{grade}-jewel")), "jewelry must live under shop-jewelry.html, not shop-armor-{grade}.html");
+            assert!(!armor_page.contains(&format!("admin-shop armor-{grade}\"")), "shop-armor-{grade}.html must not expose raw unfiltered View All");
+        }
+        assert!(jewelry_index.contains("bypass -h admin-shop epic-jewels"));
+        assert!(weapon_index.contains("bypass -h admin-shop weapon-fishing"));
+        assert!(shop_index.contains("Admin/shop-sets"));
+        assert!(shop_index.contains("Admin/shop-non-player"));
+
+        let schema_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/Admin/Shop/.schema.json");
+        let schema_raw = std::fs::read_to_string(&schema_path).expect("read .schema.json");
+        let schema_json = parse_json(&schema_raw).expect("parse .schema.json");
+        let schema_pattern = schema_json
+            .get("definitions")
+            .and_then(|v| v.get("category"))
+            .and_then(|v| v.get("oneOf"))
+            .and_then(JsonValue::as_array)
+            .and_then(|arr| arr.get(1))
+            .and_then(|v| v.get("pattern"))
+            .and_then(JsonValue::as_str)
+            .expect("missing category selector pattern in .schema.json");
+        assert_eq!(
+            schema_pattern,
+            "^((armor:(none|d|c|b|a|s)(:(heavy|light|robe|helm|gloves|boots|shield|jewel|cloak|underwear|accessory))?)|(weapon:(none|d|c|b|a|s)(:((sa:)?(magic1h|magic2h|sword|greatsword|blunt1h|blunt2h|blunt|dagger|bow|pole|fist|dual)))?)|armorset:[0-9]+|weapon:(fishing|hero)|nonplayer:(weapons:(npc|misc)|armor:(npc|b-unused|cas-unused|cloak|underwear|formal))|pet:(food|equipment|summons)|tattoo:dyes(:(normal|greater))?)$",
+            ".schema.json pattern drifted from matches_shop_selector_schema"
+        );
+
+        // Every new categorized key in shop.json must be linked by an HTML button.
+        for (key, source) in &catalog.categories {
+            if let AdminShopSource::KindTag(tag) = source {
+                assert!(
+                    matches_shop_selector_schema(tag),
+                    "selector {tag:?} for key {key:?} violates .schema.json pattern"
+                );
+                let is_new_selector = matches!(tag.as_str(), "weapon:fishing" | "weapon:hero")
+                    || tag.starts_with("nonplayer:")
+                    || tag.starts_with("armorset:")
+                    || tag.starts_with("tattoo:dyes:")
+                    || tag.matches(':').count() >= 2;
+                if is_new_selector {
+                    assert!(
+                        linked_shop_keys.contains(key),
+                        "new shop key {key:?} ({tag}) is not linked from any Admin HTML page"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn admin_shop_weapon_classification_and_magic_predicates() {
+        let (_tmp, runtime) = setup_runtime();
+
+        let magic_cases: &[(&str, u32, &str)] = &[
+            ("weapon-none-magic-2h", 177, "Mage Staff"),
+            ("weapon-none-magic-1h", 100, "Voodoo Doll"),
+            ("weapon-none-magic-1h", 6, "Apprentice's Wand"),
+            ("weapon-none-magic-2h", 9, "Cedar Staff"),
+            ("weapon-none-magic-1h", 1142, "Rusted Bronze Sword"),
+            ("weapon-d-magic-2h", 187, "Atuba Hammer"),
+            ("weapon-d-magic-1h", 83, "Sword of Magic"),
+            ("weapon-d-magic-1h", 238, "Dagger of Mana"),
+            ("weapon-c-magic-1h", 84, "Homunkulus's Sword"),
+            ("weapon-c-magic-1h", 242, "Soulfire Dirk"),
+            ("weapon-c-magic-2h", 206, "Demon's Staff"),
+            ("weapon-b-magic-1h", 148, "Sword of Valhalla"),
+            ("weapon-b-magic-2h", 210, "Staff of Evil Spirits"),
+            ("weapon-b-magic-1h", 243, "Hell Knife"),
+            ("weapon-a-magic-2h", 213, "Branch of The Mother Tree"),
+            ("weapon-a-magic-1h", 151, "Sword of Miracles"),
+            ("weapon-a-magic-2h", 212, "Dasparion's Staff"),
+            ("weapon-s-magic-2h", 6366, "Imperial Staff"),
+            ("weapon-s-magic-1h", 6579, "Arcana Mace"),
+        ];
+        for &(key, id, label) in magic_cases {
+            let items = resolve_admin_shop_items(&runtime.world_data, key).unwrap();
+            assert!(
+                items.contains(&id),
+                "expected {label} ({id}) in {key}"
+            );
+        }
+
+        let physical_cases: &[(&str, &str, u32, &str)] = &[
+            ("weapon-none-dagger", "weapon-none-magic-1h", 10, "Dagger"),
+            ("weapon-none-sword", "weapon-none-magic-1h", 68, "Falchion"),
+            ("weapon-d-sword", "weapon-d-magic-1h", 123, "Saber"),
+            ("weapon-d-sword", "weapon-d-magic-2h", 69, "Bastard Sword"),
+            ("weapon-c-blunt", "weapon-c-magic-1h", 2503, "Yaksa Mace"),
+            ("weapon-b-dagger", "weapon-b-magic-1h", 229, "Kris"),
+            ("weapon-s-sword", "weapon-s-magic-1h", 6364, "Forgotten Blade"),
+            ("weapon-s-blunt-2h", "weapon-s-magic-2h", 6369, "Dragon Hunter Axe"),
+        ];
+        for &(phys_key, magic_key, id, label) in physical_cases {
+            let phys_items = resolve_admin_shop_items(&runtime.world_data, phys_key).unwrap();
+            let magic_items = resolve_admin_shop_items(&runtime.world_data, magic_key).unwrap();
+            assert!(phys_items.contains(&id), "expected {label} ({id}) in {phys_key}");
+            assert!(
+                !magic_items.contains(&id),
+                "{label} ({id}) must NOT be classified into {magic_key}"
+            );
+        }
+
+        let fishing = resolve_admin_shop_items(&runtime.world_data, "weapon-fishing").unwrap();
+        assert_eq!(fishing, vec![6529, 6530, 6531, 6532, 6533, 6534]);
+
+        let hero = resolve_admin_shop_items(&runtime.world_data, "weapon-hero").unwrap();
+        assert_eq!(hero.len(), 11);
+        assert!(hero.contains(&6614) && hero.contains(&6616) && hero.contains(&6617));
+
+        // Regular S-grade buckets now start with non-hero weapons; No-Grade picks stay index 0.
+        assert_eq!(resolve_admin_shop_items(&runtime.world_data, "weapon-s-magic-1h").unwrap()[0], 6579);
+        assert_eq!(resolve_admin_shop_items(&runtime.world_data, "weapon-s-magic-2h").unwrap()[0], 6366);
+        assert_eq!(resolve_admin_shop_items(&runtime.world_data, "weapon-s-dagger").unwrap()[0], 6367);
+        assert_eq!(resolve_admin_shop_items(&runtime.world_data, "weapon-none-magic-1h").unwrap()[0], 100);
+        assert_eq!(resolve_admin_shop_items(&runtime.world_data, "weapon-none-magic-2h").unwrap()[0], 177);
+        assert_eq!(resolve_admin_shop_items(&runtime.world_data, "weapon-none-dagger").unwrap()[0], 219);
+    }
+
+    #[test]
+    fn admin_shop_sorting_dedup_and_curation_invariants() {
+        let (_tmp, runtime) = setup_runtime();
+        let catalog = admin_shop_catalog();
+
+        let mut weapon_bucket_count = 0usize;
+        let mut armor_bucket_count = 0usize;
+        for (key, source) in &catalog.categories {
+            let AdminShopSource::KindTag(tag) = source else {
+                continue;
+            };
+            if let Some(rest) = tag.strip_prefix("weapon:") {
+                let Some((rank, bucket)) = rest.split_once(':') else {
+                    continue;
+                };
+                let (is_sa, base_bucket) = parse_weapon_bucket(bucket).unwrap();
+                weapon_bucket_count += 1;
+                let ids = resolve_admin_shop_items(&runtime.world_data, key).unwrap();
+                assert!(!ids.is_empty(), "{key} must be non-empty");
+                let mut seen: HashSet<(String, String, u32, u64, u64)> = HashSet::new();
+                let mut prev_sort: Option<(f64, f64, u32)> = None;
+                let mut best_stat = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+                for &id in &ids {
+                    assert!(!catalog.pet_gear_ids.contains(&id), "pet gear {id} in {key}");
+                    assert!(!(5791..=5802).contains(&id), "npc visual weapon {id} in {key}");
+                    assert!(!(6611..=6621).contains(&id), "hero weapon {id} leaked into {key}");
+                    let meta = runtime.world_data.static_world.get_item_meta(id).unwrap();
+                    let tpl = runtime.world_data.static_world.get_item(id).unwrap();
+                    let nl = meta.name.to_ascii_lowercase();
+                    assert!(meta.rank.eq_ignore_ascii_case(rank), "rank mismatch for {id} in {key}");
+                    assert!(!meta.kind.ends_with(".Pet"), "pet kind for {id} in {key}");
+                    assert!(meta.kind != "Weapon.Fist" && meta.kind != "Weapon.FishingRod");
+                    assert!(meta.kind != "Weapon.Etc" || tpl.slot == 7);
+                    assert!(!is_excluded_weapon_name(&meta.name, &nl), "excluded name for {id} in {key}");
+                    assert!(tpl.p_atk > 1.0 && tpl.p_atk < 1000.0, "bad pAtk for {id} in {key}");
+                    assert!(!(tpl.m_atk == 6.0 && tpl.price >= 66600.0), "dummy weapon {id} in {key}");
+                    assert!(
+                        !(tpl.p_atk == 5.0 && tpl.m_atk == 5.0 && tpl.price >= 409000.0),
+                        "placeholder weapon {id} in {key}"
+                    );
+                    let slot_check = tpl.slot;
+                    if base_bucket == "magic1h" {
+                        assert_eq!(slot_check, 7, "non-1H magic weapon {id} in {key}");
+                    } else if base_bucket == "magic2h" {
+                        assert_eq!(slot_check, 14, "non-2H magic weapon {id} in {key}");
+                    }
+                    assert_eq!(
+                        meta.name.contains(" - "),
+                        is_sa,
+                        "SA mismatch for {id} ({}) in {key}",
+                        meta.name
+                    );
+                    assert!(
+                        seen.insert((
+                            meta.name.clone(),
+                            meta.kind.clone(),
+                            tpl.slot,
+                            stat_bits(tpl.p_atk),
+                            stat_bits(tpl.m_atk),
+                        )),
+                        "duplicate tuple for {id} ({}) in {key}",
+                        meta.name
+                    );
+                    let cur = if matches!(base_bucket, "magic1h" | "magic2h") {
+                        (tpl.m_atk, tpl.p_atk, id)
+                    } else {
+                        (tpl.p_atk, tpl.m_atk, id)
+                    };
+                    if cur.0 > best_stat.0 || (cur.0 == best_stat.0 && cur.1 > best_stat.1) {
+                        best_stat = (cur.0, cur.1);
+                    }
+                    if let Some(prev) = prev_sort {
+                        let ord = prev
+                            .0
+                            .total_cmp(&cur.0)
+                            .then_with(|| prev.1.total_cmp(&cur.1))
+                            .then_with(|| cur.2.cmp(&prev.2));
+                        assert!(
+                            ord.is_gt(),
+                            "sort order violation in {key}: prev={prev:?} cur={cur:?}"
+                        );
+                    }
+                    prev_sort = Some(cur);
+                }
+                let first = runtime.world_data.static_world.get_item(ids[0]).unwrap();
+                let first_stat = if matches!(base_bucket, "magic1h" | "magic2h") {
+                    (first.m_atk, first.p_atk)
+                } else {
+                    (first.p_atk, first.m_atk)
+                };
+                assert_eq!(first_stat, best_stat, "index 0 is not strongest in {key}");
+            } else if let Some(rest) = tag.strip_prefix("armor:") {
+                let Some((rank, bucket)) = rest.split_once(':') else {
+                    continue;
+                };
+                armor_bucket_count += 1;
+                let is_jewel = bucket == "jewel";
+                let ids = resolve_admin_shop_items(&runtime.world_data, key).unwrap();
+                assert!(!ids.is_empty(), "{key} must be non-empty");
+                let mut prev_sort: Option<(u8, f64, u32)> = None;
+                let mut seen_armor: HashSet<(&str, u32)> = HashSet::new();
+                for &id in &ids {
+                    assert!(!catalog.pet_gear_ids.contains(&id), "pet gear {id} in {key}");
+                    assert!(!(7839..=7849).contains(&id), "excluded accessory {id} in {key}");
+                    assert!(!catalog.tattoo_armor_ids.contains(&id), "tattoo {id} in {key}");
+                    assert!(!(1308..=1332).contains(&id), "duplicate no-grade template {id} in {key}");
+                    assert!(!(5791..=5802).contains(&id), "npc visual armor {id} in {key}");
+                    assert!(!is_nonplayer_cas_armor(id), "non-player prototype armor {id} in {key}");
+                    let meta = runtime.world_data.static_world.get_item_meta(id).unwrap();
+                    let tpl = runtime.world_data.static_world.get_item(id).unwrap();
+                    assert!(
+                        seen_armor.insert((meta.name.as_str(), tpl.slot)),
+                        "duplicate armor (name, slot) for {id} ({}, slot {}) in {key}",
+                        meta.name,
+                        tpl.slot
+                    );
+                    let nl = meta.name.to_ascii_lowercase();
+                    assert!(meta.rank.eq_ignore_ascii_case(rank), "rank mismatch for {id} in {key}");
+                    assert!(!meta.kind.ends_with(".Pet"), "pet kind for {id} in {key}");
+                    assert!(
+                        !nl.contains("monster only")
+                            && !nl.contains("sound test")
+                            && !nl.starts_with("sealed "),
+                        "excluded armor {id} ({}) in {key}",
+                        meta.name
+                    );
+                    assert_eq!(
+                        classify_armor_bucket(&meta.kind, tpl.slot),
+                        Some(bucket),
+                        "bucket mismatch for {id} in {key}"
+                    );
+                    let cur = (
+                        armor_slot_order(is_jewel, tpl.slot),
+                        if is_jewel { tpl.m_def } else { tpl.p_def },
+                        id,
+                    );
+                    if let Some(prev) = prev_sort {
+                        let ord = cur
+                            .0
+                            .cmp(&prev.0)
+                            .then_with(|| prev.1.total_cmp(&cur.1))
+                            .then_with(|| cur.2.cmp(&prev.2));
+                        assert!(
+                            ord.is_gt(),
+                            "sort order violation in {key}: prev={prev:?} cur={cur:?}"
+                        );
+                    }
+                    prev_sort = Some(cur);
+                }
+            }
+        }
+        assert_eq!(weapon_bucket_count, 97, "expected 60 base + 37 SA weapon grade:bucket keys + weapon-hero + weapon-fishing");
+        assert_eq!(armor_bucket_count, 12, "expected 12 dynamic KindTag armor grade:bucket keys (others use explicit 6-slot rows)");
+
+        for key in [
+            "nonplayer-weapons-npc",
+            "nonplayer-weapons-misc",
+            "nonplayer-armor-npc",
+            "nonplayer-armor-b-unused",
+            "nonplayer-armor-cas-unused",
+            "nonplayer-cloaks",
+            "nonplayer-underwear",
+        ] {
+            assert!(
+                !resolve_admin_shop_items(&runtime.world_data, key).unwrap().is_empty(),
+                "{key} must be non-empty"
+            );
+        }
+        assert!(resolve_admin_shop_items(&runtime.world_data, "nonplayer-weapons-npc").unwrap().contains(&7560));
+        assert!(resolve_admin_shop_items(&runtime.world_data, "nonplayer-armor-cas-unused").unwrap().contains(&410));
+        assert!(resolve_admin_shop_items(&runtime.world_data, "nonplayer-armor-cas-unused").unwrap().contains(&375));
+        assert!(resolve_admin_shop_items(&runtime.world_data, "nonplayer-cloaks").unwrap().contains(&624));
+        assert!(resolve_admin_shop_items(&runtime.world_data, "nonplayer-underwear").unwrap().contains(&685));
+        assert!(resolve_admin_shop_items(&runtime.world_data, "nonplayer-formal").unwrap().contains(&6408));
+        assert_eq!(resolve_admin_shop_items(&runtime.world_data, "tattoo-dyes-normal").unwrap().len(), 36);
+        assert_eq!(
+            resolve_admin_shop_items(&runtime.world_data, "tattoo-dyes-greater")
+                .unwrap()
+                .into_iter()
+                .filter(|&id| id != 4036)
+                .count(),
+            144
+        );
+        assert_eq!(
+            resolve_admin_shop_items(&runtime.world_data, "epic-jewels")
+                .unwrap()
+                .into_iter()
+                .filter(|&id| id != 4036)
+                .count(),
+            7
+        );
+
+        // Invalid selectors fail cleanly.
+        assert!(resolve_armor_bucket(&runtime.world_data, &catalog, "none", "bogus").is_none());
+        assert!(resolve_weapon_bucket(&runtime.world_data, &catalog, "z", "magic1h").is_none());
+        assert!(resolve_weapon_bucket(&runtime.world_data, &catalog, "none", "other").is_none());
+        assert!(resolve_admin_shop_items(&runtime.world_data, "nonexistent-key").is_none());
+    }
+
+    #[test]
+    fn admin_shop_purchase_list_preserves_sorted_order_and_zero_price() {
+        let (_tmp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let _p1 = spawn_player(&runtime, &mut state, 1, "shop_user", "ShopHero", 0, 1, 100, 100, 0);
+
+        for key in ["weapon-none-magic-1h", "weapon-none-magic-2h", "weapon-s-magic-1h", "weapon-s-magic-2h", "weapon-hero", "armor-none-heavy"] {
+            let expected = resolve_admin_shop_items(&runtime.world_data, key).unwrap();
+            let mut out = Vec::new();
+            runtime.on_html_link(&mut state, 1, &format!("admin-shop {key}"), &mut out);
+            let pkt = packets_for(&out, 1)
+                .into_iter()
+                .find(|p| p[0] == 0x11)
+                .unwrap_or_else(|| panic!("expected PurchaseList 0x11 for {key}"));
+            let (_list_id, rows) = decode_purchase_list_for_test(&pkt);
+            let actual_ids: Vec<u32> = rows.iter().map(|&(id, _)| id).collect();
+            assert_eq!(actual_ids, expected, "PurchaseList order mismatch for {key}");
+            assert!(
+                rows.iter().all(|&(_, price)| price == 0),
+                "PurchaseList must set price=0 for {key}"
+            );
+        }
+    }
+
+    #[test]
+    fn admin_panel_html_and_shop_json_hot_reload_from_disk() {
+        let (tmp, runtime) = setup_runtime();
+        let data_a = tmp.path.join("live_data_a");
+        let data_b = tmp.path.join("live_data_b");
+        let admin_html_a = data_a.join("Html").join("Admin");
+        let shop_dir_a = data_a.join("Admin").join("Shop");
+        let shop_dir_b = data_b.join("Admin").join("Shop");
+        std::fs::create_dir_all(&admin_html_a).unwrap();
+        std::fs::create_dir_all(&shop_dir_a).unwrap();
+        std::fs::create_dir_all(&shop_dir_b).unwrap();
+
+        // Path traversal rejected internally even if caller skips is_safe_html_target.
+        assert!(load_admin_html_live(&data_a, &runtime.world_data, "Admin/../secret").is_none());
+
+        // HTML hot-reload normalizes both CRLF and standalone CR.
+        let page_path = admin_html_a.join("shop-hot.html");
+        std::fs::write(&page_path, "<html><body>v1\r\nv1b\r</body></html>").unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        assert_eq!(
+            load_admin_html_live(&data_a, &runtime.world_data, "Admin/shop-hot").as_deref(),
+            Some("<html><body>v1\nv1b\n</body></html>")
+        );
+        std::fs::write(&page_path, "<html><body>v2</body></html>").unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        assert_eq!(
+            load_admin_html_live(&data_a, &runtime.world_data, "Admin/shop-hot").as_deref(),
+            Some("<html><body>v2</body></html>")
+        );
+
+        // Same-length, same-tick content edits are caught via content hash.
+        let shop_path_a = shop_dir_a.join("shop.json");
+        std::fs::write(&shop_path_a, r#"{"hot-test":[177]}"#).unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        assert_eq!(
+            resolve_admin_shop_items_from(&data_a, &runtime.world_data, "hot-test"),
+            Some(vec![177])
+        );
+        std::fs::write(&shop_path_a, r#"{"hot-test":[100]}"#).unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        assert_eq!(
+            resolve_admin_shop_items_from(&data_a, &runtime.world_data, "hot-test"),
+            Some(vec![100])
+        );
+
+        // Malformed JSON in data_b must NOT inherit data_a's catalog (falls back to embedded).
+        let shop_path_b = shop_dir_b.join("shop.json");
+        std::fs::write(&shop_path_b, r#"{"hot-test":[broken"#).unwrap();
+        refresh_admin_assets_from_disk(&data_b);
+        assert_eq!(
+            resolve_admin_shop_items_from(&data_b, &runtime.world_data, "hot-test"),
+            None
+        );
+        assert!(resolve_admin_shop_items_from(&data_b, &runtime.world_data, "weapon-fishing").is_some());
+        assert_eq!(
+            resolve_admin_shop_items_from(&data_a, &runtime.world_data, "hot-test"),
+            Some(vec![100])
+        );
+
+        // Malformed JSON in data_a keeps data_a's last valid catalog.
+        std::fs::write(&shop_path_a, r#"{"hot-test":[broken"#).unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        assert_eq!(
+            resolve_admin_shop_items_from(&data_a, &runtime.world_data, "hot-test"),
+            Some(vec![100])
+        );
+
+        // Removing shop.json (NotFound) cleanly reverts data_a to embedded catalog.
+        std::fs::remove_file(&shop_path_a).unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        assert_eq!(
+            resolve_admin_shop_items_from(&data_a, &runtime.world_data, "hot-test"),
+            None
+        );
+        assert!(resolve_admin_shop_items_from(&data_a, &runtime.world_data, "weapon-fishing").is_some());
+
+        // Invalid UTF-8 in Html/Admin/*.html keeps the cached page and records deduplicated error state.
+        std::fs::write(&page_path, [0xff, 0xfe, 0xfd]).unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        assert_eq!(
+            load_admin_html_live(&data_a, &runtime.world_data, "Admin/shop-hot").as_deref(),
+            Some("<html><body>v2</body></html>")
+        );
+        {
+            let guard = admin_html_cache().lock().unwrap();
+            assert!(
+                guard
+                    .get(&data_a)
+                    .is_some_and(|c| c.file_err_hashes.contains_key("Admin/shop-hot")),
+                "expected recorded html read error hash"
+            );
+        }
+        // Restoring valid HTML clears the recorded error hash and reloads.
+        std::fs::write(&page_path, "<html><body>v3</body></html>").unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        assert_eq!(
+            load_admin_html_live(&data_a, &runtime.world_data, "Admin/shop-hot").as_deref(),
+            Some("<html><body>v3</body></html>")
+        );
+        {
+            let guard = admin_html_cache().lock().unwrap();
+            assert!(
+                guard
+                    .get(&data_a)
+                    .is_some_and(|c| !c.file_err_hashes.contains_key("Admin/shop-hot")),
+                "expected cleared html read error hash after recovery"
+            );
+        }
+
+        // Invalid UTF-8 in shop.json records a deduplicated last_err_hash and preserves fallback catalog.
+        std::fs::write(&shop_path_a, [0xff, 0xfe, 0xfd]).unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        let first_err_hash = {
+            let guard = admin_shop_cache().lock().unwrap();
+            guard.get(&data_a).and_then(|e| e.last_err_hash)
+        };
+        assert!(first_err_hash.is_some(), "expected recorded shop read error hash");
+        refresh_admin_assets_from_disk(&data_a);
+        let second_err_hash = {
+            let guard = admin_shop_cache().lock().unwrap();
+            guard.get(&data_a).and_then(|e| e.last_err_hash)
+        };
+        assert_eq!(first_err_hash, second_err_hash);
+
+        // Partial custom shop.json omitting "tattoo-armor" keeps embedded tattoo exclusion fallback.
+        std::fs::write(&shop_path_a, r#"{"hot-test":[100]}"#).unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        {
+            let guard = admin_shop_cache().lock().unwrap();
+            let entry = guard.get(&data_a).expect("cached custom shop");
+            assert!(entry.last_err_hash.is_none());
+            assert!(entry.catalog.tattoo_armor_ids.contains(&488));
+        }
+        let non_player_b =
+            resolve_admin_shop_items_from(&data_a, &runtime.world_data, "nonplayer:armor:b-unused")
+                .unwrap_or_default();
+        assert!(!non_player_b.contains(&488));
+    }
+
+    #[test]
+    fn should_reread_asset_gates_stale_unchanged_signatures() {
+        let now = SystemTime::now();
+        let old = now - Duration::from_secs(10);
+        let fresh = now - Duration::from_secs(1);
+        let future = now + Duration::from_secs(5);
+        assert!(should_reread_asset(None, (Some(old), 100), now));
+        assert!(should_reread_asset(Some((Some(old), 99)), (Some(old), 100), now));
+        assert!(should_reread_asset(Some((Some(old), 100)), (Some(fresh), 100), now));
+        assert!(!should_reread_asset(Some((Some(old), 100)), (Some(old), 100), now));
+        assert!(should_reread_asset(Some((Some(fresh), 100)), (Some(fresh), 100), now));
+        assert!(should_reread_asset(Some((Some(future), 100)), (Some(future), 100), now));
+        assert!(should_reread_asset(Some((None, 100)), (None, 100), now));
+        assert!(!should_reread_asset(
+            Some((Some(now - HOT_RELOAD_RECHECK_WINDOW), 100)),
+            (Some(now - HOT_RELOAD_RECHECK_WINDOW), 100),
+            now
+        ));
+    }
+
+    #[test]
+    fn admin_give_set_grants_full_set_and_guards_access() {
+        let (_tmp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(&runtime, &mut state, 1, "set_user", "SetHero", 0, 1, 100, 100, 0);
+
+        // Negative control: rejected without open .admin panel.
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-give-set 42", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert!(runtime.store.lock().unwrap().character_by_id(p1).unwrap().items.iter().all(|i| i.self_id != 6373));
+
+        // Open .admin panel; out-of-range index fails cleanly.
+        open_admin_panel(&runtime.world_data, &mut state, 1, &mut out);
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "admin-give-set 9999", &mut out);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
+
+        // Positive control: Imperial Crusader Set (index 42) grants all 6 pieces incl. shield.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "admin-give-set 42", &mut out);
+        let held: HashSet<u32> = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(p1)
+            .unwrap()
+            .items
+            .iter()
+            .map(|i| i.self_id)
+            .collect();
+        for expected_id in [6373, 6374, 6375, 6376, 6377, 6378] {
+            assert!(held.contains(&expected_id), "missing piece {expected_id} from set 42");
+        }
     }
 
 }

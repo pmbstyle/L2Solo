@@ -2544,3 +2544,79 @@ fn town_services_wh_freight_blacksmith_henna_relog_e2e() {
     );
     dw.logout();
 }
+
+#[test]
+fn admin_shop_categorized_purchase_list_e2e() {
+    let dir = TempDirGuard::new("admin_shop_cats");
+    let db_path = dir.path.join("world.sqlite");
+    let srv = ServerGuard::spawn("admin_shop_cats", &dir, db_path, BASE_GAME_INI);
+    let mut c = LiveClient::login_direct(srv.game_port, "headless_shop", "ShopLive1", 0, 0);
+
+    c.open_admin();
+    for (page, expected_fragment) in [
+        ("Admin/shop", "Admin/shop-weapons"),
+        ("Admin/shop-weapons", "Admin/shop-weapons-none"),
+        ("Admin/shop-weapons-none", "admin-shop weapon-none-magic-1h"),
+        ("Admin/shop-armor", "admin-shop armor-none-heavy"),
+        ("Admin/shop-sets", "admin-shop sets-a-heavy"),
+        ("Admin/shop-jewelry", "admin-shop armor-none-jewel"),
+    ] {
+        let from = c.logged.len();
+        c.send_bypass(&format!("html {page}"));
+        let pkt = c
+            .wait_opcode_from(from, 0x0f, IO_TIMEOUT)
+            .unwrap_or_else(|| panic!("missing html 0x0f for {page}"));
+        let (_, html) = decode_html(&pkt).unwrap_or_else(|| panic!("decode html for {page}"));
+        assert!(
+            html.contains(expected_fragment),
+            "{page} missing expected fragment {expected_fragment:?}"
+        );
+    }
+
+    let cases: &[(&str, &[i32])] = &[
+        ("weapon-none-magic-1h", &[100, 311, 309]),
+        ("weapon-none-magic-2h", &[177, 176, 7816]),
+        ("weapon-none-dagger", &[219, 4220, 217, 218, 7818]),
+        ("weapon-s-magic-1h", &[6579, 346]),
+        ("weapon-s-magic-2h", &[6366, 214]),
+        ("weapon-s-dagger", &[6367, 237]),
+        ("weapon-hero", &[6611, 6612, 6613, 6614, 6615]),
+        ("armor-none-heavy", &[26, 34, 4036, 4036, 4036, 4036]),
+        ("armor-none-light", &[23, 2386, 43, 4036, 4036, 4036]),
+        ("armor-none-robe", &[1101, 1104, 44, 4036, 4036, 4036]),
+        ("armor-none-jewel", &[909, 846, 878, 4036, 4036, 4036]),
+        ("epic-jewels", &[6657, 6656, 6658, 4036, 4036, 4036]),
+        ("weapon-fishing", &[6529, 6530, 6531, 6532, 6533, 6534]),
+    ];
+    for &(key, expected_prefix) in cases {
+        let from = c.logged.len();
+        c.send_bypass(&format!("admin-shop {key}"));
+        let pkt = c
+            .wait_opcode_from(from, 0x11, IO_TIMEOUT)
+            .unwrap_or_else(|| panic!("missing PurchaseList 0x11 for {key}"));
+        let (_list_id, rows) =
+            decode_purchase_list(&pkt).unwrap_or_else(|| panic!("decode PurchaseList for {key}"));
+        assert!(
+            rows.len() >= expected_prefix.len(),
+            "{key} returned {} rows, expected at least {}",
+            rows.len(),
+            expected_prefix.len()
+        );
+        let actual_prefix: Vec<i32> = rows
+            .iter()
+            .take(expected_prefix.len())
+            .map(|&(id, _)| id)
+            .collect();
+        assert_eq!(
+            actual_prefix.as_slice(),
+            expected_prefix,
+            "PurchaseList wire order mismatch for {key}"
+        );
+        assert!(
+            rows.iter().all(|&(_, price)| price == 0),
+            "PurchaseList must charge 0 Adena for every item in {key}"
+        );
+    }
+
+    c.logout();
+}

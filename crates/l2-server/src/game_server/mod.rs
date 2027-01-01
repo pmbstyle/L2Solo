@@ -2806,6 +2806,8 @@ impl GameServer {
         if let Some(observer) = observer_to_attach.as_ref() {
             observer.set_perf_collector(Arc::clone(&perf), bots_enabled, tick_hz);
         }
+        let admin_data_dir = sim_config.data_dir.clone();
+        admin::refresh_admin_assets_from_disk(&admin_data_dir);
         let geodata_dir = sim_config.geodata_dir.clone();
         let mut geodata = geodata::NativeGeodata::new(geodata_dir);
         geodata.set_perf_collector(Arc::clone(&perf));
@@ -2986,6 +2988,7 @@ impl GameServer {
                 .name("l2-game-tick".to_string())
                 .spawn(move || {
                 let mut next_tick = Instant::now() + tick_interval;
+                let mut last_admin_refresh = Instant::now();
                 let (lock, cvar) = &tick_rt.tick_stop;
                 loop {
                     let wait = next_tick.saturating_duration_since(Instant::now());
@@ -3012,6 +3015,10 @@ impl GameServer {
                         break;
                     }
 
+                    if last_admin_refresh.elapsed() >= Duration::from_secs(1) {
+                        admin::refresh_admin_assets_from_disk(&admin_data_dir);
+                        last_admin_refresh = Instant::now();
+                    }
                     tick_rt.tick_step(dt_sec);
 
                     let now = Instant::now();
