@@ -11,20 +11,15 @@ function node(nodePath, code, args = []) {
     delete env.NODE_OPTIONS;
     return execFileSync(nodePath, ['-e', code, ...args], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
-function prepareWorld(root, nodePath, { legacy = false } = {}) {
-    const files = ['scripts/database-access.js', 'database/sql/sqlite.sql', 'database/sql/history.sql'];
-    if (legacy) {
-        files.push('scripts/saved-games.js', 'scripts/world-wipe.js', 'scripts/lib/HistoryStore.js',
-            'scripts/lib/DatabaseRestore.js', 'scripts/lib/DatabaseStatements.js');
-    } else {
-        files.push('scripts/saved-games.js', 'scripts/world-wipe.js', 'scripts/lib/HistoryStore.js',
-            'scripts/lib/DatabaseRestore.js', 'scripts/lib/DatabaseStatements.js');
-    }
+function prepareWorld(root, nodePath, { legacy = false, worktree = false } = {}) {
+    const scripts = ['database-access.js', 'saved-games.js', 'world-wipe.js', 'lib/HistoryStore.js',
+        'lib/DatabaseRestore.js', 'lib/DatabaseStatements.js'];
+    const files = ['database/sql/sqlite.sql', 'database/sql/history.sql', ...scripts.map(name => 'scripts/' + name)];
     for (const name of files) {
         const srcRel = name.startsWith('scripts/')
             ? 'launcher/server-scripts/' + name.slice('scripts/'.length)
             : name;
-        let targetName = name;
+        let targetName = worktree ? srcRel : name;
         let contents = null;
         if (legacy && (name === 'scripts/saved-games.js' || name === 'scripts/world-wipe.js')) {
             contents = fs.readFileSync(path.join(source, srcRel), 'utf8')
@@ -50,7 +45,8 @@ function prepareWorld(root, nodePath, { legacy = false } = {}) {
         world.exec("INSERT INTO world_meta VALUES ('historyToken', 'desktop-fixture'); INSERT INTO accounts VALUES ('bot_fixture','pw'),('player_fixture','pw');");
         world.exec("INSERT INTO characters(id,username,name,classId,race,maxHp,maxMp,sex,face,hair,hairColor,locX,locY,locZ) VALUES (11,'bot_fixture','Bot',0,0,100,100,0,0,0,0,0,0,0),(21,'player_fixture','Player',0,0,100,100,0,0,0,0,0,0,0)");
         world.close();
-        const Store = require(path.join(root, ${legacy ? "'src/HistoryStore.js'" : "'scripts/lib/HistoryStore.js'"}));
+        const Store = require(path.join(root, ${JSON.stringify(legacy ? 'src/HistoryStore.js'
+            : worktree ? 'launcher/server-scripts/lib/HistoryStore.js' : 'scripts/lib/HistoryStore.js')}));
         const history = Store.open(path.join(root, 'tmp/world-history.sqlite'));
         Store.setMeta(history, Store.WORLD_TOKEN_KEY, 'desktop-fixture');
         for (const characterId of [11,21]) Store.APPLY.life_events(history, {characterId, events:[{eventType:'death',summary:'original',weight:1,createdAt:1}]});

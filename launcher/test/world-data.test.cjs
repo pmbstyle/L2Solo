@@ -64,17 +64,24 @@ test('backups release both SQLite file locks before copying while keeping the wo
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('desktop world tools share saves, restore the world/history pair, respect locks and apply all wipe scopes', async () => {
+test('desktop world tools share saves, restore the world/history pair, respect locks and apply all wipe scopes',
+    () => checkDesktopWorld(false));
+test('Rust worktrees support desktop backups, restore, locks and all wipe scopes',
+    () => checkDesktopWorld(true));
+
+async function checkDesktopWorld(worktree) {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-desktop-world-'));
     const root = path.join(directory, 'server');
     const put = (name, text) => { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), {recursive:true}); fs.writeFileSync(file, text); };
     put('package.json', '{"version":"0.1.0"}');
     put('config/default.ini', '[Database]\npath = tmp/unused.sqlite\n');
     put('config/local.ini', '');
-    put('scripts/run-server.js', "console.log('GameServer :: successful init');process.on('message',m=>{if(m.type==='shutdown')process.exit(0)});process.on('disconnect',()=>process.exit(0));");
+    const helpers = worktree ? 'launcher/server-scripts/' : 'scripts/';
+    put(helpers + 'run-server.js', "console.log('GameServer :: successful init');process.on('message',m=>{if(m.type==='shutdown')process.exit(0)});process.on('disconnect',()=>process.exit(0));");
     put('scripts/geodata-release.json', '{}');
-    put('scripts/geodata-bootstrap.js', 'module.exports={async inspectDirectory(){return {valid:true}},async ensureGeodata(){return {valid:true}}};');
-    prepareWorld(root, process.execPath);
+    put(helpers + 'geodata-bootstrap.js', 'module.exports={async inspectDirectory(){return {valid:true}},async ensureGeodata(){return {valid:true}}};');
+    prepareWorld(root, process.execPath, { worktree });
+    if (worktree) assert.equal(fs.existsSync(path.join(root, 'scripts/run-server.js')), false);
     const controller = new Controller({ userData: path.join(directory, 'profile'), nodePath: process.execPath });
     const read = sql => query(root, process.execPath, sql);
     try {
@@ -126,7 +133,7 @@ test('desktop world tools share saves, restore the world/history pair, respect l
         await controller.saveSettings([{section: 'Database', key: 'path', value: 'tmp/new-world.sqlite'}]);
         assert.equal(controller.state.world.databaseExists, false, 'changing the database path must refresh world controls');
     } finally { await controller.stop(); fs.rmSync(directory, {recursive:true,force:true}); }
-});
+}
 
 test('legacy server trees keep backups and world wipes available after the launcher updates', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-legacy-world-'));

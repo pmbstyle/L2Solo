@@ -6,14 +6,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { once } = require('node:events');
 const archiver = require('archiver');
 const { readJson, writeJson, managedPath, sha256, acquireLock } = require('../main/files.cjs');
 const { readConfig, settings, saveSettings, previewConfig } = require('../main/config.cjs');
 const { assetUrl, validateManifest, latestRelease, download } = require('../main/releases.cjs');
 const { applyRelease, extractRelease, markerPath, recover } = require('../main/installer.cjs');
-const { Controller } = require('../main/controller.cjs');
+const { Controller, environment } = require('../main/controller.cjs');
 const { news } = require('../main/news.cjs');
 const { help, settingHelp } = require('../main/settings-help.cjs');
 
@@ -305,7 +305,7 @@ test('presentation hides the requested settings, groups related fields and prese
     const groups = settings(root);
     const fields = section => groups.find(group => group.id === section).fields;
     const keys = section => fields(section).map(field => field.key);
-    assert.deepEqual(keys('BotPopulation'), ['maxPlayingPopulation','starterBotsPerRace','generatedColdBatchSize','generatedColdSeedDelayMs',
+    assert.deepEqual(keys('BotPopulation'), ['maxPlayingPopulation','starterBotsPerRace','generatedColdBatchSize',
         'pvpAggression','knowledgeErrorsEnabled','speechLanguage','ambientScenesEnabled','ambientSceneCooldownMs','ambientPairCooldownMs','ambientSceneTtlMs','devLogPlayerChat']);
     assert.deepEqual(keys('General'), ['maxLevel','progressionPreset','expRate','spRate','adenaRate','dropChanceRate','epicDropChanceRate',
         'spoilRate','newbieRewardPolicy','pkDeathDropChance','showMonsterLevel','autoLearnSkills','autoClassMaster']);
@@ -402,6 +402,29 @@ test('folder attachment rejects unrelated folders and leaves them untouched', as
     await put(root, 'important.txt', 'keep');
     await assert.rejects(controller().choose(root), /empty folder or an existing/);
     assert.deepEqual(await fs.promises.readdir(root), ['important.txt']);
+});
+
+test('desktop entry points attach a Rust checkout and reach native binary discovery without npm', async () => {
+    const root = directory('Rust checkout');
+    const source = path.resolve(__dirname, '../..');
+    const helpers = 'launcher/server-scripts';
+    await fs.promises.cp(path.join(source, helpers), path.join(root, helpers), { recursive: true });
+    await put(root, 'config/default.ini', initialFiles['config/default.ini']);
+    await put(root, 'data/Geodata/19_21.l2j', 'region');
+    const region = { region: '19_21', bytes: 6, sha256: crypto.createHash('sha256').update('region').digest('hex') };
+    await put(root, 'scripts/geodata-release.json', JSON.stringify({
+        schemaVersion: 1, manifest: { schemaVersion: 1, format: 'L2J', regions: [region] }
+    }));
+    const app = controller();
+    await app.choose(root);
+    assert.equal(app.state.installed, true);
+    assert.equal(app.state.geodata.valid, true);
+
+    // No executable in this fixture. The real wrapper should get past geodata first.
+    const env = { ...environment(root), NODE_PATH: '', L2SERVER_BIN: '', L2NODE_UPDATE_TRIAL: '0' };
+    const result = spawnSync(process.execPath, [path.join(helpers, 'run-server.js')], { cwd: root, env, encoding: 'utf8', timeout: 10000 });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /No native l2-server binary found/);
 });
 
 test('a first installation interrupted before file deployment remains attached on restart', async () => {

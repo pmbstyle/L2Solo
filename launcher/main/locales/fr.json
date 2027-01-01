@@ -655,19 +655,15 @@
     },
     "BotPopulation.maxPlayingPopulation": {
       "label": "Population maximale de bots",
-      "description": "Nombre cible de bots dynamiques actifs et simulés en arrière-plan, hors services fixes. La limite est de 2000. Un objectif élevé consomme davantage de mémoire et de CPU."
+      "description": "Nombre cible de bots actifs et simulés en arrière-plan. Rust inclut les ateliers et les marchands fixes. Un objectif élevé consomme davantage de mémoire et de CPU."
     },
     "BotPopulation.starterBotsPerRace": {
       "label": "Bots initiaux par race",
-      "description": "Moyenne par race à chaque vague. Un total de cinq fois ce nombre est réparti entre les régions de départ selon la répartition des classes."
+      "description": "Chaque vague ajoute jusqu’à cinq fois ce nombre de bots. La suivante démarre quand les bots actifs de la dernière vague atteignent le niveau moyen 5 (10 à partir de x50). Zéro désactive le peuplement."
     },
     "BotPopulation.generatedColdBatchSize": {
       "label": "Bots d’arrière-plan par lot",
-      "description": "Nombre maximal de bots générés examinés par lot de peuplement. Les grands lots peuplent le monde plus vite et augmentent la charge au démarrage."
-    },
-    "BotPopulation.generatedColdSeedDelayMs": {
-      "label": "Intervalle entre les vagues",
-      "description": "Délai en millisecondes entre deux vagues de peuplement. Il détermine à quelle vitesse un nouveau monde atteint la population cible."
+      "description": "Nombre maximal de bots mis en file à la fois dans une vague. Le serveur répartit leur création sur plusieurs cycles."
     },
     "BotPopulation.pvpAggression": {
       "label": "Agressivité JcJ",
