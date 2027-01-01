@@ -6645,12 +6645,77 @@ fn siege_castle_services_and_recovery(vector: &Value) -> Outcome {
         return strict_cmp(expected, &json!({ "mpByTier": Value::Object(mp_by_tier) }));
     }
 
-    // 2. Castle function auto-renewal loop is not runtime-wired in l2-server.
-    if inputs.get("spendable").is_some() && inputs.get("due").is_some() {
-        return Outcome::Unsupported(
-            "siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server"
-                .into(),
-        );
+    // 2. Castle function auto-renewal loop driven through real tick_siege_structures /
+    // tick_castle_function_renewals on an isolated temp WorldStore and WorldState.
+    if let (Some(spendable), Some(due)) = (i(inputs, "spendable"), i(inputs, "due")) {
+        let missed_periods = match inputs.get("missedPeriods") {
+            Some(v) => match as_i64(v) {
+                Some(p) if p >= 1 => p,
+                _ => {
+                    return Outcome::Fail(format!(
+                        "siege.castle_services_and_recovery: invalid missedPeriods={v}"
+                    ));
+                }
+            },
+            None => 1,
+        };
+        if spendable < 0 || due < 0 {
+            return Outcome::Fail(format!(
+                "siege.castle_services_and_recovery: negative spendable={spendable} or due={due}"
+            ));
+        }
+        let wd = match loaded_world_data() {
+            Ok(w) => w,
+            Err(e) => {
+                return Outcome::Fail(format!(
+                    "siege.castle_services_and_recovery: world data load failed: {e}"
+                ));
+            }
+        };
+        let probe = match l2_server::game_server::probe_castle_function_auto_renew(
+            wd,
+            spendable,
+            due,
+            missed_periods,
+        ) {
+            Ok(p) => p,
+            Err(e) => {
+                return Outcome::Fail(format!(
+                    "siege.castle_services_and_recovery: auto-renew runtime probe failed: {e}"
+                ));
+            }
+        };
+        if probe.repeat_tick_cwh_after != probe.cwh_after {
+            return Outcome::Fail(format!(
+                "siege.castle_services_and_recovery: repeated tick double-billed CWH ({} -> {})",
+                probe.cwh_after, probe.repeat_tick_cwh_after
+            ));
+        }
+        if probe.renewed {
+            if probe.deleted || probe.cwh_after != spendable - probe.due_total {
+                return Outcome::Fail(format!(
+                    "siege.castle_services_and_recovery: renewed CWH mismatch probe={probe:?}"
+                ));
+            }
+            if probe.cache_hp_pct != 80 || probe.cache_hp_end_ms <= 0 {
+                return Outcome::Fail(format!(
+                    "siege.castle_services_and_recovery: renewed cache not refreshed probe={probe:?}"
+                ));
+            }
+        } else if !probe.deleted || probe.cwh_after != spendable || probe.cache_hp_pct != 0 {
+            return Outcome::Fail(format!(
+                "siege.castle_services_and_recovery: shortfall must delete with 0 debit probe={probe:?}"
+            ));
+        }
+        let actual = json!({
+            "autoRenew": probe.renewed,
+            "dueTotal": probe.due_total,
+            "disable": probe.deleted,
+            "deleted": probe.deleted,
+            "payPeriods": probe.pay_periods,
+            "weeklyRentReserve": 0
+        });
+        return strict_cmp(expected, &actual);
     }
 
     // 3. Mass teleporter delay (Life Control Tower state).
@@ -6665,45 +6730,65 @@ fn siege_castle_services_and_recovery(vector: &Value) -> Outcome {
         inputs.get("periods").and_then(Value::as_object),
         inputs.get("levelRange").and_then(Value::as_array),
     ) {
-        let mut fees_match = !fees.is_empty();
-        for (kind, entries_val) in fees {
-            let Some(func_type) = castle_func_type_for_name(kind) else {
-                fees_match = false;
-                break;
-            };
-            let Some(entries) = entries_val.as_object() else {
-                fees_match = false;
-                break;
-            };
-            if entries.is_empty() {
-                fees_match = false;
-                break;
-            }
-            let mut pairs = Vec::with_capacity(entries.len());
-            for (rate_str, expected_fee_val) in entries {
-                let (Ok(rate), Some(expected_fee)) = (rate_str.parse::<i64>(), as_i64(expected_fee_val)) else {
+        let all_func_types = [
+            CASTLE_FUNC_TELEPORT,
+            CASTLE_FUNC_SUPPORT,
+            CASTLE_FUNC_HP_REGEN,
+            CASTLE_FUNC_MP_REGEN,
+            CASTLE_FUNC_EXP_RESTORE,
+        ];
+        let mut seen_fee_types = HashSet::with_capacity(all_func_types.len());
+        let mut fees_match = fees.len() == all_func_types.len();
+        if fees_match {
+            for (kind, entries_val) in fees {
+                let Some(func_type) = castle_func_type_for_name(kind) else {
                     fees_match = false;
                     break;
                 };
-                pairs.push((rate, expected_fee));
-            }
-            if !fees_match || pairs.len() > 5 {
-                fees_match = false;
-                break;
-            }
-            pairs.sort_unstable_by_key(|&(rate, _)| rate);
-            for (idx, (rate, expected_fee)) in pairs.into_iter().enumerate() {
-                let lvl = (idx + 1) as i32;
-                if castle_function_spec(func_type, lvl) != Some((expected_fee, rate)) {
+                if !seen_fee_types.insert(func_type) {
                     fees_match = false;
                     break;
                 }
-            }
-            if !fees_match {
-                break;
+                let Some(entries) = entries_val.as_object() else {
+                    fees_match = false;
+                    break;
+                };
+                if entries.is_empty() {
+                    fees_match = false;
+                    break;
+                }
+                let mut pairs = Vec::with_capacity(entries.len());
+                for (rate_str, expected_fee_val) in entries {
+                    let (Ok(rate), Some(expected_fee)) = (rate_str.parse::<i64>(), as_i64(expected_fee_val)) else {
+                        fees_match = false;
+                        break;
+                    };
+                    pairs.push((rate, expected_fee));
+                }
+                if !fees_match || pairs.len() > 5 {
+                    fees_match = false;
+                    break;
+                }
+                pairs.sort_unstable_by_key(|&(rate, _)| rate);
+                if castle_function_spec(func_type, (pairs.len() + 1) as i32).is_some() {
+                    fees_match = false;
+                    break;
+                }
+                for (idx, (rate, expected_fee)) in pairs.into_iter().enumerate() {
+                    let lvl = (idx + 1) as i32;
+                    if castle_function_spec(func_type, lvl) != Some((expected_fee, rate)) {
+                        fees_match = false;
+                        break;
+                    }
+                }
+                if !fees_match {
+                    break;
+                }
             }
         }
-        let check_period = |key: &str, expected_ms: i64| -> bool {
+        fees_match = fees_match && seen_fee_types.len() == all_func_types.len();
+        let mut seen_period_types = HashSet::with_capacity(all_func_types.len());
+        let mut check_period = |key: &str, expected_ms: i64| -> bool {
             periods
                 .get(key)
                 .and_then(Value::as_array)
@@ -6712,19 +6797,17 @@ fn siege_castle_services_and_recovery(vector: &Value) -> Outcome {
                         && arr.iter().all(|v| {
                             v.as_str()
                                 .and_then(castle_func_type_for_name)
-                                .is_some_and(|ft| castle_function_lease_ms(ft) == expected_ms)
+                                .is_some_and(|ft| {
+                                    seen_period_types.insert(ft)
+                                        && castle_function_lease_ms(ft) == expected_ms
+                                })
                         })
                 })
         };
-        let periods_match = check_period("daily", CASTLE_FUNC_DAILY_LEASE_MS)
-            && check_period("weekly", CASTLE_FUNC_WEEKLY_LEASE_MS);
-        let all_func_types = [
-            CASTLE_FUNC_TELEPORT,
-            CASTLE_FUNC_SUPPORT,
-            CASTLE_FUNC_HP_REGEN,
-            CASTLE_FUNC_MP_REGEN,
-            CASTLE_FUNC_EXP_RESTORE,
-        ];
+        let periods_match = periods.len() == 2
+            && check_period("daily", CASTLE_FUNC_DAILY_LEASE_MS)
+            && check_period("weekly", CASTLE_FUNC_WEEKLY_LEASE_MS)
+            && seen_period_types.len() == all_func_types.len();
         let level_0_disables = all_func_types
             .into_iter()
             .all(|ft| castle_function_spec(ft, 0).is_none());
@@ -6746,9 +6829,55 @@ fn siege_castle_services_and_recovery(vector: &Value) -> Outcome {
                     "castle service tables mismatch: fees_match={fees_match}, periods_match={periods_match}, range_match={range_match}, level_0_disables={level_0_disables}"
                 ));
             }
-            return Outcome::Unsupported(
-                "siege.castle_services_and_recovery: recoveryScope / EXP-restore territory scope is not runtime-wired in l2-server"
-                    .into(),
+            let wd = match loaded_world_data() {
+                Ok(w) => w,
+                Err(e) => {
+                    return Outcome::Fail(format!(
+                        "siege.castle_services_and_recovery: world data load failed: {e}"
+                    ));
+                }
+            };
+            let probe = match l2_server::game_server::probe_castle_recovery_runtime_scope(wd) {
+                Ok(p) => p,
+                Err(e) => {
+                    return Outcome::Fail(format!(
+                        "siege.castle_services_and_recovery: recovery runtime probe failed: {e}"
+                    ));
+                }
+            };
+            let classify = |label: &str, in_grounds: bool, in_territory_only: bool, outside: bool| -> Result<&'static str, String> {
+                if outside {
+                    return Err(format!("{label} unexpectedly applied outside castle territory"));
+                }
+                match (in_grounds, in_territory_only) {
+                    (true, true) => Ok("territory"),
+                    (true, false) => Ok("castleGrounds"),
+                    other => Err(format!("ambiguous runtime recovery scope for {label}: {other:?}")),
+                }
+            };
+            let (exp_scope, hp_scope, mp_scope) = match (
+                classify("exp", probe.exp_in_grounds, probe.exp_in_territory_only, probe.exp_outside),
+                classify("hp", probe.hp_in_grounds, probe.hp_in_territory_only, probe.hp_outside),
+                classify("mp", probe.mp_in_grounds, probe.mp_in_territory_only, probe.mp_outside),
+            ) {
+                (Ok(e), Ok(h), Ok(m)) => (e, h, m),
+                (e, h, m) => {
+                    return Outcome::Fail(format!(
+                        "castle runtime recovery scope check failed: exp={e:?}, hp={h:?}, mp={m:?}"
+                    ));
+                }
+            };
+            return strict_cmp(
+                expected,
+                &json!({
+                    "feeTablesMatch": wired_tables_match,
+                    "level0Disables": level_0_disables,
+                    "recoveryScope": {
+                        "exp": exp_scope,
+                        "hp": hp_scope,
+                        "mp": mp_scope,
+                    },
+                }),
             );
         }
         return strict_cmp(
@@ -6760,18 +6889,58 @@ fn siege_castle_services_and_recovery(vector: &Value) -> Outcome {
         );
     }
 
-    // 5. Regalia owner/lord equip gating is not runtime-wired (items.rs unconditionally rejects).
-    if s(inputs, "regalia").is_some() {
-        return Outcome::Unsupported(
-            "siege.castle_services_and_recovery: castle regalia owner/lord equip gating is not runtime-wired in l2-server"
-                .into(),
-        );
+    // 5. Regalia owner/lord equip gating driven through real GameRuntime::on_use_item.
+    if let Some(regalia_kind) = s(inputs, "regalia") {
+        let (Some(owner_member), Some(lord)) = (b(inputs, "ownerMember"), b(inputs, "lord")) else {
+            return Outcome::Fail(
+                "siege.castle_services_and_recovery: missing ownerMember/lord bools".into(),
+            );
+        };
+        let wd = match loaded_world_data() {
+            Ok(w) => w,
+            Err(e) => {
+                return Outcome::Fail(format!(
+                    "siege.castle_services_and_recovery: world data load failed: {e}"
+                ));
+            }
+        };
+        let allowed = match regalia_kind {
+            "crown" => l2_server::game_server::probe_castle_regalia_use_item(
+                wd,
+                &[6841],
+                owner_member,
+                lord,
+            ),
+            "goods" => {
+                let circlets: Vec<u32> = (6834u32..=6840u32).collect();
+                l2_server::game_server::probe_castle_regalia_use_item(
+                    wd,
+                    &circlets,
+                    owner_member,
+                    lord,
+                )
+            }
+            other => {
+                return Outcome::Fail(format!(
+                    "siege.castle_services_and_recovery: unknown regalia kind {other}"
+                ));
+            }
+        };
+        let allowed = match allowed {
+            Ok(v) => v,
+            Err(e) => {
+                return Outcome::Fail(format!(
+                    "siege.castle_services_and_recovery: regalia runtime probe failed: {e}"
+                ));
+            }
+        };
+        return strict_cmp(expected, &json!({ "allowed": allowed }));
     }
 
-    // 6. Mercenary ticket placement gating is not runtime-wired in l2-server.
+    // 6. Mercenary ticket placement/spawn is not runtime-wired in l2-server (no catalog/persistence/AI yet).
     if b(inputs, "within60").is_some() {
         return Outcome::Unsupported(
-            "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server"
+            "siege.castle_services_and_recovery: castle mercenary ticket placement/spawn is not runtime-wired in l2-server"
                 .into(),
         );
     }
@@ -7107,14 +7276,26 @@ mod d6_ready_rules_tests {
             "inputs": { "spendable": 149999, "due": 50000, "missedPeriods": 3 },
             "expected": { "autoRenew": false, "dueTotal": 150000, "disable": true, "deleted": true, "payPeriods": 0, "weeklyRentReserve": 0 }
         });
-        assert!(matches!(siege_castle_services_and_recovery(&renew), Outcome::Unsupported(_)));
+        assert_eq!(siege_castle_services_and_recovery(&renew), Outcome::Pass);
+        let mut renew_bad = renew;
+        renew_bad["expected"]["autoRenew"] = json!(true);
+        assert!(matches!(siege_castle_services_and_recovery(&renew_bad), Outcome::Fail(_)));
 
         let regalia = json!({
             "id": "regalia-member-crown",
             "inputs": { "regalia": "crown", "ownerMember": true, "lord": false },
             "expected": { "allowed": false }
         });
-        assert!(matches!(siege_castle_services_and_recovery(&regalia), Outcome::Unsupported(_)));
+        assert_eq!(siege_castle_services_and_recovery(&regalia), Outcome::Pass);
+        let mut regalia_bad = regalia;
+        regalia_bad["expected"]["allowed"] = json!(true);
+        assert!(matches!(siege_castle_services_and_recovery(&regalia_bad), Outcome::Fail(_)));
+        let regalia_goods = json!({
+            "id": "regalia-owner-member-goods",
+            "inputs": { "regalia": "goods", "ownerMember": true, "lord": false },
+            "expected": { "allowed": true }
+        });
+        assert_eq!(siege_castle_services_and_recovery(&regalia_goods), Outcome::Pass);
 
         let merc = json!({
             "id": "mercenary-during-siege",
@@ -7145,7 +7326,10 @@ mod d6_ready_rules_tests {
                 "recoveryScope": { "exp": "territory", "hp": "castleGrounds", "mp": "castleGrounds" }
             }
         });
-        assert!(matches!(siege_castle_services_and_recovery(&tables_ok), Outcome::Unsupported(_)));
+        assert_eq!(siege_castle_services_and_recovery(&tables_ok), Outcome::Pass);
+        let mut tables_bad_scope = tables_ok.clone();
+        tables_bad_scope["expected"]["recoveryScope"]["exp"] = json!("castleGrounds");
+        assert!(matches!(siege_castle_services_and_recovery(&tables_bad_scope), Outcome::Fail(_)));
 
         let mut tables_wired_only = tables_ok.clone();
         tables_wired_only["expected"] = json!({
@@ -7166,8 +7350,28 @@ mod d6_ready_rules_tests {
         tables_empty_kind["inputs"]["fees"]["hp"] = json!({});
         assert!(matches!(siege_castle_services_and_recovery(&tables_empty_kind), Outcome::Fail(_)));
 
-        let mut tables_swapped_levels = tables_ok;
+        let mut tables_swapped_levels = tables_ok.clone();
         tables_swapped_levels["inputs"]["fees"]["teleport"] = json!({ "1": 14000, "2": 7000 });
         assert!(matches!(siege_castle_services_and_recovery(&tables_swapped_levels), Outcome::Fail(_)));
+
+        let mut tables_missing_fee_key = tables_ok.clone();
+        tables_missing_fee_key["inputs"]["fees"].as_object_mut().unwrap().remove("support");
+        assert!(matches!(siege_castle_services_and_recovery(&tables_missing_fee_key), Outcome::Fail(_)));
+
+        let mut tables_dup_period = tables_ok.clone();
+        tables_dup_period["inputs"]["periods"]["daily"] = json!(["hp", "hp", "mp", "exp", "support"]);
+        assert!(matches!(siege_castle_services_and_recovery(&tables_dup_period), Outcome::Fail(_)));
+
+        let mut tables_missing_period = tables_ok.clone();
+        tables_missing_period["inputs"]["periods"]["daily"] = json!(["hp", "mp", "exp"]);
+        assert!(matches!(siege_castle_services_and_recovery(&tables_missing_period), Outcome::Fail(_)));
+
+        let mut tables_extra_period_key = tables_ok.clone();
+        tables_extra_period_key["inputs"]["periods"]["monthly"] = json!([]);
+        assert!(matches!(siege_castle_services_and_recovery(&tables_extra_period_key), Outcome::Fail(_)));
+
+        let mut tables_truncated_levels = tables_ok;
+        tables_truncated_levels["inputs"]["fees"]["hp"].as_object_mut().unwrap().remove("300");
+        assert!(matches!(siege_castle_services_and_recovery(&tables_truncated_levels), Outcome::Fail(_)));
     }
 }

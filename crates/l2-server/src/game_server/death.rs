@@ -534,10 +534,34 @@ pub(super) fn on_player_died(
     }
 
     // 3. Death EXP penalty (C4 brackets, quartered in clan war/festival).
+    // Record the raw unreduced EXP loss and active castle EXP_RESTORE percentage
+    // in `death_context` so restart applies `max(castle, clan_hall)` once without
+    // double-stacking with Clan Hall EXP_RESTORE or Resurrection spells.
     let max_level = state.sim.config.general.max_level;
     let effective_cap = state.sim.config.effective_max_level().max(1);
     let thresholds = &world_data.static_world.experience().levels;
     let outcome = c4_death_penalty(ch_before.exp, ch_before.level, max_level, thresholds, ctx);
+    let castle_exp_restore_pct = if outcome.eligible && inputs.victim_clan_id > 0 {
+        match store.lock() {
+            Ok(st) => super::clan_hall::castle_exp_restore_pct_at(
+                state,
+                &st,
+                inputs.victim_clan_id,
+                f64_to_i32(death_x),
+                f64_to_i32(death_y),
+                f64_to_i32(death_z),
+                epoch_ms,
+            ),
+            Err(_) => {
+                eprintln!(
+                    "l2-server: store lock poisoned while reading castle EXP_RESTORE for char {char_id}"
+                );
+                0
+            }
+        }
+    } else {
+        0
+    };
 
     if !outcome.eligible {
         // JS clears any stale pending entitlement when the death is not penalized.
@@ -585,6 +609,7 @@ pub(super) fn on_player_died(
         "explicitNoPenalty": ctx.explicit_no_penalty,
         "explicitReason": ctx.explicit_reason,
         "lucky": ctx.lucky || (known_lucky && outcome.level <= 4),
+        "castleExpRestorePct": castle_exp_restore_pct,
     })
     .to_string();
     let spec = DeathExperienceApplySpec {
@@ -4724,6 +4749,217 @@ mod tests {
         assert_eq!(
             state.npc_world.summons[&pet_oid].pet_inventory.len(),
             orig_inv.len() - dropped
+        );
+    }
+
+    #[test]
+    fn castle_exp_restore_reduces_death_loss_only_in_owned_territory_when_active() {
+        use l2_siege_core::rules::CASTLE_FUNC_EXP_RESTORE;
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        let owner_clan_id = 100_i64;
+        let other_clan_id = 200_i64;
+        state.sim.sieges.push(super::super::siege::CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            starts_at: 0,
+            ends_at: 0,
+            active: false,
+            owner_clan_id: Some(owner_clan_id),
+            attacker_clan_id: None,
+            tax_percent: 0,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 86_400_000,
+            lead_ms: 3_600_000,
+            duration_ms: 7_200_000,
+            route: None,
+            route_requested: false,
+        });
+        state.sim.epoch_origin_ms = 1_700_000_000_000;
+        let epoch_ms = state.epoch_now_ms();
+        assert!(epoch_ms > 0);
+        let (gludio_tx, gludio_ty, gludio_tz) = (-18_408_i32, 113_250_i32, -3_000_i32);
+        assert_eq!(l2_siege_core::rules::territory_castle_id(gludio_tx, gludio_ty), Some(1));
+        assert_eq!(
+            super::super::siege::owned_castle_id_at(&state, owner_clan_id, gludio_tx, gludio_ty, gludio_tz),
+            None,
+            "test point must lie in Gludio territory outside Gludio castle grounds"
+        );
+        let (aden_tx, aden_ty) = (147_456_i32, 5_834_i32);
+        assert_eq!(l2_siege_core::rules::territory_castle_id(aden_tx, aden_ty), Some(5));
+        let (outside_x, outside_y) = (-200_000_i32, -200_000_i32);
+        assert_eq!(l2_siege_core::rules::territory_castle_id(outside_x, outside_y), None);
+
+        let thresholds = &world_data.static_world.experience().levels;
+        let base_loss = c4_death_penalty(
+            55_000,
+            10,
+            state.sim.config.general.max_level,
+            thresholds,
+            l2_cold_world_core::death::DeathPenaltyContext::default(),
+        )
+        .exp_lost;
+        assert!(base_loss > 0);
+
+        let run_death = |state: &mut WorldState, clan_id: i64, x: i32, y: i32| {
+            set_actor_clan(state, conn_id, clan_id);
+            {
+                let mut st = store.lock().unwrap();
+                st.record_experience(char_id, 10, 55_000, 0, true).unwrap();
+            }
+            let _ = state.hot_world.set_position(char_id as u32, x as f32, y as f32, gludio_tz as f32);
+            let mut out = Vec::new();
+            let now_ms = state.wall_clock.now_ms() + 10;
+            let outcome = on_player_died(
+                &world_data,
+                &store,
+                state,
+                conn_id,
+                char_id as u32,
+                0,
+                now_ms,
+                &mut out,
+            )
+            .expect("death outcome");
+            let row = store
+                .lock()
+                .unwrap()
+                .fetch_character_death_experience(char_id)
+                .unwrap()
+                .expect("death row");
+            (outcome.exp_lost, row.exp_lost, row.death_context)
+        };
+
+        // Active EXP_RESTORE level 3 (35%): records raw exp_lost and castleExpRestorePct=35.
+        store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&crate::persistence::CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_EXP_RESTORE,
+                level: 3,
+                lease: 21_000,
+                rate: 35,
+                end_time: epoch_ms + 60_000,
+            })
+            .unwrap();
+        let (owner_loss, owner_row_loss, owner_ctx) =
+            run_death(&mut state, owner_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(owner_loss, base_loss, "death must deduct raw unreduced EXP loss");
+        assert_eq!(owner_row_loss, base_loss, "death row must store raw unreduced exp_lost");
+        assert!(owner_ctx.contains("\"castleExpRestorePct\":35"), "{owner_ctx}");
+
+        // Negative controls: outside owning territory (Aden territory or unmapped) -> 0 bonus.
+        let (aden_loss, _, aden_ctx) = run_death(&mut state, owner_clan_id, aden_tx, aden_ty);
+        assert_eq!(aden_loss, base_loss);
+        assert!(aden_ctx.contains("\"castleExpRestorePct\":0"), "{aden_ctx}");
+        let (outside_loss, _, outside_ctx) =
+            run_death(&mut state, owner_clan_id, outside_x, outside_y);
+        assert_eq!(outside_loss, base_loss);
+        assert!(outside_ctx.contains("\"castleExpRestorePct\":0"), "{outside_ctx}");
+
+        // Negative controls: non-owner clan and clanless inside Gludio territory -> 0 bonus.
+        let (other_loss, _, other_ctx) =
+            run_death(&mut state, other_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(other_loss, base_loss);
+        assert!(other_ctx.contains("\"castleExpRestorePct\":0"), "{other_ctx}");
+        let (clanless_loss, _, clanless_ctx) = run_death(&mut state, 0, gludio_tx, gludio_ty);
+        assert_eq!(clanless_loss, base_loss);
+        assert!(clanless_ctx.contains("\"castleExpRestorePct\":0"), "{clanless_ctx}");
+
+        // Negative controls: expired, rate=0, and deleted/disabled function -> 0 bonus.
+        store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&crate::persistence::CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_EXP_RESTORE,
+                level: 3,
+                lease: 21_000,
+                rate: 35,
+                end_time: epoch_ms,
+            })
+            .unwrap();
+        let (expired_loss, _, expired_ctx) =
+            run_death(&mut state, owner_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(expired_loss, base_loss);
+        assert!(expired_ctx.contains("\"castleExpRestorePct\":0"), "{expired_ctx}");
+
+        store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&crate::persistence::CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_EXP_RESTORE,
+                level: 0,
+                lease: 0,
+                rate: 0,
+                end_time: epoch_ms + 60_000,
+            })
+            .unwrap();
+        let (zero_loss, _, zero_ctx) = run_death(&mut state, owner_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(zero_loss, base_loss);
+        assert!(zero_ctx.contains("\"castleExpRestorePct\":0"), "{zero_ctx}");
+
+        store.lock().unwrap().delete_castle_function(1, CASTLE_FUNC_EXP_RESTORE).unwrap();
+        let (deleted_loss, _, deleted_ctx) =
+            run_death(&mut state, owner_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(deleted_loss, base_loss);
+        assert!(deleted_ctx.contains("\"castleExpRestorePct\":0"), "{deleted_ctx}");
+
+        // Non-stacking check with Resurrection: active castle 50% + 70% Res = 30% net loss (NOT 15%).
+        store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&crate::persistence::CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_EXP_RESTORE,
+                level: 4,
+                lease: 30_000,
+                rate: 50,
+                end_time: epoch_ms + 60_000,
+            })
+            .unwrap();
+        let (raw_loss, stored_loss, ctx50) =
+            run_death(&mut state, owner_clan_id, gludio_tx, gludio_ty);
+        assert_eq!(raw_loss, base_loss);
+        assert_eq!(stored_loss, base_loss);
+        assert!(ctx50.contains("\"castleExpRestorePct\":50"), "{ctx50}");
+        let mut res_out = Vec::new();
+        let restored = restore_on_resurrection(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id,
+            70.0,
+            &mut res_out,
+        )
+        .expect("resurrection must restore against raw exp_lost");
+        let expected_after_res = l2_cold_world_core::resurrect::death_restoration(
+            base_loss,
+            55_000,
+            55_000 - base_loss,
+            70.0,
+        )
+        .total_exp;
+        assert_eq!(restored.total_exp, expected_after_res);
+        assert_eq!(
+            55_000 - restored.total_exp,
+            base_loss - restored.restored_exp,
+            "70% Res with Castle 50% must leave ~30% net loss, not ~15%"
+        );
+        let pct_kept_loss = ((55_000 - restored.total_exp) as f64) / (base_loss as f64);
+        assert!(
+            (pct_kept_loss - 0.30).abs() < 0.02,
+            "expected ~30% net loss after 70% Res, got {pct_kept_loss:.4}"
         );
     }
 }

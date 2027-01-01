@@ -85,16 +85,20 @@ mod progression;
 mod pvp;
 mod quest_adapters;
 mod quests;
-pub use clan_hall::probe_clan_hall_regen_zone;
+pub use clan_hall::{
+    probe_castle_recovery_runtime_scope, probe_clan_hall_regen_zone, CastleRecoveryScopeProbe,
+};
 pub use combat::{probe_weapon_sa_proc_catalog, SaProcBindingProbe, SaProcCatalogProbe, SaProcSkillProbe};
 pub use effects::{
     probe_effect_restore_before_userinfo, probe_effect_restore_roundtrip, EffectRestoreOrderProbe,
     EffectRestoreProbe,
 };
+pub use items::probe_castle_regalia_use_item;
 pub use kill_rewards::probe_drop_scatter_and_instances;
 pub use npc_world::probe_npc_and_quest_regen;
 pub use quest_adapters::{probe_quest_family_context_fields, resolve_quest_action_item_give};
 pub use quests::{registered_handles_npc_for_quest, registered_has_quest, registered_npc_ids_for_quest, registered_quest_summary, RegisteredQuestSummary};
+pub use siege::{probe_castle_function_auto_renew, CastleAutoRenewProbe};
 pub use summon::{probe_summon_action_dispatch, SummonActionDispatchProbe};
 mod monrace;
 mod rift;
@@ -749,6 +753,147 @@ struct GameRuntime {
     tcp: Mutex<Option<TcpServerHandle>>,
     tick_stop: (Mutex<bool>, Condvar),
     perf: SharedPerfCollector,
+}
+
+struct TempProbeDir(std::path::PathBuf);
+
+impl TempProbeDir {
+    fn new(tag: &str) -> Result<Self, String> {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "l2solo-runtime-probe-{tag}-{}-{id}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("failed to create probe dir {}: {e}", dir.display()))?;
+        Ok(Self(dir))
+    }
+
+    fn db_path(&self) -> std::path::PathBuf {
+        self.0.join("world.sqlite")
+    }
+}
+
+impl Drop for TempProbeDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn new_isolated_probe_runtime(
+    world_data: Arc<LoadedWorldData>,
+    tag: &str,
+) -> Result<(TempProbeDir, GameRuntime), String> {
+    let dir = TempProbeDir::new(tag)?;
+    let (mut store, _) = WorldStore::open(&dir.db_path())
+        .map_err(|e| format!("WorldStore::open failed: {e}"))?;
+    store.set_world_data(Arc::clone(&world_data));
+    let store = Arc::new(Mutex::new(store));
+    let wall_clock = WallClock::new();
+    let start_ms = wall_clock.now_ms();
+    let state = WorldState {
+        sessions: HashMap::new(),
+        char_to_conn: HashMap::new(),
+        hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE)
+            .map_err(|e| format!("HotWorldEngine::new failed: {e:?}"))?,
+        aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE)
+            .map_err(|e| format!("SpatialGrid2D::new failed: {e:?}"))?,
+        npc_world: NpcWorld::new(start_ms),
+        ground_items: GroundItemWorld::new(),
+        geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+        arena_duel: None,
+        clock: MultiRateClock::new(start_ms),
+        wall_clock,
+        tick_count: 0,
+        sim: WorldSim::default(),
+        last_committed_pos: HashMap::new(),
+        last_checkpoint_ms: start_ms,
+        closing: false,
+        scratch_combat_conns: Vec::new(),
+        aoi_online_scratch: Vec::new(),
+        aoi_scratch_ids: Vec::new(),
+        aoi_desired_actors: HashSet::new(),
+        aoi_desired_npcs: HashSet::new(),
+        aoi_desired_ground_items: HashSet::new(),
+        aoi_arrived_actors: Vec::new(),
+        aoi_departed_actors: Vec::new(),
+        aoi_arrived_npcs: Vec::new(),
+        aoi_departed_npcs: Vec::new(),
+        aoi_arrived_ground_items: Vec::new(),
+        aoi_departed_ground_items: Vec::new(),
+    };
+    let runtime = GameRuntime {
+        opts: GameServerOptions::default(),
+        world_data,
+        store,
+        admissions: SessionAdmissionBook::new(),
+        state: Mutex::new(state),
+        tcp: Mutex::new(None),
+        tick_stop: (Mutex::new(false), Condvar::new()),
+        perf: Default::default(),
+    };
+    Ok((dir, runtime))
+}
+
+fn attach_probe_player(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+) -> Result<(), String> {
+    let ch = runtime
+        .store
+        .lock()
+        .map_err(|_| "store lock poisoned".to_string())?
+        .character_by_id(char_id)
+        .ok_or_else(|| format!("character {char_id} missing"))?;
+    let mut session = ConnSession::new([0u8; 8]);
+    session.phase = ConnPhase::InWorld;
+    session.username = Some(ch.username.clone());
+    session.selected_char_id = Some(ch.id);
+    let mods = l2_hot_combat_core::EffectStatModifiers::default();
+    let (_, view, max_hp, max_mp, max_cp) = build_user_info_and_view_with_effects(
+        &ch,
+        &runtime.world_data,
+        0,
+        true,
+        0,
+        false,
+        &mods,
+        0,
+        false,
+    );
+    session.actor = Some(view);
+    state.sessions.insert(conn_id, session);
+    state.char_to_conn.insert(ch.id, conn_id);
+    state
+        .hot_world
+        .upsert_entity(EntitySpec {
+            entity_id: ch.id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: max_hp as f32,
+            max_hp: max_hp as f32,
+            mp: max_mp as f32,
+            max_mp: max_mp as f32,
+            cp: max_cp as f32,
+            max_cp: max_cp as f32,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 1.0,
+            x: ch.loc_x as f32,
+            y: ch.loc_y as f32,
+            z: ch.loc_z as f32,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        })
+        .map_err(|e| format!("hot_world upsert_entity failed: {e:?}"))?;
+    state
+        .aoi_grid
+        .upsert(ch.id as u32, f64::from(ch.loc_x), f64::from(ch.loc_y));
+    Ok(())
 }
 
 fn f64_to_i32(val: f64) -> i32 {
@@ -2396,6 +2541,16 @@ impl GameRuntime {
                     new_owner,
                     true,
                 );
+                if prev_owner > 0 && prev_owner != new_owner {
+                    items::unequip_castle_regalia_for_castle_loss(
+                        &self.world_data,
+                        &self.store,
+                        &mut state,
+                        castle_id,
+                        prev_owner,
+                        &mut outbound,
+                    );
+                }
             }
             bots::tick_cold_epics(
                 &self.world_data,

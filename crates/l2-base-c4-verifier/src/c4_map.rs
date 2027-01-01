@@ -2569,7 +2569,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Close all 63 unsupported/not-executed C4 conformance rules",
         status: ContractStatus::Blind,
         linked_checks: &[],
-        gap_reason: "315/316 blocking C4 conformance rules pass (coreOnly=0); siege.castle_services_and_recovery is honestly partial/advisory (3/17 runtime-wired vectors pass, 14/17 Unsupported until auto-renewal, recoveryScope, regalia lord gating, and mercenary placement are wired in l2-server; tracked in TON14/L2Solo#212).",
+        gap_reason: "315/316 blocking C4 conformance rules pass (coreOnly=0); siege.castle_services_and_recovery is honestly partial/advisory (12/17 runtime-wired vectors pass, 5/17 mercenary-* vectors Unsupported until mercenary ticket catalog, persistence, and spawn AI are wired in l2-server; tracked in TON14/L2Solo#212).",
         temporary_shortcut: None,
     },
 ];

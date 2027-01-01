@@ -20,7 +20,7 @@
 | Formal audit / runtime-equivalence obligations | formal gates pass: bridged 27 (25 proven / 2 runtime-equivalence / 0 partial), refined 9; refinement none 289 / proven 25 / partial 0 / runtime-equivalence 2; semantic blockers 0; Goal v15 one-pass clean-core runtime-equivalence obligations 10 |
 | Runtime-only mismatch | 0 rules / 0 vectors / 0 new-finding |
 | Conformance status | pass 315 / fail 0 / unsupported 1 / not-executed 0 |
-| Adapter | handled 7484 / supported 7470 / pass 7470 / fail 0 / unsupported 14 |
+| Adapter | handled 7484 / supported 7479 / pass 7479 / fail 0 / unsupported 5 |
 | Crosswalk | 0 entries / 0 explained runtime-lag / 0 unsupported |
 | Blocking / existing tests | 315 PASS / 40/40 tests |
 | Sign-off | lead-decided (userSignOffRequired=false); required 3; pending 0; signed-off 3; rejected 0 |
@@ -390,7 +390,7 @@ Lead-decided sign-off: userSignOffRequired=false; every sign-off item is signed-
 
 - 0 new-finding: all 0 mismatch rules / 0 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).
 - Mismatch: 0 rules / 0 vectors / 0 new-finding; conformance: pass 315 / fail 0 / unsupported 1 / not-executed 0.
-- Adapter: handled 7484 / supported 7470; existing-oracle executed 549 / file-level 638; union 7518..7518 / 7532 (99.81%).
+- Adapter: handled 7484 / supported 7479; existing-oracle executed 549 / file-level 638; union 7527..7527 / 7532 (99.93%).
 - Crosswalk: 0 entries / 0 explained runtime-lag / 0 unsupported; explained runtime-lag rules: .
 - Blocking: 315 pass; existing tests: 40/40 pass (fail 0).
 - Handoff status rows: runtime-handoff 265; data-handoff 0 (eliminated; dataGaps=0).

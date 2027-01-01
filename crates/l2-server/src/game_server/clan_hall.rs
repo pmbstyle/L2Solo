@@ -603,6 +603,76 @@ pub(super) fn clan_hall_exp_restore_pct(store: &WorldStore, clan_id: i64, now_se
     evaluate_clan_hall_regen("exp", row.exp_level).2
 }
 
+/// Real production scope predicate for castle recovery services:
+/// `CASTLE_FUNC_EXP_RESTORE` applies across the owning castle's territory, while
+/// `CASTLE_FUNC_HP_REGEN` and `CASTLE_FUNC_MP_REGEN` apply only inside castle grounds.
+pub fn castle_recovery_scope_matches(
+    func_type: i32,
+    in_castle_grounds: bool,
+    in_territory: bool,
+) -> bool {
+    match func_type {
+        l2_siege_core::rules::CASTLE_FUNC_EXP_RESTORE => in_territory,
+        l2_siege_core::rules::CASTLE_FUNC_HP_REGEN
+        | l2_siege_core::rules::CASTLE_FUNC_MP_REGEN => in_castle_grounds,
+        _ => false,
+    }
+}
+
+/// Returns the owned castle ID where `func_type` applies for `clan_id` at `(x, y, z)`.
+pub(super) fn owned_castle_id_for_recovery(
+    state: &WorldState,
+    func_type: i32,
+    clan_id: i64,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> Option<u32> {
+    if clan_id <= 0 {
+        return None;
+    }
+    let territory_castle = l2_siege_core::rules::territory_castle_id(x, y)
+        .and_then(|id| u32::try_from(id).ok())
+        .filter(|&cid| super::siege::is_castle_owner(state, cid, clan_id));
+    let grounds_castle = super::siege::owned_castle_id_at(state, clan_id, x, y, z);
+    if !castle_recovery_scope_matches(func_type, grounds_castle.is_some(), territory_castle.is_some())
+    {
+        return None;
+    }
+    match func_type {
+        l2_siege_core::rules::CASTLE_FUNC_EXP_RESTORE => territory_castle,
+        l2_siege_core::rules::CASTLE_FUNC_HP_REGEN
+        | l2_siege_core::rules::CASTLE_FUNC_MP_REGEN => grounds_castle,
+        _ => None,
+    }
+}
+
+/// Returns the active castle `EXP_RESTORE` percentage (`0..=50`) when a member
+/// of `clan_id` dies inside their owned castle's territory (`territory_castle_id`).
+/// Returns `0` outside territory, for non-owners, or when disabled/expired.
+pub(super) fn castle_exp_restore_pct_at(
+    state: &WorldState,
+    store: &WorldStore,
+    clan_id: i64,
+    x: i32,
+    y: i32,
+    z: i32,
+    now_epoch_ms: i64,
+) -> i64 {
+    let Some(castle_id) = owned_castle_id_for_recovery(
+        state,
+        l2_siege_core::rules::CASTLE_FUNC_EXP_RESTORE,
+        clan_id,
+        x,
+        y,
+        z,
+    ) else {
+        return 0;
+    };
+    let (_, _, exp_pct) = super::siege::castle_recovery_bonuses(store, castle_id, now_epoch_ms);
+    exp_pct.clamp(0, 100)
+}
+
 fn clan_hall_regen_pct(kind: &str, level: i64) -> f64 {
     let (fee, _, _) = evaluate_clan_hall_regen(kind, level);
     if fee.is_some() && level > 0 {
@@ -647,6 +717,267 @@ fn regen_pcts_for_zone(
         return (0.0, 0.0);
     }
     (zone.hp_pct, zone.mp_pct)
+}
+
+/// Runtime probe result exercising `scaled_regen_with_clan_hall`,
+/// `death::on_player_died`, and `GameRuntime::on_restart_point` across castle
+/// grounds, territory-only, and outside coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CastleRecoveryScopeProbe {
+    pub exp_in_grounds: bool,
+    pub exp_in_territory_only: bool,
+    pub exp_outside: bool,
+    pub hp_in_grounds: bool,
+    pub hp_in_territory_only: bool,
+    pub hp_outside: bool,
+    pub mp_in_grounds: bool,
+    pub mp_in_territory_only: bool,
+    pub mp_outside: bool,
+}
+
+/// Exercises real `l2-server` recovery entrypoints (`scaled_regen_with_clan_hall`
+/// with cache miss forcing `owned_castle_id_for_recovery`, `death::on_player_died`
+/// calling `castle_exp_restore_pct_at`, and `GameRuntime::on_restart_point`)
+/// against an isolated temp `WorldStore` and `WorldState`.
+pub fn probe_castle_recovery_runtime_scope(
+    world_data: Arc<LoadedWorldData>,
+) -> Result<CastleRecoveryScopeProbe, String> {
+    use l2_siege_core::rules::{
+        CASTLE_FUNC_EXP_RESTORE, CASTLE_FUNC_HP_REGEN, CASTLE_FUNC_MP_REGEN,
+    };
+    let (_dir, rt) = new_isolated_probe_runtime(world_data, "castle-recovery-scope")?;
+    let mut state = rt
+        .state
+        .lock()
+        .map_err(|_| "runtime state lock poisoned".to_string())?;
+    state.sim.epoch_origin_ms = 1_700_000_000_000;
+    state.sim.manual_now_ms = Some(1_000);
+    let epoch_ms = state.epoch_now_ms();
+    let start_exp = 55_000_i64;
+    let (char_id, clan_id) = {
+        let mut st = rt
+            .store
+            .lock()
+            .map_err(|_| "store lock poisoned".to_string())?;
+        st.ensure_account("headless_1", "test")
+            .map_err(|e| format!("ensure_account failed: {e}"))?;
+        let ch = st
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "ScopeHero".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 10,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 400.0,
+                max_mp: 400.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .map_err(|e| format!("create_character failed: {e:?}"))?;
+        let clan = st
+            .create_clan("ScopeClan", ch.id)
+            .map_err(|e| format!("create_clan failed: {e}"))?;
+        st.record_experience(ch.id, 10, start_exp, 0, true)
+            .map_err(|e| format!("record_experience failed: {e}"))?;
+        for (ft, lvl, lease, rate) in [
+            (CASTLE_FUNC_HP_REGEN, 1, 1_000, 80),
+            (CASTLE_FUNC_MP_REGEN, 1, 2_000, 5),
+            (CASTLE_FUNC_EXP_RESTORE, 4, 30_000, 50),
+        ] {
+            st.upsert_castle_function(&crate::persistence::CastleFunctionRow {
+                castle_id: 1,
+                func_type: ft,
+                level: lvl,
+                lease,
+                rate,
+                end_time: epoch_ms + 86_400_000,
+            })
+            .map_err(|e| format!("upsert_castle_function({ft}) failed: {e}"))?;
+        }
+        (ch.id, clan.id)
+    };
+    state.sim.sieges_initialized = true;
+    state.sim.castle_regen_cache.clear();
+    state.sim.sieges.push(super::siege::CastleState {
+        id: 1,
+        name: "Gludio".to_string(),
+        starts_at: 0,
+        ends_at: 0,
+        active: false,
+        owner_clan_id: Some(clan_id),
+        attacker_clan_id: None,
+        tax_percent: 0,
+        treasury: 0,
+        registrations: Vec::new(),
+        score: 0.0,
+        herald_x: 0,
+        herald_y: 0,
+        herald_z: 0,
+        interval_ms: 86_400_000,
+        lead_ms: 3_600_000,
+        duration_ms: 7_200_000,
+        route: None,
+        route_requested: false,
+    });
+    attach_probe_player(&rt, &mut state, 1, char_id)?;
+
+    let g = super::siege::castle_grounds_zone(1)
+        .ok_or_else(|| "missing Gludio castle grounds zone".to_string())?;
+    let gx = ((g.bounds[0] + g.bounds[3]) * 0.5) as i32;
+    let gy = ((g.bounds[1] + g.bounds[4]) * 0.5) as i32;
+    let gz = ((g.bounds[2] + g.bounds[5]) * 0.5) as i32;
+    let (tx, ty, tz) = (-18_408_i32, 113_250_i32, -3_000_i32);
+    let (ox, oy, oz) = (-200_000_i32, -200_000_i32, 0_i32);
+
+    let mut check_point = |x: i32, y: i32, z: i32| -> Result<(bool, bool, bool), String> {
+        let base_hp = 10.0;
+        let base_mp = 10.0;
+        if !state
+            .hot_world
+            .set_position(char_id as u32, x as f32, y as f32, z as f32)
+        {
+            return Err("set_position failed".to_string());
+        }
+        let (eff_hp, eff_mp) = scaled_regen_with_clan_hall(
+            &rt.world_data,
+            &rt.store,
+            &state,
+            char_id,
+            clan_id,
+            base_hp,
+            base_mp,
+        );
+        let hp_boosted = eff_hp > base_hp + 1e-6;
+        let mp_boosted = eff_mp > base_mp + 1e-6;
+
+        // Reset vitals/EXP and run real on_player_died + on_restart_point (no CH):
+        // first confirm To Village (location=0) gives 0% castle restore, then
+        // measure castle EXP_RESTORE on To Castle (location=2).
+        let mut die_and_restart = |location: i32| -> Result<bool, String> {
+            if !state
+                .hot_world
+                .set_position(char_id as u32, x as f32, y as f32, z as f32)
+            {
+                return Err("set_position failed".to_string());
+            }
+            {
+                let mut st = rt
+                    .store
+                    .lock()
+                    .map_err(|_| "store lock poisoned".to_string())?;
+                st.record_experience(char_id, 10, start_exp, 0, true)
+                    .map_err(|e| format!("reset exp failed: {e}"))?;
+            }
+            let cur_flags = state
+                .hot_world
+                .get_entity(char_id as u32)
+                .ok_or_else(|| "entity missing".to_string())?
+                .flags;
+            let _ = state
+                .hot_world
+                .set_flags(char_id as u32, cur_flags | FLAG_ALIVE);
+            let mut out = Vec::new();
+            let death = super::death::on_player_died(
+                &rt.world_data,
+                &rt.store,
+                &mut state,
+                1,
+                char_id as u32,
+                0,
+                1_010,
+                &mut out,
+            )
+            .ok_or_else(|| "on_player_died returned None".to_string())?;
+            if !death.eligible || death.exp_lost <= 0 {
+                return Err(format!("expected positive raw death loss, got {death:?}"));
+            }
+            let exp_after_death = rt
+                .store
+                .lock()
+                .map_err(|_| "store lock poisoned".to_string())?
+                .character_by_id(char_id)
+                .ok_or_else(|| "character missing after death".to_string())?
+                .exp;
+            if exp_after_death != start_exp - death.exp_lost {
+                return Err(format!(
+                    "on_player_died must deduct raw loss (got={exp_after_death}, expected={})",
+                    start_exp - death.exp_lost
+                ));
+            }
+            let _ = state
+                .hot_world
+                .set_flags(char_id as u32, cur_flags & !FLAG_ALIVE);
+            rt.on_restart_point(&mut state, 1, location, &mut out);
+            let revived = state
+                .hot_world
+                .get_entity(char_id as u32)
+                .is_some_and(|e| (e.flags & FLAG_ALIVE) != 0);
+            if !revived {
+                return Err(format!(
+                    "on_restart_point(location={location}) did not revive player at ({x}, {y}, {z})"
+                ));
+            }
+            let exp_after_restart = rt
+                .store
+                .lock()
+                .map_err(|_| "store lock poisoned".to_string())?
+                .character_by_id(char_id)
+                .ok_or_else(|| "character missing after restart".to_string())?
+                .exp;
+            let exp_restored = exp_after_restart > exp_after_death;
+            if exp_restored {
+                let expected_total = l2_cold_world_core::resurrect::death_restoration(
+                    death.exp_lost,
+                    start_exp,
+                    exp_after_death,
+                    50.0,
+                )
+                .total_exp;
+                if exp_after_restart != expected_total {
+                    return Err(format!(
+                        "unexpected castle EXP_RESTORE on restart (location={location}): got={exp_after_restart} expected={expected_total}"
+                    ));
+                }
+            }
+            Ok(exp_restored)
+        };
+
+        if die_and_restart(0)? {
+            return Err(format!(
+                "castle EXP_RESTORE unexpectedly applied on To Village (location=0) at ({x}, {y}, {z})"
+            ));
+        }
+        let exp_restored = die_and_restart(2)?;
+        Ok((exp_restored, hp_boosted, mp_boosted))
+    };
+
+    let (exp_in_grounds, hp_in_grounds, mp_in_grounds) = check_point(gx, gy, gz)?;
+    let (exp_in_territory_only, hp_in_territory_only, mp_in_territory_only) =
+        check_point(tx, ty, tz)?;
+    let (exp_outside, hp_outside, mp_outside) = check_point(ox, oy, oz)?;
+    Ok(CastleRecoveryScopeProbe {
+        exp_in_grounds,
+        exp_in_territory_only,
+        exp_outside,
+        hp_in_grounds,
+        hp_in_territory_only,
+        hp_outside,
+        mp_in_grounds,
+        mp_in_territory_only,
+        mp_outside,
+    })
 }
 
 /// Evaluates `regen_pcts_for_zone` via `evaluate_clan_hall_regen` for
@@ -797,7 +1128,17 @@ pub(super) fn scaled_regen_with_clan_hall(
                     clan_hall_regen_pcts_for_actor(world_data, &st, clan_id, x, y, z, now_sec)
                 });
                 let castle = cached_castle.unwrap_or_else(|| {
-                    super::siege::owned_castle_id_at(state, clan_id, x, y, z)
+                    // HP/MP recovery applies only inside owning castle grounds;
+                    // EXP recovery applies across owning castle territory via
+                    // `castle_exp_restore_pct_at` in `death::on_player_died`.
+                    owned_castle_id_for_recovery(
+                        state,
+                        l2_siege_core::rules::CASTLE_FUNC_HP_REGEN,
+                        clan_id,
+                        x,
+                        y,
+                        z,
+                    )
                         .map(|castle_id| {
                             let (chp, cmp, _) =
                                 super::siege::castle_recovery_bonuses(&st, castle_id, now_epoch_ms);
@@ -5089,5 +5430,95 @@ mod tests {
         assert!(!set_world_door_open_with_broadcast(&mut state, 99_999_999, true, &mut wd_out));
         assert!(set_world_door_open_with_broadcast(&mut state, 23_180_005, false, &mut wd_out));
         assert_ne!(state.geodata.shared_barriers().snapshot().2 & (1u128 << d2318_bit), 0);
+    }
+
+    #[test]
+    fn castle_recovery_scope_matches_grounds_for_regen_and_territory_for_exp() {
+        use l2_siege_core::rules::{
+            CASTLE_FUNC_EXP_RESTORE, CASTLE_FUNC_HP_REGEN, CASTLE_FUNC_MP_REGEN,
+            CASTLE_FUNC_SUPPORT,
+        };
+        assert!(!castle_recovery_scope_matches(CASTLE_FUNC_HP_REGEN, false, true));
+        assert!(castle_recovery_scope_matches(CASTLE_FUNC_HP_REGEN, true, false));
+        assert!(!castle_recovery_scope_matches(CASTLE_FUNC_MP_REGEN, false, true));
+        assert!(castle_recovery_scope_matches(CASTLE_FUNC_MP_REGEN, true, false));
+        assert!(castle_recovery_scope_matches(CASTLE_FUNC_EXP_RESTORE, false, true));
+        assert!(!castle_recovery_scope_matches(CASTLE_FUNC_EXP_RESTORE, true, false));
+        assert!(!castle_recovery_scope_matches(CASTLE_FUNC_SUPPORT, true, true));
+
+        let wall_clock = WallClock::new();
+        let now_ms = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: super::super::simulation::WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: super::super::npc_world::NpcWorld::new(now_ms),
+            ground_items: super::super::ground_items::GroundItemWorld::new(),
+            geodata: super::super::geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(now_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: now_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        state.sim.sieges.push(super::super::siege::CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            starts_at: 0,
+            ends_at: 0,
+            active: false,
+            owner_clan_id: Some(100),
+            attacker_clan_id: None,
+            tax_percent: 0,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 86_400_000,
+            lead_ms: 3_600_000,
+            duration_ms: 7_200_000,
+            route: None,
+            route_requested: false,
+        });
+
+        let g = super::super::siege::castle_grounds_zone(1).expect("Gludio grounds zone");
+        let gx = ((g.bounds[0] + g.bounds[3]) * 0.5) as i32;
+        let gy = ((g.bounds[1] + g.bounds[4]) * 0.5) as i32;
+        let gz = ((g.bounds[2] + g.bounds[5]) * 0.5) as i32;
+        assert_eq!(owned_castle_id_for_recovery(&state, CASTLE_FUNC_HP_REGEN, 100, gx, gy, gz), Some(1));
+        assert_eq!(owned_castle_id_for_recovery(&state, CASTLE_FUNC_MP_REGEN, 100, gx, gy, gz), Some(1));
+        assert_eq!(owned_castle_id_for_recovery(&state, CASTLE_FUNC_EXP_RESTORE, 100, gx, gy, gz), Some(1));
+
+        // Gludio territory point outside Gludio castle grounds: EXP applies, HP/MP do not.
+        let (tx, ty, tz) = (-18_408, 113_250, -3_000);
+        assert_eq!(l2_siege_core::rules::territory_castle_id(tx, ty), Some(1));
+        assert_eq!(super::super::siege::owned_castle_id_at(&state, 100, tx, ty, tz), None);
+        assert_eq!(owned_castle_id_for_recovery(&state, CASTLE_FUNC_HP_REGEN, 100, tx, ty, tz), None);
+        assert_eq!(owned_castle_id_for_recovery(&state, CASTLE_FUNC_MP_REGEN, 100, tx, ty, tz), None);
+        assert_eq!(owned_castle_id_for_recovery(&state, CASTLE_FUNC_EXP_RESTORE, 100, tx, ty, tz), Some(1));
+
+        // Outside territory and non-owner return None for every recovery function.
+        assert_eq!(owned_castle_id_for_recovery(&state, CASTLE_FUNC_EXP_RESTORE, 100, -200_000, -200_000, 0), None);
+        assert_eq!(owned_castle_id_for_recovery(&state, CASTLE_FUNC_EXP_RESTORE, 200, tx, ty, tz), None);
+        assert_eq!(owned_castle_id_for_recovery(&state, CASTLE_FUNC_EXP_RESTORE, 0, tx, ty, tz), None);
+        assert_eq!(owned_castle_id_for_recovery(&state, CASTLE_FUNC_SUPPORT, 100, gx, gy, gz), None);
     }
 }

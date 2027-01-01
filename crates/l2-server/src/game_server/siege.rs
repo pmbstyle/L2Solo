@@ -1975,7 +1975,7 @@ use l2_siege_core::tax::{
 };
 
 use crate::data_loader::{CastleServiceDef, LoadedWorldData, NpcTemplate};
-use crate::persistence::{CastleFunctionRow, WorldStore};
+use crate::persistence::{CastleFunctionRenewalOutcome, CastleFunctionRow, WorldStore};
 
 use super::npc_world::NpcInstance;
 
@@ -4273,6 +4273,7 @@ pub(super) fn place_siege_hq(
 /// Validates and executes Seal of Ruler (`246`) on a Holy Artifact.
 /// Calls `l2_siege_core::rules::check_seal_of_ruler` and `evaluate_artifact_capture`.
 pub(super) fn cast_seal_of_ruler(
+    world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
@@ -4477,6 +4478,16 @@ pub(super) fn cast_seal_of_ruler(
             .insert(castle_id, super::simulation::CastleRegenCache::default());
         super::clan_hall::refresh_clan_hall_owner_regen_from_cache(state, previous_owner);
         if outcome.new_owner != previous_owner {
+            if previous_owner > 0 {
+                super::items::unequip_castle_regalia_for_castle_loss(
+                    world_data,
+                    store,
+                    state,
+                    castle_id,
+                    previous_owner,
+                    outbound,
+                );
+            }
             super::clan_hall::refresh_clan_hall_owner_regen_from_cache(state, outcome.new_owner);
         }
         if let Some(list) = state.npc_world.siege_runtime.artifacts.get_mut(&castle_id) {
@@ -4762,7 +4773,7 @@ pub(super) fn apply_siege_skill_landing(
             (psnap.x.round() as i32, psnap.y.round() as i32, psnap.z.round() as i32),
             (tsnap.x.round() as i32, tsnap.y.round() as i32, tsnap.z.round() as i32),
         );
-        cast_seal_of_ruler(store, state, conn_id, target_id, los, outbound).map(|_| ())
+        cast_seal_of_ruler(world_data, store, state, conn_id, target_id, los, outbound).map(|_| ())
     } else if skill_id == HEADQUARTERS as u32 || skill_id == ADVANCED_HEADQUARTERS as u32 {
         let player_id = state
             .sessions
@@ -5049,6 +5060,10 @@ pub(super) fn tick_siege_structures(
         }
     }
 
+    // 1b. Auto-renew expired castle functions from clan warehouse Adena (or delete on shortfall).
+    let now_epoch_ms = state.epoch_now_ms();
+    tick_castle_function_renewals(store, state, now_epoch_ms);
+
     // 2. Evaluate siege guard respawns via pure core helper.
     if state.npc_world.siege_runtime.guards.is_empty() {
         return;
@@ -5239,6 +5254,9 @@ pub(super) fn castle_recovery_pcts_from_cache(
 
 /// Updates `castle_regen_cache` and refreshes online members of the previous and
 /// new owning clans after a castle ownership change.
+/// Callers with `world_data` and `outbound` (such as cold-siege owner changes
+/// and `admin-castle-owner`) should also invoke
+/// `items::unequip_castle_regalia_for_castle_loss` when `prev_owner > 0 && prev_owner != new_owner`.
 pub(super) fn on_castle_owner_changed(
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -5295,6 +5313,315 @@ pub(super) fn owned_castle_id_at(
     castle_grounds_zone(castle.id)
         .is_some_and(|zone| zone_contains(zone, f64::from(x), f64::from(y), f64::from(z)))
         .then_some(castle.id)
+}
+
+/// Auto-renews expired `castle_functions` rows (ascending `type`) for every owned castle,
+/// debiting `clan_warehouse_items` Adena (`amount - reservedAmount`) inside one `IMMEDIATE`
+/// SQLite transaction per function, or deleting the row with 0 Adena debited on shortfall.
+/// Refreshes `castle_regen_cache` and online owner regen when HP/MP regen changes.
+pub(super) fn tick_castle_function_renewals(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    now_epoch_ms: i64,
+) {
+    let owned_castles: Vec<(u32, i64)> = state
+        .sim
+        .sieges
+        .iter()
+        .filter_map(|c| c.owner_clan_id.filter(|&id| id > 0).map(|id| (c.id, id)))
+        .collect();
+    if owned_castles.is_empty() {
+        return;
+    }
+    let mut dirty_regen: Vec<(u32, i64)> = Vec::new();
+    {
+        let Ok(mut st) = store.lock() else {
+            eprintln!("l2-server: store lock poisoned during castle function auto-renewal");
+            return;
+        };
+        for (castle_id, owner_clan_id) in owned_castles {
+            let rows = match st.fetch_castle_functions(i64::from(castle_id)) {
+                Ok(rows) => rows,
+                Err(err) => {
+                    eprintln!(
+                        "l2-server: failed to fetch castle {castle_id} functions for renewal: {err}"
+                    );
+                    continue;
+                }
+            };
+            let mut regen_changed = false;
+            for row in rows {
+                if row.end_time <= 0 || now_epoch_ms < row.end_time {
+                    continue;
+                }
+                let period_ms = castle_function_lease_ms(row.func_type);
+                match st.renew_castle_function_from_cwh_atomic(
+                    i64::from(castle_id),
+                    owner_clan_id,
+                    row.func_type,
+                    period_ms,
+                    now_epoch_ms,
+                ) {
+                    Ok(CastleFunctionRenewalOutcome::Skipped) => {}
+                    Ok(
+                        CastleFunctionRenewalOutcome::Renewed { .. }
+                        | CastleFunctionRenewalOutcome::Disabled { .. },
+                    ) => {
+                        if matches!(row.func_type, CASTLE_FUNC_HP_REGEN | CASTLE_FUNC_MP_REGEN) {
+                            regen_changed = true;
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "l2-server: castle {castle_id} function {} auto-renew failed: {err}",
+                            row.func_type
+                        );
+                    }
+                }
+            }
+            if regen_changed {
+                dirty_regen.push((castle_id, owner_clan_id));
+            }
+        }
+    }
+    for (castle_id, owner_clan_id) in dirty_regen {
+        refresh_castle_regen_cache_and_owners(store, state, castle_id, owner_clan_id);
+    }
+}
+
+/// Result of running `tick_siege_structures` / `tick_castle_function_renewals`
+/// in an isolated `l2-server` runtime probe (used by C4 conformance for
+/// `siege.castle_services_and_recovery`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CastleAutoRenewProbe {
+    pub renewed: bool,
+    pub due_total: i64,
+    pub deleted: bool,
+    pub pay_periods: i64,
+    pub cwh_after: i64,
+    pub cache_hp_pct: i64,
+    pub cache_hp_end_ms: i64,
+    pub repeat_tick_cwh_after: i64,
+}
+
+/// Drives real `tick_siege_structures` -> `tick_castle_function_renewals` on an
+/// isolated temp `WorldStore` and `WorldState` (including a second tick to prove
+/// no double-billing).
+pub fn probe_castle_function_auto_renew(
+    world_data: Arc<LoadedWorldData>,
+    spendable: i64,
+    due: i64,
+    missed_periods: i64,
+) -> Result<CastleAutoRenewProbe, String> {
+    if spendable < 0 || due < 0 || missed_periods < 1 {
+        return Err(format!(
+            "invalid auto-renew probe inputs: spendable={spendable}, due={due}, missed_periods={missed_periods}"
+        ));
+    }
+    let (_dir, rt) = new_isolated_probe_runtime(world_data, "castle-auto-renew")?;
+    let mut state = rt
+        .state
+        .lock()
+        .map_err(|_| "runtime state lock poisoned".to_string())?;
+    state.sim.epoch_origin_ms = 1_700_000_000_000;
+    state.sim.manual_now_ms = Some(1_000);
+    let now_epoch_ms = state.epoch_now_ms();
+    let period_ms = l2_siege_core::rules::CASTLE_FUNC_DAILY_LEASE_MS;
+    let adena_id: u32 = 57;
+    let start_end = missed_periods
+        .checked_sub(1)
+        .and_then(|k| k.checked_mul(period_ms))
+        .and_then(|d| now_epoch_ms.checked_sub(d))
+        .and_then(|t| t.checked_sub(1_000))
+        .ok_or_else(|| "auto-renew probe timestamp overflow".to_string())?;
+
+    let (leader_id, clan_id) = {
+        let mut st = rt
+            .store
+            .lock()
+            .map_err(|_| "store lock poisoned".to_string())?;
+        st.ensure_account("headless_1", "test")
+            .map_err(|e| format!("ensure_account failed: {e}"))?;
+        let leader = st
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "RenewLead".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 50,
+                hp: 1000.0,
+                max_hp: 1000.0,
+                mp: 500.0,
+                max_mp: 500.0,
+                cp: 200.0,
+                max_cp: 200.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .map_err(|e| format!("create_character failed: {e:?}"))?
+            .id;
+        let clan = st
+            .create_clan("RenewClan", leader)
+            .map_err(|e| format!("create_clan failed: {e}"))?;
+        st.set_clan_level(clan.id, 4)
+            .map_err(|e| format!("set_clan_level failed: {e}"))?;
+        if spendable > 0 {
+            let added = st
+                .add_item(
+                    leader,
+                    crate::persistence::AddItemSpec {
+                        self_id: adena_id,
+                        name: "Adena".to_string(),
+                        amount: spendable,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .map_err(|e| format!("add_item adena failed: {e}"))?;
+            let lines: Vec<crate::persistence::WarehouseLineSpec> = added
+                .into_iter()
+                .filter(|it| it.self_id == adena_id && it.amount > 0)
+                .map(|it| crate::persistence::WarehouseLineSpec {
+                    item_id: it.id,
+                    self_id: adena_id,
+                    amount: it.amount,
+                    stackable: true,
+                })
+                .collect();
+            st.clan_warehouse_deposit_batch(leader, clan.id, &lines, 100, 0, start_end)
+                .map_err(|e| format!("CWH deposit failed: {e:?}"))?;
+        }
+        st.upsert_castle_function(&CastleFunctionRow {
+            castle_id: 1,
+            func_type: CASTLE_FUNC_HP_REGEN,
+            level: 1,
+            lease: due,
+            rate: 80,
+            end_time: start_end,
+        })
+        .map_err(|e| format!("upsert_castle_function failed: {e}"))?;
+        (leader, clan.id)
+    };
+
+    state.sim.sieges.push(CastleState {
+        id: 1,
+        name: "Gludio".to_string(),
+        starts_at: 0,
+        ends_at: 0,
+        active: false,
+        owner_clan_id: Some(clan_id),
+        attacker_clan_id: None,
+        tax_percent: 0,
+        treasury: 0,
+        registrations: Vec::new(),
+        score: 0.0,
+        herald_x: 0,
+        herald_y: 0,
+        herald_z: 0,
+        interval_ms: 86_400_000,
+        lead_ms: 3_600_000,
+        duration_ms: 7_200_000,
+        route: None,
+        route_requested: false,
+    });
+    let mut out = Vec::new();
+    state.npc_world.siege_runtime.next_tick_ms = 0;
+    tick_siege_structures(&rt.world_data, &rt.store, &mut state, 1_000, &mut out);
+
+    let read_cwh = |store: &Arc<Mutex<WorldStore>>| -> Result<i64, String> {
+        store
+            .lock()
+            .map_err(|_| "store lock poisoned".to_string())?
+            .fetch_clan_warehouse_items(leader_id, clan_id)
+            .map(|items| {
+                items
+                    .into_iter()
+                    .filter(|it| it.self_id == adena_id && it.amount > 0)
+                    .fold(0i64, |acc, it| acc.saturating_add(it.amount))
+            })
+            .map_err(|e| format!("fetch_clan_warehouse_items failed: {e:?}"))
+    };
+    let row_after = rt
+        .store
+        .lock()
+        .map_err(|_| "store lock poisoned".to_string())?
+        .castle_function(1, CASTLE_FUNC_HP_REGEN)
+        .map_err(|e| format!("castle_function query failed: {e}"))?;
+    let cwh_after = read_cwh(&rt.store)?;
+    let (cache_hp_pct, cache_hp_end_ms) = state
+        .sim
+        .castle_regen_cache
+        .get(&1)
+        .map(|c| (c.hp_pct, c.hp_end_ms))
+        .unwrap_or((0, 0));
+
+    // Second tick at the same epoch must never double-bill.
+    state.npc_world.siege_runtime.next_tick_ms = 0;
+    tick_siege_structures(&rt.world_data, &rt.store, &mut state, 2_000, &mut out);
+    let repeat_tick_cwh_after = read_cwh(&rt.store)?;
+
+    let (renewed, deleted, pay_periods, due_total) = match row_after {
+        Some(row) => {
+            let delta = row.end_time.saturating_sub(start_end);
+            if delta <= 0 || delta % period_ms != 0 {
+                return Err(format!(
+                    "unexpected renewed end_time delta={delta} period_ms={period_ms}"
+                ));
+            }
+            let paid = delta / period_ms;
+            let debited = spendable.saturating_sub(cwh_after);
+            (true, false, paid, debited)
+        }
+        None => (
+            false,
+            true,
+            0,
+            due.checked_mul(missed_periods)
+                .ok_or_else(|| "due_total overflow".to_string())?,
+        ),
+    };
+    Ok(CastleAutoRenewProbe {
+        renewed,
+        due_total,
+        deleted,
+        pay_periods,
+        cwh_after,
+        cache_hp_pct,
+        cache_hp_end_ms,
+        repeat_tick_cwh_after,
+    })
+}
+
+fn refresh_castle_regen_cache_and_owners(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    castle_id: u32,
+    owner_clan_id: i64,
+) {
+    match store.lock() {
+        Ok(st) => {
+            state
+                .sim
+                .castle_regen_cache
+                .insert(castle_id, castle_regen_cache_from_store(&st, castle_id));
+        }
+        Err(_) => {
+            eprintln!(
+                "l2-server: store lock poisoned while refreshing castle {castle_id} regen cache"
+            );
+            state.sim.castle_regen_cache.remove(&castle_id);
+        }
+    }
+    super::clan_hall::refresh_clan_hall_owner_regen_from_cache(state, owner_clan_id);
 }
 
 pub(super) fn chamberlain_castle_id(world_data: &LoadedWorldData, npc_self_id: u32) -> Option<u32> {
@@ -5523,8 +5850,8 @@ fn render_chamberlain_html(
         (CASTLE_FUNC_TELEPORT, "Teleport", 2),
         (CASTLE_FUNC_SUPPORT, "Support", 4),
         (CASTLE_FUNC_HP_REGEN, "HP Recovery", 5),
-        (CASTLE_FUNC_MP_REGEN, "MP Recovery", 5),
-        (CASTLE_FUNC_EXP_RESTORE, "EXP Recovery", 5),
+        (CASTLE_FUNC_MP_REGEN, "MP Recovery", 4),
+        (CASTLE_FUNC_EXP_RESTORE, "EXP Recovery", 4),
     ] {
         let next_lvl = active_level(ft) + 1;
         if next_lvl <= max_lvl {
@@ -5948,9 +6275,7 @@ pub(super) fn chamberlain_bypass(
                 );
                 return;
             }
-            let func_type = parts.get(2).and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
-            let level = parts.get(3).and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
-            let Some((cost, rate)) = castle_function_spec(func_type, level) else {
+            let Some(func_type) = parts.get(2).and_then(|s| s.parse::<i32>().ok()) else {
                 castle_service_fail(
                     state,
                     conn_id,
@@ -5960,49 +6285,104 @@ pub(super) fn chamberlain_bypass(
                 );
                 return;
             };
-            let row = CastleFunctionRow {
-                castle_id: i64::from(castle_id),
-                func_type,
-                level,
-                lease: cost,
-                rate,
-                end_time: now_epoch.saturating_add(castle_function_lease_ms(func_type)),
-            };
-            let purchase_res = runtime
-                .store
-                .lock()
-                .map_err(|_| {
-                    std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
-                })
-                .and_then(|mut st| st.purchase_castle_function_atomic(char_id, cost, &row));
-            if let Err(err) = purchase_res {
-                castle_service_fail(state, conn_id, npc_obj, &err.to_string(), outbound);
-                return;
-            }
-            if matches!(func_type, CASTLE_FUNC_HP_REGEN | CASTLE_FUNC_MP_REGEN) {
-                match runtime.store.lock() {
-                    Ok(st) => {
-                        state
-                            .sim
-                            .castle_regen_cache
-                            .insert(castle_id, castle_regen_cache_from_store(&st, castle_id));
-                    }
-                    Err(_) => {
-                        eprintln!(
-                            "l2-server: store lock poisoned while refreshing castle {castle_id} regen cache"
-                        );
-                        state.sim.castle_regen_cache.remove(&castle_id);
-                    }
-                }
-                super::clan_hall::refresh_clan_hall_owner_regen(
-                    &runtime.world_data,
-                    &runtime.store,
+            let Some(level) = parts.get(3).and_then(|s| s.parse::<i32>().ok()) else {
+                castle_service_fail(
                     state,
-                    clan_id,
+                    conn_id,
+                    npc_obj,
+                    "Invalid castle function or level.",
+                    outbound,
                 );
+                return;
+            };
+            if level == 0 {
+                if !matches!(
+                    func_type,
+                    CASTLE_FUNC_TELEPORT
+                        | CASTLE_FUNC_SUPPORT
+                        | CASTLE_FUNC_HP_REGEN
+                        | CASTLE_FUNC_MP_REGEN
+                        | CASTLE_FUNC_EXP_RESTORE
+                ) {
+                    castle_service_fail(
+                        state,
+                        conn_id,
+                        npc_obj,
+                        "Invalid castle function or level.",
+                        outbound,
+                    );
+                    return;
+                }
+                let delete_res = runtime
+                    .store
+                    .lock()
+                    .map_err(|_| {
+                        std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
+                    })
+                    .and_then(|mut st| st.delete_castle_function(i64::from(castle_id), func_type));
+                if let Err(err) = delete_res {
+                    eprintln!(
+                        "l2-server: failed to disable castle {castle_id} function {func_type}: {err}"
+                    );
+                    castle_service_fail(
+                        state,
+                        conn_id,
+                        npc_obj,
+                        "Failed to disable castle function.",
+                        outbound,
+                    );
+                    return;
+                }
+                if matches!(func_type, CASTLE_FUNC_HP_REGEN | CASTLE_FUNC_MP_REGEN) {
+                    refresh_castle_regen_cache_and_owners(
+                        &runtime.store,
+                        state,
+                        castle_id,
+                        clan_id,
+                    );
+                }
+                format!("Castle function {func_type} disabled.")
+            } else {
+                let Some((cost, rate)) = castle_function_spec(func_type, level) else {
+                    castle_service_fail(
+                        state,
+                        conn_id,
+                        npc_obj,
+                        "Invalid castle function or level.",
+                        outbound,
+                    );
+                    return;
+                };
+                let row = CastleFunctionRow {
+                    castle_id: i64::from(castle_id),
+                    func_type,
+                    level,
+                    lease: cost,
+                    rate,
+                    end_time: now_epoch.saturating_add(castle_function_lease_ms(func_type)),
+                };
+                let purchase_res = runtime
+                    .store
+                    .lock()
+                    .map_err(|_| {
+                        std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
+                    })
+                    .and_then(|mut st| st.purchase_castle_function_atomic(char_id, cost, &row));
+                if let Err(err) = purchase_res {
+                    castle_service_fail(state, conn_id, npc_obj, &err.to_string(), outbound);
+                    return;
+                }
+                if matches!(func_type, CASTLE_FUNC_HP_REGEN | CASTLE_FUNC_MP_REGEN) {
+                    refresh_castle_regen_cache_and_owners(
+                        &runtime.store,
+                        state,
+                        castle_id,
+                        clan_id,
+                    );
+                }
+                send_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
+                format!("Castle function {func_type} upgraded to level {level} (cost {cost} Adena).")
             }
-            send_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
-            format!("Castle function {func_type} upgraded to level {level} (cost {cost} Adena).")
         }
         "door" => {
             if !is_leader && (clan_privs & CLAN_PRIV_CS_OPEN_DOOR) == 0 {
@@ -7034,9 +7414,9 @@ mod tests {
             assert_eq!(adena, 9_000);
         }
 
-        // Negative control: insufficient Adena leaves DB untouched.
+        // Negative control: insufficient Adena leaves DB untouched (MP Lv.4 costs 20,000; owner has 9,000).
         out.clear();
-        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "func_buy", "4", "5"], &mut out);
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "func_buy", "4", "4"], &mut out);
         assert!(runtime.store.lock().unwrap().castle_function(1, CASTLE_FUNC_MP_REGEN).unwrap().is_none());
 
         // Mass teleporter delay scaling: peace = 0, active siege towers alive = 30_000, all dead = 480_000.
@@ -7249,13 +7629,13 @@ mod tests {
         let art = state.npc_world.siege_runtime.artifacts.get(&1).unwrap()[0].clone();
         // Negative control: out of effective range (>400) rejected on completion.
         let _ = state.hot_world.set_position(attacker_id as u32, (art.x + 401.0) as f32, art.y as f32, art.z as f32);
-        assert!(cast_seal_of_ruler(&runtime.store, &mut state, 2, art.object_id, true, &mut out).is_err());
+        assert!(cast_seal_of_ruler(&runtime.world_data, &runtime.store, &mut state, 2, art.object_id, true, &mut out).is_err());
         // Negative control: non-leader in range rejected.
         let _ = state.hot_world.set_position(member_id as u32, art.x as f32, art.y as f32, art.z as f32);
-        assert!(cast_seal_of_ruler(&runtime.store, &mut state, 3, art.object_id, true, &mut out).is_err());
+        assert!(cast_seal_of_ruler(&runtime.world_data, &runtime.store, &mut state, 3, art.object_id, true, &mut out).is_err());
         // Positive control: leader within effective range (250 <= 400) with outer door breached captures castle.
         let _ = state.hot_world.set_position(attacker_id as u32, (art.x + 250.0) as f32, art.y as f32, art.z as f32);
-        let captured = cast_seal_of_ruler(&runtime.store, &mut state, 2, art.object_id, true, &mut out)
+        let captured = cast_seal_of_ruler(&runtime.world_data, &runtime.store, &mut state, 2, art.object_id, true, &mut out)
             .expect("seal succeeds within effective range");
         assert!(captured);
         assert_eq!(state.sim.sieges[0].owner_clan_id, Some(atk_clan));
@@ -7631,7 +8011,7 @@ mod tests {
         assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, SEAL as u32, art.object_id).is_err());
         let _ = state.hot_world.set_position(atk_id as u32, (art.x + 85.0) as f32, art.y as f32, art.z as f32);
         assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, SEAL as u32, art.object_id).is_ok());
-        assert!(cast_seal_of_ruler(&runtime.store, &mut state, 3, art.object_id, true, &mut out).unwrap());
+        assert!(cast_seal_of_ruler(&runtime.world_data, &runtime.store, &mut state, 3, art.object_id, true, &mut out).unwrap());
         assert!(state.npc_world.siege_runtime.hqs.is_empty());
         assert!(runtime.store.lock().unwrap().castle_function(1, CASTLE_FUNC_HP_REGEN).unwrap().is_none());
         // Peace Seal rejected!
@@ -9288,17 +9668,17 @@ mod tests {
     fn siege_hq_attack_permissions_match_0x8c_across_combat_and_summons() {
         let (_tmp, runtime) = setup_clan_runtime("siege_hq_atk_perm");
         let mut state = runtime.state.lock().unwrap();
-        let def_id = spawn_clan_player(&runtime, &mut state, 1, "hqp-def", "HqpDef", 60);
-        let atk_lead_id = spawn_clan_player(&runtime, &mut state, 2, "hqp-atk", "HqpAtk", 60);
-        let atk_mem_id = spawn_clan_player(&runtime, &mut state, 3, "hqp-mem", "HqpMem", 60);
-        let solo_id = spawn_clan_player(&runtime, &mut state, 4, "hqp-solo", "HqpSolo", 60);
-        let rival_id = spawn_clan_player(&runtime, &mut state, 5, "hqp-riv", "HqpRiv", 60);
+        let def_id = spawn_clan_player(&runtime, &mut state, 1, "headless-account-def", "HqpDef", 60);
+        let atk_lead_id = spawn_clan_player(&runtime, &mut state, 2, "headless-account-atk", "HqpAtk", 60);
+        let atk_mem_id = spawn_clan_player(&runtime, &mut state, 3, "headless-account-mem", "HqpMem", 60);
+        let solo_id = spawn_clan_player(&runtime, &mut state, 4, "headless-account-solo", "HqpSolo", 60);
+        let rival_id = spawn_clan_player(&runtime, &mut state, 5, "headless-account-riv", "HqpRiv", 60);
         let (def_clan, atk_clan, rival_clan) = {
             let mut st = runtime.store.lock().unwrap();
             let c1 = st.create_clan("HqpDefClan", def_id).unwrap();
             let c2 = st.create_clan("HqpAtkClan", atk_lead_id).unwrap();
             st.set_clan_level(c2.id, 4).unwrap();
-            st.add_clan_member(c2.id, atk_mem_id, 0).unwrap();
+            assert!(st.add_clan_member(atk_mem_id, c2.id, 0).unwrap());
             let c3 = st.create_clan("HqpRivalClan", rival_id).unwrap();
             (c1.id, c2.id, c3.id)
         };
@@ -10947,5 +11327,345 @@ mod tests {
             ),
             Some((0.0, 0.0))
         );
+    }
+
+    #[test]
+    fn castle_function_auto_renew_cwh_disable_and_no_double_bill() {
+        let (temp, runtime) = setup_clan_runtime("castle_func_auto_renew");
+        let db_path = temp.0.join("world.sqlite");
+        let mut state = runtime.state.lock().unwrap();
+        let owner_id = spawn_clan_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless-account-renew-owner",
+            "RenewOwner",
+            60,
+        );
+        let owner_clan = {
+            let mut st = runtime.store.lock().unwrap();
+            let c = st.create_clan("RenewClan", owner_id).unwrap();
+            st.add_item(
+                owner_id,
+                AddItemSpec {
+                    self_id: ADENA_ITEM_ID,
+                    name: "Adena".to_string(),
+                    amount: 10_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            c.id
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
+        state.sim.sieges.push(CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            owner_clan_id: Some(owner_clan),
+            attacker_clan_id: None,
+            registrations: Vec::new(),
+            active: false,
+            starts_at: 0,
+            ends_at: 0,
+            lead_ms: 0,
+            interval_ms: 1,
+            duration_ms: 7_200_000,
+            score: 0.0,
+            tax_percent: 15,
+            treasury: 0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            route: None,
+            route_requested: false,
+        });
+        state.sim.sieges_initialized = true;
+
+        let cwh_rows = |path: &std::path::Path, cid: i64| -> Vec<(i64, i64)> {
+            let conn = rusqlite::Connection::open(path).unwrap();
+            let mut stmt = conn
+                .prepare(
+                    "SELECT amount, reservedAmount FROM clan_warehouse_items \
+                     WHERE clanId = ?1 AND selfId = 57 ORDER BY id ASC",
+                )
+                .unwrap();
+            stmt.query_map(rusqlite::params![cid], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect()
+        };
+        let seed_cwh = |path: &std::path::Path, cid: i64, stacks: &[(i64, i64)]| {
+            let conn = rusqlite::Connection::open(path).unwrap();
+            conn.execute(
+                "DELETE FROM clan_warehouse_items WHERE clanId = ?1 AND selfId = 57",
+                rusqlite::params![cid],
+            )
+            .unwrap();
+            for &(amount, reserved) in stacks {
+                conn.execute(
+                    "INSERT INTO clan_warehouse_items \
+                     (clanId, selfId, name, kind, amount, enchant, petData, reservedAmount, createdAt, updatedAt) \
+                     VALUES (?1, 57, 'Adena', 'etcitem', ?2, 0, NULL, ?3, 0, 0)",
+                    rusqlite::params![cid, amount, reserved],
+                )
+                .unwrap();
+            }
+        };
+
+        let now_epoch = {
+            state.sim.epoch_origin_ms = 1_700_000_000_000;
+            state.epoch_now_ms()
+        };
+        let daily_ms = l2_siege_core::rules::CASTLE_FUNC_DAILY_LEASE_MS;
+        let weekly_ms = l2_siege_core::rules::CASTLE_FUNC_WEEKLY_LEASE_MS;
+
+        // 1. Exact CWH cover (auto-renew-exact): 1 expired period debits 50,000 once and advances end_time.
+        let expired_one = now_epoch;
+        seed_cwh(&db_path, owner_clan, &[(50_000, 0)]);
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_HP_REGEN,
+                level: 1,
+                lease: 50_000,
+                rate: 80,
+                end_time: expired_one,
+            })
+            .unwrap();
+        let mut out = Vec::new();
+        state.npc_world.siege_runtime.next_tick_ms = 0;
+        tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, 1_000, &mut out);
+        {
+            let st = runtime.store.lock().unwrap();
+            let row = st
+                .castle_function(1, CASTLE_FUNC_HP_REGEN)
+                .unwrap()
+                .expect("HP row renewed");
+            assert_eq!(row.end_time, expired_one + daily_ms);
+        }
+        assert!(cwh_rows(&db_path, owner_clan).is_empty());
+        assert_eq!(
+            state.sim.castle_regen_cache.get(&1).map(|c| c.hp_end_ms),
+            Some(expired_one + daily_ms)
+        );
+
+        // 2. Repeated tick + simulated restart (fresh WorldStore::open) must NOT double-bill.
+        seed_cwh(&db_path, owner_clan, &[(500_000, 0)]);
+        state.npc_world.siege_runtime.next_tick_ms = 0;
+        tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, 2_000, &mut out);
+        assert_eq!(cwh_rows(&db_path, owner_clan), vec![(500_000, 0)]);
+        {
+            let (mut reopened, _) = WorldStore::open(&db_path).unwrap();
+            let outcome = reopened
+                .renew_castle_function_from_cwh_atomic(
+                    1,
+                    owner_clan,
+                    CASTLE_FUNC_HP_REGEN,
+                    daily_ms,
+                    now_epoch,
+                )
+                .unwrap();
+            assert_eq!(outcome, CastleFunctionRenewalOutcome::Skipped);
+            let mut restarted_cache = HashMap::new();
+            hydrate_castle_regen_cache(
+                &Arc::new(Mutex::new(reopened)),
+                &state.sim.sieges,
+                &mut restarted_cache,
+            );
+            assert_eq!(
+                restarted_cache.get(&1).map(|c| c.hp_end_ms),
+                Some(expired_one + daily_ms)
+            );
+        }
+        assert_eq!(cwh_rows(&db_path, owner_clan), vec![(500_000, 0)]);
+
+        // 3. Multi-period covered across multiple stacks respecting reservedAmount (auto-renew-covered).
+        let expired_three = now_epoch - (2 * daily_ms + 500);
+        seed_cwh(&db_path, owner_clan, &[(100_000, 20_000), (70_000, 0)]);
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_HP_REGEN,
+                level: 1,
+                lease: 50_000,
+                rate: 80,
+                end_time: expired_three,
+            })
+            .unwrap();
+        tick_castle_function_renewals(&runtime.store, &mut state, now_epoch);
+        {
+            let st = runtime.store.lock().unwrap();
+            let row = st
+                .castle_function(1, CASTLE_FUNC_HP_REGEN)
+                .unwrap()
+                .expect("HP row renewed for 3 periods");
+            assert_eq!(row.end_time, expired_three + 3 * daily_ms);
+        }
+        // Reserved 20,000 remains intact; second stack drained and deleted.
+        assert_eq!(cwh_rows(&db_path, owner_clan), vec![(20_000, 20_000)]);
+
+        // 4. Shortfall by 1 Adena with reserved funds (auto-renew-short): deletes row, 0 debited.
+        seed_cwh(&db_path, owner_clan, &[(49_999, 0), (1_000, 1_000)]);
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_HP_REGEN,
+                level: 1,
+                lease: 50_000,
+                rate: 80,
+                end_time: now_epoch - 1,
+            })
+            .unwrap();
+        tick_castle_function_renewals(&runtime.store, &mut state, now_epoch);
+        assert!(runtime
+            .store
+            .lock()
+            .unwrap()
+            .castle_function(1, CASTLE_FUNC_HP_REGEN)
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            cwh_rows(&db_path, owner_clan),
+            vec![(49_999, 0), (1_000, 1_000)]
+        );
+        assert_eq!(state.sim.castle_regen_cache.get(&1).map(|c| c.hp_pct), Some(0));
+
+        // 5. Shortfall across many missed periods (auto-renew-shortfall-many-periods): 0 debited.
+        seed_cwh(&db_path, owner_clan, &[(149_999, 0)]);
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_MP_REGEN,
+                level: 2,
+                lease: 50_000,
+                rate: 15,
+                end_time: expired_three,
+            })
+            .unwrap();
+        tick_castle_function_renewals(&runtime.store, &mut state, now_epoch);
+        assert!(runtime
+            .store
+            .lock()
+            .unwrap()
+            .castle_function(1, CASTLE_FUNC_MP_REGEN)
+            .unwrap()
+            .is_none());
+        assert_eq!(cwh_rows(&db_path, owner_clan), vec![(149_999, 0)]);
+
+        // 6. Ascending type order (type 1 renewed, type 3 deleted with no partial debit) + end_time == 0 untouched.
+        seed_cwh(&db_path, owner_clan, &[(10_000, 0)]);
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_TELEPORT,
+                level: 1,
+                lease: 7_000,
+                rate: 1,
+                end_time: now_epoch - 10,
+            })
+            .unwrap();
+            st.upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_HP_REGEN,
+                level: 2,
+                lease: 5_000,
+                rate: 120,
+                end_time: now_epoch - 10,
+            })
+            .unwrap();
+            st.upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_EXP_RESTORE,
+                level: 1,
+                lease: 9_000,
+                rate: 15,
+                end_time: 0,
+            })
+            .unwrap();
+        }
+        tick_castle_function_renewals(&runtime.store, &mut state, now_epoch);
+        {
+            let st = runtime.store.lock().unwrap();
+            let tp = st
+                .castle_function(1, CASTLE_FUNC_TELEPORT)
+                .unwrap()
+                .expect("teleport renewed first");
+            assert_eq!(tp.end_time, now_epoch - 10 + weekly_ms);
+            assert!(st.castle_function(1, CASTLE_FUNC_HP_REGEN).unwrap().is_none());
+            assert!(st.castle_function(1, CASTLE_FUNC_EXP_RESTORE).unwrap().is_some());
+        }
+        assert_eq!(cwh_rows(&db_path, owner_clan), vec![(3_000, 0)]);
+
+        // 7. Explicit level=0 disables without charging; malformed args / invalid level 5 do not delete.
+        let _ = state.hot_world.set_position(owner_id as u32, 0.0, 0.0, 0.0);
+        spawn_talk_npc_at(&runtime, &mut state, 1_900_901, 12252, 5.0, 5.0, 0.0);
+        set_active_talk(&mut state, 1, 1_900_901, 12252);
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "func_buy", "3", "1"], &mut out);
+        let adena_after_buy: i64 = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(owner_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == ADENA_ITEM_ID)
+            .map(|i| i.amount)
+            .sum();
+        assert_eq!(adena_after_buy, 9_000);
+
+        for bad in [
+            &["castle-chamberlain", "func_buy", "3"][..],
+            &["castle-chamberlain", "func_buy", "3", "abc"][..],
+            &["castle-chamberlain", "func_buy", "99", "0"][..],
+            &["castle-chamberlain", "func_buy", "4", "5"][..],
+            &["castle-chamberlain", "func_buy", "5", "5"][..],
+        ] {
+            out.clear();
+            chamberlain_bypass(&runtime, &mut state, 1, bad, &mut out);
+            assert!(
+                runtime.store.lock().unwrap().castle_function(1, CASTLE_FUNC_HP_REGEN).unwrap().is_some(),
+                "bad bypass {bad:?} must not delete active HP function"
+            );
+        }
+
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "func_buy", "3", "0"], &mut out);
+        assert!(runtime
+            .store
+            .lock()
+            .unwrap()
+            .castle_function(1, CASTLE_FUNC_HP_REGEN)
+            .unwrap()
+            .is_none());
+        let adena_after_disable: i64 = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(owner_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == ADENA_ITEM_ID)
+            .map(|i| i.amount)
+            .sum();
+        assert_eq!(adena_after_disable, 9_000);
+        assert_eq!(state.sim.castle_regen_cache.get(&1).map(|c| c.hp_pct), Some(0));
     }
 }

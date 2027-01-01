@@ -2436,7 +2436,7 @@ exit 127\n",
             ));
         }
         if full.summary.c4_parity_complete {
-            return Err("c4ParityComplete must stay false while d10.conformance_63_remaining_rules is incomplete (siege.castle_services_and_recovery 3/17 pass, 14/17 unsupported)".to_string());
+            return Err("c4ParityComplete must stay false while d10.conformance_63_remaining_rules is incomplete (siege.castle_services_and_recovery 12/17 pass, 5/17 unsupported)".to_string());
         }
         if full.summary.verified_e2e_green != 220 || full.summary.blind != 1 {
             return Err(format!(
