@@ -101,7 +101,8 @@ use crate::oracles::{
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{
-    dist_2d, ensure_char, kill_mob, login_and_read, select_target, wait_for_mob,
+    dist_2d, ensure_char, find_spawned_siege_npc, kill_mob, login_and_read, select_target,
+    wait_for_mob, wait_for_siege_npc, wait_for_siege_npc_oid,
 };
 use crate::wire_client::{
     decode_abnormal_status_entries, decode_ally_crest, decode_ask_for_team_up,
@@ -113,7 +114,8 @@ use crate::wire_client::{
     decode_npc_info_header, decode_party_small_window_add, decode_party_small_window_all,
     decode_party_small_window_delete, decode_party_spelled, decode_private_store_list_buy,
     decode_private_store_list_sell, decode_recipe_book_item_list, decode_recipe_item_make_info,
-    decode_relation_changed, decode_send_trade_request, decode_skills_list, decode_spawn_item,
+    decode_relation_changed, decode_send_trade_request, decode_siege_npc_info, decode_skills_list,
+    decode_spawn_item,
     decode_speak, decode_status_update, decode_system_message, decode_teleport_to_location,
     decode_trade_done, decode_trade_start, decode_user_info, decode_warehouse_list,
     ex_sub_opcode, C4WireClient, ItemListEntry, RecipeBookItemListPacket,
@@ -11242,12 +11244,28 @@ fn run_isolated_siege_lifecycle_e2e(
             let seq_art = sg1.next_seq();
             teleport_and_appear(&mut sg1, -18_065, 107_972, -2_480, timeout)?;
             sg1.pump(Duration::from_millis(350));
-            let art_hdr = sg1
-                .packets_from(seq_art)
-                .filter(|p| p.opcode == Some(0x16))
-                .filter_map(|p| decode_npc_info_header(&p.body).ok())
-                .find(|n| n.template_id == 7_250)
-                .ok_or_else(|| "Gludio Holy Artifact (7250) NpcInfo(0x16) not observed".to_string())?;
+            let mut art_hdr = None;
+            for p in sg1.packets_from(seq_art) {
+                match p.opcode {
+                    Some(0x16) => {
+                        if let Ok(n) = decode_npc_info_header(&p.body)
+                            && n.template_id == 7_250
+                        {
+                            return Err("Gludio Holy Artifact (7250) emitted legacy NpcInfo(0x16) instead of SiegeNpcInfo(0x8c)".to_string());
+                        }
+                    }
+                    Some(0x8c) => {
+                        let n = decode_siege_npc_info(&p.body)
+                            .map_err(|e| format!("malformed SiegeNpcInfo(0x8c): {e}"))?;
+                        if n.npc_id == 1_000_000 + 7_250 && art_hdr.is_none() {
+                            art_hdr = Some(n);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let art_hdr = art_hdr
+                .ok_or_else(|| "Gludio Holy Artifact (7250) SiegeNpcInfo(0x8c) not observed".to_string())?;
             let seq_seal = sg1.next_seq();
             sg1.action(art_hdr.object_id, art_hdr.x, art_hdr.y, art_hdr.z, false)?;
             sg1.pump(Duration::from_millis(120));
@@ -15831,14 +15849,14 @@ fn assert_seal_of_ruler_rejected(
     label: &str,
 ) -> Result<(), String> {
     let empty = HashSet::new();
-    let _ = admin_teleport_and_appear(
+    let seq_art = admin_teleport_and_appear(
         c,
         SIEGE_GLUDIO_ARTIFACT_SPOT.0,
         SIEGE_GLUDIO_ARTIFACT_SPOT.1,
         SIEGE_GLUDIO_ARTIFACT_SPOT.2,
         timeout,
     )?;
-    let art = wait_for_mob(c, SIEGE_GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
+    let art = wait_for_siege_npc(c, seq_art, SIEGE_GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
         .map_err(|e| format!("{label}: wait Holy Artifact {SIEGE_GLUDIO_ARTIFACT_ID}: {e}"))?;
     select_target(c, art.object_id, art.x, art.y, art.z, timeout)?;
     drain_trailing_packets(c);
@@ -15988,14 +16006,14 @@ fn run_live_siege_artifacts_capture_e2e(
                 .map_err(|e| format!("restore SiegeArt1 vitals before Seal of Ruler: {e}"))?;
             c.pump(Duration::from_millis(120));
             let empty = HashSet::new();
-            let _ = admin_teleport_and_appear(
+            let seq_art = admin_teleport_and_appear(
                 &mut c,
                 SIEGE_GLUDIO_ARTIFACT_SPOT.0,
                 SIEGE_GLUDIO_ARTIFACT_SPOT.1,
                 SIEGE_GLUDIO_ARTIFACT_SPOT.2,
                 timeout,
             )?;
-            let art = wait_for_mob(&mut c, SIEGE_GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
+            let art = wait_for_siege_npc(&mut c, seq_art, SIEGE_GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
                 .map_err(|e| format!("wait Holy Artifact {SIEGE_GLUDIO_ARTIFACT_ID} for capture: {e}"))?;
             select_target(&mut c, art.object_id, art.x, art.y, art.z, timeout)?;
             let seq_seal = c.next_seq();
@@ -16124,20 +16142,6 @@ fn run_live_siege_artifacts_capture_e2e(
     Ok(msg)
 }
 
-fn find_spawned_hq_oid(c: &C4WireClient, from_seq: u64, exclude_oid: Option<i32>) -> Option<(i32, bool)> {
-    c.packets_from(from_seq).find_map(|p| {
-        if p.opcode != Some(0x16) {
-            return None;
-        }
-        let info = decode_npc_info_header(&p.body).ok()?;
-        if info.template_id == SIEGE_HQ_NPC_ID && Some(info.object_id) != exclude_oid {
-            Some((info.object_id, info.attackable != 0))
-        } else {
-            None
-        }
-    })
-}
-
 fn extract_status_hp(c: &C4WireClient, from_seq: u64, oid: i32) -> (Option<u32>, Option<u32>) {
     let mut max_hp: Option<u32> = None;
     let mut min_cur_hp: Option<u32> = None;
@@ -16156,27 +16160,6 @@ fn extract_status_hp(c: &C4WireClient, from_seq: u64, oid: i32) -> (Option<u32>,
         }
     }
     (max_hp, min_cur_hp)
-}
-
-fn wait_for_npc_info_oid(
-    c: &mut C4WireClient,
-    from_seq: u64,
-    target_oid: i32,
-    timeout: Duration,
-) -> Result<(i32, i32, i32, bool), String> {
-    let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
-        for pkt in c.packets_from(from_seq) {
-            if pkt.opcode == Some(0x16)
-                && let Ok(info) = decode_npc_info_header(&pkt.body)
-                && info.object_id == target_oid
-            {
-                return Ok((info.x, info.y, info.z, info.attackable != 0));
-            }
-        }
-        let _ = c.poll_packet(Duration::from_millis(120));
-    }
-    Err(format!("timed out waiting for NpcInfo(0x16) for oid={target_oid}"))
 }
 
 fn kill_lead_and_wait_die(
@@ -16358,7 +16341,7 @@ fn run_live_siege_hq_and_skills_e2e(
             }
             lead.pump(Duration::from_millis(180));
             let ins_msg = has_sysmsg_text(&lead, seq_ins, "Not enough required items.");
-            let ins_hq = find_spawned_hq_oid(&lead, seq_ins, None);
+            let ins_hq = find_spawned_siege_npc(&lead, seq_ins, SIEGE_HQ_NPC_ID, None)?;
             let gem_after_ins = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
             if !ins_rej || !ins_msg || ins_hq.is_some() || gem_after_ins != 299 {
                 return Err(format!(
@@ -16424,7 +16407,7 @@ fn run_live_siege_hq_and_skills_e2e(
                     && decode_magic_skill_use(&p.body)
                         .is_ok_and(|m| m.actor_id == lead_id && m.skill_id == HEADQUARTERS)
             });
-            let zone_hq = find_spawned_hq_oid(&lead, seq_zone, None);
+            let zone_hq = find_spawned_siege_npc(&lead, seq_zone, SIEGE_HQ_NPC_ID, None)?;
             let gem_after_zone = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
             if !zone_rej || !zone_msg || zone_started || zone_hq.is_some() || gem_after_zone != 900 {
                 return Err(format!(
@@ -16454,16 +16437,17 @@ fn run_live_siege_hq_and_skills_e2e(
             let hq1_deadline = Instant::now() + Duration::from_secs(14);
             let mut hq1_opt = None;
             while Instant::now() < hq1_deadline {
-                if let Some(found) = find_spawned_hq_oid(&lead, seq_hq1, None) {
+                if let Some(found) = find_spawned_siege_npc(&lead, seq_hq1, SIEGE_HQ_NPC_ID, None)? {
                     hq1_opt = Some(found);
                     break;
                 }
                 let _ = lead.poll_packet(Duration::from_millis(120));
             }
-            let (hq1_oid, hq1_attackable) =
-                hq1_opt.ok_or_else(|| "Build HQ (247) did not emit NpcInfo (0x16) for NPC 12024".to_string())?;
-            if !hq1_attackable {
-                return Err(format!("spawned HQ 247 oid={hq1_oid} is not attackable"));
+            let hq1 = hq1_opt
+                .ok_or_else(|| "Build HQ (247) did not emit SiegeNpcInfo (0x8c) for NPC 12024".to_string())?;
+            let hq1_oid = hq1.object_id;
+            if hq1.is_attackable {
+                return Err(format!("spawned HQ 247 oid={hq1_oid} must not be attackable to owning clan leader"));
             }
             let gem_600 = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
             if gem_600 != 600 {
@@ -16482,7 +16466,7 @@ fn run_live_siege_hq_and_skills_e2e(
                         .is_ok_and(|m| m.actor_id == lead_id && m.skill_id == ADVANCED_HEADQUARTERS)
             });
             let dup_msg = has_sysmsg_text(&lead, seq_dup, "Siege Headquarters cannot be placed here.");
-            let dup_hq = find_spawned_hq_oid(&lead, seq_dup, Some(hq1_oid));
+            let dup_hq = find_spawned_siege_npc(&lead, seq_dup, SIEGE_HQ_NPC_ID, Some(hq1_oid))?;
             let gem_still_600 = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
             if !dup_rej || !dup_msg || dup_started || dup_hq.is_some() || gem_still_600 != 600 {
                 return Err(format!(
@@ -16493,12 +16477,12 @@ fn run_live_siege_hq_and_skills_e2e(
             // Positive control 2: Verify HQ1 max_hp == 158,000 and destroy HQ1 live with 3 attackers.
             let mut hq1_pos = (0i32, 0i32, 0i32);
             for (idx, atk) in [&mut atk1, &mut atk2, &mut atk3].into_iter().enumerate() {
-                let (hx, hy, hz, h_atk) = wait_for_npc_info_oid(atk, atk_seqs[idx], hq1_oid, timeout)?;
-                if !h_atk {
-                    return Err(format!("attacker {idx} saw HQ1 oid={hq1_oid} as non-attackable"));
+                let h_info = wait_for_siege_npc_oid(atk, atk_seqs[idx], hq1_oid, timeout)?;
+                if h_info.is_attackable {
+                    return Err(format!("clanless attacker {idx} saw HQ1 oid={hq1_oid} as attackable on SiegeNpcInfo(0x8c)"));
                 }
-                hq1_pos = (hx, hy, hz);
-                select_target(atk, hq1_oid, hx, hy, hz, timeout)?;
+                hq1_pos = (h_info.x, h_info.y, h_info.z);
+                select_target(atk, hq1_oid, h_info.x, h_info.y, h_info.z, timeout)?;
             }
             let seq_destroy = atk1.next_seq();
             let destroy_start = Instant::now();
@@ -16626,22 +16610,24 @@ fn run_live_siege_hq_and_skills_e2e(
             let hq2_deadline = Instant::now() + Duration::from_secs(14);
             let mut hq2_opt = None;
             while Instant::now() < hq2_deadline {
-                if let Some(found) = find_spawned_hq_oid(&lead, seq_hq2, Some(hq1_oid)) {
+                if let Some(found) = find_spawned_siege_npc(&lead, seq_hq2, SIEGE_HQ_NPC_ID, Some(hq1_oid))? {
                     hq2_opt = Some(found);
                     break;
                 }
                 let _ = lead.poll_packet(Duration::from_millis(120));
             }
-            let (hq2_oid, hq2_attackable) =
-                hq2_opt.ok_or_else(|| "Build Advanced HQ (326) did not spawn new NPC 12024".to_string())?;
-            if !hq2_attackable {
-                return Err(format!("spawned Advanced HQ 326 oid={hq2_oid} is not attackable"));
+            let hq2 = hq2_opt
+                .ok_or_else(|| "Build Advanced HQ (326) did not emit SiegeNpcInfo (0x8c) for NPC 12024".to_string())?;
+            let hq2_oid = hq2.object_id;
+            if hq2.is_attackable {
+                return Err(format!("spawned Advanced HQ 326 oid={hq2_oid} must not be attackable to owning clan leader"));
             }
             let gem_300 = query_item_amount_ro(&db_path, "SiegeHq1", GEMSTONE_C_ITEM_ID)?;
             if gem_300 != 300 {
                 return Err(format!("Build Advanced HQ (326) expected Gemstone C 600->300, got {gem_300}"));
             }
-            let (h2x, h2y, h2z, _) = wait_for_npc_info_oid(&mut atk1, atk1_pre_hq2, hq2_oid, timeout)?;
+            let h2_info = wait_for_siege_npc_oid(&mut atk1, atk1_pre_hq2, hq2_oid, timeout)?;
+            let (h2x, h2y, h2z) = (h2_info.x, h2_info.y, h2_info.z);
             select_target(&mut atk1, hq2_oid, h2x, h2y, h2z, timeout)?;
             let seq_hit2 = atk1.next_seq();
             let hit2_deadline = Instant::now() + Duration::from_secs(12);

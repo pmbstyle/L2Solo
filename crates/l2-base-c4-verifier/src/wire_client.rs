@@ -34,6 +34,9 @@ pub enum DecodeError {
     EmptyFrame,
     UnexpectedOpcode { expected: u8, actual: Option<u8> },
     InvalidCount { field: &'static str, count: i64 },
+    InvalidLength { expected: usize, actual: usize },
+    InvalidField { field: &'static str, value: i64 },
+    InvalidPadding,
 }
 
 impl fmt::Display for DecodeError {
@@ -47,6 +50,13 @@ impl fmt::Display for DecodeError {
             Self::InvalidCount { field, count } => {
                 write!(f, "invalid count {count} for field '{field}'")
             }
+            Self::InvalidLength { expected, actual } => {
+                write!(f, "expected packet length {expected}, got {actual}")
+            }
+            Self::InvalidField { field, value } => {
+                write!(f, "invalid value {value} for field '{field}'")
+            }
+            Self::InvalidPadding => write!(f, "trailing padding bytes must be zero"),
         }
     }
 }
@@ -3134,6 +3144,110 @@ pub fn decode_npc_info_header(buf: &[u8]) -> Result<NpcInfoHeader, DecodeError> 
     })
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct SiegeNpcInfoPacket {
+    pub object_id: i32,
+    pub npc_id: i32,
+    pub name: String,
+    pub is_attackable: bool,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub heading: i32,
+    pub move_speed_mult: f64,
+    pub attack_speed_mult: f64,
+    pub collision_radius: f64,
+    pub collision_height: f64,
+    pub max_hp: i32,
+    pub cur_hp: i32,
+    pub unit_kind: i32,
+    pub show_name: i32,
+}
+
+impl SiegeNpcInfoPacket {
+    /// Returns the raw template ID with the `1_000_000` display offset stripped.
+    pub fn template_id(&self) -> i32 {
+        if self.npc_id >= 1_000_000 {
+            self.npc_id - 1_000_000
+        } else {
+            self.npc_id
+        }
+    }
+}
+
+/// Strictly decodes C4 S->C `SiegeNpcInfo (0x8c)` (`cddSdddddffffdddd` + `finish(true)` padding).
+pub fn decode_siege_npc_info(buf: &[u8]) -> Result<SiegeNpcInfoPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x8c)?;
+    let object_id = r.read_d()?;
+    let npc_id = r.read_d()?;
+    let name = r.read_s()?;
+    let is_attackable = match r.read_d()? {
+        0 => false,
+        1 => true,
+        other => {
+            return Err(DecodeError::InvalidField {
+                field: "siege_npc_info.is_attackable",
+                value: i64::from(other),
+            });
+        }
+    };
+    let x = r.read_d()?;
+    let y = r.read_d()?;
+    let z = r.read_d()?;
+    let heading = r.read_d()?;
+    let move_speed_mult = r.read_f()?;
+    let attack_speed_mult = r.read_f()?;
+    let collision_radius = r.read_f()?;
+    let collision_height = r.read_f()?;
+    let max_hp = r.read_d()?;
+    let cur_hp = r.read_d()?;
+    let unit_kind = r.read_d()?;
+    let show_name = r.read_d()?;
+    let off = r.offset();
+    let aligned4 = off
+        .checked_add(3)
+        .map(|v| v & !3)
+        .ok_or(DecodeError::InvalidLength {
+            expected: usize::MAX,
+            actual: buf.len(),
+        })?;
+    let expected_total = aligned4
+        .checked_add(4)
+        .and_then(|v| v.checked_add(v % 8))
+        .ok_or(DecodeError::InvalidLength {
+            expected: usize::MAX,
+            actual: buf.len(),
+        })?;
+    if buf.len() != expected_total {
+        return Err(DecodeError::InvalidLength {
+            expected: expected_total,
+            actual: buf.len(),
+        });
+    }
+    let rem = r.remaining();
+    if !r.read_b(rem)?.iter().all(|&b| b == 0) {
+        return Err(DecodeError::InvalidPadding);
+    }
+    Ok(SiegeNpcInfoPacket {
+        object_id,
+        npc_id,
+        name,
+        is_attackable,
+        x,
+        y,
+        z,
+        heading,
+        move_speed_mult,
+        attack_speed_mult,
+        collision_radius,
+        collision_height,
+        max_hp,
+        cur_hp,
+        unit_kind,
+        show_name,
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SocialActionPacket {
     pub object_id: i32,
@@ -5758,5 +5872,116 @@ mod tests {
         assert_eq!(info.exp_cost, 5_500_000);
         assert_eq!(info.rate_pct, 92);
         assert_eq!(info.reqs, vec![(4, 6622, 1, 0)]);
+    }
+
+    #[test]
+    fn decode_siege_npc_info_round_trips_and_rejects_invalid_frames() {
+        use l2_c4_protocol::s2c_core_responses::{encode_siege_npc_info, SiegeNpcInfo};
+
+        let artifact = encode_siege_npc_info(&SiegeNpcInfo {
+            object_id: 268_435_500,
+            npc_id: 1_007_250,
+            name: "",
+            is_attackable: 0,
+            x: -18_113,
+            y: 107_972,
+            z: -2_480,
+            heading: 32_768,
+            move_speed_mult: 1.0,
+            attack_speed_mult: 1.0,
+            collision_radius: 15.0,
+            collision_height: 35.0,
+            max_hp: 0,
+            cur_hp: 0,
+            unit_kind: 3,
+            show_name: 0,
+        });
+        let dec_art = decode_siege_npc_info(&artifact).expect("valid Holy Artifact 0x8c");
+        assert_eq!(dec_art.object_id, 268_435_500);
+        assert_eq!(dec_art.npc_id, 1_007_250);
+        assert_eq!(dec_art.template_id(), 7_250);
+        assert_eq!(dec_art.name, "");
+        assert!(!dec_art.is_attackable);
+        assert_eq!((dec_art.x, dec_art.y, dec_art.z), (-18_113, 107_972, -2_480));
+        assert_eq!(dec_art.heading, 32_768);
+        assert_eq!(dec_art.move_speed_mult, 1.0);
+        assert_eq!(dec_art.attack_speed_mult, 1.0);
+        assert_eq!(dec_art.collision_radius, 15.0);
+        assert_eq!(dec_art.collision_height, 35.0);
+        assert_eq!((dec_art.max_hp, dec_art.cur_hp), (0, 0));
+        assert_eq!(dec_art.unit_kind, 3);
+        assert_eq!(dec_art.show_name, 0);
+
+        let hq = encode_siege_npc_info(&SiegeNpcInfo {
+            object_id: 268_435_501,
+            npc_id: 1_012_024,
+            name: "SiegeClan",
+            is_attackable: 1,
+            x: -21_500,
+            y: 115_500,
+            z: -2_800,
+            heading: 0,
+            move_speed_mult: 1.0,
+            attack_speed_mult: 1.0,
+            collision_radius: 10.0,
+            collision_height: 80.0,
+            max_hp: 50_000,
+            cur_hp: 42_500,
+            unit_kind: 1,
+            show_name: 0,
+        });
+        let dec_hq = decode_siege_npc_info(&hq).expect("valid HQ 0x8c");
+        assert_eq!(dec_hq.template_id(), 12_024);
+        assert_eq!(dec_hq.name, "SiegeClan");
+        assert!(dec_hq.is_attackable);
+        assert_eq!((dec_hq.max_hp, dec_hq.cur_hp), (50_000, 42_500));
+        assert_eq!(dec_hq.unit_kind, 1);
+
+        // Empty frame and wrong opcode rejected.
+        assert_eq!(decode_siege_npc_info(&[]), Err(DecodeError::EmptyFrame));
+        let mut wrong_op = artifact.clone();
+        wrong_op[0] = 0x16;
+        assert_eq!(
+            decode_siege_npc_info(&wrong_op),
+            Err(DecodeError::UnexpectedOpcode {
+                expected: 0x8c,
+                actual: Some(0x16),
+            })
+        );
+
+        // Truncated frames (mid-payload and missing 1 trailing padding byte) rejected.
+        assert!(decode_siege_npc_info(&artifact[..12]).is_err());
+        assert!(matches!(
+            decode_siege_npc_info(&artifact[..artifact.len() - 1]),
+            Err(DecodeError::InvalidLength { .. })
+        ));
+
+        // Extra trailing byte rejected.
+        let mut extra = artifact.clone();
+        extra.push(0);
+        assert!(matches!(
+            decode_siege_npc_info(&extra),
+            Err(DecodeError::InvalidLength { .. })
+        ));
+
+        // Non-zero checksum padding byte rejected.
+        let mut bad_pad = artifact.clone();
+        let last = bad_pad.len() - 1;
+        bad_pad[last] = 1;
+        assert_eq!(decode_siege_npc_info(&bad_pad), Err(DecodeError::InvalidPadding));
+
+        // is_attackable must be strictly 0 or 1.
+        // Layout before is_attackable for empty name "": opcode(1) + object_id(4) + npc_id(4) + ""\0(2) = 11.
+        for bad_val in [2i32, -1i32] {
+            let mut bad_atk = artifact.clone();
+            bad_atk[11..15].copy_from_slice(&bad_val.to_le_bytes());
+            assert_eq!(
+                decode_siege_npc_info(&bad_atk),
+                Err(DecodeError::InvalidField {
+                    field: "siege_npc_info.is_attackable",
+                    value: i64::from(bad_val),
+                })
+            );
+        }
     }
 }

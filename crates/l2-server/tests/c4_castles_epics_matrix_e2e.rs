@@ -13,8 +13,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use l2_base_c4_verifier::server_harness::{HarnessOptions, ServerHarness};
 use l2_base_c4_verifier::wire_client::{
     decode_abnormal_status_entries, decode_door_info, decode_door_status_update,
-    decode_npc_html_message, decode_npc_info, decode_teleport_to_location, C4WireClient,
-    DoorInfoPacket, DoorStatusUpdatePacket, NpcInfoPacket,
+    decode_npc_html_message, decode_npc_info, decode_siege_npc_info, decode_teleport_to_location,
+    C4WireClient, DoorInfoPacket, DoorStatusUpdatePacket, NpcInfoPacket, SiegeNpcInfoPacket,
 };
 use l2_items_core::equipment_skills_data::ITEM_SKILLS;
 use l2_server::data_loader::LoadedWorldData;
@@ -338,88 +338,10 @@ fn admin_castle_owner_expect_fail(c: &mut C4WireClient, castle_id: u32) {
     assert_eq!(pkt.opcode, Some(0x25));
 }
 
-#[derive(Debug, Clone, PartialEq)]
-struct SiegeNpcInfoPacket {
-    object_id: i32,
-    npc_id: i32,
-    name: String,
-    is_attackable: bool,
-    x: i32,
-    y: i32,
-    z: i32,
-    heading: i32,
-    move_speed_mult: f64,
-    attack_speed_mult: f64,
-    collision_radius: f64,
-    collision_height: f64,
-    max_hp: i32,
-    cur_hp: i32,
-    unit_kind: i32,
-    show_name: i32,
-}
-
-fn decode_siege_npc_info(buf: &[u8]) -> Result<SiegeNpcInfoPacket, String> {
-    let mut r = l2_c4_protocol::wire::PacketReader::new(buf);
-    match r.opcode() {
-        Some(0x8c) => {}
-        other => return Err(format!("expected opcode 0x8c, got {other:?}")),
-    }
-    let read_d = |r: &mut l2_c4_protocol::wire::PacketReader<'_>, field: &str| {
-        r.read_d().map_err(|e| format!("0x8c {field}: {e:?}"))
-    };
-    let read_f = |r: &mut l2_c4_protocol::wire::PacketReader<'_>, field: &str| {
-        r.read_f().map_err(|e| format!("0x8c {field}: {e:?}"))
-    };
-    let info = SiegeNpcInfoPacket {
-        object_id: read_d(&mut r, "object_id")?,
-        npc_id: read_d(&mut r, "npc_id")?,
-        name: r.read_s().map_err(|e| format!("0x8c name: {e:?}"))?,
-        is_attackable: read_d(&mut r, "is_attackable")? != 0,
-        x: read_d(&mut r, "x")?,
-        y: read_d(&mut r, "y")?,
-        z: read_d(&mut r, "z")?,
-        heading: read_d(&mut r, "heading")?,
-        move_speed_mult: read_f(&mut r, "move_speed_mult")?,
-        attack_speed_mult: read_f(&mut r, "attack_speed_mult")?,
-        collision_radius: read_f(&mut r, "collision_radius")?,
-        collision_height: read_f(&mut r, "collision_height")?,
-        max_hp: read_d(&mut r, "max_hp")?,
-        cur_hp: read_d(&mut r, "cur_hp")?,
-        unit_kind: read_d(&mut r, "unit_kind")?,
-        show_name: read_d(&mut r, "show_name")?,
-    };
-    let off = r.offset();
-    let aligned4 = (off + 3) & !3;
-    let expected_total = aligned4 + 4 + ((aligned4 + 4) % 8);
-    if off + r.remaining() != expected_total {
-        return Err(format!(
-            "0x8c checksum-padded length mismatch: got {}, expected {expected_total}",
-            off + r.remaining()
-        ));
-    }
-    let rem = r.remaining();
-    if !r
-        .read_b(rem)
-        .map_err(|e| format!("0x8c padding: {e:?}"))?
-        .iter()
-        .all(|&b| b == 0)
-    {
-        return Err("0x8c trailing padding bytes must be zero".to_string());
-    }
-    Ok(info)
-}
-
 fn npc_infos_from(c: &C4WireClient, since: u64) -> Vec<NpcInfoPacket> {
     c.packets_from(since)
         .filter(|p| p.opcode == Some(0x16))
         .filter_map(|p| decode_npc_info(&p.body).ok())
-        .collect()
-}
-
-fn siege_npc_infos_from(c: &C4WireClient, since: u64) -> Vec<SiegeNpcInfoPacket> {
-    c.packets_from(since)
-        .filter(|p| p.opcode == Some(0x8c))
-        .filter_map(|p| decode_siege_npc_info(&p.body).ok())
         .collect()
 }
 
@@ -432,22 +354,44 @@ fn find_siege_npc_at(
     let since = c.next_seq();
     admin_teleport(c, pos.0, pos.1, pos.2);
     c.pump(Duration::from_millis(250));
-    let err_8c: Vec<String> = c
-        .packets_from(since)
-        .filter(|p| p.opcode == Some(0x8c))
-        .filter_map(|p| decode_siege_npc_info(&p.body).err())
-        .collect();
+    let mut decoded_8c = Vec::new();
+    let mut err_8c = Vec::new();
+    let mut err_16 = Vec::new();
+    let mut raw_16 = 0usize;
+    let mut ops = Vec::new();
+    for p in c.packets_from(since) {
+        ops.push(p.opcode);
+        match p.opcode {
+            Some(0x8c) => match decode_siege_npc_info(&p.body) {
+                Ok(info) => decoded_8c.push(info),
+                Err(e) => err_8c.push(e.to_string()),
+            },
+            Some(0x16) => {
+                raw_16 += 1;
+                match decode_npc_info(&p.body) {
+                    Ok(info) => {
+                        assert_ne!(
+                            info.npc_id, want_npc_id,
+                            "siege structure npc_id={npc_id} must emit SiegeNpcInfo(0x8c), never legacy NpcInfo(0x16)"
+                        );
+                    }
+                    Err(e) => err_16.push(e.to_string()),
+                }
+            }
+            _ => {}
+        }
+    }
     assert!(
         err_8c.is_empty(),
         "malformed SiegeNpcInfo(0x8c) near {pos:?}: {err_8c:?}"
     );
     assert!(
-        !npc_infos_from(c, since)
-            .iter()
-            .any(|n| n.npc_id == want_npc_id),
-        "siege structure npc_id={npc_id} must emit SiegeNpcInfo(0x8c), never legacy NpcInfo(0x16)"
+        err_16.is_empty(),
+        "malformed NpcInfo(0x16) near {pos:?}: {err_16:?}"
     );
-    siege_npc_infos_from(c, since)
+    let raw_8c = decoded_8c.len();
+    let dec_8c: Vec<i32> = decoded_8c.iter().map(|n| n.npc_id).collect();
+    decoded_8c
         .into_iter()
         .filter(|n| n.npc_id == want_npc_id)
         .min_by(|a, b| {
@@ -456,13 +400,6 @@ fn find_siege_npc_at(
                 .unwrap_or(std::cmp::Ordering::Equal)
         })
         .unwrap_or_else(|| {
-            let ops: Vec<Option<u8>> = c.packets_from(since).map(|p| p.opcode).collect();
-            let raw_8c = c.packets_from(since).filter(|p| p.opcode == Some(0x8c)).count();
-            let dec_8c: Vec<i32> = siege_npc_infos_from(c, since)
-                .into_iter()
-                .map(|n| n.npc_id)
-                .collect();
-            let raw_16 = c.packets_from(since).filter(|p| p.opcode == Some(0x16)).count();
             panic!(
                 "expected live SiegeNpcInfo(0x8c) for npc_id={npc_id} near {pos:?}; ops={ops:?}, raw_8c={raw_8c}, dec_8c={dec_8c:?}, raw_16={raw_16}"
             )

@@ -83,7 +83,10 @@ use crate::oracles::{
     OracleModuleResult,
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
-use crate::smokes::{select_target, wait_for_mob};
+use crate::smokes::{
+    find_spawned_siege_npc, select_target, wait_for_mob, wait_for_siege_npc,
+    wait_for_siege_npc_oid,
+};
 use crate::wire_client::{
     decode_abnormal_status_entries, decode_char_info, decode_delete_object_id, decode_die,
     decode_door_info, decode_door_status_update, decode_drop_item, decode_ex_fishing_end,
@@ -3378,9 +3381,9 @@ fn capture_registered_castle_live(
             format!("door_oid={door_oid} died={died} loc={:?} atk_n={atk_n} fail_n={fail_n} hps_len={} first={:?} last={:?}", c.actor_loc(), hps.len(), hps.first(), hps.last()),
         ));
     }
-    admin_teleport_and_appear(c, artifact_spot.0, artifact_spot.1, artifact_spot.2, timeout).map_err(fail_msg)?;
+    let seq_art = admin_teleport_and_appear(c, artifact_spot.0, artifact_spot.1, artifact_spot.2, timeout).map_err(fail_msg)?;
     let empty = HashSet::new();
-    let art = wait_for_mob(c, artifact_id, false, &empty, 2500.0, timeout)
+    let art = wait_for_siege_npc(c, seq_art, artifact_id, false, &empty, 2500.0, timeout)
         .map_err(|e| fail_ev(format!("wait for castle {castle_id} artifact {artifact_id}"), e))?;
     select_target(c, art.object_id, art.x, art.y, art.z, timeout).map_err(fail_msg)?;
     let seq_seal = c.next_seq();
@@ -3399,42 +3402,6 @@ fn capture_registered_castle_live(
         ));
     }
     Ok(())
-}
-
-fn find_spawned_hq_oid_local(
-    c: &C4WireClient,
-    since_seq: u64,
-    exclude_oid: Option<i32>,
-) -> Option<(i32, bool)> {
-    c.packets_from(since_seq).find_map(|p| {
-        if p.opcode != Some(0x16) {
-            return None;
-        }
-        let info = decode_npc_info_header(&p.body).ok()?;
-        (info.template_id == SIEGE_HQ_NPC_ID && Some(info.object_id) != exclude_oid)
-            .then_some((info.object_id, info.attackable != 0))
-    })
-}
-
-fn wait_for_npc_info_oid_local(
-    c: &mut C4WireClient,
-    since_seq: u64,
-    target_oid: i32,
-    timeout: Duration,
-) -> Result<(i32, i32, i32, bool), (String, Option<String>)> {
-    let dl = Instant::now() + timeout;
-    while Instant::now() < dl {
-        if let Some(info) = c.packets_from(since_seq).find_map(|p| {
-            (p.opcode == Some(0x16))
-                .then(|| decode_npc_info_header(&p.body).ok())
-                .flatten()
-                .filter(|n| n.object_id == target_oid)
-        }) {
-            return Ok((info.x, info.y, info.z, info.attackable != 0));
-        }
-        let _ = c.poll_packet(Duration::from_millis(120));
-    }
-    Err(fail_msg(format!("timed out waiting for NpcInfo(0x16) oid={target_oid}")))
 }
 
 fn extract_status_hp_local(c: &C4WireClient, since_seq: u64, oid: i32) -> (Option<u32>, Option<u32>) {
@@ -4065,16 +4032,16 @@ fn check_new_3_6_chamberlain_and_siege_hq(
         let mut hq1_oid = None;
         let dl = Instant::now() + Duration::from_secs(14);
         while Instant::now() < dl {
-            if let Some((oid, atk)) = find_spawned_hq_oid_local(&lead, seq_hq1, None) {
-                if !atk {
-                    return Err(fail_msg("spawned HQ1 (247) is not attackable"));
+            if let Some(hq) = find_spawned_siege_npc(&lead, seq_hq1, SIEGE_HQ_NPC_ID, None).map_err(fail_msg)? {
+                if hq.is_attackable {
+                    return Err(fail_msg("spawned HQ1 (247) must not be attackable to owning clan leader"));
                 }
-                hq1_oid = Some(oid);
+                hq1_oid = Some(hq.object_id);
                 break;
             }
             let _ = lead.poll_packet(Duration::from_millis(120));
         }
-        let hq1_oid = hq1_oid.ok_or_else(|| fail_msg("Build HQ (247) did not emit NpcInfo 12024"))?;
+        let hq1_oid = hq1_oid.ok_or_else(|| fail_msg("Build HQ (247) did not emit SiegeNpcInfo (0x8c) for NPC 12024"))?;
         if read_char_item_qty_ro(&db_path, "ChmbLead1", GEMSTONE_C_ITEM_ID).map_err(fail_msg)? != 300 {
             return Err(fail_msg("Build HQ (247) did not consume 300 Gemstone C"));
         }
@@ -4082,9 +4049,9 @@ fn check_new_3_6_chamberlain_and_siege_hq(
         // Hit & destroy HQ1 with 3 Lv76 Titans -> verify StatusUpdate max_hp == 158,000!
         let mut hq1_pos = (0, 0, 0);
         for (idx, atk) in [&mut atk1, &mut atk2, &mut atk3].into_iter().enumerate() {
-            let (hx, hy, hz, _) = wait_for_npc_info_oid_local(atk, atk_seqs[idx], hq1_oid, timeout)?;
-            hq1_pos = (hx, hy, hz);
-            select_target(atk, hq1_oid, hx, hy, hz, timeout).map_err(fail_msg)?;
+            let h_info = wait_for_siege_npc_oid(atk, atk_seqs[idx], hq1_oid, timeout).map_err(fail_msg)?;
+            hq1_pos = (h_info.x, h_info.y, h_info.z);
+            select_target(atk, hq1_oid, h_info.x, h_info.y, h_info.z, timeout).map_err(fail_msg)?;
         }
         let seq_d1 = atk1.next_seq();
         let mut last_atk = Instant::now() - Duration::from_secs(2);
@@ -4125,20 +4092,21 @@ fn check_new_3_6_chamberlain_and_siege_hq(
         let mut hq2_oid = None;
         let dl = Instant::now() + Duration::from_secs(14);
         while Instant::now() < dl {
-            if let Some((oid, atk)) = find_spawned_hq_oid_local(&lead, seq_hq2, Some(hq1_oid)) {
-                if !atk {
-                    return Err(fail_msg("spawned Advanced HQ2 (326) is not attackable"));
+            if let Some(hq) = find_spawned_siege_npc(&lead, seq_hq2, SIEGE_HQ_NPC_ID, Some(hq1_oid)).map_err(fail_msg)? {
+                if hq.is_attackable {
+                    return Err(fail_msg("spawned Advanced HQ2 (326) must not be attackable to owning clan leader"));
                 }
-                hq2_oid = Some(oid);
+                hq2_oid = Some(hq.object_id);
                 break;
             }
             let _ = lead.poll_packet(Duration::from_millis(120));
         }
-        let hq2_oid = hq2_oid.ok_or_else(|| fail_msg("Build Advanced HQ (326) did not emit NpcInfo 12024"))?;
+        let hq2_oid = hq2_oid.ok_or_else(|| fail_msg("Build Advanced HQ (326) did not emit SiegeNpcInfo (0x8c) for NPC 12024"))?;
         if read_char_item_qty_ro(&db_path, "ChmbLead1", GEMSTONE_C_ITEM_ID).map_err(fail_msg)? != 0 {
             return Err(fail_msg("Build Advanced HQ (326) did not consume final 300 Gemstone C"));
         }
-        let (h2x, h2y, h2z, _) = wait_for_npc_info_oid_local(&mut atk1, atk1_pre_hq2, hq2_oid, timeout)?;
+        let h2_info = wait_for_siege_npc_oid(&mut atk1, atk1_pre_hq2, hq2_oid, timeout).map_err(fail_msg)?;
+        let (h2x, h2y, h2z) = (h2_info.x, h2_info.y, h2_info.z);
         select_target(&mut atk1, hq2_oid, h2x, h2y, h2z, timeout).map_err(fail_msg)?;
         let seq_hit2 = atk1.next_seq();
         let mut last_h2 = Instant::now() - Duration::from_secs(2);
@@ -11054,7 +11022,7 @@ fn capture_gludio_castle_live(
         timeout,
     )
     .map_err(fail_msg)?;
-    let art_neg = wait_for_mob(c, GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
+    let art_neg = wait_for_siege_npc(c, seq_art_neg, GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
         .map_err(|e| fail_ev("wait for Holy Artifact 7250 (neg control)", e))?;
     select_target(c, art_neg.object_id, art_neg.x, art_neg.y, art_neg.z, timeout).map_err(fail_msg)?;
     let seq_seal_neg = c.next_seq();
@@ -11142,7 +11110,7 @@ fn capture_gludio_castle_live(
     }
 
     // 7. Cast Seal of Ruler (246) on Holy Artifact (7250) and verify ownership transfer.
-    let _seq_art = admin_teleport_and_appear(
+    let seq_art = admin_teleport_and_appear(
         c,
         GLUDIO_ARTIFACT_SPOT.0,
         GLUDIO_ARTIFACT_SPOT.1,
@@ -11150,7 +11118,7 @@ fn capture_gludio_castle_live(
         timeout,
     )
     .map_err(fail_msg)?;
-    let art = wait_for_mob(c, GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
+    let art = wait_for_siege_npc(c, seq_art, GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
         .map_err(|e| fail_ev("wait for Holy Artifact 7250", e))?;
     select_target(c, art.object_id, art.x, art.y, art.z, timeout).map_err(fail_msg)?;
     let char_id = read_char_ro(db_path, char_name).map_err(fail_msg)?.id as i32;
