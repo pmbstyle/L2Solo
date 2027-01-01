@@ -1003,6 +1003,7 @@ pub(super) fn is_bot_cold_economy_eligible(bot: &BotState) -> bool {
         && !bot.dead
         && !is_seated_bot(bot)
         && bot.activity != "party_companion"
+        && bot.activity != "olympiad"
         && bot.activity != "siege"
         && bot.activity != "siege_defend"
         && bot.observing_raid.is_none()
@@ -4760,7 +4761,13 @@ mod tests {
         let mut bot = spawn_bot(&env, "EligBot", 2, 0, 40, 100_000, "cold", "hunting", 1_000);
         assert!(is_bot_cold_economy_eligible(&bot));
 
-        for excluded_activity in ["siege", "siege_defend", "party_companion", "merchant"] {
+        for excluded_activity in [
+            "siege",
+            "siege_defend",
+            "party_companion",
+            "merchant",
+            "olympiad",
+        ] {
             bot.activity = excluded_activity.to_string();
             assert!(
                 !is_bot_cold_economy_eligible(&bot),

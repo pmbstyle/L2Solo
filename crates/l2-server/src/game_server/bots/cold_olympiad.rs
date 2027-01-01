@@ -694,7 +694,6 @@ pub(in crate::game_server) fn restore_hvb_bot_after_match(
         super::living_world::reset_bot_resolve_window(bot, epoch_now);
         max_cp
     };
-    let _ = sync_visible_bots(world_data, store, state, epoch_now_u64, aoi_radius, outbound);
     if state.sim.living.bot_visibility.is_tracked(bot_id) {
         state
             .sim
@@ -702,6 +701,7 @@ pub(in crate::game_server) fn restore_hvb_bot_after_match(
             .bot_visibility
             .set_tracked_cp(bot_id, max_cp, max_cp);
     }
+    let _ = sync_visible_bots(world_data, store, state, epoch_now_u64, aoi_radius, outbound);
     (true, true)
 }
 
@@ -4367,6 +4367,64 @@ mod tests {
         assert!(
             state.sim.living.cold_olympiad.hvb_matches[&match_id].pending_skill.is_some(),
             "short-range magic skill must cast once dist <= skill.range"
+        );
+    }
+
+    #[test]
+    fn restore_hvb_bot_after_match_restores_tracked_cp_before_sync() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_restore_cp");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let town = (83_400, 148_600, -3_400);
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 0;
+        state.sim.config.olympiad.prep_seconds = 10;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_cp", "HumCp", 76, 88, town);
+        let b1 = seed_bot(&runtime, &mut state, "bot_cp", "BotCp", 76, 88, "fighter", "cold", town);
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumCp", 76, &mut out);
+        grant_test_noble(&runtime, &mut state, b1, 88, "BotCp", 76, &mut out);
+
+        state.sim.olympiad.non_classed_queue.push(h1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, true, &mut out);
+        assert!(crate::game_server::teleport::complete_pending_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            3200.0,
+            true,
+            &mut out,
+        ));
+        let match_id = state.sim.olympiad.matches[0].id;
+        // Move the human viewer to the bot's saved home town so `sync_visible_bots`
+        // keeps `b1` tracked on match exit instead of dropping it out of AoI.
+        let _ = state.hot_world.set_position(h1 as u32, town.0 as f32, town.1 as f32, town.2 as f32);
+        state.aoi_grid.upsert(h1 as u32, f64::from(town.0), f64::from(town.1));
+        let (_, _, max_cp) = runtime.world_data.vitals_for(88, 76);
+        assert!(max_cp > 10.0, "expected positive C4 max_cp for Duelist Lv 76");
+        assert!(state.sim.living.bot_visibility.is_tracked(b1));
+        state.sim.living.bot_visibility.set_tracked_cp(b1, 1.0, max_cp);
+        let _ = state.hot_world.set_vitals(b1 as u32, 100.0, 1000.0, 100.0, 1000.0, 1.0, max_cp as f32);
+
+        let (is_hvb, teleported) = restore_hvb_bot_after_match(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            match_id,
+            b1,
+            true,
+            3200.0,
+            &mut out,
+        );
+        assert!(is_hvb && teleported);
+        assert_eq!(state.sim.living.bot_visibility.tracked_cp(b1), Some((max_cp, max_cp)));
+        let snap = state.hot_world.get_entity(b1 as u32).expect("tracked bot entity");
+        assert!(
+            (f64::from(snap.cp) - max_cp).abs() < 1.0,
+            "hot_world CP must be synced to full max_cp immediately on restore (got {}, want {})",
+            snap.cp,
+            max_cp
         );
     }
 }

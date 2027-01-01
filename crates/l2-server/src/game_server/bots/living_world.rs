@@ -2709,7 +2709,16 @@ pub(super) fn is_seated_bot(bot: &BotState) -> bool {
 pub(in crate::game_server) fn is_non_hunting_town_activity(activity: &str) -> bool {
     matches!(
         activity,
-        "merchant" | "crafting" | "shopping" | "town" | "unload" | "supply" | "resting" | "traveling" | "grouped"
+        "merchant"
+            | "crafting"
+            | "shopping"
+            | "town"
+            | "unload"
+            | "supply"
+            | "resting"
+            | "traveling"
+            | "grouped"
+            | "olympiad"
     )
 }
 
@@ -3293,7 +3302,7 @@ impl LivingWorld {
             let restored_merchant = row.activity == "merchant";
             let converted_from_transient = matches!(
                 row.activity.as_str(),
-                "siege" | "siege_defend" | "raid" | "party_companion"
+                "siege" | "siege_defend" | "raid" | "party_companion" | "olympiad"
             );
             let restored_activity = if converted_from_transient {
                 "hunting".to_string()
@@ -4474,7 +4483,10 @@ impl LivingWorld {
             // automatically once the bot's `.l2j` region finishes loading into
             // `tick_geo_loaded`) and clear unvalidated cold leg timers.
             if !was_hot && now_hot {
-                bot.needs_geo_snap = !bot.dead && !is_seated_bot(bot) && bot.activity != "party_companion";
+                bot.needs_geo_snap = !bot.dead
+                    && !is_seated_bot(bot)
+                    && bot.activity != "party_companion"
+                    && bot.activity != "olympiad";
                 bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                 bot.move_started_ms = now_ms;
                 bot.move_ends_ms = now_ms;
@@ -4482,7 +4494,13 @@ impl LivingWorld {
             } else if !now_hot {
                 bot.needs_geo_snap = false;
             }
-            if now_hot && bot.needs_geo_snap && !bot.dead && !is_seated_bot(bot) && bot.activity != "party_companion" {
+            if now_hot
+                && bot.needs_geo_snap
+                && !bot.dead
+                && !is_seated_bot(bot)
+                && bot.activity != "party_companion"
+                && bot.activity != "olympiad"
+            {
                 if let Some(gw) = act_geo_world {
                     let key = (
                         l2_geodata_core::region_x_of(bot.loc_x),
@@ -4696,6 +4714,7 @@ impl LivingWorld {
                     || is_seated_bot(bot)
                     || is_siege_activity(&bot.activity)
                     || bot.activity == "party_companion"
+                    || bot.activity == "olympiad"
                 {
                     continue;
                 }
@@ -4833,6 +4852,7 @@ impl LivingWorld {
             if bot.dead
                 || is_seated_bot(bot)
                 || bot.activity == "party_companion"
+                || bot.activity == "olympiad"
                 || pve_active_ref.is_hot_movement_owned(bot.id)
                 || pve_active_ref.is_retaliating(bot.id)
             {
@@ -6237,6 +6257,7 @@ impl LivingWorld {
             if bot.phase == "hot"
                 || is_seated_bot(bot)
                 || bot.dead
+                || bot.activity == "olympiad"
                 || bot.level < 20
                 || bot.adena < BOT_ENCHANT_MIN_ADENA_TO_SCAN
             {
@@ -7173,6 +7194,7 @@ impl LivingWorld {
                     if bot.dead
                         || is_seated_bot(bot)
                         || bot.activity == "party_companion"
+                        || bot.activity == "olympiad"
                         || self.bot_visibility.is_hot_movement_owned(bot_id)
                         || self.bot_visibility.is_retaliating(bot_id)
                         || (bot.phase != "hot" && bot.activity != "siege")
@@ -7376,6 +7398,7 @@ impl LivingWorld {
                     && !b.dead
                     && !is_seated_bot(b)
                     && b.activity != "party_companion"
+                    && b.activity != "olympiad"
             })
             .map(|b| {
                 let dx = i64::from(b.loc_x) - i64::from(hx);
@@ -7469,6 +7492,7 @@ impl LivingWorld {
                         && bot.activity != "dead"
                         && !is_seated_bot(bot)
                         && bot.activity != "party_companion"
+                        && bot.activity != "olympiad"
                         && bot.activity != "siege"
                         && bot.activity != "crafting"
                         && bot.activity != "shopping"
@@ -7496,6 +7520,7 @@ impl LivingWorld {
                 || bot.activity == "dead"
                 || is_seated_bot(bot)
                 || bot.activity == "party_companion"
+                || bot.activity == "olympiad"
                 || bot.activity == "siege"
                 || bot.activity == "crafting"
                 || bot.activity == "shopping"
@@ -7677,6 +7702,7 @@ impl LivingWorld {
                             if bot.clan_id != clan_id
                                 || is_seated_bot(bot)
                                 || bot.activity == "party_companion"
+                                || bot.activity == "olympiad"
                                 || bot.activity == "siege_defend"
                                 || self.siege_defenders.contains_key(&bot.id)
                             {
@@ -8422,6 +8448,7 @@ impl LivingWorld {
                 || bot.activity == "crafting"
                 || is_siege_activity(&bot.activity)
                 || bot.activity == "party_companion"
+                || bot.activity == "olympiad"
                 || bot.observing_raid.is_some()
                 || l2_world_data::restart::closes_towns(bot.karma)
                 || bot.level < 20
@@ -17327,6 +17354,280 @@ mod tests {
         let after = &living.bots[living.by_id[&77]];
         assert_eq!((after.loc_x, after.loc_y), (10_000, 10_000), "LivingWorld must not override active party-follow leg");
         assert_eq!(after.move_started_ms, now - 1_000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn olympiad_bot_excluded_from_town_floran_cold_sim_hot_move_and_craft() {
+        assert!(is_non_hunting_town_activity("olympiad"));
+        assert!(!is_non_hunting_town_activity("hunting"));
+
+        let floran = l2_world_data::restart::town("floran_village").expect("Floran Village town");
+        let (dir, store, world) = temp_dir("olympiad_exclusions");
+        let now = 200_000i64;
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.spots = build_spots(&world);
+        living.next_wave_ms = now + 999_999;
+        living.next_clan_review_ms = now + 999_999;
+        living.next_pvp_review_ms = now + 999_999;
+        living.next_cwh_review_ms = now + 999_999;
+        living.next_ch_review_ms = now + 999_999;
+        living.next_enchant_review_ms = now + 999_999;
+        living.next_cold_economy_review_ms = now + 999_999;
+        living.next_cold_manor_review_ms = now + 999_999;
+        living.next_cold_seven_signs_review_ms = now + 999_999;
+        living.cold_epics.next_review_ms = now + 999_999;
+        living.cold_olympiad.next_review_ms = now + 999_999;
+        living.next_party_ms = now + 999_999;
+        living.next_siege_tick_ms = now + 999_999;
+        living.next_raid_review_ms = now + 999_999;
+        living.next_market_ms = now + 999_999;
+        living.next_persist_ms = now + 999_999;
+
+        // 1. Cold karma-carrying Olympiad bot vs hunting control:
+        //    Olympiad bot must NOT be cold-simulated or redirected to Floran.
+        let mut oly_cold = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        oly_cold.id = 101;
+        oly_cold.activity = "olympiad".to_string();
+        oly_cold.phase = "cold".to_string();
+        oly_cold.town = "Giran".to_string();
+        oly_cold.current_region = "giran_town".to_string();
+        oly_cold.karma = 500;
+        oly_cold.last_resolved_ms = 1_000;
+        oly_cold.next_resolve_ms = 0;
+        oly_cold.exp = 123;
+        oly_cold.kills = 7;
+        oly_cold.target_x = 999;
+        oly_cold.target_y = 999;
+        oly_cold.route = vec![(999, 999, 0)];
+        oly_cold.move_started_ms = now - 1_000;
+        oly_cold.move_ends_ms = now + 5_000;
+
+        let mut hunt_cold = oly_cold.clone();
+        hunt_cold.id = 102;
+        hunt_cold.activity = "hunting".to_string();
+
+        // 2. Hot Olympiad bot with needs_geo_snap + active leg vs hot hunting control.
+        let mut oly_hot = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        oly_hot.id = 103;
+        oly_hot.activity = "olympiad".to_string();
+        oly_hot.phase = "hot".to_string();
+        oly_hot.loc_x = 10_000;
+        oly_hot.loc_y = 10_000;
+        oly_hot.loc_z = -3_000;
+        oly_hot.target_x = 11_000;
+        oly_hot.target_y = 10_000;
+        oly_hot.target_z = -3_000;
+        oly_hot.move_from = (10_000, 10_000, -3_000);
+        oly_hot.move_started_ms = now - 1_000;
+        oly_hot.move_ends_ms = now + 5_000;
+        oly_hot.needs_geo_snap = true;
+
+        let mut hunt_hot = oly_hot.clone();
+        hunt_hot.id = 104;
+        hunt_hot.activity = "hunting".to_string();
+        hunt_hot.needs_geo_snap = false;
+
+        living.add_bot(oly_cold);
+        living.add_bot(hunt_cold);
+        living.add_bot(oly_hot);
+        living.add_bot(hunt_hot);
+
+        let mut cfg = profession_config();
+        cfg.sieges.enabled = false;
+        let players = [(999_999i64, 10_000.0, 10_000.0)];
+        living.tick(&world, &cfg, &store, now, &players);
+
+        let oly_cold_after = &living.bots[living.by_id[&101]];
+        assert_eq!(oly_cold_after.town, "Giran");
+        assert_eq!((oly_cold_after.target_x, oly_cold_after.target_y), (999, 999));
+        assert_eq!(oly_cold_after.route, vec![(999, 999, 0)]);
+        assert_eq!(oly_cold_after.last_resolved_ms, 1_000);
+        assert_eq!(oly_cold_after.exp, 123);
+        assert_eq!(oly_cold_after.kills, 7);
+
+        let hunt_cold_after = &living.bots[living.by_id[&102]];
+        assert_eq!(
+            (hunt_cold_after.target_x, hunt_cold_after.target_y),
+            (floran.loc_x, floran.loc_y),
+            "positive control: hunting karma bot must redirect to Floran"
+        );
+        assert!(
+            hunt_cold_after.last_resolved_ms > 1_000,
+            "positive control: hunting cold bot must resolve progression"
+        );
+
+        let oly_hot_after = &living.bots[living.by_id[&103]];
+        assert_eq!((oly_hot_after.loc_x, oly_hot_after.loc_y), (10_000, 10_000));
+        assert_eq!(oly_hot_after.move_started_ms, now - 1_000);
+
+        let hunt_hot_after = &living.bots[living.by_id[&104]];
+        assert!(
+            hunt_hot_after.loc_x > 10_000,
+            "positive control: hot hunting bot leg must advance"
+        );
+
+        // 3. Staged cold Dwarf Olympiad bot must not be opened as a crafting workshop
+        //    while an eligible sibling Warsmith IS opened in Giran.
+        let mut craft_lw = LivingWorld::default();
+        craft_lw.initialized = true;
+        let mut oly_dwarf = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        oly_dwarf.id = 201;
+        oly_dwarf.race = 4;
+        oly_dwarf.class_id = 57;
+        oly_dwarf.level = 40;
+        oly_dwarf.phase = "cold".to_string();
+        oly_dwarf.activity = "olympiad".to_string();
+        oly_dwarf.town = "Dion".to_string();
+        let mut hunt_dwarf = oly_dwarf.clone();
+        hunt_dwarf.id = 202;
+        hunt_dwarf.activity = "hunting".to_string();
+        craft_lw.add_bot(oly_dwarf);
+        craft_lw.add_bot(hunt_dwarf);
+        // Add 14 extra hunters so `bots.len() >= 16` and `hunting_count > 4` allow workshop opening.
+        for extra_id in 210..224 {
+            let mut h = cold_progress_bot(40, 40.0, 100.0, 10.0);
+            h.id = extra_id;
+            h.activity = "hunting".to_string();
+            h.phase = "cold".to_string();
+            craft_lw.add_bot(h);
+        }
+        let mut craft_world = LoadedWorldData::minimal_builtin();
+        craft_world.recipes_by_id.insert(
+            79,
+            l2_items_core::recipe_items::RecipeEntry {
+                recipe_type: "dwarven",
+                recipe_id: 79,
+                recipe_item_id: 2175,
+                level: 2,
+                materials: Vec::new(),
+                product_id: 352,
+                product_count: 1,
+                npc_fee: Vec::new(),
+                mp_cost: 60,
+                success_rate: 100,
+            },
+        );
+        craft_lw.ensure_bot_craft_shops(&craft_world, &cfg, now);
+        assert_eq!(craft_lw.bots[craft_lw.by_id[&201]].activity, "olympiad");
+        assert_eq!(craft_lw.bots[craft_lw.by_id[&201]].town, "Dion");
+        assert_eq!(
+            craft_lw.bots[craft_lw.by_id[&202]].activity, "crafting",
+            "positive control: eligible cold Warsmith must open a Giran workshop"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn olympiad_bot_excluded_from_siege_attacker_and_defender_rally_and_resets_on_hydrate() {
+        let mut cfg = SimulationConfig::default();
+        cfg.sieges.enabled = true;
+        cfg.sieges.bot_sieges = true;
+
+        let mut lw = LivingWorld::default();
+        lw.clans.push(SimClan {
+            id: 10,
+            name: "Attackers".to_string(),
+            level: 4,
+            leader_id: 2,
+            members: vec![1, 2],
+            founded_at: 0,
+            at_war_with: Vec::new(),
+        });
+        lw.clans.push(SimClan {
+            id: 20,
+            name: "Defenders".to_string(),
+            level: 4,
+            leader_id: 4,
+            members: vec![3, 4],
+            founded_at: 0,
+            at_war_with: Vec::new(),
+        });
+        let make_member = |id: i64, clan_id: i64, activity: &str, tx: i32, ty: i32| {
+            let mut b = cold_progress_bot(50, 50.0, 100.0, 10.0);
+            b.id = id;
+            b.clan_id = clan_id;
+            b.activity = activity.to_string();
+            b.loc_x = tx;
+            b.loc_y = ty;
+            b.target_x = tx;
+            b.target_y = ty;
+            b.route = vec![(tx, ty, 0)];
+            b
+        };
+        lw.add_bot(make_member(1, 10, "olympiad", 12_345, 67_890));
+        lw.add_bot(make_member(2, 10, "hunting", 11_111, 22_222));
+        lw.add_bot(make_member(3, 20, "olympiad", 33_333, 44_444));
+        lw.add_bot(make_member(4, 20, "hunting", 55_555, 66_666));
+        lw.sieges = vec![CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            herald_x: 50_000,
+            herald_y: 60_000,
+            herald_z: -3_000,
+            starts_at: 1_000,
+            ends_at: 20_000,
+            interval_ms: 100_000,
+            lead_ms: 0,
+            duration_ms: 19_000,
+            active: false,
+            score: 0.0,
+            owner_clan_id: Some(20),
+            attacker_clan_id: None,
+            registrations: Vec::new(),
+            route: None,
+            route_requested: false,
+            tax_percent: 0,
+            treasury: 0,
+        }];
+        lw.tick_sieges(&cfg, 2_000);
+
+        let atk_oly = &lw.bots[lw.by_id[&1]];
+        assert_eq!(atk_oly.activity, "olympiad");
+        assert_eq!((atk_oly.target_x, atk_oly.target_y), (12_345, 67_890));
+        assert_eq!(atk_oly.route, vec![(12_345, 67_890, 0)]);
+
+        let atk_hunt = &lw.bots[lw.by_id[&2]];
+        assert_eq!(atk_hunt.activity, "siege", "positive control: attacker clanmate must rally");
+        assert_eq!((atk_hunt.target_x, atk_hunt.target_y), (50_000, 60_000));
+
+        let def_oly = &lw.bots[lw.by_id[&3]];
+        assert_eq!(def_oly.activity, "olympiad");
+        assert!(!lw.siege_defenders.contains_key(&3));
+
+        let def_hunt = &lw.bots[lw.by_id[&4]];
+        assert_eq!(def_hunt.activity, "siege_defend", "positive control: defender clanmate must rally");
+        assert_eq!(lw.siege_defenders.get(&4), Some(&1));
+
+        // Hydration resets persisted transient "olympiad" back to "hunting" while
+        // preserving persistent town activity ("merchant") as positive control.
+        let (dir, store, world) = temp_dir("olympiad_hydrate");
+        let now = 300_000i64;
+        let mut oly_bot = make_bot(&world, &[], &store, 0, "giran_town", 0, Some(40), now, 88)
+            .expect("create olympiad bot");
+        oly_bot.activity = "olympiad".to_string();
+        let mut merch_bot = make_bot(&world, &[], &store, 1, "giran_town", 0, Some(40), now, 88)
+            .expect("create merchant bot");
+        merch_bot.activity = "merchant".to_string();
+        merch_bot.merchant_title = Some("WTS".to_string());
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[
+                bot_life_row(&oly_bot, now),
+                bot_life_row(&merch_bot, now),
+            ])
+            .expect("persist bot life rows");
+
+        let mut hyd_cfg = profession_config();
+        hyd_cfg.bot_population.max_bots = 0;
+        let mut hydrated = LivingWorld::default();
+        hydrated.initialize(&world, &hyd_cfg, &store, now + 5_000);
+        assert_eq!(hydrated.bots[hydrated.by_id[&oly_bot.id]].activity, "hunting");
+        assert_eq!(hydrated.bots[hydrated.by_id[&merch_bot.id]].activity, "merchant");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
