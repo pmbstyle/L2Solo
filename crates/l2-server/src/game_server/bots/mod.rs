@@ -384,7 +384,7 @@ mod imp {
         let snapshots = npc_world.open_world_grand_boss_snapshots(hot_world);
         let living = &mut sim.living;
         let mut unavailable_ids =
-            cold_olympiad::active_match_participants(&living.cold_olympiad.active_matches);
+            cold_olympiad::active_and_hvb_match_participants(&living.cold_olympiad);
         unavailable_ids.extend(char_to_conn.keys().copied());
         let summary = cold_epics::tick_cold_epics(
             world_data,

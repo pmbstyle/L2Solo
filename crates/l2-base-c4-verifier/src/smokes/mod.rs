@@ -19,8 +19,9 @@ use serde::Serialize;
 use crate::cli::SmokeSuite;
 use crate::server_harness::{ExternalEndpoints, ScopedExternalEndpointsGuard};
 use crate::wire_client::{
-    decode_npc_info_header, decode_system_message, decode_user_info_header, C4WireClient,
-    LoggedPacket, NpcInfoHeader, SysMsgParam, SystemMessagePacket, UserInfoHeader,
+    decode_npc_info_header, decode_siege_npc_info, decode_system_message, decode_user_info_header,
+    C4WireClient, LoggedPacket, NpcInfoHeader, SiegeNpcInfoPacket, SysMsgParam,
+    SystemMessagePacket, UserInfoHeader,
 };
 
 /// Configuration shared across all smoke suites.
@@ -600,6 +601,158 @@ pub fn wait_for_mob(
             ));
         }
         client.pump(Duration::from_millis(300));
+    }
+}
+
+/// Waits for a canonical `SiegeNpcInfo (0x8c)` matching `template_id` emitted at or after `since_seq`.
+/// Fails immediately on malformed `0x8c` frames or any legacy `NpcInfo (0x16)` for `template_id`.
+pub fn wait_for_siege_npc(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    template_id: i32,
+    attackable_only: bool,
+    exclude_ids: &HashSet<i32>,
+    max_dist: f64,
+    timeout: Duration,
+) -> Result<SiegeNpcInfoPacket, String> {
+    let want_npc_id = 1_000_000i32
+        .checked_add(template_id)
+        .ok_or_else(|| format!("siege template_id overflow: {template_id}"))?;
+    let deadline = Instant::now().checked_add(timeout);
+    loop {
+        let mut dead = exclude_ids.clone();
+        for pkt in client.packet_log() {
+            if pkt.opcode == Some(0x06) && pkt.body.len() >= 5 {
+                let id = i32::from_le_bytes([pkt.body[1], pkt.body[2], pkt.body[3], pkt.body[4]]);
+                dead.insert(id);
+            }
+        }
+        let (ax, ay, _) = client.actor_loc();
+        let mut seen: HashMap<i32, (SiegeNpcInfoPacket, f64)> = HashMap::new();
+        for pkt in client.packets_from(since_seq) {
+            match pkt.opcode {
+                Some(0x16) => {
+                    if let Ok(info) = decode_npc_info_header(&pkt.body)
+                        && info.template_id == template_id
+                    {
+                        return Err(format!(
+                            "siege structure template {template_id} emitted legacy NpcInfo(0x16) instead of SiegeNpcInfo(0x8c)"
+                        ));
+                    }
+                }
+                Some(0x8c) => {
+                    let info = decode_siege_npc_info(&pkt.body)
+                        .map_err(|e| format!("malformed SiegeNpcInfo(0x8c): {e}"))?;
+                    if info.npc_id != want_npc_id {
+                        continue;
+                    }
+                    if attackable_only && !info.is_attackable {
+                        continue;
+                    }
+                    if dead.contains(&info.object_id) {
+                        continue;
+                    }
+                    let d = dist_2d(info.x, info.y, ax, ay);
+                    if d <= max_dist {
+                        seen.insert(info.object_id, (info, d));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some((best, _)) = seen
+            .into_values()
+            .min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.object_id.cmp(&b.0.object_id)))
+        {
+            return Ok(best);
+        }
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            return Err(format!(
+                "No live SiegeNpcInfo(0x8c) for template {template_id} (npc_id={want_npc_id}) within {max_dist:.0} units of {:?}",
+                client.actor_loc()
+            ));
+        }
+        client.pump(Duration::from_millis(300));
+    }
+}
+
+/// Scans packets at or after `since_seq` for a spawned `SiegeNpcInfo (0x8c)` matching `template_id`.
+/// Fails on malformed `0x8c` frames or any legacy `NpcInfo (0x16)` for `template_id`.
+pub fn find_spawned_siege_npc(
+    client: &C4WireClient,
+    since_seq: u64,
+    template_id: i32,
+    exclude_oid: Option<i32>,
+) -> Result<Option<SiegeNpcInfoPacket>, String> {
+    let want_npc_id = 1_000_000i32
+        .checked_add(template_id)
+        .ok_or_else(|| format!("siege template_id overflow: {template_id}"))?;
+    let mut found = None;
+    for pkt in client.packets_from(since_seq) {
+        match pkt.opcode {
+            Some(0x16) => {
+                if let Ok(info) = decode_npc_info_header(&pkt.body)
+                    && info.template_id == template_id
+                {
+                    return Err(format!(
+                        "siege structure template {template_id} emitted legacy NpcInfo(0x16) instead of SiegeNpcInfo(0x8c)"
+                    ));
+                }
+            }
+            Some(0x8c) => {
+                let info = decode_siege_npc_info(&pkt.body)
+                    .map_err(|e| format!("malformed SiegeNpcInfo(0x8c): {e}"))?;
+                if info.npc_id == want_npc_id && Some(info.object_id) != exclude_oid && found.is_none() {
+                    found = Some(info);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(found)
+}
+
+/// Waits for a canonical `SiegeNpcInfo (0x8c)` matching `target_oid` at or after `since_seq`.
+/// Fails immediately on malformed `0x8c` frames or any legacy `NpcInfo (0x16)` for `target_oid`.
+pub fn wait_for_siege_npc_oid(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    target_oid: i32,
+    timeout: Duration,
+) -> Result<SiegeNpcInfoPacket, String> {
+    let deadline = Instant::now().checked_add(timeout);
+    loop {
+        let mut found = None;
+        for pkt in client.packets_from(since_seq) {
+            match pkt.opcode {
+                Some(0x16) => {
+                    if let Ok(info) = decode_npc_info_header(&pkt.body)
+                        && info.object_id == target_oid
+                    {
+                        return Err(format!(
+                            "siege structure oid={target_oid} emitted legacy NpcInfo(0x16) instead of SiegeNpcInfo(0x8c)"
+                        ));
+                    }
+                }
+                Some(0x8c) => {
+                    let info = decode_siege_npc_info(&pkt.body)
+                        .map_err(|e| format!("malformed SiegeNpcInfo(0x8c): {e}"))?;
+                    if info.object_id == target_oid {
+                        found = Some(info);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(info) = found {
+            return Ok(info);
+        }
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            return Err(format!(
+                "timed out waiting for SiegeNpcInfo(0x8c) for oid={target_oid}"
+            ));
+        }
+        let _ = client.poll_packet(Duration::from_millis(120));
     }
 }
 

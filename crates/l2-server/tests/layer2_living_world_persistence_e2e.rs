@@ -582,6 +582,8 @@ fn fetch_live_summary(observer_port: u16) -> Option<LiveSummary> {
 }
 
 const OPEN_WORLD_GRAND_BOSS_IDS: [i64; 3] = [12001, 12052, 12169];
+const KEY_GATED_COLD_GRAND_BOSS_IDS: [i64; 2] = [12372, 12374];
+const ALLIANCE_GATED_GRAND_BOSS_IDS: [i64; 2] = [12211, 12899];
 
 #[derive(Debug, Default)]
 struct DbSnapshot {
@@ -595,7 +597,8 @@ struct DbSnapshot {
     clan_war_pairs: BTreeSet<(i64, i64)>,
     raid_boss_respawns: BTreeMap<i64, i64>,
     open_world_gb_respawns: BTreeMap<i64, i64>,
-    key_gated_gb_respawns: Vec<i64>,
+    key_gated_cold_gb_respawns: BTreeMap<i64, i64>,
+    alliance_gated_gb_respawns: Vec<i64>,
     cwh_bot_rows: i64,
     cwh_bot_adena: i64,
     cwh_bot_duplicate_adena_stacks: i64,
@@ -746,10 +749,15 @@ fn read_db_snapshot_conn(conn: &Connection) -> DbSnapshot {
                 .ok()
                 .and_then(grand_boss_respawn_hours)
                 .is_some();
-            if OPEN_WORLD_GRAND_BOSS_IDS.contains(&boss_id) {
+            if ALLIANCE_GATED_GRAND_BOSS_IDS.contains(&boss_id) {
+                snap.alliance_gated_gb_respawns.push(boss_id);
+            } else if KEY_GATED_COLD_GRAND_BOSS_IDS.contains(&boss_id) {
+                snap.key_gated_cold_gb_respawns
+                    .insert(boss_id, respawn_at_ms);
+            } else if OPEN_WORLD_GRAND_BOSS_IDS.contains(&boss_id) {
                 snap.open_world_gb_respawns.insert(boss_id, respawn_at_ms);
             } else if is_grand_boss {
-                snap.key_gated_gb_respawns.push(boss_id);
+                snap.alliance_gated_gb_respawns.push(boss_id);
             } else {
                 snap.raid_boss_respawns.insert(boss_id, respawn_at_ms);
             }
@@ -915,6 +923,35 @@ fn current_epoch_ms() -> i64 {
         .unwrap_or(0)
 }
 
+fn check_grand_boss_respawn_bounds(
+    test_label: &str,
+    group_label: &str,
+    respawns: &BTreeMap<i64, i64>,
+    start_epoch_ms: i64,
+    end_epoch_ms: i64,
+    failures: &mut Vec<String>,
+) {
+    for (&boss_id, &respawn_at) in respawns {
+        let Some((base_h, var_h)) = u32::try_from(boss_id)
+            .ok()
+            .and_then(grand_boss_respawn_hours)
+        else {
+            failures.push(format!(
+                "{test_label}: {group_label} Grand Boss {boss_id} missing respawn schedule metadata"
+            ));
+            continue;
+        };
+        let min_respawn = start_epoch_ms + i64::from(base_h.saturating_sub(var_h)) * 3_600_000;
+        let max_respawn = end_epoch_ms + i64::from(base_h.saturating_add(var_h) + 1) * 3_600_000;
+        if respawn_at < min_respawn || respawn_at > max_respawn {
+            failures.push(format!(
+                "{test_label}: {group_label} Grand Boss {boss_id} respawn_at_ms={respawn_at} \
+                 out of C4 bounds [{min_respawn}, {max_respawn}]"
+            ));
+        }
+    }
+}
+
 fn build_manual_ch_settlement_config(data_dir: PathBuf, db_path: PathBuf) -> ServerConfig {
     let base = ServerConfig::default();
     ServerConfig {
@@ -958,6 +995,7 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
     let mut failures: Vec<String> = Vec::new();
 
     // --- Phase 1: Unseeded accelerated living-world run ---
+    let p1_start_epoch_ms = current_epoch_ms();
     let mut srv1 = ServerGuard::spawn("phase1", &dir, &db_path, FAST_PROGRESS_INI, "100");
     let p1_deadline = Instant::now() + PHASE1_MILESTONE_TIMEOUT;
     let mut milestones_hit = false;
@@ -1028,6 +1066,7 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
     let p1_db = read_db_snapshot(&db_path);
     println!(
         "[phase1 db] bots={} clans={} (lv2+={}) castleRows={} castleOwners={} wars={} rbRespawns={} \
+         openWorldGB={:?} keyGatedColdGB={:?} allianceGatedGB={:?} \
          cwhRows={} cwhAdena={} cwhDupAdena={} chOpen={} chOwnedByBot={} chBids={} botEnchanted={} botPvp={}",
         p1_db.bot_count,
         p1_db.clan_count,
@@ -1036,6 +1075,9 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         p1_db.castle_owners.len(),
         p1_db.clan_war_pairs.len(),
         p1_db.raid_boss_respawns.len(),
+        p1_db.open_world_gb_respawns,
+        p1_db.key_gated_cold_gb_respawns,
+        p1_db.alliance_gated_gb_respawns,
         p1_db.cwh_bot_rows,
         p1_db.cwh_bot_adena,
         p1_db.cwh_bot_duplicate_adena_stacks,
@@ -1080,7 +1122,6 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         .values()
         .filter(|&&ts| ts > p1_stop_epoch_ms.saturating_add(60_000))
         .count();
-    let colliding_grand_bosses: Vec<i64> = p1_db.key_gated_gb_respawns.clone();
     if p1_future_rb_count == 0 {
         failures.push(format!(
             "P1-3 raid_boss_state: expected >= 1 row with respawn_at_ms > p1_stop_epoch_ms + 60_000 \
@@ -1090,11 +1131,28 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
             last_live.respawning_rbs
         ));
     }
-    if !colliding_grand_bosses.is_empty() {
+    if !p1_db.alliance_gated_gb_respawns.is_empty() {
         failures.push(format!(
-            "P1-3 raid_boss_state: key-gated Grand Boss ID(s) collided into raid_boss_state: {colliding_grand_bosses:?}"
+            "P1-3 raid_boss_state: alliance-gated Grand Boss ID(s) collided into raid_boss_state: {:?}",
+            p1_db.alliance_gated_gb_respawns
         ));
     }
+    check_grand_boss_respawn_bounds(
+        "P1-3 raid_boss_state",
+        "open-world",
+        &p1_db.open_world_gb_respawns,
+        p1_start_epoch_ms,
+        p1_stop_epoch_ms,
+        &mut failures,
+    );
+    check_grand_boss_respawn_bounds(
+        "P1-3 raid_boss_state",
+        "key-gated cold",
+        &p1_db.key_gated_cold_gb_respawns,
+        p1_start_epoch_ms,
+        p1_stop_epoch_ms,
+        &mut failures,
+    );
 
     if p1_db.cwh_bot_rows < 1 {
         failures.push(
@@ -1182,6 +1240,7 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
     let p2_db = read_db_snapshot(&db_path);
     println!(
         "[phase2 db] bots={} clans={} (lv2+={}) castleRows={} castleOwners={} wars={} rbRespawns={} \
+         openWorldGB={:?} keyGatedColdGB={:?} allianceGatedGB={:?} \
          cwhRows={} cwhAdena={} cwhDupAdena={} chOpen={} chOwnedByBot={} chBids={} botEnchanted={} botPvp={}",
         p2_db.bot_count,
         p2_db.clan_count,
@@ -1190,6 +1249,9 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         p2_db.castle_owners.len(),
         p2_db.clan_war_pairs.len(),
         p2_db.raid_boss_respawns.len(),
+        p2_db.open_world_gb_respawns,
+        p2_db.key_gated_cold_gb_respawns,
+        p2_db.alliance_gated_gb_respawns,
         p2_db.cwh_bot_rows,
         p2_db.cwh_bot_adena,
         p2_db.cwh_bot_duplicate_adena_stacks,
@@ -1328,10 +1390,20 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
             ));
         }
     }
-    if !p2_db.key_gated_gb_respawns.is_empty() {
+    for (&boss_id, &expected_ts) in &p1_db.key_gated_cold_gb_respawns {
+        if expected_ts > p2_boot_live.generated_at_ms
+            && p2_db.key_gated_cold_gb_respawns.get(&boss_id) != Some(&expected_ts)
+        {
+            failures.push(format!(
+                "P2-3 key_gated_cold_gb raid_boss_state (db): boss {boss_id} expected respawn_at_ms={expected_ts}, got {:?}",
+                p2_db.key_gated_cold_gb_respawns.get(&boss_id).copied()
+            ));
+        }
+    }
+    if !p2_db.alliance_gated_gb_respawns.is_empty() {
         failures.push(format!(
-            "P2-3 raid_boss_state: key-gated Grand Boss ID(s) collided after reboot: {:?}",
-            p2_db.key_gated_gb_respawns
+            "P2-3 raid_boss_state: alliance-gated Grand Boss ID(s) collided after reboot: {:?}",
+            p2_db.alliance_gated_gb_respawns
         ));
     }
 
@@ -1725,18 +1797,21 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
     let mut failures: Vec<String> = Vec::new();
 
     // Phase 1: Boot fresh unseeded living world at 100x until real multi-domain rows persist.
+    let p1_start_epoch_ms = current_epoch_ms();
     let mut srv1 = ServerGuard::spawn("sigkill_p1", &dir, &db_path, FAST_PROGRESS_INI, "100");
     let deadline = Instant::now() + PHASE1_MILESTONE_TIMEOUT;
     let mut reached = false;
+    let mut p1_last_virtual_ms = p1_start_epoch_ms;
     while Instant::now() < deadline {
-        if let Some(live) = fetch_live_summary(srv1.observer_port)
-            && live.total_bots >= 40
-            && live.clans_total >= 1
-            && (!live.war_pairs.is_empty() || live.war_clans_nonempty >= 1)
-            && live.respawning_rbs >= 1
-            && db_path.exists()
-        {
-            if has_live_afk_trade_store(srv1.observer_port) {
+        if let Some(live) = fetch_live_summary(srv1.observer_port) {
+            p1_last_virtual_ms = p1_last_virtual_ms.max(live.generated_at_ms);
+            if live.total_bots >= 40
+                && live.clans_total >= 1
+                && (!live.war_pairs.is_empty() || live.war_clans_nonempty >= 1)
+                && live.respawning_rbs >= 1
+                && db_path.exists()
+                && has_live_afk_trade_store(srv1.observer_port)
+            {
                 reached = true;
                 break;
             }
@@ -1749,7 +1824,11 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
         );
     } else {
         std::thread::sleep(PERSIST_GRACE);
+        if let Some(live) = fetch_live_summary(srv1.observer_port) {
+            p1_last_virtual_ms = p1_last_virtual_ms.max(live.generated_at_ms);
+        }
     }
+    let p1_end_epoch_ms = p1_last_virtual_ms.max(current_epoch_ms());
     check_perf_and_market_telemetry("SIGKILL Phase 1", srv1.observer_port, &mut failures);
 
     // Hard kill (SIGKILL) with zero graceful shutdown.
@@ -1782,12 +1861,28 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
                 .to_string(),
         );
     }
-    if !pre_reboot_db.key_gated_gb_respawns.is_empty() {
+    if !pre_reboot_db.alliance_gated_gb_respawns.is_empty() {
         failures.push(format!(
-            "SIGKILL pre-reboot DB: key-gated Grand Boss ID(s) collided into raid_boss_state: {:?}",
-            pre_reboot_db.key_gated_gb_respawns
+            "SIGKILL pre-reboot DB: alliance-gated Grand Boss ID(s) collided into raid_boss_state: {:?}",
+            pre_reboot_db.alliance_gated_gb_respawns
         ));
     }
+    check_grand_boss_respawn_bounds(
+        "SIGKILL pre-reboot DB",
+        "open-world",
+        &pre_reboot_db.open_world_gb_respawns,
+        p1_start_epoch_ms,
+        p1_end_epoch_ms,
+        &mut failures,
+    );
+    check_grand_boss_respawn_bounds(
+        "SIGKILL pre-reboot DB",
+        "key-gated cold",
+        &pre_reboot_db.key_gated_cold_gb_respawns,
+        p1_start_epoch_ms,
+        p1_end_epoch_ms,
+        &mut failures,
+    );
 
     // Phase 2: 1x reboot against the untouched crashed DB (with surviving -wal/-shm sidecars).
     let mut srv2 = ServerGuard::spawn("sigkill_p2_reboot", &dir, &db_path, FAST_PROGRESS_INI, "1");
@@ -1900,10 +1995,20 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
             ));
         }
     }
-    if !post_db.key_gated_gb_respawns.is_empty() {
+    for (&boss_id, &respawn_at) in &pre_reboot_db.key_gated_cold_gb_respawns {
+        if respawn_at > boot_live.generated_at_ms
+            && post_db.key_gated_cold_gb_respawns.get(&boss_id) != Some(&respawn_at)
+        {
+            failures.push(format!(
+                "SIGKILL continuity (db): key-gated cold Grand Boss {boss_id} respawn_at changed ({respawn_at} -> {:?})",
+                post_db.key_gated_cold_gb_respawns.get(&boss_id)
+            ));
+        }
+    }
+    if !post_db.alliance_gated_gb_respawns.is_empty() {
         failures.push(format!(
-            "SIGKILL continuity (db): key-gated Grand Boss ID(s) collided after reboot: {:?}",
-            post_db.key_gated_gb_respawns
+            "SIGKILL continuity (db): alliance-gated Grand Boss ID(s) collided after reboot: {:?}",
+            post_db.alliance_gated_gb_respawns
         ));
     }
     for (key, &amt) in &pre_reboot_db.cwh_bot_by_key {
@@ -1931,12 +2036,18 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
         }
     }
     println!(
-        "[sigkill] pre_bots={} post_bots={} live_boot_bots={} clans={}->{}",
+        "[sigkill] pre_bots={} post_bots={} live_boot_bots={} clans={}->{} openWorldGB={:?}->{:?} keyGatedColdGB={:?}->{:?} allianceGatedGB={:?}->{:?}",
         pre_reboot_db.bot_count,
         post_db.bot_count,
         boot_live.total_bots,
         pre_reboot_db.clan_count,
-        post_db.clan_count
+        post_db.clan_count,
+        pre_reboot_db.open_world_gb_respawns,
+        post_db.open_world_gb_respawns,
+        pre_reboot_db.key_gated_cold_gb_respawns,
+        post_db.key_gated_cold_gb_respawns,
+        pre_reboot_db.alliance_gated_gb_respawns,
+        post_db.alliance_gated_gb_respawns
     );
 
     if !failures.is_empty() {

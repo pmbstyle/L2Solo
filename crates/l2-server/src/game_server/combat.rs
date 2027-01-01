@@ -1328,9 +1328,11 @@ pub(super) fn apply_damage_to_npc(
             effective_sweepable,
             respawn_delay_opt.unwrap_or(0),
         );
-        state
-            .npc_world
-            .schedule_decay(npc_id, death_schedule.decay_at_ms);
+        if !super::siege::is_passive_siege_structure(state, npc_id) {
+            state
+                .npc_world
+                .schedule_decay(npc_id, death_schedule.decay_at_ms);
+        }
         if let (Some(bp), Some(delay_ms)) = (blueprint, respawn_delay_opt) {
             let boss_id = bp.template.self_id;
             state

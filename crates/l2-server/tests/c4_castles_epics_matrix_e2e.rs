@@ -2,7 +2,7 @@
 //! Wave 6 deep unseeded live TCP E2E matrix across ALL 7 C4 Castles and ALL 7 C4 Grand Epic Bosses.
 //!
 //! Zero SQLite outcome seeding: every castle dialog, door `DoorInfo (0x4c)`, active-siege
-//! Holy Artifact `NpcInfo (0x16)`, Grand Boss `NpcInfo (0x16)`, combat `Attack (0x05)`,
+//! Holy Artifact `SiegeNpcInfo (0x8c)`, Grand Boss `NpcInfo (0x16)`, combat `Attack (0x05)`,
 //! Raid Curse `4515` boundary, and restart check runs live over encrypted C4 TCP against
 //! freshly bootstrapped isolated `l2-server` subprocesses (0 bots, Layer 1 Base C4 Game).
 
@@ -13,8 +13,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use l2_base_c4_verifier::server_harness::{HarnessOptions, ServerHarness};
 use l2_base_c4_verifier::wire_client::{
     decode_abnormal_status_entries, decode_door_info, decode_door_status_update,
-    decode_npc_html_message, decode_npc_info, decode_teleport_to_location, C4WireClient,
-    DoorInfoPacket, DoorStatusUpdatePacket, NpcInfoPacket,
+    decode_npc_html_message, decode_npc_info, decode_siege_npc_info, decode_teleport_to_location,
+    C4WireClient, DoorInfoPacket, DoorStatusUpdatePacket, NpcInfoPacket, SiegeNpcInfoPacket,
 };
 use l2_items_core::equipment_skills_data::ITEM_SKILLS;
 use l2_server::data_loader::LoadedWorldData;
@@ -39,6 +39,7 @@ const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-84_115, 243_254, -3_729);
 const RUNE_TOWN_SPOT: (i32, i32) = (43_835, -47_749);
 const SAFE_PEACE_SPOT: (i32, i32, i32) = GRAND_MASTER_BITZ_SPOT;
 const CHAMBERLAIN_OWNER_ERR: &str = "Only the castle owner clan may use chamberlain services.";
+const SIEGE_UNIT_KIND_HOLY_ARTIFACT: i32 = 3;
 
 struct CastleSpec {
     id: u32,
@@ -342,6 +343,67 @@ fn npc_infos_from(c: &C4WireClient, since: u64) -> Vec<NpcInfoPacket> {
         .filter(|p| p.opcode == Some(0x16))
         .filter_map(|p| decode_npc_info(&p.body).ok())
         .collect()
+}
+
+fn find_siege_npc_at(
+    c: &mut C4WireClient,
+    npc_id: i32,
+    pos: (i32, i32, i32),
+) -> SiegeNpcInfoPacket {
+    let want_npc_id = 1_000_000 + npc_id;
+    let since = c.next_seq();
+    admin_teleport(c, pos.0, pos.1, pos.2);
+    c.pump(Duration::from_millis(250));
+    let mut decoded_8c = Vec::new();
+    let mut err_8c = Vec::new();
+    let mut err_16 = Vec::new();
+    let mut raw_16 = 0usize;
+    let mut ops = Vec::new();
+    for p in c.packets_from(since) {
+        ops.push(p.opcode);
+        match p.opcode {
+            Some(0x8c) => match decode_siege_npc_info(&p.body) {
+                Ok(info) => decoded_8c.push(info),
+                Err(e) => err_8c.push(e.to_string()),
+            },
+            Some(0x16) => {
+                raw_16 += 1;
+                match decode_npc_info(&p.body) {
+                    Ok(info) => {
+                        assert_ne!(
+                            info.npc_id, want_npc_id,
+                            "siege structure npc_id={npc_id} must emit SiegeNpcInfo(0x8c), never legacy NpcInfo(0x16)"
+                        );
+                    }
+                    Err(e) => err_16.push(e.to_string()),
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        err_8c.is_empty(),
+        "malformed SiegeNpcInfo(0x8c) near {pos:?}: {err_8c:?}"
+    );
+    assert!(
+        err_16.is_empty(),
+        "malformed NpcInfo(0x16) near {pos:?}: {err_16:?}"
+    );
+    let raw_8c = decoded_8c.len();
+    let dec_8c: Vec<i32> = decoded_8c.iter().map(|n| n.npc_id).collect();
+    decoded_8c
+        .into_iter()
+        .filter(|n| n.npc_id == want_npc_id)
+        .min_by(|a, b| {
+            dist_2d(a.x, a.y, pos.0, pos.1)
+                .partial_cmp(&dist_2d(b.x, b.y, pos.0, pos.1))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "expected live SiegeNpcInfo(0x8c) for npc_id={npc_id} near {pos:?}; ops={ops:?}, raw_8c={raw_8c}, dec_8c={dec_8c:?}, raw_16={raw_16}"
+            )
+        })
 }
 
 fn door_infos_from(c: &C4WireClient, since: u64) -> Vec<DoorInfoPacket> {
@@ -926,16 +988,34 @@ fn all_seven_c4_castles_live_tcp_matrix_and_c5_exclusion() {
                 art.position.loc_y.round() as i32,
                 art.position.loc_z.round() as i32,
             );
-            let live_art = find_npc_at(&mut ca, art.npc_id as i32, pos);
+            let live_art = find_siege_npc_at(&mut ca, art.npc_id as i32, pos);
+            let want_npc_id = 1_000_000 + art.npc_id as i32;
+            // Matches `siege::build_structure_template` fallback when an artifact template is absent from `npc_templates`.
+            let (want_radius, want_height) = world
+                .npc_templates
+                .get(&art.npc_id)
+                .map_or((15.0, 35.0), |t| (t.radius, t.size));
             let dist = dist_2d(live_art.x, live_art.y, pos.0, pos.1);
             assert!(
-                dist <= 5.0 && (live_art.z - pos.2).abs() <= 20,
-                "{} Holy Artifact {} spawned off seal coords: live=({},{},{}) want={pos:?} dist={dist:.1}",
+                live_art.object_id > 0
+                    && live_art.npc_id == want_npc_id
+                    && live_art.name.is_empty()
+                    && !live_art.is_attackable
+                    && dist <= 5.0
+                    && (live_art.z - pos.2).abs() <= 20
+                    && live_art.heading == (art.position.head & 0xffff)
+                    && (live_art.move_speed_mult - 1.0).abs() < 1e-9
+                    && (live_art.attack_speed_mult - 1.0).abs() < 1e-9
+                    && (live_art.collision_radius - want_radius).abs() < 1e-9
+                    && (live_art.collision_height - want_height).abs() < 1e-9
+                    && live_art.max_hp == 0
+                    && live_art.cur_hp == 0
+                    && live_art.unit_kind == SIEGE_UNIT_KIND_HOLY_ARTIFACT
+                    && live_art.show_name == 0,
+                "{} Holy Artifact {} SiegeNpcInfo(0x8c) mismatch: live={live_art:?} want_npc_id={want_npc_id} want_pos={pos:?} want_head={} want_radius={want_radius} want_height={want_height} dist={dist:.1}",
                 spec.name,
                 art.npc_id,
-                live_art.x,
-                live_art.y,
-                live_art.z
+                art.position.head & 0xffff
             );
             seen_artifacts += 1;
         }

@@ -224,13 +224,21 @@ pub(super) fn refresh_all_aoi(
         }
 
         let now_ms = state.wall_clock.now_ms();
+        let viewer_clan_id = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .map_or(0, |a| a.clan_id);
         for i in 0..state.aoi_arrived_npcs.len() {
             let npc_id = state.aoi_arrived_npcs[i];
-            let pkt = state
-                .npc_world
-                .npcs
-                .get(&npc_id)
-                .and_then(|npc| {
+            let pkt = super::siege::build_siege_npc_info_packet(
+                state,
+                npc_id,
+                viewer_clan_id,
+                (x, y, z),
+            )
+            .or_else(|| {
+                state.npc_world.npcs.get(&npc_id).and_then(|npc| {
                     let snap = state.hot_world.get_entity(npc_id)?;
                     let effs = state
                         .npc_world
@@ -245,7 +253,8 @@ pub(super) fn refresh_all_aoi(
                         effs,
                         now_ms,
                     ))
-                });
+                })
+            });
             if let Some(npc_pkt) = pkt {
                 queue_send(&mut state.sessions, conn_id, &npc_pkt, outbound);
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -305,6 +314,12 @@ pub(super) fn notify_npc_spawned_to_nearby(
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if super::siege::is_passive_siege_structure(state, npc_id) {
+        super::siege::notify_siege_structure_spawned_to_nearby(
+            state, npc_id, npc_x, npc_y, aoi_radius, outbound,
+        );
+        return;
+    }
     let now_ms = state.wall_clock.now_ms();
     let Some((pkt, npc_z)) = state.npc_world.npcs.get(&npc_id).and_then(|npc| {
         let snap = state.hot_world.get_entity(npc_id)?;
@@ -441,5 +456,206 @@ pub(super) fn broadcast_to_player_and_viewers(
             }
             queue_send(&mut state.sessions, other_conn, payload, outbound);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use l2_siege_core::catalog_data::GLUDIO_DEF;
+    use l2_siege_core::rules::HEADQUARTERS;
+
+    #[test]
+    fn late_arriving_aoi_viewer_receives_0x8c_for_siege_structures_and_0x16_for_guards() {
+        let (_tmp, runtime) = super::super::clan::tests::setup_clan_runtime("aoi_siege_0x8c");
+        let mut state = runtime.state.lock().unwrap();
+        let def_id =
+            super::super::clan::tests::spawn_clan_player(&runtime, &mut state, 1, "aoi-def", "AoiDef", 60);
+        let atk_id =
+            super::super::clan::tests::spawn_clan_player(&runtime, &mut state, 2, "aoi-atk", "AoiAtk", 60);
+        let (def_clan, atk_clan) = {
+            let mut st = runtime.store.lock().unwrap();
+            let c1 = st.create_clan("Defenders", def_id).unwrap();
+            let c2 = st.create_clan("Attackers", atk_id).unwrap();
+            st.set_clan_level(c2.id, 4).unwrap();
+            (c1.id, c2.id)
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = def_clan;
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = atk_clan;
+        state.sim.sieges.push(super::super::siege::CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            owner_clan_id: Some(def_clan),
+            attacker_clan_id: Some(atk_clan),
+            registrations: vec![(atk_clan, "attacker".to_string())],
+            active: true,
+            starts_at: 0,
+            ends_at: 7_200_000,
+            lead_ms: 0,
+            interval_ms: 1,
+            duration_ms: 7_200_000,
+            score: 0.0,
+            tax_percent: 15,
+            treasury: 0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            route: None,
+            route_requested: false,
+        });
+
+        // Start players far away so structures spawn with zero initial viewers.
+        let _ = state.hot_world.set_position(def_id as u32, 0.0, 0.0, 0.0);
+        let _ = state.hot_world.set_position(atk_id as u32, -21_500.0, 115_500.0, -2_800.0);
+        super::super::siege::ensure_castle_structures(&runtime.world_data, &mut state, 1);
+        super::super::siege::spawn_castle_guards(&runtime.world_data, &mut state, 1, Some(10));
+
+        let mut out = Vec::new();
+        let hq_oid = super::super::siege::place_siege_hq(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            2,
+            1,
+            HEADQUARTERS as u32,
+            true,
+            &mut out,
+        )
+        .expect("leader places HQ");
+        // Move attacker out of AoI and clear known_npcs so both players arrive late.
+        state.sessions.get_mut(&1).unwrap().known_npcs.clear();
+        state.sessions.get_mut(&2).unwrap().known_npcs.clear();
+        out.clear();
+
+        let artifact_oid = state.npc_world.siege_runtime.artifacts[&1][0].object_id;
+        let life_tower_oid = state
+            .npc_world
+            .siege_runtime
+            .towers
+            .values()
+            .find(|t| t.castle_id == 1 && t.is_life_tower)
+            .expect("life tower")
+            .object_id;
+        let flame_tower_oid = state
+            .npc_world
+            .siege_runtime
+            .towers
+            .values()
+            .find(|t| t.castle_id == 1 && !t.is_life_tower)
+            .expect("flame tower")
+            .object_id;
+        let guard_oid = state
+            .npc_world
+            .siege_runtime
+            .guards
+            .iter()
+            .filter_map(|g| g.object_id)
+            .next()
+            .expect("guard");
+
+        // Mark the flame tower dead before the late viewer arrives to verify dead 0x8c on AoI entry.
+        super::super::siege::on_siege_npc_killed(&mut state, flame_tower_oid, 1_000);
+
+        // Move defender into Gludio castle keep/gate AoI (covers artifact, towers, and guards).
+        let pos = GLUDIO_DEF.defender_restart;
+        let _ = state.hot_world.set_position(
+            def_id as u32,
+            pos.loc_x as f32,
+            pos.loc_y as f32,
+            pos.loc_z as f32,
+        );
+        // Use a large AoI radius for this test so every Gludio structure & guard arrives in one refresh.
+        refresh_all_aoi(&mut state, 12_000.0, false, &mut out);
+
+        let packets_by_oid =
+            |cmds: &[OutboundCmd], target_conn: u64| -> std::collections::HashMap<u32, Vec<(u8, Vec<u8>)>> {
+                let mut map: std::collections::HashMap<u32, Vec<(u8, Vec<u8>)>> =
+                    std::collections::HashMap::new();
+                for cmd in cmds {
+                if let OutboundCmd::Send(c, frame) = cmd {
+                    if *c != target_conn {
+                        continue;
+                    }
+                    let body = l2_c4_protocol::unframe_body(frame).unwrap();
+                    if body.len() >= 5 && (body[0] == 0x8c || body[0] == 0x16) {
+                        let oid = u32::from_le_bytes([body[1], body[2], body[3], body[4]]);
+                        map.entry(oid).or_default().push((body[0], body.to_vec()));
+                    }
+                }
+            }
+            map
+        };
+        let def_pkts = packets_by_oid(&out, 1);
+
+        // Holy Artifact -> 0x8c only
+        let art_entries = def_pkts.get(&artifact_oid).expect("artifact arrived");
+        assert_eq!(art_entries.len(), 1);
+        assert_eq!(art_entries[0].0, 0x8c);
+        let mut r = l2_c4_protocol::PacketReader::new(&art_entries[0].1);
+        assert_eq!(r.read_d().unwrap() as u32, artifact_oid);
+        assert_eq!(r.read_d().unwrap(), 1_007_250);
+        assert_eq!(r.read_s().unwrap(), "");
+        assert_eq!(r.read_d().unwrap(), 0); // is_attackable
+
+        // Live Life Control Tower -> 0x8c only (defender sees is_attackable = 0)
+        let life_entries = def_pkts.get(&life_tower_oid).expect("life tower arrived");
+        assert_eq!(life_entries.len(), 1);
+        assert_eq!(life_entries[0].0, 0x8c);
+        let mut r = l2_c4_protocol::PacketReader::new(&life_entries[0].1);
+        assert_eq!(r.read_d().unwrap() as u32, life_tower_oid);
+        assert_eq!(r.read_d().unwrap(), 1_012_314);
+        assert_eq!(r.read_s().unwrap(), "");
+        assert_eq!(r.read_d().unwrap(), 0); // defender cannot attack own tower
+
+        // Dead Flame Control Tower -> 0x8c only with dead ID 1012343, cur_hp = 0, is_attackable = 0
+        let flame_entries = def_pkts.get(&flame_tower_oid).expect("flame tower arrived");
+        assert_eq!(flame_entries.len(), 1);
+        assert_eq!(flame_entries[0].0, 0x8c);
+        let mut r = l2_c4_protocol::PacketReader::new(&flame_entries[0].1);
+        assert_eq!(r.read_d().unwrap() as u32, flame_tower_oid);
+        assert_eq!(r.read_d().unwrap(), 1_012_343);
+        assert_eq!(r.read_s().unwrap(), "");
+        assert_eq!(r.read_d().unwrap(), 0); // is_attackable
+        for _ in 0..4 {
+            let _ = r.read_d().unwrap();
+        }
+        for _ in 0..4 {
+            let _ = r.read_f().unwrap();
+        }
+        let _max_hp = r.read_d().unwrap();
+        assert_eq!(r.read_d().unwrap(), 0); // cur_hp
+        assert_eq!(r.read_d().unwrap(), 2); // unit_kind
+
+        // Siege HQ -> 0x8c only with cached clan name "Attackers" and is_attackable = 1 for defender
+        let hq_entries = def_pkts.get(&hq_oid).expect("HQ arrived");
+        assert_eq!(hq_entries.len(), 1);
+        assert_eq!(hq_entries[0].0, 0x8c);
+        let mut r = l2_c4_protocol::PacketReader::new(&hq_entries[0].1);
+        assert_eq!(r.read_d().unwrap() as u32, hq_oid);
+        assert_eq!(r.read_d().unwrap(), 1_012_024);
+        assert_eq!(r.read_s().unwrap(), "Attackers");
+        assert_eq!(r.read_d().unwrap(), 1);
+
+        // Regular Siege Guard -> 0x16 only (negative control)
+        let guard_entries = def_pkts.get(&guard_oid).expect("guard arrived");
+        assert_eq!(guard_entries.len(), 1);
+        assert_eq!(guard_entries[0].0, 0x16);
+
+        // Calling notify_npc_spawned_to_nearby on a Holy Artifact also routes to 0x8c (never 0x16).
+        out.clear();
+        let art_snap = state.hot_world.get_entity(artifact_oid).unwrap();
+        notify_npc_spawned_to_nearby(
+            &mut state,
+            artifact_oid,
+            f64::from(art_snap.x),
+            f64::from(art_snap.y),
+            12_000.0,
+            false,
+            &mut out,
+        );
+        let direct_art = packets_by_oid(&out, 1);
+        let entries = direct_art.get(&artifact_oid).expect("direct artifact notify");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, 0x8c);
     }
 }
