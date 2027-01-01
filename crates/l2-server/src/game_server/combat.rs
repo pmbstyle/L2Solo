@@ -3948,6 +3948,7 @@ pub(super) fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut
         };
         let live = state.sessions.get(&conn_id).is_some_and(|session| {
             session.phase == ConnPhase::InWorld
+                && session.pending_appear.is_none()
                 && !super::toggle_skills::is_fake_dead(session)
                 && session
                     .actor

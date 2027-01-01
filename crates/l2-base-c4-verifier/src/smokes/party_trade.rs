@@ -98,8 +98,17 @@ fn query_quest_state_cond(db_path: &Path, char_id: i64, quest_id: i64) -> Result
 }
 
 fn teleport(client: &mut C4WireClient, x: i32, y: i32, z: i32) -> Result<(), String> {
+    let seq = client.next_seq();
     client.bypass(&format!("admin-teleport {x} {y} {z}"))?;
-    client.pump(Duration::from_millis(1300));
+    let tp_pkt = client
+        .wait_packet(seq, Duration::from_secs(5), |p| p.opcode == Some(0x28))
+        .map_err(|e| format!("admin-teleport ({x},{y},{z}) missing 0x28: {e}"))?;
+    let seq_app = client.next_seq().max(tp_pkt.seq.saturating_add(1));
+    client.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+    let _ = client
+        .wait_packet(seq_app, Duration::from_secs(5), |p| p.opcode == Some(0x04))
+        .map_err(|e| format!("admin-teleport ({x},{y},{z}) missing 0x04 after 0x30: {e}"))?;
+    client.pump(Duration::from_millis(350));
     Ok(())
 }
 

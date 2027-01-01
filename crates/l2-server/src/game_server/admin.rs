@@ -380,32 +380,36 @@ pub(super) fn handle_bypass_admin_set_level(
     else {
         return;
     };
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    if super::progression::is_pending_appear(state, conn_id) {
+        super::progression::mark_pending_skills_list(state, conn_id);
+    } else {
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
 
-    if let Ok(st) = runtime.store.lock() {
-        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+        if let Ok(st) = runtime.store.lock() {
+            send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+        }
+
+        if level > prev_level {
+            let social = encode_social_action(char_id as i32, 15);
+            broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
+        }
+
+        send_full_status_update(
+            state,
+            conn_id,
+            &ch,
+            &view,
+            max_hp,
+            max_hp,
+            max_mp,
+            max_mp,
+            max_cp,
+            max_cp,
+            true,
+            outbound,
+        );
+        broadcast_char_info_to_viewers(state, conn_id, outbound);
     }
-
-    if level > prev_level {
-        let social = encode_social_action(char_id as i32, 15);
-        broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
-    }
-
-    send_full_status_update(
-        state,
-        conn_id,
-        &ch,
-        &view,
-        max_hp,
-        max_hp,
-        max_mp,
-        max_mp,
-        max_cp,
-        max_cp,
-        true,
-        outbound,
-    );
-    broadcast_char_info_to_viewers(state, conn_id, outbound);
 
     let msg = format!(
         "Level set to {level}. HP {}/{}, MP {}/{}, skills {}.",
@@ -499,7 +503,9 @@ pub(super) fn handle_bypass_admin_give_sp(
             outbound,
         )
     {
-        queue_send(&mut state.sessions, target_conn, &ui_pkt, outbound);
+        if !super::progression::is_pending_appear(state, target_conn) {
+            queue_send(&mut state.sessions, target_conn, &ui_pkt, outbound);
+        }
     }
     let speak = encode_speak(
         i32::try_from(target_char_id).unwrap_or(0),
@@ -2101,28 +2107,32 @@ fn promote_character_class_inner(
     else {
         return Err("refresh_failed");
     };
-    let social = encode_social_action(char_id as i32, 15);
-    broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
-    if let Ok(st) = store.lock() {
-        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+    if super::progression::is_pending_appear(state, conn_id) {
+        super::progression::mark_pending_skills_list(state, conn_id);
+    } else {
+        let social = encode_social_action(char_id as i32, 15);
+        broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
+        if let Ok(st) = store.lock() {
+            send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+        }
+        send_ex_storage_max_count(state, conn_id, outbound);
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+        send_full_status_update(
+            state,
+            conn_id,
+            &ch,
+            &view,
+            max_hp,
+            max_hp,
+            max_mp,
+            max_mp,
+            max_cp,
+            max_cp,
+            false,
+            outbound,
+        );
+        broadcast_char_info_to_viewers(state, conn_id, outbound);
     }
-    send_ex_storage_max_count(state, conn_id, outbound);
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
-    send_full_status_update(
-        state,
-        conn_id,
-        &ch,
-        &view,
-        max_hp,
-        max_hp,
-        max_mp,
-        max_mp,
-        max_cp,
-        max_cp,
-        false,
-        outbound,
-    );
-    broadcast_char_info_to_viewers(state, conn_id, outbound);
     Ok(())
 }
 
@@ -2172,26 +2182,30 @@ pub(super) fn refresh_character_class_skills(
     else {
         return Err("refresh_failed");
     };
-    if let Ok(st) = store.lock() {
-        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+    if super::progression::is_pending_appear(state, conn_id) {
+        super::progression::mark_pending_skills_list(state, conn_id);
+    } else {
+        if let Ok(st) = store.lock() {
+            send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+        }
+        send_ex_storage_max_count(state, conn_id, outbound);
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+        send_full_status_update(
+            state,
+            conn_id,
+            &ch,
+            &view,
+            ch.hp.clamp(0.0, max_hp),
+            max_hp,
+            ch.mp.clamp(0.0, max_mp),
+            max_mp,
+            ch.cp.clamp(0.0, max_cp),
+            max_cp,
+            false,
+            outbound,
+        );
+        broadcast_char_info_to_viewers(state, conn_id, outbound);
     }
-    send_ex_storage_max_count(state, conn_id, outbound);
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
-    send_full_status_update(
-        state,
-        conn_id,
-        &ch,
-        &view,
-        ch.hp.clamp(0.0, max_hp),
-        max_hp,
-        ch.mp.clamp(0.0, max_mp),
-        max_mp,
-        ch.cp.clamp(0.0, max_cp),
-        max_cp,
-        false,
-        outbound,
-    );
-    broadcast_char_info_to_viewers(state, conn_id, outbound);
     Ok(())
 }
 
@@ -3441,6 +3455,7 @@ pub(super) mod tests {
             &mut go_out,
         );
         assert!(packets_for(&go_out, 1).iter().any(|p| p[0] == 0x28));
+        runtime.on_appeared(&mut state, 1, &mut go_out);
         let ch1 = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
         assert_eq!((ch1.loc_x, ch1.loc_y, ch1.loc_z), (15670, 142983, -2705));
 
@@ -3670,6 +3685,7 @@ pub(super) mod tests {
         assert_eq!(tr.read_d().unwrap(), 83400);
         assert_eq!(tr.read_d().unwrap(), 147943);
         assert_eq!(tr.read_d().unwrap(), -3404);
+        c1.send_packet(PacketWriter::new(0x30).finish(true));
 
         // Wait until UserInfo at destination confirms DB writes completed.
         let mut saw_dest_ui = false;
@@ -4343,6 +4359,7 @@ pub(super) mod tests {
         assert_eq!(tr.read_d().unwrap(), 83400);
         assert_eq!(tr.read_d().unwrap(), 147943);
         assert_eq!(tr.read_d().unwrap(), -3406);
+        c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30).finish(true));
         let _ = live_recv_until(&mut c1, 0x04);
 
         // Surprise me (random teleport)
@@ -4357,11 +4374,13 @@ pub(super) mod tests {
             (rnd_x, rnd_y, rnd_z) != (83400, 147943, -3406),
             "admin-teleport-random must move the player"
         );
+        c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30).finish(true));
         let _ = live_recv_until(&mut c1, 0x04);
 
         // Saved Locations: open, save at a known spot, teleport away, go back, delete.
         live_send_bypass(&mut c1, "admin-teleport 15670 142983 -2705");
         let _ = live_recv_until(&mut c1, 0x28);
+        c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30).finish(true));
         let _ = live_recv_until(&mut c1, 0x04);
         live_send_bypass(&mut c1, "admin-saved-locations");
         let (_, saved_page) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
@@ -4376,6 +4395,7 @@ pub(super) mod tests {
         let loc_id = store.lock().unwrap().fetch_saved_locations(char_id).unwrap()[0].id;
         live_send_bypass(&mut c1, "admin-teleport 83400 147943 -3406");
         let _ = live_recv_until(&mut c1, 0x28);
+        c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30).finish(true));
         let _ = live_recv_until(&mut c1, 0x04);
         live_send_bypass(&mut c1, &format!("admin-saved-locations go {loc_id} 0"));
         let go_pkt = live_recv_until(&mut c1, 0x28);
@@ -4384,6 +4404,7 @@ pub(super) mod tests {
         assert_eq!(gr.read_d().unwrap(), 15670);
         assert_eq!(gr.read_d().unwrap(), 142983);
         assert_eq!(gr.read_d().unwrap(), -2705);
+        c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30).finish(true));
         let _ = live_recv_until(&mut c1, 0x04);
         live_send_bypass(&mut c1, &format!("admin-saved-locations delete {loc_id} 0"));
         let (_, del_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));

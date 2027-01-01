@@ -39,6 +39,13 @@ pub(super) fn refresh_all_aoi(
 ) {
     state.aoi_online_scratch.clear();
     for (&char_id, &conn_id) in &state.char_to_conn {
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.pending_appear.is_some())
+        {
+            continue;
+        }
         if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
             state.aoi_online_scratch.push((
                 conn_id,
@@ -65,7 +72,14 @@ pub(super) fn refresh_all_aoi(
         clear_desired_bots(&mut state.sim.living);
         for &eid in &state.aoi_scratch_ids {
             let id_i64 = i64::from(eid);
-            if id_i64 != char_id && state.char_to_conn.contains_key(&id_i64) {
+            if id_i64 != char_id
+                && state.char_to_conn.get(&id_i64).is_some_and(|&other_conn| {
+                    state
+                        .sessions
+                        .get(&other_conn)
+                        .is_some_and(|s| s.pending_appear.is_none())
+                })
+            {
                 state.aoi_desired_actors.insert(id_i64);
             } else if is_tracked(&state.sim.living, id_i64) {
                 insert_desired_bot(&mut state.sim.living, id_i64);
@@ -329,6 +343,13 @@ pub(super) fn notify_npc_spawned_to_nearby(
         let Some(&conn_id) = state.char_to_conn.get(&cid) else {
             continue;
         };
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.pending_appear.is_some())
+        {
+            continue;
+        }
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.known_npcs.insert(npc_id);
@@ -348,7 +369,7 @@ pub(super) fn broadcast_to_npc_viewers(
     let extra_conn = extra_player_id.and_then(|pid| state.char_to_conn.get(&i64::from(pid)).copied());
     let mut sent_extra = false;
     for (&conn_id, session) in state.sessions.iter_mut() {
-        if session.phase != ConnPhase::InWorld {
+        if session.phase != ConnPhase::InWorld || session.pending_appear.is_some() {
             continue;
         }
         let is_extra = extra_conn == Some(conn_id);
@@ -381,6 +402,13 @@ pub(super) fn broadcast_to_viewers(
     for i in 0..neighbors_len {
         let other_id = state.aoi_arrived_actors[i];
         if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+            if state
+                .sessions
+                .get(&other_conn)
+                .is_some_and(|s| s.pending_appear.is_some())
+            {
+                continue;
+            }
             queue_send(&mut state.sessions, other_conn, payload, outbound);
         }
     }
@@ -404,6 +432,13 @@ pub(super) fn broadcast_to_player_and_viewers(
     for i in 0..neighbors_len {
         let other_id = state.aoi_arrived_actors[i];
         if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+            if state
+                .sessions
+                .get(&other_conn)
+                .is_some_and(|s| s.pending_appear.is_some())
+            {
+                continue;
+            }
             queue_send(&mut state.sessions, other_conn, payload, outbound);
         }
     }

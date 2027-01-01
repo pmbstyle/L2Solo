@@ -5239,13 +5239,33 @@ fn teleport_pending_blocks_stale_packets_and_unblocks_safely() {
     assert_eq!(validate_locations(&pkts), vec![(5040, 5000, -400, 77)]);
     assert_eq!(player_position(&w).0, 5040);
 
-    // (d) Non-deadlock: (ii) expired TTL clears gate even without Appeared.
+    // (d) Non-deadlock: (ii) expired fallback deadline flushes arrival & clears gate even without Appeared.
     tp_to(&mut w, 5000, 5000, -400);
-    w.state.sessions.get_mut(&1).unwrap().teleport_pending_until_ms = w.state.wall_clock.now_ms();
+    let now_after_tp = w.state.wall_clock.now_ms();
+    // Stale packets remain blocked even after teleport_pending_until_ms expires if pending_appear is still active (slow load).
+    w.state.sessions.get_mut(&1).unwrap().teleport_pending_until_ms = now_after_tp;
+    assert!(validate_at(&mut w, &rt, 5000, 5000, 0).is_empty(), "slow-load pending_appear must still block stale 0x48");
+    let mut move_out = Vec::new();
+    rt.on_move_to_location(&mut w.state, 1, 5040, 5000, -400, &mut move_out);
+    assert!(move_out.is_empty(), "stale 0x01 MoveToLocation must be ignored while pending_appear is active");
+    let mut flush_out = Vec::new();
+    assert_eq!(
+        teleport::flush_expired_pending_teleports(
+            &w.world_data,
+            &w.store,
+            &mut w.state,
+            now_after_tp + teleport::TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS,
+            2000.0,
+            false,
+            &mut flush_out,
+        ),
+        1
+    );
     let pkts = validate_at(&mut w, &rt, 5080, 5000, -400);
     assert_eq!(validate_locations(&pkts), vec![(5080, 5000, -400, 77)]);
     assert_eq!(player_position(&w).0, 5080);
     assert_eq!(w.state.sessions[&1].teleport_pending_until_ms, 0);
+    assert!(w.state.sessions[&1].pending_appear.is_none());
 
     // (e) Positive control: real 334u cliff fall after Appeared deals floor(334 * maxHp / 1000).
     let (idx, bytes) = flat_test_geodata_region(-400);
@@ -5274,10 +5294,23 @@ fn teleport_pending_blocks_stale_packets_and_unblocks_safely() {
     assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, hp_before);
     assert_eq!(w.state.sessions[&1].falling_until_ms, 0);
 
-    // Real 334u cliff fall after expired TTL (no Appeared) still fires.
+    // Real 334u cliff fall after expired fallback timeout (no Appeared) still fires.
     reset_vitals(&mut w);
     tp_to(&mut w, 5000, 5000, -66);
-    w.state.sessions.get_mut(&1).unwrap().teleport_pending_until_ms = w.state.wall_clock.now_ms();
+    let fallback_now = w.state.wall_clock.now_ms() + teleport::TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS;
+    let mut flush_out2 = Vec::new();
+    assert_eq!(
+        teleport::flush_expired_pending_teleports(
+            &w.world_data,
+            &w.store,
+            &mut w.state,
+            fallback_now,
+            2000.0,
+            false,
+            &mut flush_out2,
+        ),
+        1
+    );
     let snap = w.state.hot_world.get_entity(w.player_id).unwrap();
     let expected_dmg = (334.0 * f64::from(snap.max_hp) / 1000.0).floor() as i32;
     let pkts = validate_at(&mut w, &rt, 5000, 5000, -400);

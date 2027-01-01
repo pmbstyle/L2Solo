@@ -1275,10 +1275,13 @@ fn live_simple_wired_requests_over_tcp() {
         ]
     );
 
-    // Appeared (0x30) re-sends computed UserInfo.
+    // Initial Appeared (0x30) after EnterWorld emits computed UserInfo once.
     c.send_packet(packet(0x30, &[]));
     let ui = recv_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(ui[0], 0x04, "Appeared -> UserInfo");
+    expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
+    // Unsolicited Appeared (0x30) when nothing is pending must be ignored.
+    c.send_packet(packet(0x30, &[]));
     expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
 
     // ShowMap (0xcd) -> ShowMiniMap (0x9d, cdc) with map 1665 and exact live Seven Signs period byte.

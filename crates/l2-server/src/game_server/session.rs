@@ -143,6 +143,9 @@ pub(super) fn despawn_session_actor(
         session.pvp_flag_started_ms = 0;
         session.pvp_flag_until_ms = 0;
         session.pvp_flag_wire = 0;
+        session.teleport_pending_until_ms = 0;
+        session.pending_appear = None;
+        session.awaiting_initial_appear = false;
         session.combat.reset();
         return;
     }
@@ -191,6 +194,9 @@ pub(super) fn despawn_session_actor(
     session.pvp_flag_started_ms = 0;
     session.pvp_flag_until_ms = 0;
     session.pvp_flag_wire = 0;
+    session.teleport_pending_until_ms = 0;
+    let detached_summon = session.pending_appear.take().and_then(|p| p.moved_summon);
+    session.awaiting_initial_appear = false;
     session.known_npcs.clear();
     session.known_doors.clear();
     session.known_ch_doors.clear();
@@ -258,6 +264,7 @@ pub(super) fn despawn_session_actor(
 
     state.hot_world.remove_entity(entity_id);
     state.aoi_grid.remove(entity_id);
+    super::summon::restore_detached_summon_for_despawn(state, char_id, detached_summon);
     super::summon::unsummon_for_owner_with_store(state, char_id, Some(store), outbound);
     if state.char_to_conn.get(&char_id).copied() == Some(conn_id) {
         state.char_to_conn.remove(&char_id);

@@ -554,33 +554,57 @@ pub(super) fn persist_pet_state_checked(
     let Some(object_id) = summon.control_item_id else {
         return Ok(());
     };
-    let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
-        return Ok(());
-    };
-    let (hp, mp) = state
-        .hot_world
-        .get_entity(npc_id)
-        .map(|s| {
-            if summon.pet_dead || npc.dead {
-                (0.0, f64::from(s.mp))
+    let (npc_template_self_id, npc_template_name, npc_dead, hp, mp) =
+        if let Some(npc) = state.npc_world.npcs.get(&npc_id) {
+            let (hp, mp) = state
+                .hot_world
+                .get_entity(npc_id)
+                .map(|s| {
+                    if summon.pet_dead || npc.dead {
+                        (0.0, f64::from(s.mp))
+                    } else {
+                        (f64::from(s.hp), f64::from(s.mp))
+                    }
+                })
+                .unwrap_or((0.0, 0.0));
+            (npc.template.self_id, &npc.template.name, npc.dead, hp, mp)
+        } else if let Some(moved) = state
+            .char_to_conn
+            .get(&summon.owner_char_id)
+            .and_then(|conn| state.sessions.get(conn))
+            .and_then(|s| s.pending_appear.as_ref())
+            .and_then(|p| p.moved_summon.as_ref())
+            .filter(|m| m.npc_id == npc_id)
+        {
+            let hp = if summon.pet_dead || moved.npc.dead {
+                0.0
             } else {
-                (f64::from(s.hp), f64::from(s.mp))
-            }
-        })
-        .unwrap_or((0.0, 0.0));
+                f64::from(moved.snap.hp)
+            };
+            let mp = f64::from(moved.snap.mp);
+            (
+                moved.npc.template.self_id,
+                &moved.npc.template.name,
+                moved.npc.dead,
+                hp,
+                mp,
+            )
+        } else {
+            return Ok(());
+        };
     let record = PetDataRecord {
         object_id,
-        npc_id: npc.template.self_id,
+        npc_id: npc_template_self_id,
         level: summon.pet_level.max(1),
         exp: summon.pet_exp.max(0),
         sp: summon.pet_sp.max(0),
         hp: hp.max(0.0),
         mp: mp.max(0.0),
         fed: summon.pet_fed.max(0),
-        dead: summon.pet_dead || npc.dead,
+        dead: summon.pet_dead || npc_dead,
         lost_exp: summon.pet_lost_exp.max(0),
         name: if summon.pet_name.is_empty() {
-            npc.template.name.clone()
+            npc_template_name.clone()
         } else {
             summon.pet_name.clone()
         },
@@ -1819,6 +1843,71 @@ pub(super) struct MovedSummonTravel {
     was_following: bool,
 }
 
+#[cfg(test)]
+impl MovedSummonTravel {
+    pub(super) fn npc_id(&self) -> u32 {
+        self.npc_id
+    }
+}
+
+/// Takes `npc_id` out of the owner session's `pending_appear.moved_summon`
+/// (clearing the slot) and re-attaches it so persistence and cleanup see its live snapshot.
+fn restore_pending_summon_for_owner(state: &mut WorldState, owner_char_id: i64, npc_id: u32) {
+    let Some(conn_id) = state.char_to_conn.get(&owner_char_id).copied() else {
+        return;
+    };
+    let moved = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| s.pending_appear.as_mut())
+        .and_then(|p| {
+            if p.moved_summon.as_ref().is_some_and(|m| m.npc_id == npc_id) {
+                p.moved_summon.take()
+            } else {
+                None
+            }
+        });
+    restore_detached_summon_for_despawn(state, owner_char_id, moved);
+}
+
+/// Re-attaches a summon held in `pending_appear.moved_summon` back into
+/// `npc_world.npcs` and `hot_world` (without broadcasting `NpcInfo`) so
+/// `unsummon_for_owner_with_store` persists pet HP/MP/fed/exp/inventory on disconnect.
+pub(super) fn restore_detached_summon_for_despawn(
+    state: &mut WorldState,
+    owner_char_id: i64,
+    moved: Option<MovedSummonTravel>,
+) {
+    let Some(moved) = moved else {
+        return;
+    };
+    if state.npc_world.owner_to_summon.get(&owner_char_id).copied() != Some(moved.npc_id) {
+        return;
+    }
+    let spec = EntitySpec {
+        entity_id: moved.npc_id,
+        flags: moved.snap.flags,
+        hp: moved.snap.hp,
+        max_hp: moved.snap.max_hp,
+        mp: moved.snap.mp,
+        max_mp: moved.snap.max_mp,
+        cp: moved.snap.cp,
+        max_cp: moved.snap.max_cp,
+        hp_regen: (moved.npc.template.rev_hp / 3.0) as f32,
+        mp_regen: (moved.npc.template.rev_mp / 3.0) as f32,
+        cp_regen: 0.0,
+        x: moved.snap.x,
+        y: moved.snap.y,
+        z: moved.snap.z,
+        move_speed: moved.snap.move_speed,
+        aggro_radius: moved.snap.aggro_radius,
+        aggro_eligible_at_ms: 0,
+        lod_tier: moved.snap.lod_tier,
+    };
+    let _ = state.hot_world.upsert_entity(spec);
+    state.npc_world.npcs.insert(moved.npc_id, moved.npc);
+}
+
 /// Detaches the owner's active summon from the origin AOI/hot-world and notifies
 /// viewers + owner with `DeleteObject` (`PetTravel.js::begin`).
 pub(super) fn begin_summon_travel(
@@ -2259,6 +2348,9 @@ pub(super) fn unsummon_by_id_with_store(
     store: Option<&Arc<Mutex<WorldStore>>>,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if let Some(owner_char_id) = state.npc_world.summons.get(&npc_id).map(|s| s.owner_char_id) {
+        restore_pending_summon_for_owner(state, owner_char_id, npc_id);
+    }
     if let Some(st) = store {
         persist_pet_state(st, state, npc_id);
     }
@@ -2273,6 +2365,14 @@ pub(super) fn unsummon_for_owner_with_store(
 ) {
     if let Some(npc_id) = state.npc_world.owner_to_summon.get(&owner_char_id).copied() {
         unsummon_by_id_with_store(state, npc_id, store, outbound);
+    } else if let Some(conn_id) = state.char_to_conn.get(&owner_char_id).copied() {
+        if let Some(pending) = state
+            .sessions
+            .get_mut(&conn_id)
+            .and_then(|s| s.pending_appear.as_mut())
+        {
+            pending.moved_summon = None;
+        }
     }
 }
 
@@ -2281,6 +2381,9 @@ pub(super) fn unsummon_by_id(
     npc_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if let Some(owner_char_id) = state.npc_world.summons.get(&npc_id).map(|s| s.owner_char_id) {
+        restore_pending_summon_for_owner(state, owner_char_id, npc_id);
+    }
     let mut removed_summon = state.npc_world.summons.remove(&npc_id);
     if let Some(s) = removed_summon.as_mut() {
         s.pending_resurrect = None;

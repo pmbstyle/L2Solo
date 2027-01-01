@@ -400,10 +400,9 @@ impl LiveClient {
         let _ = self
             .wait_opcode_from(from, 0x28, IO_TIMEOUT)
             .expect("TeleportToLocation (0x28)");
-        let _ = self.wait_opcode_from(from, 0x04, IO_TIMEOUT).expect("1st UserInfo");
         let app_from = self.logged.len();
         self.send(&PacketWriter::new(0x30).finish(false));
-        let _ = self.wait_opcode_from(app_from, 0x04, IO_TIMEOUT).expect("2nd UserInfo");
+        let _ = self.wait_opcode_from(app_from, 0x04, IO_TIMEOUT).expect("UserInfo after Appearing (0x30)");
         self.pump(Duration::from_millis(350));
         from
     }
@@ -1304,6 +1303,67 @@ fn assert_stderr_clean(stderr_path: &Path, tag: &str) {
     }
 }
 
+fn pick_hunting_bot_cluster(snap: &Value) -> Option<(i64, i32, i32, i32)> {
+    let hunters: Vec<(i64, i32, i32, i32)> = snap
+        .get("bots")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter(|b| b.get("mode").and_then(Value::as_str) == Some("hunting"))
+        .filter_map(|b| {
+            let id = b.get("id").and_then(Value::as_i64)?;
+            let loc = b.get("loc")?;
+            Some((
+                id,
+                loc.get("locX").and_then(Value::as_i64)? as i32,
+                loc.get("locY").and_then(Value::as_i64)? as i32,
+                loc.get("locZ").and_then(Value::as_i64)? as i32,
+            ))
+        })
+        .collect();
+    let cluster_sq = 1500.0_f64 * 1500.0_f64;
+    hunters
+        .iter()
+        .copied()
+        .max_by_key(|&(id, x, y, _)| {
+            let nearby = hunters
+                .iter()
+                .filter(|&&(_, ox, oy, _)| {
+                    let dx = f64::from(ox - x);
+                    let dy = f64::from(oy - y);
+                    dx * dx + dy * dy <= cluster_sq
+                })
+                .count();
+            (nearby, std::cmp::Reverse(id))
+        })
+}
+
+fn bots_within_radius(snap: &Value, x: i32, y: i32, radius: f64) -> Vec<String> {
+    let r_sq = radius * radius;
+    snap.get("bots")
+        .and_then(Value::as_array)
+        .map(|bots| {
+            bots.iter()
+                .filter_map(|b| {
+                    let loc = b.get("loc")?;
+                    let bx = loc.get("locX").and_then(Value::as_i64)? as i32;
+                    let by = loc.get("locY").and_then(Value::as_i64)? as i32;
+                    let dx = f64::from(bx - x);
+                    let dy = f64::from(by - y);
+                    let dist_sq = dx * dx + dy * dy;
+                    if dist_sq <= r_sq {
+                        let id = b.get("id").and_then(Value::as_i64).unwrap_or(-1);
+                        let mode = b.get("mode").and_then(Value::as_str).unwrap_or("?");
+                        let phase = b.get("phase").and_then(Value::as_str).unwrap_or("?");
+                        Some(format!("id={id}(mode={mode},phase={phase},d={:.0})", dist_sq.sqrt()))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[test]
 fn living_bots_accelerated_progression_market_clans_and_persistence_e2e() {
     let dir = TempDirGuard::new("bots_accel");
@@ -1432,35 +1492,29 @@ maxBotClans = 10
     assert!(obs_clans > 0, "expected autonomous bot clans founded at Lv20+");
     assert!(obs_market_trades > 0, "expected autonomous bot market trades executed");
 
-    // Verify zero stuck-same-spot negative checks across persisted hunters before human arrives.
-    let hunting_bot_loc = last_snap
-        .get("bots")
-        .and_then(Value::as_array)
-        .expect("bots array")
-        .iter()
-        .find(|b| b.get("mode").and_then(Value::as_str) == Some("hunting"))
-        .and_then(|b| {
-            let id = b.get("id").and_then(Value::as_i64)?;
-            let loc = b.get("loc")?;
-            Some((
-                id,
-                loc.get("locX").and_then(Value::as_i64)? as i32,
-                loc.get("locY").and_then(Value::as_i64)? as i32,
-                loc.get("locZ").and_then(Value::as_i64)? as i32,
-            ))
-        })
-        .expect("active hunting bot in accelerated world");
+    // Verify at least one active hunting bot exists at the end of Phase 1 before human arrives.
+    assert!(
+        pick_hunting_bot_cluster(&last_snap).is_some(),
+        "active hunting bot in accelerated world"
+    );
 
     // Phase 2: Connect live TCP human player into the SAME accelerated world and watch hot bot PvE.
+    // Query a fresh snapshot AFTER login_direct: at worldTimeScale=100, login_direct's 300ms+
+    // handshake/pump spans 30-100+ game seconds (6-20+ RESOLVE_MS=5000 cold ticks), during which
+    // cold hunters level up and relocate via rehunt.
     let mut client = LiveClient::login_direct(srv.game_port, "headless_4", "HeadlessChar4");
-    let (_, hx, hy, hz) = hunting_bot_loc;
-    let hunt_from = client.teleport(hx, hy, hz);
-    let mut scan_idx = hunt_from;
+    let fresh_snap = http_get_json(srv.observer_port, "/observer/api/snapshot");
+    let (_, mut hx, mut hy, mut hz) =
+        pick_hunting_bot_cluster(&fresh_snap).expect("active hunting bot after human login");
+    let mut scan_idx = client.teleport(hx, hy, hz);
     let mut saw_bot_ids: HashSet<i32> = HashSet::new();
     let mut saw_mob_ids: HashSet<i32> = HashSet::new();
     let mut saw_bot_move = false;
     let mut saw_bot_attack = false;
     let mut saw_mob_die = false;
+    let mut retarget_attempts = 0usize;
+    let mut last_check_at = Instant::now();
+    let mut nearby_bots_note = String::new();
     let pve_deadline = Instant::now() + Duration::from_secs(20);
     while Instant::now() < pve_deadline {
         client.pump(Duration::from_millis(350));
@@ -1521,13 +1575,40 @@ maxBotClans = 10
         if saw_bot_move && saw_bot_attack && saw_mob_die {
             break;
         }
+        if saw_bot_ids.is_empty() && last_check_at.elapsed() >= Duration::from_secs(2) {
+            last_check_at = Instant::now();
+            let check_snap = http_get_json(srv.observer_port, "/observer/api/snapshot");
+            let nearby = bots_within_radius(&check_snap, hx, hy, 2000.0);
+            if nearby.is_empty() {
+                if retarget_attempts < 3 {
+                    if let Some((_, nx, ny, nz)) = pick_hunting_bot_cluster(&check_snap) {
+                        retarget_attempts += 1;
+                        println!(
+                            "ACCEL retarget #{retarget_attempts}: 0 bots within 2000u of ({hx},{hy},{hz}); teleporting to ({nx},{ny},{nz})"
+                        );
+                        hx = nx;
+                        hy = ny;
+                        hz = nz;
+                        saw_mob_ids.clear();
+                        scan_idx = client.teleport(hx, hy, hz);
+                        last_check_at = Instant::now();
+                    }
+                }
+            } else {
+                // Keep waiting without retargeting so a real server visibility drop fails loudly.
+                nearby_bots_note = format!("; nearby bots in snapshot={nearby:?}");
+            }
+        }
     }
     println!(
         "ACCEL hot PvE: bots={} mobs={} move={saw_bot_move} attack={saw_bot_attack} die={saw_mob_die}",
         saw_bot_ids.len(),
         saw_mob_ids.len()
     );
-    assert!(!saw_bot_ids.is_empty(), "human must see living bots (CharInfo 0x03) in accelerated world");
+    assert!(
+        !saw_bot_ids.is_empty(),
+        "human must see living bots (CharInfo 0x03) in accelerated world at ({hx},{hy},{hz}){nearby_bots_note}"
+    );
     assert!(saw_bot_move, "human must see living bots moving (MoveToLocation 0x01) in accelerated world");
     assert!(saw_bot_attack, "human must see living bots attacking mobs (0x05/0x76) in accelerated world");
     assert!(saw_mob_die, "human must see mobs dying (Die 0x06) in accelerated world");

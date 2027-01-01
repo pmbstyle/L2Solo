@@ -9,11 +9,11 @@ use l2_c4_protocol::game_responses::{
 };
 use l2_world_data::ADENA_ITEM_ID;
 
-use super::aoi::{broadcast_to_player_and_viewers, refresh_all_aoi};
+use super::aoi::refresh_all_aoi;
 use super::combat::cancel_player_attack_and_approach;
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::send_npc_html;
-use super::summon::{begin_summon_travel, finish_summon_travel};
+use super::summon::{begin_summon_travel, finish_summon_travel, MovedSummonTravel};
 use super::*;
 
 const NEARBY_TALK_RANGE: f64 = 250.0;
@@ -619,7 +619,7 @@ fn refuse_karma_teleport(
 }
 
 /// Real-time duration (ms) during which stale pre-teleport `ValidatePosition` (`0x48`) and
-/// `StopMove` (`0x36`) packets are ignored until `Appeared` (`0x30`) clears the gate.
+/// `StopMove` (`0x36`) packets are ignored until `Appearing` (`0x30`) clears the gate.
 pub(super) const TELEPORT_PENDING_TIMEOUT_MS: u64 = 1_000;
 
 /// Arms the post-teleport stale-packet suppression window for `conn_id`, scaling
@@ -638,110 +638,87 @@ pub(super) fn mark_teleport_pending(state: &mut WorldState, conn_id: u64, now_ms
     }
 }
 
-/// Teleports `conn_id` to `(loc_x, loc_y, loc_z, head)` mirroring `Actor/Generics/TeleportTo.js`,
-/// `UpdatePosition.js`, and `UpdateEnvironment.js`.
-///
-/// Handles combat/approach cancellation, `TeleportToLocation` (0x28), known-actor/NPC/ground-item
-/// reset, active summon relocation (`PetTravel.js` begin/finish), `HotWorldEngine` & `SpatialGrid2D`
-/// relocation, durable `WorldStore::record_location`, `UserInfo` refresh, and full destination AOI
-/// reload (`CharInfo` / `NpcInfo` / `SpawnItem`).
+/// Safety fallback timeout (ms) after which a pending outbound teleport flushes
+/// destination state server-side even if a client drops `Appearing` (`0x30`).
+/// Generously exceeds normal fade/load times so slow disks/emulators never race it.
+pub(super) const TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS: u64 = 10_000;
+
+/// Deferred destination arrival state armed by an outbound teleport and consumed
+/// once when `Appearing` (`0x30`) arrives (or when the fallback timer expires).
+pub(super) struct PendingTeleportArrival {
+    pub(super) loc_x: i32,
+    pub(super) loc_y: i32,
+    pub(super) loc_z: i32,
+    pub(super) head: i32,
+    pub(super) fallback_deadline_ms: u64,
+    pub(super) moved_summon: Option<MovedSummonTravel>,
+    pub(super) needs_skills_list: bool,
+}
+
+/// Shared outbound teleport transition:
+/// - arms `teleport_pending_until_ms` and `pending_appear` (preserving any already
+///   detached summon and deferred `SkillsList` flag across back-to-back teleports before `0x30`),
+/// - clears any active arena duel if teleporting outside Giran Arena,
+/// - emits `TeleportToLocation` (`0x28`, `fast_tp=false`) to **self only**,
+/// - optionally detaches the active summon (`begin_summon_travel`),
+/// - drains all origin visibility sets and emits `DeleteObject` (`0x12`) to self
+///   and to departing viewers so nothing ghosts or sees destination state before `0x30`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn teleport_to(
-    runtime: &GameRuntime,
+pub(super) fn begin_outbound_teleport(
     state: &mut WorldState,
     conn_id: u64,
+    char_id: i64,
     loc_x: i32,
     loc_y: i32,
     loc_z: i32,
     head: i32,
-    allow_dead: bool,
+    move_summon: bool,
     outbound: &mut Vec<OutboundCmd>,
-) -> bool {
-    teleport_to_with_deps(
-        &runtime.world_data,
-        &runtime.store,
-        state,
-        conn_id,
+) {
+    let now_ms = state.wall_clock.now_ms();
+    let Some(session) = state
+        .sessions
+        .get_mut(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+    else {
+        return;
+    };
+    session.awaiting_initial_appear = false;
+    let (prev_summon, prev_needs_skills_list) = session
+        .pending_appear
+        .take()
+        .map_or((None, false), |p| (p.moved_summon, p.needs_skills_list));
+    session.pending_appear = Some(PendingTeleportArrival {
         loc_x,
         loc_y,
         loc_z,
         head,
-        allow_dead,
-        runtime.opts.aoi_radius,
-        runtime.opts.show_monster_level,
-        outbound,
-    )
-}
+        fallback_deadline_ms: now_ms.saturating_add(TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS),
+        moved_summon: prev_summon,
+        needs_skills_list: prev_needs_skills_list,
+    });
+    mark_teleport_pending(state, conn_id, now_ms);
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn teleport_to_with_deps(
-    world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
-    state: &mut WorldState,
-    conn_id: u64,
-    loc_x: i32,
-    loc_y: i32,
-    loc_z: i32,
-    head: i32,
-    allow_dead: bool,
-    aoi_radius: f64,
-    show_monster_level: bool,
-    outbound: &mut Vec<OutboundCmd>,
-) -> bool {
-    if !coords_within_world_bounds(loc_x, loc_y, loc_z) {
-        return false;
-    }
-    let Some((char_id, is_alive)) = state.sessions.get(&conn_id).and_then(|s| {
-        if s.phase != ConnPhase::InWorld {
-            return None;
-        }
-        let actor = s.actor.as_ref()?;
-        let snap = state.hot_world.get_entity(actor.char_id as u32)?;
-        Some((actor.char_id, (snap.flags & FLAG_ALIVE) != 0))
-    }) else {
-        return false;
-    };
-    if (!is_alive && !allow_dead) || super::olympiad::is_spectating(state, char_id) {
-        return false;
-    }
+    super::arena::on_player_teleporting(state, char_id, loc_x, loc_y, loc_z, outbound);
 
-    let entity_id = char_id as u32;
-    cancel_player_attack_and_approach(state, conn_id);
-    let _ = state.hot_world.stop_movement(entity_id);
-    if let Some(snap) = state.hot_world.get_entity(entity_id) {
-        let _ = state
-            .hot_world
-            .set_flags(entity_id, snap.flags & !FLAG_COMBAT & !FLAG_SEATED);
-    }
-
-    if let Some(session) = state.sessions.get_mut(&conn_id) {
-        session.target_id = None;
-        session.pickup_approach = None;
-        session.combat.reset();
-        session.active_npc_talk = None;
-        session.active_npc_shop = None;
-        session.active_npc_sell_shop = None;
-        session.active_warehouse = None;
-        session.active_multisell = None;
-        session.viewed_manufacture_crafter = None;
-        session.active_merchant_trade = None;
-        if let Some(actor) = session.actor.as_mut() {
-            actor.head = head;
-            actor.seated = false;
-        }
-    }
-    let _ = super::vehicles::on_player_teleported(state, conn_id, outbound);
-    super::trade::cancel_active_trade_for_char(state, char_id, outbound);
-
-    let tp_now_ms = state.wall_clock.now_ms();
-    mark_teleport_pending(state, conn_id, tp_now_ms);
     let tp_pkt = encode_teleport_to_location(char_id as i32, loc_x, loc_y, loc_z, false);
-    broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
+    queue_send(&mut state.sessions, conn_id, &tp_pkt, outbound);
 
-    let moved_summon = begin_summon_travel(state, char_id, outbound);
+    if move_summon {
+        let detached = begin_summon_travel(state, char_id, outbound);
+        if let Some(moved) = detached {
+            if let Some(pending) = state
+                .sessions
+                .get_mut(&conn_id)
+                .and_then(|s| s.pending_appear.as_mut())
+            {
+                pending.moved_summon = Some(moved);
+            }
+        }
+    }
 
     // Clear all origin visibility sets before relocating so both departing viewers and
-    // short-range teleports (e.g. Cruma floors / Ziggurats / CH doors) reload cleanly at the destination.
+    // short-range teleports (e.g. Cruma floors / Ziggurats / CH doors) reload cleanly on 0x30.
     let (old_actors, old_bots, old_npcs, old_ground, old_doors, old_ch_doors): (
         Vec<i64>,
         Vec<i64>,
@@ -802,18 +779,51 @@ pub(super) fn teleport_to_with_deps(
         let del_door = encode_delete_ob(door_id as i32);
         queue_send(&mut state.sessions, conn_id, &del_door, outbound);
     }
+}
 
-    let _ = state
+/// Consumes `pending_appear` for `conn_id`, clears `teleport_pending_until_ms`,
+/// and emits the deferred destination `UserInfo`, summon arrival, visible bots,
+/// full AoI reload, water state, and environmental zones.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn complete_pending_teleport(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let (char_id, pending) = {
+        let Some(session) = state
+            .sessions
+            .get_mut(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+        else {
+            return false;
+        };
+        let Some(char_id) = session.actor.as_ref().map(|a| a.char_id) else {
+            return false;
+        };
+        let Some(pending) = session.pending_appear.take() else {
+            return false;
+        };
+        session.teleport_pending_until_ms = 0;
+        session.awaiting_initial_appear = false;
+        (char_id, pending)
+    };
+
+    let (loc_x, loc_y, loc_z) = state
         .hot_world
-        .set_position(entity_id, loc_x as f32, loc_y as f32, loc_z as f32);
-    state
-        .aoi_grid
-        .upsert(entity_id, f64::from(loc_x), f64::from(loc_y));
-
-    if let Ok(mut st) = store.lock() {
-        let _ = st.record_location(char_id, loc_x, loc_y, loc_z, head, true);
-    }
-    state.last_committed_pos.insert(char_id, (loc_x, loc_y, loc_z));
+        .get_entity(char_id as u32)
+        .map(|snap| {
+            (
+                f64_to_i32(f64::from(snap.x)),
+                f64_to_i32(f64::from(snap.y)),
+                f64_to_i32(f64::from(snap.z)),
+            )
+        })
+        .unwrap_or((pending.loc_x, pending.loc_y, pending.loc_z));
 
     refresh_actor_equipment_and_stats(
         world_data,
@@ -826,7 +836,22 @@ pub(super) fn teleport_to_with_deps(
         outbound,
     );
 
-    if let Some(moved) = moved_summon {
+    if pending.needs_skills_list {
+        let skills_pkt = store.lock().ok().and_then(|st| {
+            let ch = st.character_by_id(char_id)?;
+            let armor_set_ids = super::skills_list::armor_set_skill_ids_for_items(&ch.items);
+            let learned = st.skills_for_character(char_id);
+            Some(super::skills_list::build_skills_list_packet(
+                &learned,
+                &armor_set_ids,
+            ))
+        });
+        if let Some(pkt) = skills_pkt {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+    }
+
+    if let Some(moved) = pending.moved_summon {
         let now_ms = state.wall_clock.now_ms();
         finish_summon_travel(
             state,
@@ -836,14 +861,12 @@ pub(super) fn teleport_to_with_deps(
             loc_x,
             loc_y,
             loc_z,
-            head,
+            pending.head,
             now_ms,
             outbound,
         );
     }
 
-    // Emit bots around the destination immediately instead of waiting up to
-    // 1s for the next living-world tick before AOI refresh and bot interactions.
     let epoch_now = state.epoch_now_ms().max(0) as u64;
     super::bots::sync_visible_bots(
         world_data,
@@ -854,6 +877,7 @@ pub(super) fn teleport_to_with_deps(
         outbound,
     );
     refresh_all_aoi(state, aoi_radius, show_monster_level, outbound);
+    super::arena::flush_pending_opponent_char_info(state, conn_id, outbound);
     let now_ms = state.wall_clock.now_ms();
     super::movement::sync_water_state(
         world_data,
@@ -876,6 +900,168 @@ pub(super) fn teleport_to_with_deps(
         now_ms,
         outbound,
     );
+    true
+}
+
+/// Flushes any pending outbound teleport whose `fallback_deadline_ms` has elapsed
+/// so a client that drops `Appearing` (`0x30`) cannot soft-lock in limbo.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn flush_expired_pending_teleports(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    now_ms: u64,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> usize {
+    let mut expired: Vec<u64> = Vec::new();
+    for (&conn_id, session) in &state.sessions {
+        if session.phase == ConnPhase::InWorld
+            && session
+                .pending_appear
+                .as_ref()
+                .is_some_and(|p| now_ms >= p.fallback_deadline_ms)
+        {
+            expired.push(conn_id);
+        }
+    }
+    let mut flushed = 0usize;
+    for conn_id in expired {
+        if complete_pending_teleport(
+            world_data,
+            store,
+            state,
+            conn_id,
+            aoi_radius,
+            show_monster_level,
+            outbound,
+        ) {
+            flushed += 1;
+        }
+    }
+    flushed
+}
+
+/// Teleports `conn_id` to `(loc_x, loc_y, loc_z, head)` mirroring `Actor/Generics/TeleportTo.js`,
+/// `UpdatePosition.js`, and `UpdateEnvironment.js`.
+///
+/// Handles combat/approach cancellation, `TeleportToLocation` (0x28) to self, origin
+/// known-actor/NPC/ground-item/door `DeleteObject`s, summon travel begin, `HotWorldEngine`
+/// & `SpatialGrid2D` relocation, and durable `WorldStore::record_location`. Destination
+/// `UserInfo`, summon finish, bots, AOI reload, water state, and environmental zones are
+/// deferred until `Appearing` (`0x30`) or the fallback timeout.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn teleport_to(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    loc_x: i32,
+    loc_y: i32,
+    loc_z: i32,
+    head: i32,
+    allow_dead: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    teleport_to_with_deps(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        loc_x,
+        loc_y,
+        loc_z,
+        head,
+        allow_dead,
+        runtime.opts.aoi_radius,
+        runtime.opts.show_monster_level,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn teleport_to_with_deps(
+    _world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    loc_x: i32,
+    loc_y: i32,
+    loc_z: i32,
+    head: i32,
+    allow_dead: bool,
+    _aoi_radius: f64,
+    _show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    if !coords_within_world_bounds(loc_x, loc_y, loc_z) {
+        return false;
+    }
+    let Some((char_id, is_alive)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+        Some((actor.char_id, (snap.flags & FLAG_ALIVE) != 0))
+    }) else {
+        return false;
+    };
+    if (!is_alive && !allow_dead) || super::olympiad::is_spectating(state, char_id) {
+        return false;
+    }
+
+    let entity_id = char_id as u32;
+    cancel_player_attack_and_approach(state, conn_id);
+    let _ = state.hot_world.stop_movement(entity_id);
+    if let Some(snap) = state.hot_world.get_entity(entity_id) {
+        let _ = state
+            .hot_world
+            .set_flags(entity_id, snap.flags & !FLAG_COMBAT & !FLAG_SEATED);
+    }
+
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.target_id = None;
+        session.pickup_approach = None;
+        session.combat.reset();
+        session.active_npc_talk = None;
+        session.active_npc_shop = None;
+        session.active_npc_sell_shop = None;
+        session.active_warehouse = None;
+        session.active_multisell = None;
+        session.viewed_manufacture_crafter = None;
+        session.active_merchant_trade = None;
+        if let Some(actor) = session.actor.as_mut() {
+            actor.head = head;
+            actor.seated = false;
+        }
+    }
+    let _ = super::vehicles::on_player_teleported(state, conn_id, outbound);
+    super::trade::cancel_active_trade_for_char(state, char_id, outbound);
+
+    begin_outbound_teleport(
+        state,
+        conn_id,
+        char_id,
+        loc_x,
+        loc_y,
+        loc_z,
+        head,
+        true,
+        outbound,
+    );
+
+    let _ = state
+        .hot_world
+        .set_position(entity_id, loc_x as f32, loc_y as f32, loc_z as f32);
+    state
+        .aoi_grid
+        .upsert(entity_id, f64::from(loc_x), f64::from(loc_y));
+
+    if let Ok(mut st) = store.lock() {
+        let _ = st.record_location(char_id, loc_x, loc_y, loc_z, head, true);
+    }
+    state.last_committed_pos.insert(char_id, (loc_x, loc_y, loc_z));
 
     true
 }
@@ -2624,12 +2810,19 @@ pub(super) mod tests {
         let p2_pkts = packets_for(&tp_out, 2);
         let p3_pkts = packets_for(&tp_out, 3);
         assert!(p1_pkts.iter().any(|p| p[0] == 0x28), "player receives TeleportToLocation 0x28");
-        assert!(p1_pkts.iter().any(|p| p[0] == 0x04), "player receives UserInfo 0x04");
+        assert!(!p1_pkts.iter().any(|p| p[0] == 0x04), "destination UserInfo 0x04 must wait for Appearing 0x30");
         assert!(p1_pkts.iter().any(|p| p[0] == 0x1b), "player receives ItemsList 0x1b after Adena spend");
         assert!(p1_pkts.iter().any(|p| p[0] == 0x12), "player receives DeleteObject 0x12 for origin actors/npcs");
-        assert!(p2_pkts.iter().any(|p| p[0] == 0x28), "origin viewer receives TeleportToLocation 0x28");
+        assert!(!p2_pkts.iter().any(|p| p[0] == 0x28), "origin viewer must not receive TeleportToLocation 0x28");
         assert!(p2_pkts.iter().any(|p| p[0] == 0x12), "origin viewer receives DeleteObject 0x12");
-        assert!(p3_pkts.iter().any(|p| p[0] == 0x03), "destination player receives CharInfo 0x03");
+        assert!(!p3_pkts.iter().any(|p| p[0] == 0x03), "destination player must not receive CharInfo 0x03 before Appearing 0x30");
+
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        let p1_app = packets_for(&app_out, 1);
+        let p3_app = packets_for(&app_out, 3);
+        assert!(p1_app.iter().any(|p| p[0] == 0x04), "player receives UserInfo 0x04 after Appearing 0x30");
+        assert!(p3_app.iter().any(|p| p[0] == 0x03), "destination player receives CharInfo 0x03 after Appearing 0x30");
 
         assert!(state.sessions[&1].target_id.is_none());
         assert!(state.sessions[&1].known_actors.contains(&p3));
@@ -2885,6 +3078,23 @@ pub(super) mod tests {
         let mut saw_user_info = false;
         let mut saw_delete_tatiana = false;
         let mut saw_aden_npc = false;
+        for _ in 0..64 {
+            let pkt = c2.recv_packet();
+            assert_ne!(pkt[0], 0x04, "destination UserInfo must wait for Appearing 0x30");
+            assert_ne!(pkt[0], 0x16, "destination NpcInfo must wait for Appearing 0x30");
+            if pkt[0] == 0x12 {
+                let mut dr = PacketReader::new(&pkt);
+                if dr.read_d().unwrap() == tatiana_obj_id {
+                    saw_delete_tatiana = true;
+                    break;
+                }
+            }
+        }
+        assert!(saw_delete_tatiana, "expected DeleteObject 0x12 for Tatiana");
+
+        let app = PacketWriter::new(0x30);
+        c2.send_packet(app.finish(true));
+
         for _ in 0..512 {
             let pkt = c2.recv_packet();
             if pkt[0] == 0x04 {
@@ -2893,21 +3103,15 @@ pub(super) mod tests {
                 assert_eq!(ur.read_d().unwrap(), 25808);
                 assert_eq!(ur.read_d().unwrap(), -2008);
                 saw_user_info = true;
-            } else if pkt[0] == 0x12 {
-                let mut dr = PacketReader::new(&pkt);
-                if dr.read_d().unwrap() == tatiana_obj_id {
-                    saw_delete_tatiana = true;
-                }
             } else if pkt[0] == 0x16 {
                 saw_aden_npc = true;
             }
-            if saw_user_info && saw_delete_tatiana && saw_aden_npc {
+            if saw_user_info && saw_aden_npc {
                 break;
             }
         }
-        assert!(saw_user_info, "expected UserInfo 0x04 at Aden");
-        assert!(saw_delete_tatiana, "expected DeleteObject 0x12 for Tatiana");
-        assert!(saw_aden_npc, "expected NpcInfo 0x16 at Aden");
+        assert!(saw_user_info, "expected UserInfo 0x04 at Aden after Appearing 0x30");
+        assert!(saw_aden_npc, "expected NpcInfo 0x16 at Aden after Appearing 0x30");
 
         let st = store.lock().unwrap();
         let ch = st.character_by_id(char_id).unwrap();
@@ -3056,9 +3260,17 @@ pub(super) mod tests {
         };
         assert!(has_delete(&p1_gk, summon_id), "owner receives DeleteObject for summon");
         assert!(has_delete(&p2_gk, summon_id), "origin viewer receives DeleteObject for summon");
-        assert!(has_npc_info(&p1_gk, summon_id), "owner receives NpcInfo for summon at dest");
-        assert!(has_npc_info(&p3_gk, summon_id), "dest neighbor receives NpcInfo for summon");
-        assert!(p1_gk.iter().any(|p| p[0] == 0xb5), "owner receives PetStatusUpdate at dest");
+        assert!(!has_npc_info(&p1_gk, summon_id), "owner must not receive dest summon NpcInfo before Appearing 0x30");
+        assert!(!has_npc_info(&p3_gk, summon_id), "dest neighbor must not receive summon NpcInfo before Appearing 0x30");
+        assert!(!p1_gk.iter().any(|p| p[0] == 0xb5), "PetStatusUpdate must wait for Appearing 0x30");
+
+        let mut app_gk = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_gk);
+        let p1_app = packets_for(&app_gk, 1);
+        let p3_app = packets_for(&app_gk, 3);
+        assert!(has_npc_info(&p1_app, summon_id), "owner receives NpcInfo for summon at dest after 0x30");
+        assert!(has_npc_info(&p3_app, summon_id), "dest neighbor receives NpcInfo for summon after 0x30");
+        assert!(p1_app.iter().any(|p| p[0] == 0xb5), "owner receives PetStatusUpdate at dest after 0x30");
 
         assert!(state.sessions[&1].known_npcs.contains(&summon_id));
         assert!(!state.sessions[&2].known_npcs.contains(&summon_id));
@@ -3088,7 +3300,10 @@ pub(super) mod tests {
         let p3_adm = packets_for(&adm_out, 3);
         assert!(has_delete(&p1_adm, summon_id));
         assert!(has_delete(&p3_adm, summon_id));
-        assert!(has_npc_info(&p1_adm, summon_id));
+        assert!(!has_npc_info(&p1_adm, summon_id));
+        let mut adm_app = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut adm_app);
+        assert!(has_npc_info(&packets_for(&adm_app, 1), summon_id));
         let adm_snap = state.hot_world.get_entity(summon_id).unwrap();
         assert!((f64::from(adm_snap.x) - 83400.0).abs() <= 100.0);
         assert!((f64::from(adm_snap.y) - 147943.0).abs() <= 100.0);
@@ -3507,7 +3722,7 @@ pub(super) mod tests {
         assert!(ok);
         assert!(state.sessions[&1].active_trade.is_none(), "teleported player trade must clear");
         assert!(state.sessions[&2].active_trade.is_none(), "partner trade must clear on teleport");
-        assert!(state.sessions[&1].known_ch_doors.contains(&door_oid), "CH door must be re-added after AOI refresh");
+        assert!(!state.sessions[&1].known_ch_doors.contains(&door_oid), "CH door must stay cleared until Appearing 0x30");
         let p1_pkts = packets_for(&out, 1);
         let p2_pkts = packets_for(&out, 2);
         assert!(
@@ -3515,8 +3730,16 @@ pub(super) mod tests {
             "short-range teleport must emit DeleteObject (0x12) for previously known CH door"
         );
         assert!(
-            p1_pkts.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
-            "short-range teleport must re-emit DoorInfo (0x4c) for CH door at destination"
+            !p1_pkts.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "short-range teleport must not emit DoorInfo (0x4c) before Appearing 0x30"
+        );
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        assert!(state.sessions[&1].known_ch_doors.contains(&door_oid), "CH door must be re-added after Appearing 0x30");
+        let p1_app = packets_for(&app_out, 1);
+        assert!(
+            p1_app.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "short-range teleport must re-emit DoorInfo (0x4c) for CH door after Appearing 0x30"
         );
         assert!(
             p2_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x22 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 0),
@@ -3938,17 +4161,27 @@ pub(super) mod tests {
         );
         assert!(ok, "teleport to destination must succeed");
         assert!(
-            state.sessions[&1].known_bots.contains(&bot_id),
-            "teleport must immediately sync cold bot into known_bots without waiting for 1s tick"
+            !state.sessions[&1].known_bots.contains(&bot_id),
+            "cold bot must not enter known_bots before Appearing 0x30"
         );
-        let saw_char_info = packets_for(&tp_out, 1).iter().any(|p| {
+        assert!(
+            !packets_for(&tp_out, 1).iter().any(|p| p.first().copied() == Some(0x03)),
+            "destination bot CharInfo must not be sent before Appearing 0x30"
+        );
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        assert!(
+            state.sessions[&1].known_bots.contains(&bot_id),
+            "Appearing 0x30 must immediately sync cold bot into known_bots without waiting for 1s tick"
+        );
+        let saw_char_info = packets_for(&app_out, 1).iter().any(|p| {
             p.first().copied() == Some(0x03)
                 && p.len() >= 21
                 && i32::from_le_bytes([p[17], p[18], p[19], p[20]]) == bot_id as i32
         });
         assert!(
             saw_char_info,
-            "teleport must immediately emit CharInfo (0x03) for destination bot"
+            "Appearing 0x30 must immediately emit CharInfo (0x03) for destination bot"
         );
 
         let mut invite_out = Vec::new();
@@ -4303,5 +4536,924 @@ pub(super) mod tests {
             .unwrap()
             .items
             .is_empty());
+    }
+
+    #[test]
+    fn outbound_teleport_defers_arrival_rejects_unsolicited_and_handles_fallback() {
+        let (_temp, runtime) = setup_runtime();
+        let mut wd = LoadedWorldData::minimal_builtin();
+        wd.env_zones.mother_tree.push(l2_world_data::zones::MotherTreeZoneDef {
+            id: 42,
+            name: "tp_test_mt".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(
+                -4000,
+                -2000,
+                vec![
+                    l2_world_data::zones::ZonePoint { x: 80_000, y: 147_000 },
+                    l2_world_data::zones::ZonePoint { x: 85_000, y: 147_000 },
+                    l2_world_data::zones::ZonePoint { x: 85_000, y: 150_000 },
+                    l2_world_data::zones::ZonePoint { x: 80_000, y: 150_000 },
+                ],
+            ),
+            affected_race: None,
+            hp_regen_bonus: 2.0,
+            mp_regen_bonus: 1.0,
+            enter_msg_id: 114,
+            leave_msg_id: 115,
+        });
+        let wd = Arc::new(wd);
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "TpDefer1", -84_150, 244_693, -3_729, 0);
+        let p2 = add_player_in_world(&runtime, &mut state, 2, "headless_2", "TpOrig2", -84_120, 244_693, -3_729, 0);
+        let _p3 = add_player_in_world(&runtime, &mut state, 3, "headless_3", "TpDest3", 83_410, 147_950, -3_404, 0);
+        let dest_npc = spawn_npc_in_world(&runtime.world_data, &mut state, 7080, 83_420, 147_940, -3_404);
+
+        let mut init_out = Vec::new();
+        refresh_all_aoi(&mut state, runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut init_out);
+        assert!(state.sessions[&1].known_actors.contains(&p2));
+        assert!(state.sessions[&2].known_actors.contains(&p1));
+
+        // Unsolicited 0x30 (nothing pending) must be a complete no-op.
+        let mut unsol_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut unsol_out);
+        assert!(unsol_out.is_empty(), "unsolicited 0x30 must emit zero packets");
+
+        // Teleport p1 to Giran beside p3 and Mother Tree zone.
+        let before_ms = state.wall_clock.now_ms();
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &wd,
+            &runtime.store,
+            &mut state,
+            1,
+            83_400,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp_out,
+        ));
+        let p1_tp = packets_for(&tp_out, 1);
+        let p2_tp = packets_for(&tp_out, 2);
+        let p3_tp = packets_for(&tp_out, 3);
+        assert!(p1_tp.iter().any(|p| p[0] == 0x28), "self receives 0x28");
+        assert!(!p1_tp.iter().any(|p| matches!(p[0], 0x04 | 0x03 | 0x16 | 0x64)), "no dest packets before 0x30");
+        assert!(!p2_tp.iter().any(|p| p[0] == 0x28), "departing viewer must not receive 0x28");
+        assert!(p2_tp.iter().any(|p| p[0] == 0x12), "departing viewer receives DeleteObject 0x12");
+        assert!(p3_tp.is_empty(), "destination viewer must not see pending actor before 0x30");
+        assert!(state.sessions[&1].pending_appear.is_some());
+        assert!(state.sessions[&1].teleport_pending_until_ms >= before_ms + TELEPORT_PENDING_TIMEOUT_MS);
+
+        // Even an explicit refresh_all_aoi / sync_environmental_zones / notify_npc_spawned must skip pending actor.
+        let mut tick_out = Vec::new();
+        refresh_all_aoi(&mut state, runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tick_out);
+        super::super::aoi::notify_npc_spawned_to_nearby(&mut state, dest_npc, 83_420.0, 147_940.0, runtime.opts.aoi_radius, true, &mut tick_out);
+        super::super::movement::sync_environmental_zones(&wd, &runtime.store, &mut state, 1, 83_400, 147_943, -3_404, before_ms, &mut tick_out);
+        assert!(packets_for(&tick_out, 1).is_empty(), "pending session must receive zero AoI/env packets");
+        assert!(!state.sessions[&3].known_actors.contains(&p1), "destination viewer must not add pending actor");
+
+        // Fallback timer must NOT flush before TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS.
+        let mut early_out = Vec::new();
+        assert_eq!(
+            flush_expired_pending_teleports(
+                &wd,
+                &runtime.store,
+                &mut state,
+                before_ms + TELEPORT_PENDING_TIMEOUT_MS + 500,
+                runtime.opts.aoi_radius,
+                runtime.opts.show_monster_level,
+                &mut early_out,
+            ),
+            0,
+            "fallback must not race normal fade window"
+        );
+        assert!(early_out.is_empty());
+        assert!(state.sessions[&1].pending_appear.is_some());
+
+        // Fallback timer MUST flush once deadline is reached.
+        let mut late_out = Vec::new();
+        assert_eq!(
+            flush_expired_pending_teleports(
+                &wd,
+                &runtime.store,
+                &mut state,
+                before_ms + TELEPORT_APPEAR_FALLBACK_TIMEOUT_MS,
+                runtime.opts.aoi_radius,
+                runtime.opts.show_monster_level,
+                &mut late_out,
+            ),
+            1
+        );
+        assert!(state.sessions[&1].pending_appear.is_none());
+        assert_eq!(state.sessions[&1].teleport_pending_until_ms, 0);
+        let p1_late = packets_for(&late_out, 1);
+        let p3_late = packets_for(&late_out, 3);
+        assert!(p1_late.iter().any(|p| p[0] == 0x04), "fallback emits UserInfo 0x04");
+        assert!(p1_late.iter().any(|p| p[0] == 0x16), "fallback emits dest NpcInfo 0x16");
+        assert!(p1_late.iter().any(|p| p[0] == 0x64), "fallback syncs Mother Tree msg 114");
+        assert!(p3_late.iter().any(|p| p[0] == 0x03), "fallback reveals actor CharInfo to dest viewer");
+
+        // Second 0x30 after flush is unsolicited and must emit zero packets.
+        let mut dup_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut dup_out);
+        assert!(dup_out.is_empty(), "duplicate 0x30 after flush must emit zero packets");
+    }
+
+    #[test]
+    fn double_teleport_preserves_summon_and_despawn_clears_pending_state() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "TpDbl1", -84_150, 244_693, -3_729, 0);
+        let now_ms = state.wall_clock.now_ms();
+        let def = runtime.world_data.skill_def(1111).expect("Summon Kat the Cat");
+        let level_def = def.resolve_level_def(1).expect("lv1");
+        let mut sum_out = Vec::new();
+        let summon_id = super::super::summon::place_summon(
+            &runtime.world_data,
+            &mut state,
+            1,
+            p1,
+            def,
+            level_def,
+            level_def.npc_id as u32,
+            now_ms,
+            runtime.opts.aoi_radius,
+            &mut sum_out,
+        )
+        .expect("place_summon");
+
+        let mut tp1_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, -80_826, 149_775, -3_043, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp1_out,
+        ));
+        assert!(state.hot_world.get_entity(summon_id).is_none(), "summon detached after 1st tp");
+
+        // Second teleport before 0x30 must NOT drop MovedSummonTravel.
+        let mut tp2_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_400, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp2_out,
+        ));
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        let snap = state.hot_world.get_entity(summon_id).expect("summon must survive double teleport");
+        assert!((f64::from(snap.x) - 83_400.0).abs() <= 100.0);
+        assert!((f64::from(snap.y) - 147_943.0).abs() <= 100.0);
+        assert_eq!(snap.z as i32, -3_404);
+
+        // Despawn while pending must clear teleport_pending_until_ms, pending_appear, and awaiting_initial_appear.
+        let mut tp3_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, -80_826, 149_775, -3_043, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp3_out,
+        ));
+        state.sessions.get_mut(&1).unwrap().awaiting_initial_appear = true;
+        assert!(state.sessions[&1].teleport_pending_until_ms > 0);
+        assert!(state.sessions[&1].pending_appear.is_some());
+        let mut despawn_out = Vec::new();
+        super::super::session::despawn_session_actor(&mut state, &runtime.store, 1, &mut despawn_out);
+        assert_eq!(state.sessions[&1].teleport_pending_until_ms, 0);
+        assert!(state.sessions[&1].pending_appear.is_none());
+        assert!(!state.sessions[&1].awaiting_initial_appear);
+    }
+
+    #[test]
+    fn begin_outbound_teleport_emits_0x28_self_only_and_clears_origin_viewers() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "BypassSelf", -84_150, 244_693, -3_729, 0);
+        let p2 = add_player_in_world(&runtime, &mut state, 2, "headless_2", "BypassView", -84_120, 244_693, -3_729, 0);
+        let mut init_out = Vec::new();
+        refresh_all_aoi(&mut state, runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut init_out);
+        assert!(state.sessions[&1].known_actors.contains(&p2));
+        assert!(state.sessions[&2].known_actors.contains(&p1));
+
+        let mut out = Vec::new();
+        begin_outbound_teleport(&mut state, 1, p1, 83_400, 147_943, -3_404, 0, false, &mut out);
+        let self_pkts = packets_for(&out, 1);
+        let view_pkts = packets_for(&out, 2);
+        assert!(self_pkts.iter().any(|p| p[0] == 0x28));
+        assert!(!self_pkts.iter().any(|p| p[0] == 0x04));
+        assert!(!view_pkts.iter().any(|p| p[0] == 0x28));
+        assert!(view_pkts.iter().any(|p| p[0] == 0x12));
+        assert!(state.sessions[&1].pending_appear.is_some());
+        assert!(state.sessions[&1].known_actors.is_empty());
+        assert!(!state.sessions[&2].known_actors.contains(&p1));
+    }
+
+    #[test]
+    fn restart_point_with_hp_thresholds_defers_user_info_and_arena_enter_defers_opponent() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "TpCond1", -84_150, 244_693, -3_729, 0);
+        // Simulate non-empty hp_condition_thresholds (e.g. Rsk. Evasion / Final Frenzy) across death -> 70% revive.
+        if let Some(actor) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            actor.hp_condition_thresholds = vec![0.3, 0.6];
+        }
+        let flags = state.hot_world.get_entity(p1 as u32).unwrap().flags;
+        let _ = state.hot_world.set_flags(p1 as u32, flags & !FLAG_ALIVE);
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        let _ = state.hot_world.set_vitals(p1 as u32, 0.0, snap.max_hp, snap.mp, snap.max_mp, 0.0, snap.max_cp);
+        let mut rp_out = Vec::new();
+        runtime.on_restart_point(&mut state, 1, 0, &mut rp_out);
+        let pre_pkts = packets_for(&rp_out, 1);
+        assert!(pre_pkts.iter().any(|p| p[0] == 0x28), "RestartPoint emits 0x28");
+        assert!(
+            !pre_pkts.iter().any(|p| p[0] == 0x04),
+            "RestartPoint with hp_condition_thresholds must not emit UserInfo (0x04) before 0x28/0x30"
+        );
+        assert!(
+            !pre_pkts.iter().any(|p| p[0] == 0xf3),
+            "RestartPoint with hp_condition_thresholds must not emit EtcStatusUpdate (0xf3) before 0x30"
+        );
+        let mut rp_app = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut rp_app);
+        assert!(packets_for(&rp_app, 1).iter().any(|p| p[0] == 0x04), "UserInfo arrives on 0x30");
+
+        // Arena enter must defer opponent CharInfo (0x03) until 0x30.
+        let mgr_oid = spawn_npc_in_world(&runtime.world_data, &mut state, 8225, 83_400, 147_943, -3_404);
+        let _ = state.hot_world.set_position(p1 as u32, 83_400.0, 147_943.0, -3_404.0);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 8225,
+            object_id: mgr_oid,
+            name: "Giran Arena Manager".to_string(),
+            title: String::new(),
+        });
+        let mut arena_out = Vec::new();
+        super::super::arena::handle_bypass_arena(&runtime, &mut state, 1, &["arena", "select"], &mut arena_out);
+        arena_out.clear();
+        super::super::arena::handle_bypass_arena(&runtime, &mut state, 1, &["arena", "enter"], &mut arena_out);
+        let a_pkts = packets_for(&arena_out, 1);
+        assert!(a_pkts.iter().any(|p| p[0] == 0x28), "arena enter emits 0x28");
+        assert!(!a_pkts.iter().any(|p| p[0] == 0x03), "arena enter must not emit opponent CharInfo (0x03) before 0x30");
+        let mut a_app = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut a_app);
+        let a_app_pkts = packets_for(&a_app, 1);
+        assert!(a_app_pkts.iter().any(|p| p[0] == 0x03), "arena opponent CharInfo (0x03) arrives on 0x30");
+        assert!(a_app_pkts.iter().any(|p| p[0] == 0x04), "arena player UserInfo (0x04) arrives on 0x30");
+    }
+
+    #[test]
+    fn pending_teleport_blocks_ground_item_spawn_aggro_and_preserves_pet_on_despawn() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "TpGuard1", 83_400, 147_943, -3_404, 0);
+        let p2 = add_player_in_world(&runtime, &mut state, 2, "headless_2", "TpGuard2", 83_420, 147_943, -3_404, 0);
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_400, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp_out,
+        ));
+        assert!(state.sessions[&1].pending_appear.is_some());
+
+        // Ground item spawn fanout must skip pending player 1 while still notifying player 2.
+        let mut gi_out = Vec::new();
+        let gid = super::super::ground_items::spawn_ground_item_and_notify(
+            &mut state,
+            None,
+            runtime.opts.aoi_radius,
+            57,
+            "Adena".to_string(),
+            100,
+            0,
+            true,
+            0.0,
+            83_405,
+            147_943,
+            -3_404,
+            &mut gi_out,
+        );
+        assert!(packets_for(&gi_out, 1).is_empty(), "pending session must not receive SpawnItem (0x0b)");
+        assert!(packets_for(&gi_out, 2).iter().any(|p| p[0] == 0x0b), "visible session receives SpawnItem (0x0b)");
+        assert!(!state.sessions[&1].known_ground_items.contains(&gid));
+
+        // Hostile NPC aggro scan must skip pending player 1.
+        let mob_id = spawn_npc_in_world(&runtime.world_data, &mut state, 1, 83_410, 147_943, -3_404);
+        if let Some(snap) = state.hot_world.get_entity(mob_id) {
+            let _ = state.hot_world.set_flags(mob_id, snap.flags | l2_hot_world_core::FLAG_HOSTILE);
+        }
+        assert!(state.hot_world.set_aggro_state(mob_id, 500.0, 0));
+        let mut aggro_out = Vec::new();
+        super::super::combat::tick_npc_aggro(&mut state, 1_000_000, &mut aggro_out);
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .get(&mob_id)
+                .and_then(|n| n.combat.as_ref().map(|c| c.target_id)),
+            Some(p2 as u32),
+            "hostile NPC must skip pending player 1 and aggro visible player 2"
+        );
+
+        // Pet persistence across disconnect while pending_appear holds moved_summon.
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        let pet_item_obj_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let items = st
+                .add_item(
+                    p1,
+                    crate::persistence::AddItemSpec {
+                        self_id: 2375,
+                        name: "Wolf Collar".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            items[0].id
+        };
+        let now_ms = state.wall_clock.now_ms();
+        let def = runtime.world_data.skill_def(1111).expect("Summon Kat the Cat");
+        let level_def = def.resolve_level_def(1).expect("lv1");
+        let mut pet_out = Vec::new();
+        let pet_id = super::super::summon::place_summon(
+            &runtime.world_data,
+            &mut state,
+            1,
+            p1,
+            def,
+            level_def,
+            level_def.npc_id as u32,
+            now_ms,
+            runtime.opts.aoi_radius,
+            &mut pet_out,
+        )
+        .expect("place_summon");
+        let _ = state.hot_world.set_vitals(pet_id, 123.0, 400.0, 45.0, 100.0, 0.0, 0.0);
+        if let Some(ps) = state.npc_world.summons.get_mut(&pet_id) {
+            ps.is_pet = true;
+            ps.control_item_id = Some(pet_item_obj_id);
+            ps.pet_level = 15;
+            ps.pet_exp = 777;
+            ps.pet_fed = 55;
+        }
+        let mut tp_pet_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_500, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp_pet_out,
+        ));
+        assert!(state.npc_world.npcs.get(&pet_id).is_none(), "pet detached in pending_appear");
+        let mut dc_out = Vec::new();
+        super::super::session::despawn_session_actor(&mut state, &runtime.store, 1, &mut dc_out);
+        let saved_pet = runtime
+            .store
+            .lock()
+            .unwrap()
+            .load_pet_data(pet_item_obj_id)
+            .expect("load_pet_data")
+            .expect("pet_data row must persist on disconnect while pending_appear");
+        assert!((saved_pet.hp - 123.0).abs() <= 1.0, "saved pet hp={}", saved_pet.hp);
+        assert!((saved_pet.mp - 45.0).abs() <= 1.0, "saved pet mp={}", saved_pet.mp);
+        assert_eq!(saved_pet.exp, 777);
+        assert_eq!(saved_pet.fed, 55);
+    }
+
+    #[test]
+    fn unsummon_and_persist_while_pending_appear_saves_pet_deltas_and_clears_moved_summon() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "PetPend1", 83_400, 147_943, -3_404, 0);
+        let pet_item_obj_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let items = st
+                .add_item(
+                    p1,
+                    crate::persistence::AddItemSpec {
+                        self_id: 2375,
+                        name: "Wolf Collar".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            items[0].id
+        };
+        let now_ms = state.wall_clock.now_ms();
+        let def = runtime.world_data.skill_def(1111).expect("Summon Kat the Cat");
+        let level_def = def.resolve_level_def(1).expect("lv1");
+        let mut pet_out = Vec::new();
+        let pet_id = super::super::summon::place_summon(
+            &runtime.world_data,
+            &mut state,
+            1,
+            p1,
+            def,
+            level_def,
+            level_def.npc_id as u32,
+            now_ms,
+            runtime.opts.aoi_radius,
+            &mut pet_out,
+        )
+        .expect("place_summon");
+        let _ = state.hot_world.set_vitals(pet_id, 147.0, 400.0, 61.0, 100.0, 0.0, 0.0);
+        if let Some(ps) = state.npc_world.summons.get_mut(&pet_id) {
+            ps.is_pet = true;
+            ps.control_item_id = Some(pet_item_obj_id);
+            ps.pet_level = 19;
+            ps.pet_exp = 9_876;
+            ps.pet_sp = 432;
+            ps.pet_fed = 44;
+            ps.pet_name = "Biscuit".to_string();
+            ps.pet_inventory.push(crate::persistence::PetInventoryItemRecord {
+                id: 900_001,
+                self_id: 2515,
+                name: "Wolf Food".to_string(),
+                amount: 7,
+                enchant: 0,
+                equipped: false,
+            });
+        }
+
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_500, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp_out,
+        ));
+        assert!(state.npc_world.npcs.get(&pet_id).is_none(), "pet must be detached");
+        assert!(state.hot_world.get_entity(pet_id).is_none(), "pet must be absent from hot_world");
+        assert_eq!(
+            state.sessions[&1]
+                .pending_appear
+                .as_ref()
+                .and_then(|p| p.moved_summon.as_ref())
+                .map(|m| m.npc_id()),
+            Some(pet_id)
+        );
+
+        // Direct persist_pet_state_checked while detached must write full pet_data.
+        super::super::summon::persist_pet_state_checked(&runtime.store, &state, pet_id)
+            .expect("persist while detached");
+        let saved_mid = runtime
+            .store
+            .lock()
+            .unwrap()
+            .load_pet_data(pet_item_obj_id)
+            .expect("load_pet_data")
+            .expect("pet_data row while detached");
+        assert!((saved_mid.hp - 147.0).abs() <= 1.0);
+        assert_eq!(saved_mid.exp, 9_876);
+
+        // Mutate EXP/SP/HP-related fields after teleport, then unsummon via owner path (Olympiad / death).
+        if let Some(ps) = state.npc_world.summons.get_mut(&pet_id) {
+            ps.pet_exp = 12_345;
+            ps.pet_sp = 654;
+            ps.pet_fed = 33;
+        }
+        let mut uns_out = Vec::new();
+        super::super::summon::unsummon_for_owner_with_store(
+            &mut state,
+            p1,
+            Some(&runtime.store),
+            &mut uns_out,
+        );
+        assert!(
+            state.sessions[&1].pending_appear.as_ref().unwrap().moved_summon.is_none(),
+            "unsummon must clear pending_appear.moved_summon"
+        );
+        assert!(state.npc_world.owner_to_summon.get(&p1).is_none());
+        assert!(state.npc_world.summons.get(&pet_id).is_none());
+        let saved = runtime
+            .store
+            .lock()
+            .unwrap()
+            .load_pet_data(pet_item_obj_id)
+            .expect("load_pet_data")
+            .expect("pet_data row after unsummon while pending");
+        assert!((saved.hp - 147.0).abs() <= 1.0, "saved hp={}", saved.hp);
+        assert!((saved.mp - 61.0).abs() <= 1.0, "saved mp={}", saved.mp);
+        assert_eq!(saved.exp, 12_345);
+        assert_eq!(saved.sp, 654);
+        assert_eq!(saved.fed, 33);
+        assert_eq!(saved.name, "Biscuit");
+        assert_eq!(saved.inventory.len(), 1);
+        assert_eq!(saved.inventory[0].self_id, 2515);
+        assert_eq!(saved.inventory[0].amount, 7);
+
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        assert!(state.hot_world.get_entity(pet_id).is_none(), "unsummoned pet must not reappear on 0x30");
+    }
+
+    #[test]
+    fn armor_set_change_while_pending_appear_flushes_skills_list_on_appearing() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "SetPend1", 83_400, 147_943, -3_404, 0);
+        // Wooden Breastplate (23), Wooden Gaiters (2386), Wooden Helmet (43) -> skill 3500.
+        let mut obj_ids = Vec::new();
+        {
+            let mut st = runtime.store.lock().unwrap();
+            for (self_id, name) in [(23, "Wooden Breastplate"), (2386, "Wooden Gaiters"), (43, "Wooden Helmet")] {
+                let added = st
+                    .add_item(
+                        p1,
+                        crate::persistence::AddItemSpec {
+                            self_id,
+                            name: name.to_string(),
+                            amount: 1,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: false,
+                        },
+                    )
+                    .unwrap();
+                obj_ids.push(added[0].id);
+            }
+        }
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_500, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp_out,
+        ));
+        assert!(state.sessions[&1].pending_appear.is_some());
+
+        // Equip full Wooden set while pending_appear is active.
+        let mut eq_out = Vec::new();
+        for oid in &obj_ids {
+            runtime.on_use_item(&mut state, 1, *oid as i32, &mut eq_out);
+        }
+        assert!(
+            !packets_for(&eq_out, 1).iter().any(|p| p[0] == 0x58),
+            "SkillsList (0x58) must be deferred while pending_appear is active"
+        );
+        assert!(
+            state.sessions[&1].pending_appear.as_ref().unwrap().needs_skills_list,
+            "pending_appear.needs_skills_list must be set on armor-set change"
+        );
+
+        let decode_skill_ids = |pkt: &[u8]| -> Vec<i32> {
+            let mut r = l2_c4_protocol::wire::PacketReader::new(pkt);
+            let n = r.read_d().unwrap_or(0);
+            let mut ids = Vec::new();
+            for _ in 0..n {
+                let _passive = r.read_d().unwrap_or(0);
+                let _lvl = r.read_d().unwrap_or(0);
+                ids.push(r.read_d().unwrap_or(0));
+            }
+            ids
+        };
+
+        // On Appearing (0x30), SkillsList (0x58) must arrive including Wooden Set skill 3500.
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        let skills_pkts: Vec<Vec<u8>> = packets_for(&app_out, 1)
+            .into_iter()
+            .filter(|p| p[0] == 0x58)
+            .collect();
+        assert_eq!(skills_pkts.len(), 1, "expected exactly one SkillsList (0x58) on 0x30");
+        assert!(decode_skill_ids(&skills_pkts[0]).contains(&3500), "missing armor-set skill 3500");
+
+        // Now teleport again and unequip Wooden Breastplate (23) while pending -> skill 3500 removed on 0x30.
+        let mut tp2_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_600, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp2_out,
+        ));
+        let mut uneq_out = Vec::new();
+        runtime.on_use_item(&mut state, 1, obj_ids[0] as i32, &mut uneq_out);
+        assert!(state.sessions[&1].pending_appear.as_ref().unwrap().needs_skills_list);
+        let mut app2_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app2_out);
+        let skills_pkts2: Vec<Vec<u8>> = packets_for(&app2_out, 1)
+            .into_iter()
+            .filter(|p| p[0] == 0x58)
+            .collect();
+        assert_eq!(skills_pkts2.len(), 1, "expected one SkillsList (0x58) on 0x30 after unequip");
+        assert!(!decode_skill_ids(&skills_pkts2[0]).contains(&3500), "skill 3500 should be removed");
+    }
+
+    #[test]
+    fn teleporting_out_of_arena_clears_duel_and_suppresses_ghost_opponent_on_appearing() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "ArenaTp1", 73_579, 142_709, -3_768, 0);
+        let mgr_oid = spawn_npc_in_world(&runtime.world_data, &mut state, 8225, 73_579, 142_709, -3_768);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 8225,
+            object_id: mgr_oid,
+            name: "Giran Arena Manager".to_string(),
+            title: String::new(),
+        });
+
+        let mut arena_out = Vec::new();
+        super::super::arena::handle_bypass_arena(&runtime, &mut state, 1, &["arena", "select"], &mut arena_out);
+        let opp_id = state.arena_duel.as_ref().unwrap().opponent_id;
+        super::super::arena::handle_bypass_arena(&runtime, &mut state, 1, &["arena", "enter"], &mut arena_out);
+        let mut app_in = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_in);
+        let in_pkts = packets_for(&app_in, 1);
+        assert!(in_pkts.iter().any(|p| p[0] == 0x03), "positive control: opponent CharInfo inside arena");
+        assert!(in_pkts.iter().any(|p| p[0] == 0x0e), "positive control: opponent StatusUpdate inside arena");
+
+        // Unrelated teleport outside Giran Arena (Gatekeeper/SoE/admin teleport).
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data, &runtime.store, &mut state, 1, 83_400, 147_943, -3_404, 0, false,
+            runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut tp_out,
+        ));
+        assert!(state.arena_duel.is_none(), "leaving arena via teleport must clear active duel");
+        assert!(state.hot_world.get_entity(opp_id).is_none(), "leaving arena must despawn opponent");
+
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        let out_pkts = packets_for(&app_out, 1);
+        assert!(
+            !out_pkts.iter().any(|p| p[0] == 0x03),
+            "no ghost opponent CharInfo (0x03) after teleporting outside arena"
+        );
+        assert!(
+            !out_pkts.iter().any(|p| {
+                p[0] == 0x0e
+                    && p.len() >= 5
+                    && u32::from_le_bytes([p[1], p[2], p[3], p[4]]) == opp_id
+            }),
+            "no ghost opponent StatusUpdate (0x0e) after teleporting outside arena"
+        );
+
+        // Non-InWorld guard on begin_outbound_teleport must be a safe no-op.
+        state.sessions.get_mut(&1).unwrap().phase = ConnPhase::Lobby;
+        let mut lobby_out = Vec::new();
+        begin_outbound_teleport(&mut state, 1, p1, 83_500, 147_943, -3_404, 0, false, &mut lobby_out);
+        assert!(lobby_out.is_empty());
+        assert!(state.sessions[&1].pending_appear.is_none());
+
+        // Defensive flush guard: even if arena_duel stayed set while player position is outside arena,
+        // flush_pending_opponent_char_info emits nothing.
+        state.sessions.get_mut(&1).unwrap().phase = ConnPhase::InWorld;
+        state.arena_duel = Some(super::super::arena::ActiveArenaDuel {
+            state: l2_hot_world_core::arena::ArenaDuelState::Ready,
+            player_id: p1 as u32,
+            char_id: p1,
+            opponent_id: 99_001,
+            opponent_name: "Ghost".to_string(),
+            opponent_level: 10,
+            opponent_class_id: 0,
+            opponent_race: 0,
+            opponent_sex: 0,
+            opponent_max_hp: 1000.0,
+            opponent_max_mp: 500.0,
+            opponent_max_cp: 200.0,
+            opponent_cp: 200.0,
+            entered_arena: true,
+            prepared_at_ms: 0,
+            buff_mode: super::super::arena::ArenaBuffMode::None,
+            arena_death: false,
+            return_pos: None,
+        });
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: 99_001,
+            flags: FLAG_ALIVE,
+            hp: 1000.0, max_hp: 1000.0, mp: 500.0, max_mp: 500.0, cp: 200.0, max_cp: 200.0,
+            hp_regen: 0.0, mp_regen: 0.0, cp_regen: 0.0,
+            x: 73_000.0, y: 142_900.0, z: -3_700.0, move_speed: 120.0,
+            aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        let mut flush_out = Vec::new();
+        super::super::arena::flush_pending_opponent_char_info(&mut state, 1, &mut flush_out);
+        assert!(flush_out.is_empty(), "flush_pending_opponent_char_info must skip player outside arena");
+    }
+
+    #[test]
+    fn progression_and_admin_changes_while_pending_appear_defer_packets_until_appearing() {
+        let decode_ui_level_exp_sp = |body: &[u8]| -> (i32, i32, i32) {
+            assert_eq!(body[0], 0x04);
+            let mut r = PacketReader::new(body);
+            for _ in 0..5 {
+                let _ = r.read_d().unwrap(); // locX, locY, locZ, boat, actorId
+            }
+            let _ = r.read_s().unwrap(); // name
+            let ints: Vec<i32> = (0..16).map(|_| r.read_d().unwrap()).collect();
+            (ints[3], ints[4], ints[15]) // level, exp, sp
+        };
+        let has_premature = |cmds: &[OutboundCmd]| -> bool {
+            packets_for(cmds, 1)
+                .iter()
+                .any(|p| matches!(p[0], 0x03 | 0x04 | 0x0e | 0x2d | 0x58 | 0xf3))
+        };
+
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "ProgPend1",
+            83_400,
+            147_943,
+            -3_404,
+            0,
+        );
+        state.sessions.get_mut(&1).unwrap().active_admin_panel = true;
+        let now_ms = state.wall_clock.now_ms();
+
+        // 1. Non-level-up EXP grant while pending_appear is active.
+        let mut tp_out = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_500,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp_out,
+        ));
+        assert!(state.sessions[&1].pending_appear.is_some());
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .record_experience(p1, 1, 42, 0, true)
+            .unwrap();
+        let mut exp_out = Vec::new();
+        super::super::progression::send_exp_change_actor_refresh(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            now_ms,
+            &mut exp_out,
+        );
+        assert!(
+            !has_premature(&exp_out),
+            "EXP refresh must suppress 0x04/0x0e/0x2d while pending_appear"
+        );
+        let mut app1 = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app1);
+        let ui1 = packets_for(&app1, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x04)
+            .expect("UserInfo (0x04) on Appearing after EXP grant");
+        assert_eq!(decode_ui_level_exp_sp(&ui1).1, 42);
+
+        // 2. Level-up sequence while pending_appear is active.
+        let mut tp2 = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_600,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp2,
+        ));
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .record_experience(p1, 5, 1_500, 100, true)
+            .unwrap();
+        let mut lvl_out = Vec::new();
+        assert!(super::super::progression::apply_level_up_sequence(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            0,
+            5,
+            &mut lvl_out,
+        ));
+        assert!(
+            !has_premature(&lvl_out),
+            "level-up must suppress 0x04/0x0e/0x2d/0x58/0xf3 while pending_appear"
+        );
+        assert!(
+            state.sessions[&1].pending_appear.as_ref().unwrap().needs_skills_list,
+            "level-up must mark needs_skills_list"
+        );
+        let mut app2 = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app2);
+        let app2_pkts = packets_for(&app2, 1);
+        let ui2 = app2_pkts
+            .iter()
+            .find(|p| p[0] == 0x04)
+            .expect("UserInfo (0x04) on Appearing after level-up");
+        assert_eq!(decode_ui_level_exp_sp(ui2).0, 5);
+        assert!(
+            app2_pkts.iter().any(|p| p[0] == 0x58),
+            "SkillsList (0x58) must flush on Appearing after level-up"
+        );
+
+        // 3. admin-set-level, admin-give-sp, and restore_on_resurrection while pending_appear is active.
+        let mut tp3 = Vec::new();
+        assert!(teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_700,
+            147_943,
+            -3_404,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut tp3,
+        ));
+        let mut adm_out = Vec::new();
+        super::super::admin::handle_bypass_admin_set_level(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-set-level", "25"],
+            &mut adm_out,
+        );
+        assert!(
+            !has_premature(&adm_out),
+            "admin-set-level must suppress 0x03/0x04/0x0e/0x2d/0x58/0xf3 while pending_appear"
+        );
+        assert!(state.sessions[&1].pending_appear.as_ref().unwrap().needs_skills_list);
+
+        let mut sp_out = Vec::new();
+        super::super::admin::handle_bypass_admin_give_sp(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-give-sp", "ProgPend1", "5000"],
+            &mut sp_out,
+        );
+        assert!(
+            !has_premature(&sp_out),
+            "admin-give-sp must suppress 0x04 while pending_appear"
+        );
+
+        let mut res_out = Vec::new();
+        let _ = super::super::death::restore_on_resurrection(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            70.0,
+            &mut res_out,
+        );
+        assert!(
+            !has_premature(&res_out),
+            "restore_on_resurrection must suppress 0x04 while pending_appear"
+        );
+
+        let mut app3 = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app3);
+        let app3_pkts = packets_for(&app3, 1);
+        let ui3 = app3_pkts
+            .iter()
+            .find(|p| p[0] == 0x04)
+            .expect("UserInfo (0x04) on Appearing after admin changes");
+        let (lv3, _, sp3) = decode_ui_level_exp_sp(ui3);
+        assert_eq!(lv3, 25);
+        assert!(sp3 >= 5_000, "expected SP >= 5000 after admin-give-sp, got {sp3}");
+        assert!(
+            app3_pkts.iter().any(|p| p[0] == 0x58),
+            "SkillsList (0x58) must flush on Appearing after admin-set-level"
+        );
+
+        // Positive control: when NOT pending_appear, packets are emitted immediately.
+        let mut live_exp_out = Vec::new();
+        super::super::progression::send_exp_change_actor_refresh(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            p1,
+            now_ms,
+            &mut live_exp_out,
+        );
+        let live_exp_pkts = packets_for(&live_exp_out, 1);
+        assert!(live_exp_pkts.iter().any(|p| p[0] == 0x04));
+        assert!(live_exp_pkts.iter().any(|p| p[0] == 0x0e));
+
+        let mut live_adm_out = Vec::new();
+        super::super::admin::handle_bypass_admin_set_level(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-set-level", "26"],
+            &mut live_adm_out,
+        );
+        let live_adm_pkts = packets_for(&live_adm_out, 1);
+        assert!(live_adm_pkts.iter().any(|p| p[0] == 0x04));
+        assert!(live_adm_pkts.iter().any(|p| p[0] == 0x0e));
+        assert!(live_adm_pkts.iter().any(|p| p[0] == 0x2d));
+        assert!(live_adm_pkts.iter().any(|p| p[0] == 0x58));
     }
 }

@@ -200,9 +200,15 @@ pub(super) fn refresh_actor_equipment_and_stats(
         mount_npc_id: state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id),
         cubics: &cubics,
     };
+    let is_pending_appear = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| s.pending_appear.is_some());
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
-    super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
+    if !is_pending_appear {
+        super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
+    }
     // C4 Weight Penalty Lv3+ (skill 4270 magicMute/physicalMute): crossing 80%
     // interrupts an in-flight cast (JS EffectRestrictions.interruptOnApply).
     if super::stat_sources::weight_penalty_blocks_combat(view.weight_penalty) {
@@ -293,22 +299,41 @@ pub(super) fn refresh_actor_equipment_and_stats(
         );
     }
 
-    if let Some(pkt) = armor_set_skills_pkt {
-        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
-    }
-    if send_user_info || view.weight_penalty != prev_weight_penalty {
-        let boat_id = state.sim.vehicles.boat_id_for_char(char_id);
-        let mut patched_ui = user_info_pkt;
-        if boat_id != 0 {
-            super::vehicles::patch_entity_boat_id(&mut patched_ui, boat_id);
+    if is_pending_appear {
+        if armor_set_skills_pkt.is_some() {
+            if let Some(pending) = state
+                .sessions
+                .get_mut(&conn_id)
+                .and_then(|s| s.pending_appear.as_mut())
+            {
+                pending.needs_skills_list = true;
+            }
         }
-        queue_send(&mut state.sessions, conn_id, &patched_ui, outbound);
-    }
-    if broadcast_char_info {
-        if let Some((_, char_info_pkt)) = live_char_info_for_session(state, conn_id) {
-            for other_id in neighbors {
-                if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
-                    queue_send(&mut state.sessions, other_conn, &char_info_pkt, outbound);
+    } else {
+        if let Some(pkt) = armor_set_skills_pkt {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+        if send_user_info || view.weight_penalty != prev_weight_penalty {
+            let boat_id = state.sim.vehicles.boat_id_for_char(char_id);
+            let mut patched_ui = user_info_pkt;
+            if boat_id != 0 {
+                super::vehicles::patch_entity_boat_id(&mut patched_ui, boat_id);
+            }
+            queue_send(&mut state.sessions, conn_id, &patched_ui, outbound);
+        }
+        if broadcast_char_info {
+            if let Some((_, char_info_pkt)) = live_char_info_for_session(state, conn_id) {
+                for other_id in neighbors {
+                    if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+                        if state
+                            .sessions
+                            .get(&other_conn)
+                            .is_some_and(|s| s.pending_appear.is_some())
+                        {
+                            continue;
+                        }
+                        queue_send(&mut state.sessions, other_conn, &char_info_pkt, outbound);
+                    }
                 }
             }
         }
@@ -345,6 +370,26 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
     state: &mut WorldState,
     conn_id: u64,
     change: HpRefreshChange,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    refresh_player_conditional_stats_after_hp_change_with_emit(
+        world_data,
+        store,
+        state,
+        conn_id,
+        change,
+        true,
+        outbound,
+    )
+}
+
+pub(super) fn refresh_player_conditional_stats_after_hp_change_with_emit(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    change: HpRefreshChange,
+    emit_packets: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
     let now_ms = state.wall_clock.now_ms();
@@ -485,9 +530,15 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         mount_npc_id,
         cubics: &cubics,
     };
+    let is_pending_appear = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| s.pending_appear.is_some());
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
-    super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
+    if emit_packets && !is_pending_appear {
+        super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
+    }
     let (clamped_hp, clamped_mp, clamped_cp) = state
         .hot_world
         .get_entity(char_id as u32)
@@ -533,26 +584,28 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
     }
-    if change.send_status_update {
-        let status_pkt = build_self_vitals_and_load_status_update(
-            char_id as i32,
-            clamped_hp,
-            max_hp,
-            clamped_mp,
-            max_mp,
-            clamped_cp,
-            max_cp,
-            view.cur_load,
-            view.max_load,
-        );
-        queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+    if emit_packets && !is_pending_appear {
+        if change.send_status_update {
+            let status_pkt = build_self_vitals_and_load_status_update(
+                char_id as i32,
+                clamped_hp,
+                max_hp,
+                clamped_mp,
+                max_mp,
+                clamped_cp,
+                max_cp,
+                view.cur_load,
+                view.max_load,
+            );
+            queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+        }
+        let boat_id = state.sim.vehicles.boat_id_for_char(char_id);
+        let mut patched_ui = user_info_pkt;
+        if boat_id != 0 {
+            super::vehicles::patch_entity_boat_id(&mut patched_ui, boat_id);
+        }
+        queue_send(&mut state.sessions, conn_id, &patched_ui, outbound);
     }
-    let boat_id = state.sim.vehicles.boat_id_for_char(char_id);
-    let mut patched_ui = user_info_pkt;
-    if boat_id != 0 {
-        super::vehicles::patch_entity_boat_id(&mut patched_ui, boat_id);
-    }
-    queue_send(&mut state.sessions, conn_id, &patched_ui, outbound);
     true
 }
 

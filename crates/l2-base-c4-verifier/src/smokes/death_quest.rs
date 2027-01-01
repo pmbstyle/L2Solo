@@ -302,12 +302,15 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let _ = die_to_gremlin(&mut victim2, ids.victim2 as i32, "restart victim").map_err(|e| with_tail(e, &harness))?;
     let rst_seq = victim2.next_seq();
     victim2.restart_point(0).map_err(|e| with_tail(e, &harness))?;
+    let tp_pkt = victim2
+        .wait_packet(rst_seq, Duration::from_secs(7), |p| p.opcode == Some(0x28))
+        .map_err(|e| with_tail(e, &harness))?;
+    let seq_app = victim2.next_seq().max(tp_pkt.seq.saturating_add(1));
+    victim2
+        .send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))
+        .map_err(|e| with_tail(e, &harness))?;
     let _ = victim2
-        .wait_packet(rst_seq, Duration::from_secs(7), |p| {
-            p.opcode == Some(0x07)
-                && p.body.len() >= 5
-                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == ids.victim2 as i32
-        })
+        .wait_packet(seq_app, Duration::from_secs(7), |p| p.opcode == Some(0x04))
         .map_err(|e| with_tail(e, &harness))?;
     victim2.pump(Duration::from_millis(700));
     let db_row = get_char_progress_by_id(&db_path, ids.victim2)

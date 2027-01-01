@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use l2_c4_protocol::ex_responses::{encode_ex_hero_list, HeroListEntry};
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_console_text, encode_observation_mode, encode_observation_return,
-    encode_revive, encode_teleport_to_location, ConsoleParam,
+    encode_revive, ConsoleParam,
 };
 use l2_c4_protocol::olympiad::{
     encode_ex_olympiad_match_end, encode_ex_olympiad_mode, encode_ex_olympiad_spelled_info,
@@ -1824,8 +1824,8 @@ fn restore_full_vitals_and_revive(
 }
 
 fn teleport_olympiad_actor(
-    world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
+    _world_data: &LoadedWorldData,
+    _store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     char_id: i64,
     dest: (i32, i32, i32, i32),
@@ -1841,43 +1841,25 @@ fn teleport_olympiad_actor(
         .upsert(entity_id, f64::from(dest.0), f64::from(dest.1));
     if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
         let _ = super::vehicles::on_player_teleported(state, conn_id, outbound);
-        let (old_doors, old_ch_doors): (Vec<u32>, Vec<u32>) = state
-            .sessions
-            .get_mut(&conn_id)
-            .map(|session| {
-                if let Some(actor) = session.actor.as_mut() {
-                    actor.head = dest.3;
-                }
-                session.target_id = None;
-                session.player_approach = None;
-                session.skill_approach = None;
-                session.pickup_approach = None;
-                session.combat.reset();
-                let mut old_ch: Vec<u32> = session.known_ch_doors.drain().collect();
-                old_ch.extend(session.known_goe_doors.drain());
-                (
-                    session.known_doors.drain().collect(),
-                    old_ch,
-                )
-            })
-            .unwrap_or_default();
-        let wall_now_ms = l2_sim_clock::SimClock::now_ms(&state.wall_clock);
-        super::teleport::mark_teleport_pending(state, conn_id, wall_now_ms);
-        let pkt = encode_teleport_to_location(entity_id as i32, dest.0, dest.1, dest.2, false);
-        broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
-        for door_id in old_doors.into_iter().chain(old_ch_doors) {
-            let del_door = super::encode_delete_ob(door_id as i32);
-            queue_send(&mut state.sessions, conn_id, &del_door, outbound);
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            if let Some(actor) = session.actor.as_mut() {
+                actor.head = dest.3;
+            }
+            session.target_id = None;
+            session.player_approach = None;
+            session.skill_approach = None;
+            session.pickup_approach = None;
+            session.combat.reset();
         }
-        super::movement::sync_environmental_zones(
-            world_data,
-            store,
+        super::teleport::begin_outbound_teleport(
             state,
             conn_id,
+            char_id,
             dest.0,
             dest.1,
             dest.2,
-            wall_now_ms,
+            dest.3,
+            false,
             outbound,
         );
     }
@@ -3496,12 +3478,16 @@ mod tests {
         assert!(is_in_active_olympiad_match(&state, b));
         assert!(is_in_olympiad_prep(&state, a));
 
-        // Stadium AOI mutual visibility & town viewer cleared.
-        assert!(state.sessions[&1].known_actors.contains(&b), "a sees b in stadium");
-        assert!(state.sessions[&2].known_actors.contains(&a), "b sees a in stadium");
+        // Town viewers cleared immediately; stadium mutual visibility waits for both Appearing (0x30).
         assert!(!state.sessions[&1].known_actors.contains(&outsider), "a dropped town outsider");
         assert!(!state.sessions[&3].known_actors.contains(&a), "town outsider dropped a");
         assert!(!state.sessions[&3].known_actors.contains(&b), "town outsider dropped b");
+        assert!(!state.sessions[&1].known_actors.contains(&b), "b hidden before Appearing (0x30)");
+        runtime.on_appeared(&mut state, 1, &mut out);
+        assert!(!state.sessions[&1].known_actors.contains(&b), "b still hidden before b sends 0x30");
+        runtime.on_appeared(&mut state, 2, &mut out);
+        assert!(state.sessions[&1].known_actors.contains(&b), "a sees b in stadium after both 0x30");
+        assert!(state.sessions[&2].known_actors.contains(&a), "b sees a in stadium after both 0x30");
 
         // Trade request, gatekeeper teleport, and Prep movement blocked while in match.
         out.clear();
@@ -3574,9 +3560,13 @@ mod tests {
         tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + 50_000, aoi_r, show_lvl, &mut out);
         assert!(state.sim.olympiad.matches.is_empty());
         assert_ne!(state.hot_world.get_entity(b as u32).unwrap().flags & FLAG_ALIVE, 0, "loser revived");
-        // Town viewer restored after return teleport.
-        assert!(state.sessions[&3].known_actors.contains(&a), "outsider sees a again after return");
-        assert!(state.sessions[&3].known_actors.contains(&b), "outsider sees b again after return");
+        // Town viewer restored once each returned fighter sends Appearing (0x30).
+        assert!(!state.sessions[&3].known_actors.contains(&a), "a hidden from town before 0x30");
+        assert!(!state.sessions[&3].known_actors.contains(&b), "b hidden from town before 0x30");
+        runtime.on_appeared(&mut state, 1, &mut out);
+        runtime.on_appeared(&mut state, 2, &mut out);
+        assert!(state.sessions[&3].known_actors.contains(&a), "outsider sees a again after return 0x30");
+        assert!(state.sessions[&3].known_actors.contains(&b), "outsider sees b again after return 0x30");
         {
             let st = runtime.store.lock().unwrap();
             let na = st.olympiad_noble(a).unwrap().unwrap();
@@ -3897,6 +3887,9 @@ mod tests {
         );
         assert_eq!(settlement.completed_cycle, 1);
         assert_eq!(settlement.new_cycle, 2);
+        // Returned contestants acknowledge their return teleport with Appearing (0x30).
+        runtime.on_appeared(&mut state, 1, &mut out);
+        runtime.on_appeared(&mut state, 2, &mut out);
         assert_eq!(settlement.new_hero_ids, vec![h1], "class 89 exact tie must yield no hero");
         {
             let st = runtime.store.lock().unwrap();
@@ -4767,6 +4760,7 @@ mod tests {
         let mut out = Vec::new();
         handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "observe", "9"], &mut out);
         assert!(is_spectator(&state, spec_char));
+        runtime.on_appeared(&mut state, 1, &mut out);
         let (ax, ay, az, bx, by, _, _, _, _) = OLYMPIAD_STADIUMS[0];
         let (ox, oy, oz) = ((ax + bx) / 2, (ay + by) / 2, az + 40);
 
@@ -4878,7 +4872,7 @@ mod tests {
         assert_eq!(state.sessions[&1].env_mother_tree, Some((1, 2.0, 1.0, 115)));
         state.sessions.get_mut(&1).unwrap().env_swamp_move_mul = 0.5;
 
-        // Teleport into Olympiad stadium: clears CH doors, Mother Tree, and swamp slow.
+        // Teleport into Olympiad stadium: drains CH/castle doors immediately, defers env sync until 0x30.
         out.clear();
         let (ax, ay, az, _, _, _, _, _, _) = OLYMPIAD_STADIUMS[0];
         teleport_olympiad_actor(&wd, &runtime.store, &mut state, a, (ax, ay, az, 0), &mut out);
@@ -4888,20 +4882,31 @@ mod tests {
             out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == castle_door_oid as i32))),
             "expected DeleteObject (0x12) for drained castle door"
         );
-        assert!(state.sessions[&1].env_mother_tree.is_none(), "env_mother_tree must clear entering stadium");
-        assert_eq!(state.sessions[&1].env_swamp_move_mul, 1.0, "env_swamp_move_mul must clear entering stadium");
         assert!(
             out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32))),
             "expected DeleteObject (0x12) for drained CH door"
         );
+        assert!(
+            super::super::teleport::complete_pending_teleport(
+                &wd, &runtime.store, &mut state, 1, runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut out,
+            )
+        );
+        assert!(state.sessions[&1].env_mother_tree.is_none(), "env_mother_tree must clear entering stadium after 0x30");
+        assert_eq!(state.sessions[&1].env_swamp_move_mul, 1.0, "env_swamp_move_mul must clear entering stadium after 0x30");
 
-        // Return to Mother Tree town: re-syncs Mother Tree and emits SystemMessage 114.
+        // Return to Mother Tree town: re-syncs Mother Tree and emits SystemMessage 114 after 0x30.
         out.clear();
         teleport_olympiad_actor(&wd, &runtime.store, &mut state, a, (147_472, -55_232, -2_728, 0), &mut out);
+        assert!(state.sessions[&1].env_mother_tree.is_none(), "Mother Tree must wait for 0x30");
+        assert!(
+            super::super::teleport::complete_pending_teleport(
+                &wd, &runtime.store, &mut state, 1, runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut out,
+            )
+        );
         assert_eq!(state.sessions[&1].env_mother_tree, Some((1, 2.0, 1.0, 115)));
         assert!(
             out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| b.len() >= 5 && b[0] == 0x64 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 114))),
-            "expected SystemMessage 114 on return to Mother Tree"
+            "expected SystemMessage 114 on return to Mother Tree after 0x30"
         );
     }
 

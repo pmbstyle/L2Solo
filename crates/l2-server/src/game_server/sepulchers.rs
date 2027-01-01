@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use l2_c4_protocol::door_packets::encode_door_status_update;
 use l2_c4_protocol::game_responses::{
-    encode_action_failed, encode_delete_ob, encode_speak, encode_teleport_to_location,
+    encode_action_failed, encode_delete_ob, encode_speak,
 };
 use l2_hot_world_core::{EntitySpec, HotWorldEngine, FLAG_ALIVE, FLAG_HOSTILE, FLAG_NPC, FLAG_RAID_BOSS};
 use l2_sim_clock::SimClock;
@@ -22,7 +22,7 @@ use l2_spatial_core::SpatialGrid2D;
 use crate::data_loader::{LoadedWorldData, NpcSpawnArea, NpcSpawnDef, NpcTerritoryBound};
 use crate::persistence::{AddItemSpec, WorldStore};
 
-use super::aoi::{broadcast_to_player_and_viewers, notify_npc_spawned_to_nearby, refresh_all_aoi};
+use super::aoi::{notify_npc_spawned_to_nearby, refresh_all_aoi};
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::send_npc_html;
 use super::npc_world::{sample_territory_point, NpcInstance, NpcWorld};
@@ -600,24 +600,36 @@ fn move_char_to(
         .upsert(entity_id, f64::from(dest.0), f64::from(dest.1));
     super::fishing::cancel_fishing(state, conn_id, "", outbound);
     super::trade::cancel_active_trade_for_char(state, char_id, outbound);
-    if let Some(session) = state.sessions.get_mut(&conn_id) {
-        session.player_approach = None;
-        session.skill_approach = None;
-        session.pickup_approach = None;
-        session.target_id = None;
-        session.combat.reset();
-        session.active_npc_talk = None;
-        session.active_npc_shop = None;
-        session.active_npc_sell_shop = None;
-        session.active_warehouse = None;
-        session.active_multisell = None;
-        session.active_merchant_trade = None;
-        session.active_enchant_item = None;
-    }
-    let tp_now_ms = state.wall_clock.now_ms();
-    super::teleport::mark_teleport_pending(state, conn_id, tp_now_ms);
-    let tp_pkt = encode_teleport_to_location(entity_id as i32, dest.0, dest.1, dest.2, false);
-    broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
+    let head = state
+        .sessions
+        .get_mut(&conn_id)
+        .map(|session| {
+            session.player_approach = None;
+            session.skill_approach = None;
+            session.pickup_approach = None;
+            session.target_id = None;
+            session.combat.reset();
+            session.active_npc_talk = None;
+            session.active_npc_shop = None;
+            session.active_npc_sell_shop = None;
+            session.active_warehouse = None;
+            session.active_multisell = None;
+            session.active_merchant_trade = None;
+            session.active_enchant_item = None;
+            session.actor.as_ref().map_or(0, |a| a.head)
+        })
+        .unwrap_or(0);
+    super::teleport::begin_outbound_teleport(
+        state,
+        conn_id,
+        char_id,
+        dest.0,
+        dest.1,
+        dest.2,
+        head,
+        false,
+        outbound,
+    );
     true
 }
 
@@ -781,7 +793,8 @@ fn spawn_area_def_instances(
         let (x, y, z, head) = if let Some(pt) = def.coords.get(idx).or_else(|| def.coords.first()) {
             (pt.loc_x, pt.loc_y, pt.loc_z, pt.head)
         } else if !bounds.is_empty() {
-            let (px, py, pz) = sample_territory_point(bounds, None, &mut state.npc_world.rng);
+            let (px, py, pz) =
+                sample_territory_point(bounds, Some(&mut state.geodata), &mut state.npc_world.rng);
             (px, py, pz, (state.npc_world.rng.next_u64() % 65_536) as i32)
         } else {
             continue;

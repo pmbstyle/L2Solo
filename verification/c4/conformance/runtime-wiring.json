@@ -3763,7 +3763,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/npc_world.rs",
-          "symbol": "spawn_initial_npcs_for_period"
+          "symbol": "spawn_initial_npcs_for_period_with_geodata"
         }
       ]
     },

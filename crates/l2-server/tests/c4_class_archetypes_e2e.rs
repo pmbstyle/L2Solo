@@ -461,9 +461,16 @@ fn admin_teleport(client: &mut C4WireClient, x: i32, y: i32, z: i32) {
     client
         .bypass(&format!("admin-teleport {x} {y} {z}"))
         .expect("send admin-teleport");
-    client
+    let tp = client
         .wait_packet(since, IO_TIMEOUT, |p| p.opcode == Some(0x28))
         .expect("wait TeleportToLocation");
+    let seq_app = client.next_seq().max(tp.seq.saturating_add(1));
+    client
+        .send_packet(PacketWriter::new(0x30))
+        .expect("send Appearing");
+    client
+        .wait_packet(seq_app, IO_TIMEOUT, |p| p.opcode == Some(0x04))
+        .expect("wait UserInfo after Appearing");
     client.pump(Duration::from_millis(120));
 }
 
@@ -790,13 +797,23 @@ fn request_user_info(client: &mut C4WireClient) -> UserInfoPacket {
 }
 
 fn request_user_info_raw(client: &mut C4WireClient) -> (UserInfoPacket, Vec<u8>) {
-    let since = client.next_seq();
-    client
-        .send_packet(PacketWriter::new(0x30))
-        .expect("send Appeared");
+    // Toggle walk/run twice via ActionUse (0x45, id=1) so gait is unchanged while
+    // refreshing UserInfo without relying on unsolicited Appearing (0x30).
+    let toggle = || {
+        let mut w = PacketWriter::new(0x45);
+        w.write_d(1).write_d(0).write_c(0);
+        w
+    };
+    let since1 = client.next_seq();
+    client.send_packet(toggle()).expect("send walk toggle 1");
+    let _ = client
+        .wait_packet(since1, IO_TIMEOUT, |p| p.opcode == Some(0x04))
+        .expect("wait UserInfo 1");
+    let since2 = client.next_seq();
+    client.send_packet(toggle()).expect("send walk toggle 2");
     let pkt = client
-        .wait_packet(since, IO_TIMEOUT, |p| p.opcode == Some(0x04))
-        .expect("wait UserInfo");
+        .wait_packet(since2, IO_TIMEOUT, |p| p.opcode == Some(0x04))
+        .expect("wait UserInfo 2");
     (
         decode_user_info(&pkt.body).expect("decode UserInfo"),
         pkt.body,

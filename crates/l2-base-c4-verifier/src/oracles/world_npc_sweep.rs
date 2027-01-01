@@ -955,14 +955,11 @@ fn complete_teleport_barrier(
     tp_seq: u64,
     timeout: Duration,
 ) -> Result<(), String> {
-    let ui1 = client
-        .wait_packet(tp_seq.saturating_add(1), timeout, |p| p.opcode == Some(0x04))
-        .map_err(|e| format!("wait 1st UserInfo (0x04) after teleport: {e}"))?;
-    let seq_app = client.next_seq().max(ui1.seq.saturating_add(1));
+    let seq_app = client.next_seq().max(tp_seq.saturating_add(1));
     client.send_packet(PacketWriter::new(0x30))?;
     client
         .wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04))
-        .map_err(|e| format!("wait 2nd UserInfo (0x04) after Appeared (0x30): {e}"))?;
+        .map_err(|e| format!("wait UserInfo (0x04) after Appearing (0x30): {e}"))?;
     Ok(())
 }
 

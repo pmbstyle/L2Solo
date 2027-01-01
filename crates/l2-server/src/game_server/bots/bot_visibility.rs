@@ -1515,7 +1515,10 @@ pub(super) fn broadcast_bot_packet(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     for (&conn_id, session) in sessions.iter_mut() {
-        if session.phase != ConnPhase::InWorld || !session.known_bots.contains(&bot_id) {
+        if session.phase != ConnPhase::InWorld
+            || session.pending_appear.is_some()
+            || !session.known_bots.contains(&bot_id)
+        {
             continue;
         }
         if let Some(framed) = session.frame_outbound(payload) {
@@ -2998,7 +3001,11 @@ pub(super) fn sync_visible_bots(
 ) -> bool {
     let mut players: Vec<(f64, f64)> = Vec::with_capacity(state.char_to_conn.len());
     for &conn_id in state.char_to_conn.values() {
-        let Some(session) = state.sessions.get(&conn_id) else {
+        let Some(session) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.pending_appear.is_none())
+        else {
             continue;
         };
         let Some(actor) = session.actor.as_ref() else {
@@ -3507,6 +3514,7 @@ pub(super) fn sync_visible_bots(
                     .iter()
                     .filter_map(|(&viewer_conn, session)| {
                         if session.phase != ConnPhase::InWorld
+                            || session.pending_appear.is_some()
                             || !session.known_bots.contains(&bot_id)
                         {
                             return None;

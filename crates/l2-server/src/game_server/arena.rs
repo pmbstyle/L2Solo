@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_delete_ob, encode_dest_selected, encode_die,
-    encode_teleport_to_location,
 };
 use l2_hot_combat_core::distance_2d;
 use l2_hot_world_core::arena::{
@@ -32,8 +31,8 @@ use super::effects::{
     refresh_player_after_effect_change, serialize_effects_json,
 };
 use super::{
-    broadcast_to_player_and_viewers, build_char_info_packet, build_vitals_status_update,
-    npc_dialog, queue_send, refresh_all_aoi, ConnPhase, EntitySpec, GameRuntime, OutboundCmd,
+    build_char_info_packet, build_vitals_status_update,
+    npc_dialog, queue_send, ConnPhase, EntitySpec, GameRuntime, OutboundCmd,
     PaperdollSlot, PlayerActorView, WorldState, PAPERDOLL_SLOTS,
 };
 
@@ -1238,6 +1237,13 @@ fn spawn_opponent_entity(state: &mut WorldState, conn_id: u64, outbound: &mut Ve
         aggro_eligible_at_ms: 0,
         lod_tier: 0,
     });
+    if state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| s.pending_appear.is_some())
+    {
+        return;
+    }
     let view = build_opponent_view(&duel);
     let char_info = build_char_info_packet(
         &view,
@@ -1247,6 +1253,70 @@ fn spawn_opponent_entity(state: &mut WorldState, conn_id: u64, outbound: &mut Ve
         false,
     );
     queue_send(&mut state.sessions, conn_id, &char_info, outbound);
+}
+
+/// Clears an active arena duel when its owner teleports outside Giran Arena via
+/// any non-arena teleport (Gatekeeper, SoE, admin teleport, RestartPoint, etc.)
+/// so no ghost opponent `CharInfo`/`StatusUpdate` is emitted on `Appearing (0x30)`.
+pub(super) fn on_player_teleporting(
+    state: &mut WorldState,
+    char_id: i64,
+    dest_x: i32,
+    dest_y: i32,
+    dest_z: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let should_clear = state.arena_duel.as_ref().is_some_and(|duel| {
+        duel.char_id == char_id
+            && duel.entered_arena
+            && !is_in_giran_arena(f64::from(dest_x), f64::from(dest_y), f64::from(dest_z))
+    });
+    if should_clear {
+        despawn_opponent_and_clear(state, outbound);
+    }
+}
+
+/// Emits the active arena duel opponent's `CharInfo` (and `StatusUpdate`) once
+/// the owner completes `Appearing` (`0x30`) after entering the arena.
+pub(super) fn flush_pending_opponent_char_info(
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(duel) = state.arena_duel.as_ref().cloned() else {
+        return;
+    };
+    let in_arena = state.hot_world.get_entity(duel.player_id).is_some_and(|ps| {
+        is_in_giran_arena(f64::from(ps.x), f64::from(ps.y), f64::from(ps.z))
+    });
+    if !duel.entered_arena
+        || !in_arena
+        || state.char_to_conn.get(&duel.char_id).copied() != Some(conn_id)
+    {
+        return;
+    }
+    let Some(snap) = state.hot_world.get_entity(duel.opponent_id) else {
+        return;
+    };
+    let view = build_opponent_view(&duel);
+    let char_info = build_char_info_packet(
+        &view,
+        snap.x.round() as i32,
+        snap.y.round() as i32,
+        snap.z.round() as i32,
+        (snap.flags & FLAG_ALIVE) == 0,
+    );
+    let status = build_vitals_status_update(
+        duel.opponent_id as i32,
+        f64::from(snap.hp),
+        f64::from(snap.max_hp),
+        f64::from(snap.mp),
+        f64::from(snap.max_mp),
+        f64::from(snap.cp),
+        f64::from(snap.max_cp),
+    );
+    queue_send(&mut state.sessions, conn_id, &char_info, outbound);
+    queue_send(&mut state.sessions, conn_id, &status, outbound);
 }
 
 fn revive_opponent(state: &mut WorldState, outbound: &mut Vec<OutboundCmd>) {
@@ -1273,6 +1343,13 @@ fn revive_opponent(state: &mut WorldState, outbound: &mut Vec<OutboundCmd>) {
         duel.opponent_max_cp as f32,
     );
     if let Some(&conn_id) = state.char_to_conn.get(&duel.char_id) {
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.pending_appear.is_some())
+        {
+            return;
+        }
         let view = build_opponent_view(&duel);
         let char_info = build_char_info_packet(
             &view,
@@ -1328,7 +1405,7 @@ fn despawn_opponent_and_clear(state: &mut WorldState, outbound: &mut Vec<Outboun
 }
 
 fn teleport_player(
-    runtime: &GameRuntime,
+    _runtime: &GameRuntime,
     state: &mut WorldState,
     conn_id: u64,
     player_id: u32,
@@ -1343,21 +1420,27 @@ fn teleport_player(
     state
         .aoi_grid
         .upsert(player_id, f64::from(dest.0), f64::from(dest.1));
-    if let Some(session) = state.sessions.get_mut(&conn_id) {
-        session.target_id = None;
-        session.player_approach = None;
-        session.skill_approach = None;
-        session.pickup_approach = None;
-        session.combat.reset();
-    }
-    let tp_now_ms = state.wall_clock.now_ms();
-    super::teleport::mark_teleport_pending(state, conn_id, tp_now_ms);
-    let tp_pkt = encode_teleport_to_location(player_id as i32, dest.0, dest.1, dest.2, false);
-    broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
-    refresh_all_aoi(
+    let head = state
+        .sessions
+        .get_mut(&conn_id)
+        .map(|session| {
+            session.target_id = None;
+            session.player_approach = None;
+            session.skill_approach = None;
+            session.pickup_approach = None;
+            session.combat.reset();
+            session.actor.as_ref().map_or(0, |a| a.head)
+        })
+        .unwrap_or(0);
+    super::teleport::begin_outbound_teleport(
         state,
-        runtime.opts.aoi_radius,
-        runtime.opts.show_monster_level,
+        conn_id,
+        i64::from(player_id),
+        dest.0,
+        dest.1,
+        dest.2,
+        head,
+        false,
         outbound,
     );
 }

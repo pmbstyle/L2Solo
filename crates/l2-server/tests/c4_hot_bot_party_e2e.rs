@@ -444,14 +444,11 @@ impl LiveClient {
         let _ = self
             .wait_opcode_from(from, 0x28, IO_TIMEOUT)
             .expect("TeleportToLocation (0x28)");
-        let _ = self
-            .wait_opcode_from(from, 0x04, IO_TIMEOUT)
-            .expect("1st UserInfo");
         let app_from = self.logged.len();
         self.send(&PacketWriter::new(0x30).finish(false));
         let _ = self
             .wait_opcode_from(app_from, 0x04, IO_TIMEOUT)
-            .expect("2nd UserInfo");
+            .expect("UserInfo after Appearing (0x30)");
         self.pump(Duration::from_millis(400));
         from
     }

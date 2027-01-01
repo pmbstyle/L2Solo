@@ -75,7 +75,8 @@ use crate::oracles::parity_helpers::{
     admin_shop_buy, admin_teleport_and_appear, clear_fishing_ambush_monster, count_table_rows_ro,
     fail_ev, fail_msg, finalize_harness, find_non_rod_weapon_oid, form_party, login_or_create_char,
     open_admin_panel, read_char_adena_ro, read_char_ro, read_clan_ro, record_check,
-    send_purchase_raw, talk_to_npc_at, verify_fishing_ambush_since, FISHING_AMBUSH_MAX_ATTEMPTS,
+    restart_point_and_appear, send_purchase_raw, talk_to_npc_at, verify_fishing_ambush_since,
+    FISHING_AMBUSH_MAX_ATTEMPTS,
 };
 use crate::oracles::{
     open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx,
@@ -2896,10 +2897,13 @@ fn check_new_3_4_clan_hall_billing_and_regen(
         }
         let seq_rst = ch_b.next_seq();
         ch_b.restart_point(1).map_err(fail_msg)?;
-        ch_b.wait_packet(seq_rst, timeout, |p| {
+        let tp_rst_pkt = ch_b.wait_packet(seq_rst, timeout, |p| {
             decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == ch_b_oid)
         })
         .map_err(|e| fail_ev("CH restart_point(1) missing TeleportToLocation(0x28)", e))?;
+        let seq_app = ch_b.next_seq().max(tp_rst_pkt.seq.saturating_add(1));
+        ch_b.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+        let _ = ch_b.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
         ch_b.pump(Duration::from_millis(250));
         let exp_after_rst = read_char_ro(&db_path, "ChBillLeadB").map_err(fail_msg)?.exp;
         let expected_restore = (exp_lost * 40) / 100;
@@ -3079,10 +3083,13 @@ fn check_new_3_4_clan_hall_billing_and_regen(
             .ok_or_else(|| fail_msg("overdue death EXP record missing"))?;
         let seq_orst = ch_b.next_seq();
         ch_b.restart_point(1).map_err(fail_msg)?;
-        ch_b.wait_packet(seq_orst, timeout, |p| {
+        let tp_orst_pkt = ch_b.wait_packet(seq_orst, timeout, |p| {
             decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == ch_b_oid)
         })
         .map_err(|e| fail_ev("overdue CH restart_point(1) missing 0x28", e))?;
+        let seq_app = ch_b.next_seq().max(tp_orst_pkt.seq.saturating_add(1));
+        ch_b.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+        let _ = ch_b.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
         ch_b.pump(Duration::from_millis(250));
         let od_exp_after_rst = read_char_ro(&db_path, "ChBillLeadB").map_err(fail_msg)?.exp;
         if od_exp_after_rst != od_exp_after_death || od_exp_lost <= 0 {
@@ -5754,6 +5761,11 @@ fn check_new_3_9_olympiad_min5_and_bonus(
 
         let seq_sp = clients[5].next_seq();
         clients[5].bypass("olympiad spectate 1")?;
+        if let Ok(tp_pkt) = clients[5].wait_packet(seq_sp, timeout, |p| p.opcode == Some(0x28)) {
+            let seq_app = clients[5].next_seq().max(tp_pkt.seq.saturating_add(1));
+            clients[5].send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+            let _ = clients[5].wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04));
+        }
         clients[5].pump(Duration::from_millis(500));
         let sp_mode = clients[5]
             .packets_from(seq_sp)
@@ -6888,6 +6900,11 @@ fn check_new_3_14_olympiad_ceil_points_and_timings(
         let orig_pos = read_char_pos_ro(&db_path, "HeadlessChar1")?;
         let seq_in = c1.next_seq();
         c1.bypass("olympiad spectate 22")?;
+        if let Ok(tp_pkt) = c1.wait_packet(seq_in, timeout, |p| p.opcode == Some(0x28)) {
+            let seq_app = c1.next_seq().max(tp_pkt.seq.saturating_add(1));
+            c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+            let _ = c1.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04));
+        }
         c1.pump(Duration::from_millis(400));
         let entered = c1
             .packets_from(seq_in)
@@ -6914,6 +6931,11 @@ fn check_new_3_14_olympiad_ceil_points_and_timings(
 
         let seq_out = c1.next_seq();
         c1.bypass("olympiad leave-spectate")?;
+        if let Ok(tp_pkt) = c1.wait_packet(seq_out, timeout, |p| p.opcode == Some(0x28)) {
+            let seq_app = c1.next_seq().max(tp_pkt.seq.saturating_add(1));
+            c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30))?;
+            let _ = c1.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04));
+        }
         c1.pump(Duration::from_millis(400));
         let left_end = c1
             .packets_from(seq_out)
@@ -8102,6 +8124,12 @@ fn check_d8_dimensional_rift_full_run(
             }
             let tp1 = decode_teleport_to_location(&tp1_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
             let tp2 = decode_teleport_to_location(&tp2_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+            let seq_app1 = c1.next_seq().max(tp1_pkt.seq.saturating_add(1));
+            let seq_app2 = c2.next_seq().max(tp2_pkt.seq.saturating_add(1));
+            c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+            c2.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+            let _ = c1.wait_packet(seq_app1, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
+            let _ = c2.wait_packet(seq_app2, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
             if dist_2d_i32(tp1.x, tp1.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) <= 200.0
                 || dist_2d_i32(tp2.x, tp2.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) <= 200.0
             {
@@ -8163,11 +8191,17 @@ fn check_d8_dimensional_rift_full_run(
                             && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
                     })
                     .map_err(|e| fail_ev("rift change-room c1 teleport 0x28 missing", e))?;
-                c2.wait_packet(seq_jump2, timeout, |p| {
+                let jtp2_pkt = c2.wait_packet(seq_jump2, timeout, |p| {
                     p.opcode == Some(0x28)
                         && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c2_id)
                 })
                 .map_err(|e| fail_ev("rift change-room c2 teleport 0x28 missing", e))?;
+                let seq_ja1 = c1.next_seq().max(jtp_pkt.seq.saturating_add(1));
+                let seq_ja2 = c2.next_seq().max(jtp2_pkt.seq.saturating_add(1));
+                c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+                c2.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+                let _ = c1.wait_packet(seq_ja1, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
+                let _ = c2.wait_packet(seq_ja2, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
                 let jtp = decode_teleport_to_location(&jtp_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
                 if dist_2d_i32(jtp.x, jtp.y, tp1.x, tp1.y) < 100.0 {
                     return Err(fail_msg("rift change-room kept party in the same room"));
@@ -8238,6 +8272,12 @@ fn check_d8_dimensional_rift_full_run(
                     .map_err(|e| fail_ev("rift exit c2 teleport 0x28 missing", e))?;
                 let ex_tp = decode_teleport_to_location(&ex_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
                 let ex2_tp = decode_teleport_to_location(&ex2_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+                let seq_ea1 = c1.next_seq().max(ex_pkt.seq.saturating_add(1));
+                let seq_ea2 = c2.next_seq().max(ex2_pkt.seq.saturating_add(1));
+                c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+                c2.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+                let _ = c1.wait_packet(seq_ea1, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
+                let _ = c2.wait_packet(seq_ea2, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
                 if dist_2d_i32(ex_tp.x, ex_tp.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) > 120.0
                     || dist_2d_i32(ex2_tp.x, ex2_tp.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) > 120.0
                 {
@@ -8260,11 +8300,17 @@ fn check_d8_dimensional_rift_full_run(
                             && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
                     })
                     .map_err(|e| fail_ev(format!("attempt {attempt}: rift change-room c1 teleport 0x28 missing"), e))?;
-                c2.wait_packet(seq_jr2, timeout, |p| {
+                let jtp2_pkt = c2.wait_packet(seq_jr2, timeout, |p| {
                     p.opcode == Some(0x28)
                         && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c2_id)
                 })
                 .map_err(|e| fail_ev(format!("attempt {attempt}: rift change-room c2 teleport 0x28 missing"), e))?;
+                let seq_ja1 = c1.next_seq().max(jtp_pkt.seq.saturating_add(1));
+                let seq_ja2 = c2.next_seq().max(jtp2_pkt.seq.saturating_add(1));
+                c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+                c2.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+                let _ = c1.wait_packet(seq_ja1, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
+                let _ = c2.wait_packet(seq_ja2, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
                 let jt = decode_teleport_to_location(&jtp_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
                 if dist_2d_i32(jt.x, jt.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) <= 200.0 {
                     return Err(fail_ev(format!("attempt {attempt}: rift change-room landed at outpost"), format!("{jt:?}")));
@@ -8298,6 +8344,12 @@ fn check_d8_dimensional_rift_full_run(
                             && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c2_id)
                     })
                     .map_err(|e| fail_ev(format!("attempt {attempt}: rift exit c2 teleport 0x28 missing"), e))?;
+                let seq_ea1 = c1.next_seq().max(ex_pkt.seq.saturating_add(1));
+                let seq_ea2 = c2.next_seq().max(ex2_pkt.seq.saturating_add(1));
+                c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+                c2.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+                let _ = c1.wait_packet(seq_ea1, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
+                let _ = c2.wait_packet(seq_ea2, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
                 let ex_tp = decode_teleport_to_location(&ex_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
                 let ex2_tp = decode_teleport_to_location(&ex2_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
                 if dist_2d_i32(ex_tp.x, ex_tp.y, RIFT_OUTPOST.0, RIFT_OUTPOST.1) > 120.0
@@ -8465,6 +8517,11 @@ fn check_d8_olympiad_live_1v1_match(
         }
         let seq_obs = c3.next_seq();
         c3.bypass("olympiad observe 1").map_err(fail_msg)?;
+        if let Ok(tp_pkt) = c3.wait_packet(seq_obs, timeout, |p| p.opcode == Some(0x28)) {
+            let seq_app = c3.next_seq().max(tp_pkt.seq.saturating_add(1));
+            c3.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+            let _ = c3.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04));
+        }
         c3.pump(Duration::from_millis(350));
         let obs_xyz = c3.packets_from(seq_obs).find_map(|p| decode_xyz_packet(&p.body, 0xdf));
         let obs_oly_mode = c3.packets_from(seq_obs).find_map(|p| decode_ex_olympiad_mode(&p.body).ok());
@@ -8999,13 +9056,8 @@ fn check_d8_noblesse_full_live_flow(
         if !post_die_neg_empty {
             return Err(fail_msg("buffs were NOT wiped on death without Blessing of Noblesse 1323"));
         }
-        let seq_rp_neg = c1.next_seq();
-        c1.restart_point(0).map_err(fail_msg)?;
-        c1.wait_packet(seq_rp_neg, timeout, |p| {
-            p.opcode == Some(0x28)
-                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
-        })
-        .map_err(|e| fail_ev("c1 RestartPoint after neg death failed", e))?;
+        restart_point_and_appear(&mut c1, c1_id, 0, timeout)
+            .map_err(|e| fail_ev("c1 RestartPoint after neg death failed", e))?;
         c1.pump(Duration::from_millis(200));
 
         // Pos 1: Level 76 -> grant Noblesse -> UserInfo/CharInfo noble=1, 8 skills, Tiara 7694 equip + indestructible.
@@ -9244,12 +9296,8 @@ fn check_d8_noblesse_full_live_flow(
             ));
         }
         let seq_rp_pos = c1.next_seq();
-        c1.restart_point(0).map_err(fail_msg)?;
-        c1.wait_packet(seq_rp_pos, timeout, |p| {
-            p.opcode == Some(0x28)
-                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
-        })
-        .map_err(|e| fail_ev("c1 RestartPoint after pos death failed", e))?;
+        restart_point_and_appear(&mut c1, c1_id, 0, timeout)
+            .map_err(|e| fail_ev("c1 RestartPoint after pos death failed", e))?;
         c1.pump(Duration::from_millis(250));
         if let Some(last_abn) = c1
             .packets_from(seq_rp_pos)
@@ -9310,6 +9358,9 @@ fn check_d8_noblesse_full_live_flow(
             })
             .map_err(|e| fail_ev("Noblesse teleport noble-2 missing 0x28", e))?;
         let tp = decode_teleport_to_location(&tp_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+        let seq_app = c1.next_seq().max(tp_pkt.seq.saturating_add(1));
+        c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+        let _ = c1.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
         let passes_after = read_char_item_qty_ro(&db_path, CHAR_1, NOBLESSE_GATE_PASS_ID).map_err(fail_msg)?;
         if dist_2d_i32(tp.x, tp.y, 146_783, 25_808) > 300.0 || passes_after != 1 {
             return Err(fail_ev(
@@ -9871,6 +9922,9 @@ fn check_d8_grand_epic_bosses_live(
             })
             .map_err(|e| fail_ev("Heart of Warding positive teleport 0x28 missing", e))?;
         let tp = decode_teleport_to_location(&tp_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+        let seq_app = c1.next_seq().max(tp_pkt.seq.saturating_add(1));
+        c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+        let _ = c1.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
         if dist_2d_i32(tp.x, tp.y, 173_826, 115_333) > 300.0 {
             return Err(fail_ev("Antharas lair teleport landed off target", format!("tp={tp:?}")));
         }
@@ -9913,6 +9967,9 @@ fn check_d8_grand_epic_bosses_live(
             })
             .map_err(|e| fail_ev("Klein positive teleport 0x28 missing", e))?;
         let ktp = decode_teleport_to_location(&ktp_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+        let seq_app = c1.next_seq().max(ktp_pkt.seq.saturating_add(1));
+        c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+        let _ = c1.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
         if dist_2d_i32(ktp.x, ktp.y, 212_552, -114_842) > 300.0 {
             return Err(fail_ev("Valakas lair teleport landed off target", format!("ktp={ktp:?}")));
         }
@@ -11516,12 +11573,16 @@ fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (Str
         harness.shutdown();
         return Err(fail_msg("death while riding Wyvern did not emit Ride(0x86) dismount"));
     }
-    let seq_rev = c2.next_seq();
-    c2.restart_point(0).map_err(fail_msg)?;
-    let ui_rev_pkt = c2
-        .wait_packet(seq_rev, timeout, |p| p.opcode == Some(0x04))
-        .map_err(|e| fail_ev("post-death restart UserInfo(0x04) missing", e))?;
-    let ui_rev = decode_user_info(&ui_rev_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    let (_, ui_rev) = match restart_point_and_appear(&mut c2, char_id, 0, timeout) {
+        Ok(res) => res,
+        Err(e) => {
+            killer.logout_graceful(Duration::from_secs(2));
+            viewer.logout_graceful(Duration::from_secs(2));
+            c2.logout_graceful(Duration::from_secs(2));
+            harness.shutdown();
+            return Err(fail_ev("post-death restart UserInfo(0x04) missing", e));
+        }
+    };
     if ui_rev.mount_type != 0 || ui_rev.mount_npc_id != 1_000_000 {
         killer.logout_graceful(Duration::from_secs(2));
         viewer.logout_graceful(Duration::from_secs(2));
@@ -13486,11 +13547,7 @@ fn measure_regen_in_hall(
         let atk_dead = attacker.packets_from(seq_atk_start).any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacker_oid))
             || victim.packets_from(seq_dmg).any(|p| decode_die(&p.body).is_ok_and(|d| d.object_id == attacker_oid));
         if atk_dead {
-            let seq_rp = attacker.next_seq();
-            attacker.restart_point(0).map_err(fail_msg)?;
-            let _ = attacker.wait_packet(seq_rp, timeout, |p| {
-                decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == attacker_oid)
-            });
+            restart_point_and_appear(attacker, attacker_oid, 0, timeout).map_err(fail_msg)?;
             attacker.pump(Duration::from_millis(250));
         }
         (max_hp_seen, max_mp_seen)
@@ -13929,6 +13986,9 @@ pub(super) fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) ->
             })
             .map_err(|e| fail_ev("CH restart_point(1) missing TeleportToLocation(0x28)", e))?;
         let tp_rst_dec = decode_teleport_to_location(&tp_rst.body).map_err(|e| fail_msg(format!("{e:?}")))?;
+        let seq_app = ch_b.next_seq().max(tp_rst.seq.saturating_add(1));
+        ch_b.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
+        let _ = ch_b.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
         if (tp_rst_dec.x - MOONSTONE_HALL_SPAWN.0).abs() > 150
             || (tp_rst_dec.y - MOONSTONE_HALL_SPAWN.1).abs() > 150
         {

@@ -380,6 +380,13 @@ pub(super) fn spawn_ground_item_and_notify_with_pet(
         let Some(&viewer_conn) = state.char_to_conn.get(&cid) else {
             continue;
         };
+        if state
+            .sessions
+            .get(&viewer_conn)
+            .is_some_and(|s| s.pending_appear.is_some())
+        {
+            continue;
+        }
         queue_send(&mut state.sessions, viewer_conn, &spawn_pkt, outbound);
         if let Some(session) = state.sessions.get_mut(&viewer_conn) {
             session.known_ground_items.insert(ground_id);

@@ -2255,22 +2255,37 @@ pub(super) fn refresh_player_after_effect_change(
         }
     }
 
-    if let Some((expertise, weight_penalty)) = etc_grades {
-        sync_etc_status_grades(state, conn_id, expertise, weight_penalty, outbound);
-    }
-    if let Some(vitals) = status_vitals_pkt {
-        queue_send(&mut state.sessions, conn_id, &vitals, outbound);
+    let is_pending_appear = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| s.pending_appear.is_some());
+    if !is_pending_appear {
+        if let Some((expertise, weight_penalty)) = etc_grades {
+            sync_etc_status_grades(state, conn_id, expertise, weight_penalty, outbound);
+        }
+        if let Some(vitals) = status_vitals_pkt {
+            queue_send(&mut state.sessions, conn_id, &vitals, outbound);
+        }
     }
     queue_send(&mut state.sessions, conn_id, &abnormal_pkt, outbound);
     queue_send(&mut state.sessions, conn_id, &short_buff_pkt, outbound);
-    if let Some(ui) = user_info_pkt {
-        queue_send(&mut state.sessions, conn_id, &ui, outbound);
-    }
+    if !is_pending_appear {
+        if let Some(ui) = user_info_pkt {
+            queue_send(&mut state.sessions, conn_id, &ui, outbound);
+        }
 
-    if let Some((_, char_info_pkt)) = live_char_info_for_session(state, conn_id) {
-        for other_id in neighbors {
-            if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
-                queue_send(&mut state.sessions, other_conn, &char_info_pkt, outbound);
+        if let Some((_, char_info_pkt)) = live_char_info_for_session(state, conn_id) {
+            for other_id in neighbors {
+                if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+                    if state
+                        .sessions
+                        .get(&other_conn)
+                        .is_some_and(|s| s.pending_appear.is_some())
+                    {
+                        continue;
+                    }
+                    queue_send(&mut state.sessions, other_conn, &char_info_pkt, outbound);
+                }
             }
         }
     }

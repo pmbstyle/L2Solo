@@ -264,6 +264,11 @@ fn admin_teleport(c: &mut C4WireClient, x: i32, y: i32, z: i32) {
         })
         .expect("expected TeleportToLocation (0x28)");
     let _ = decode_teleport_to_location(&tp.body).expect("decode TeleportToLocation");
+    let seq_app = c.next_seq().max(tp.seq.saturating_add(1));
+    c.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).expect("send Appearing");
+    let _ = c
+        .wait_packet(seq_app, TEST_TIMEOUT, |p| p.opcode == Some(0x04))
+        .expect("expected UserInfo (0x04) after Appearing (0x30)");
     c.pump(Duration::from_millis(350));
 }
 
