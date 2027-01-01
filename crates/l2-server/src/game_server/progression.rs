@@ -90,6 +90,16 @@ pub(super) fn mark_pending_status_update(
     }
 }
 
+pub(super) fn mark_pending_summon_effect_refresh(state: &mut WorldState, conn_id: u64) {
+    if let Some(pending) = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| s.pending_appear.as_mut())
+    {
+        pending.needs_summon_effect_refresh = true;
+    }
+}
+
 /// Takes the overhit context recorded by the killing hit for `npc_id` when it
 /// belongs to `attacker_id`; a mismatch (or no context) yields an ordinary hit.
 /// Consuming at the very start of the kill-reward path guarantees a stale

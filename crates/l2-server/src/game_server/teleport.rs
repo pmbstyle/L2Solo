@@ -9,7 +9,7 @@ use l2_c4_protocol::game_responses::{
 };
 use l2_world_data::ADENA_ITEM_ID;
 
-use super::aoi::refresh_all_aoi;
+use super::aoi::{broadcast_to_npc_viewers, refresh_all_aoi};
 use super::combat::cancel_player_attack_and_approach;
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::send_npc_html;
@@ -701,6 +701,7 @@ pub(super) struct PendingTeleportArrival {
     pub(super) needs_shortcut_refresh: bool,
     pub(super) needs_ex_storage_max_count: bool,
     pub(super) needs_status_update: Option<bool>,
+    pub(super) needs_summon_effect_refresh: bool,
 }
 
 /// Shared outbound teleport transition:
@@ -742,16 +743,18 @@ pub(super) fn begin_outbound_teleport(
         prev_needs_shortcut_refresh,
         prev_needs_ex_storage_max_count,
         prev_needs_status_update,
+        prev_needs_summon_effect_refresh,
     ) = session
         .pending_appear
         .take()
-        .map_or((None, false, false, false, None), |p| {
+        .map_or((None, false, false, false, None, false), |p| {
             (
                 p.moved_summon,
                 p.needs_skills_list,
                 p.needs_shortcut_refresh,
                 p.needs_ex_storage_max_count,
                 p.needs_status_update,
+                p.needs_summon_effect_refresh,
             )
         });
     session.pending_appear = Some(PendingTeleportArrival {
@@ -765,6 +768,7 @@ pub(super) fn begin_outbound_teleport(
         needs_shortcut_refresh: prev_needs_shortcut_refresh,
         needs_ex_storage_max_count: prev_needs_ex_storage_max_count,
         needs_status_update: prev_needs_status_update,
+        needs_summon_effect_refresh: prev_needs_summon_effect_refresh,
     });
     mark_teleport_pending(state, conn_id, now_ms);
 
@@ -977,9 +981,10 @@ pub(super) fn complete_pending_teleport(
         }
     }
 
+    let mut pet_status_emitted = false;
     if let Some(moved) = pending.moved_summon {
         let now_ms = state.wall_clock.now_ms();
-        finish_summon_travel(
+        pet_status_emitted = finish_summon_travel(
             state,
             conn_id,
             char_id,
@@ -991,6 +996,57 @@ pub(super) fn complete_pending_teleport(
             now_ms,
             outbound,
         );
+    }
+
+    if pending.needs_summon_effect_refresh {
+        if let Some(summon_id) = state.npc_world.active_summon_for_owner(char_id) {
+            let now_ms = state.wall_clock.now_ms();
+            let triples = state
+                .npc_world
+                .npc_effects
+                .get(&summon_id)
+                .map(|effs| {
+                    super::effects::collect_packet_effect_triples(
+                        effs,
+                        now_ms,
+                        true,
+                        l2_hot_combat_core::PARTY_PACKET_LIMIT,
+                    )
+                })
+                .unwrap_or_default();
+            let spelled = l2_c4_protocol::social_responses::encode_party_spelled(
+                1,
+                summon_id as i32,
+                &triples,
+            );
+            queue_send(&mut state.sessions, conn_id, &spelled, outbound);
+            if !pet_status_emitted {
+                if let Some(pet_status) =
+                    super::summon::build_pet_status_update_packet(state, summon_id, now_ms)
+                {
+                    queue_send(&mut state.sessions, conn_id, &pet_status, outbound);
+                }
+            }
+            if let (Some(npc), Some(snap)) = (
+                state.npc_world.npcs.get(&summon_id),
+                state.hot_world.get_entity(summon_id),
+            ) {
+                let effs = state
+                    .npc_world
+                    .npc_effects
+                    .get(&summon_id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let npc_pkt = build_npc_info_packet_with_effects(
+                    npc,
+                    &snap,
+                    show_monster_level,
+                    effs,
+                    now_ms,
+                );
+                broadcast_to_npc_viewers(state, summon_id, None, &npc_pkt, outbound);
+            }
+        }
     }
 
     let epoch_now = state.epoch_now_ms().max(0) as u64;
@@ -6328,8 +6384,71 @@ pub(super) mod tests {
             state.npc_world.npc_effects.get(&summon_id).is_some_and(|e| !e.is_empty()),
             "summon buffs must still be applied in npc_effects while pending"
         );
+        assert!(
+            state.sessions[&1]
+                .pending_appear
+                .as_ref()
+                .unwrap()
+                .needs_summon_effect_refresh,
+            "admin-full-buff on summon while pending must arm needs_summon_effect_refresh"
+        );
+        // Back-to-back teleport before 0x30 must preserve needs_summon_effect_refresh
+        // and emit PartySpelled (0xee) + exactly one PetStatusUpdate (0xb5) on 0x30.
+        let mut tp_buf_2 = Vec::new();
+        begin_outbound_teleport(&mut state, 1, p1, 83_710, 147_943, -3_404, 0, true, &mut tp_buf_2);
+        assert!(
+            state.sessions[&1]
+                .pending_appear
+                .as_ref()
+                .unwrap()
+                .needs_summon_effect_refresh,
+            "back-to-back teleport must preserve needs_summon_effect_refresh"
+        );
         let mut app_buf = Vec::new();
         runtime.on_appeared(&mut state, 1, &mut app_buf);
+        let app_pkts = packets_for(&app_buf, 1);
+        let spelled_pkt = app_pkts
+            .iter()
+            .find(|p| p[0] == 0xee)
+            .expect("PartySpelled 0xee must flush on 0x30 after admin-full-buff");
+        assert!(spelled_pkt.len() >= 13, "PartySpelled packet truncated");
+        assert_eq!(i32::from_le_bytes(spelled_pkt[1..5].try_into().unwrap()), 1);
+        assert_eq!(
+            i32::from_le_bytes(spelled_pkt[5..9].try_into().unwrap()),
+            summon_id as i32
+        );
+        assert!(
+            i32::from_le_bytes(spelled_pkt[9..13].try_into().unwrap()) > 0,
+            "PartySpelled must carry applied summon buffs"
+        );
+        let pet_status_count = app_pkts.iter().filter(|p| p[0] == 0xb5).count();
+        assert_eq!(
+            pet_status_count, 1,
+            "PetStatusUpdate 0xb5 must flush exactly once on 0x30 (no duplicate with finish_summon_travel)"
+        );
+
+        // 3b. Unmoved summon (move_summon=false) also flushes both 0xee and 0xb5 on 0x30.
+        let mut tp_buf_unmoved = Vec::new();
+        begin_outbound_teleport(&mut state, 1, p1, 83_715, 147_943, -3_404, 0, false, &mut tp_buf_unmoved);
+        let mut buff_unmoved_out = Vec::new();
+        super::super::admin::handle_bypass_admin_full_buff(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-full-buff"],
+            &mut buff_unmoved_out,
+        );
+        let buff_unmoved_pkts = packets_for(&buff_unmoved_out, 1);
+        assert!(!buff_unmoved_pkts.iter().any(|p| matches!(p[0], 0xee | 0xb5 | 0x16)));
+        let mut app_unmoved = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_unmoved);
+        let app_unmoved_pkts = packets_for(&app_unmoved, 1);
+        assert!(app_unmoved_pkts.iter().any(|p| p[0] == 0xee), "unmoved summon 0xee must flush on 0x30");
+        assert_eq!(
+            app_unmoved_pkts.iter().filter(|p| p[0] == 0xb5).count(),
+            1,
+            "unmoved summon 0xb5 must flush once on 0x30"
+        );
 
         // 4. items.rs CP potion heal (5591) while pending defers StatusUpdate until 0x30.
         let cp_obj = runtime

@@ -3383,23 +3383,6 @@
         }
       ]
     },
-    "siege.castle_services_and_recovery": {
-      "status": "runtime-wired",
-      "calls": [
-        {
-          "file": "crates/l2-server/src/game_server/siege.rs",
-          "symbol": "siege_mass_teleporter_delay_ms"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/siege.rs",
-          "symbol": "purchase_castle_function_atomic"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/npc_dialog.rs",
-          "symbol": "castle_service_npc_talk"
-        }
-      ]
-    },
     "siege.death_and_restart": {
       "status": "runtime-wired",
       "calls": [

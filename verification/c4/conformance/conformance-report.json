@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "7c26bff7e50baf00ad0dbf7f3ccfd09c9bc97431e251351a2397c2f09a9cac12",
-        "bytes": 627575
+        "sha256": "b7853cce93c867a33abd75c73bf82a7ec24db03e0a4e9d04f9d4a4722c6eea5e",
+        "bytes": 627574
       },
       "adapter-results.json": {
-        "sha256": "3bc0ee1c3858608b0854c67909cfe9dfad80ec62511489e9cb2a78dded20c83f",
-        "bytes": 64951
+        "sha256": "a6e3e2b8dc47ca807149b8f03768c684b13604fe003b1b1d47d8e75a8e0120f3",
+        "bytes": 68749
       },
       "existing-test-results.json": {
         "sha256": "e375d5afbd0b06034ed09f507a99f96e9c4a576566af6c94a265c17cac3466fa",
         "bytes": 6352
       },
       "blocking-rules.json": {
-        "sha256": "06a385af305ab279b48be9d7a6bb17ccbc57842679dd3d12d1a87361c4a65952",
-        "bytes": 10506
+        "sha256": "105e88e5ddce0c8494dd92af7066561528d907a8d6b3ae7cabfc04e635c27c7a",
+        "bytes": 10679
       },
       "runtime-wiring.json": {
-        "sha256": "384a8552872aa593e54413a6cfdee9bee1411733d31e2f632fb93fa11049c00d",
-        "bytes": 114604
+        "sha256": "53b94bf5e17c75148f2db51cd6624fbef44da801a256a6e7706641afb3896552",
+        "bytes": 114086
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 316,
       "notExecuted": 0,
       "byStatus": {
-        "pass": 316,
+        "pass": 315,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "not-executed": 0
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7532,
       "adapterHandled": 7484,
-      "adapterSupported": 7484,
-      "adapterPass": 7484,
+      "adapterSupported": 7470,
+      "adapterPass": 7470,
       "adapterFail": 0,
-      "adapterUnsupported": 0,
+      "adapterUnsupported": 14,
       "executableByExistingOracleTests": 638,
       "fileLevelByExistingOracleTests": 638,
       "executedByExistingOracleTests": 549,
@@ -105,16 +105,16 @@
         "vectorsUpperBound": 501
       },
       "union": {
-        "lowerBound": 7532,
-        "upperBound": 7532,
+        "lowerBound": 7518,
+        "upperBound": 7518,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 99.36,
+        "adapterVerdictPct": 99.18,
         "adapterHandledPct": 99.36,
         "existingOracleTestsPct": 7.29,
-        "combinedLowerBoundPct": 100,
-        "combinedUpperBoundPct": 100
+        "combinedLowerBoundPct": 99.81,
+        "combinedUpperBoundPct": 99.81
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7532 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -131,17 +131,17 @@
       "rulesWithAdapter": 315,
       "rulesExecuted": 315,
       "rulesSupported": 315,
-      "rulesFullyPassing": 315,
+      "rulesFullyPassing": 314,
       "rulesWithFailures": 0,
-      "rulesWithUnsupported": 0,
+      "rulesWithUnsupported": 1,
       "rulesAllUnsupported": 0,
       "vectors": 7532,
       "executed": 7484,
-      "supported": 7484,
+      "supported": 7470,
       "rulesWithAdapterExecution": 315,
-      "pass": 7484,
+      "pass": 7470,
       "fail": 0,
-      "unsupported": 0
+      "unsupported": 14
     },
     "failures": {
       "adapter": 0,
@@ -164,8 +164,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 0,
-      "rules": 0,
+      "vectors": 14,
+      "rules": 1,
       "allUnsupportedRules": 0,
       "allUnsupportedVectors": 0
     },
@@ -183,13 +183,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 316,
+      "rules": 315,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 316,
-        "runtimeWired": 308,
+        "total": 315,
+        "runtimeWired": 307,
         "coreOnly": 0,
         "dataOnly": 8
       }
@@ -198,11 +198,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 0
+      "ruleCount": 1
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 316,
+      "ruleCount": 315,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -460,7 +460,6 @@
         "shot.item_grade_compatibility",
         "shot.loading_consumption",
         "siege.artifacts_and_capture",
-        "siege.castle_services_and_recovery",
         "siege.death_and_restart",
         "siege.headquarters_and_siege_skills",
         "siege.registration_eligibility",
@@ -536,13 +535,13 @@
       "rules": 316,
       "executed": 316,
       "notExecuted": 0,
-      "passing": 316,
+      "passing": 315,
       "failing": 0,
-      "unsupported": 0,
+      "unsupported": 1,
       "byStatus": {
-        "pass": 316,
+        "pass": 315,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -550,18 +549,18 @@
         "executableByExistingOracleTests": 638,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7484,
-        "adapterSupported": 7484,
-        "unionLowerBound": 7532,
-        "unionUpperBound": 7532
+        "adapterSupported": 7470,
+        "unionLowerBound": 7518,
+        "unionUpperBound": 7518
       },
       "adapter": {
         "rulesWithAdapter": 315,
         "rulesExecuted": 315,
-        "supported": 7484,
+        "supported": 7470,
         "executed": 7484,
-        "pass": 7484,
+        "pass": 7470,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 14,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1010,13 +1009,13 @@
       "rules": 54,
       "executed": 54,
       "notExecuted": 0,
-      "passing": 54,
+      "passing": 53,
       "failing": 0,
-      "unsupported": 0,
+      "unsupported": 1,
       "byStatus": {
-        "pass": 54,
+        "pass": 53,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -1024,18 +1023,18 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 640,
-        "adapterSupported": 640,
-        "unionLowerBound": 640,
-        "unionUpperBound": 640
+        "adapterSupported": 626,
+        "unionLowerBound": 626,
+        "unionUpperBound": 626
       },
       "adapter": {
         "rulesWithAdapter": 54,
         "rulesExecuted": 54,
-        "supported": 640,
+        "supported": 626,
         "executed": 640,
-        "pass": 640,
+        "pass": 626,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 14,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1143,10 +1142,10 @@
     "files": 103,
     "total": 7532,
     "adapterHandled": 7484,
-    "adapterSupported": 7484,
-    "adapterPass": 7484,
+    "adapterSupported": 7470,
+    "adapterPass": 7470,
     "adapterFail": 0,
-    "adapterUnsupported": 0,
+    "adapterUnsupported": 14,
     "executableByExistingOracleTests": 638,
     "fileLevelByExistingOracleTests": 638,
     "executedByExistingOracleTests": 549,
@@ -1170,16 +1169,16 @@
       "vectorsUpperBound": 501
     },
     "union": {
-      "lowerBound": 7532,
-      "upperBound": 7532,
+      "lowerBound": 7518,
+      "upperBound": 7518,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 99.36,
+      "adapterVerdictPct": 99.18,
       "adapterHandledPct": 99.36,
       "existingOracleTestsPct": 7.29,
-      "combinedLowerBoundPct": 100,
-      "combinedUpperBoundPct": 100
+      "combinedLowerBoundPct": 99.81,
+      "combinedUpperBoundPct": 99.81
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7532 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1276,17 +1275,17 @@
     "rulesWithAdapter": 315,
     "rulesExecuted": 315,
     "rulesSupported": 315,
-    "rulesFullyPassing": 315,
+    "rulesFullyPassing": 314,
     "rulesWithFailures": 0,
-    "rulesWithUnsupported": 0,
+    "rulesWithUnsupported": 1,
     "rulesAllUnsupported": 0,
     "vectors": 7532,
     "executed": 7484,
-    "supported": 7484,
+    "supported": 7470,
     "rulesWithAdapterExecution": 315,
-    "pass": 7484,
+    "pass": 7470,
     "fail": 0,
-    "unsupported": 0
+    "unsupported": 14
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1487,8 +1486,8 @@
     }
   },
   "unsupported": {
-    "vectors": 0,
-    "rules": 0,
+    "vectors": 14,
+    "rules": 1,
     "withMatchingDivergence": 0,
     "allUnsupported": {
       "count": 0,
@@ -1498,8 +1497,114 @@
       "existingTestExecutableRuleIds": [],
       "notExecutableRuleIds": []
     },
-    "byRule": [],
-    "entries": []
+    "byRule": [
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectors": 14,
+        "messages": [
+          "siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server",
+          "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server",
+          "siege.castle_services_and_recovery: castle regalia owner/lord equip gating is not runtime-wired in l2-server",
+          "siege.castle_services_and_recovery: recoveryScope / EXP-restore territory scope is not runtime-wired in l2-server"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": true,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      }
+    ],
+    "entries": [
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "auto-renew-covered",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "auto-renew-exact",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "auto-renew-short",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "auto-renew-shortfall-many-periods",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "mercenary-during-siege",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "mercenary-lord-inside-60",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "mercenary-non-lord",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "mercenary-outside-zone",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "mercenary-too-far",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "regalia-lord-crown",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle regalia owner/lord equip gating is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "regalia-member-crown",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle regalia owner/lord equip gating is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "regalia-non-owner-goods",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle regalia owner/lord equip gating is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "regalia-owner-member-goods",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: castle regalia owner/lord equip gating is not runtime-wired in l2-server"
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "vectorId": "service-tables",
+        "file": "siege-rules.json",
+        "message": "siege.castle_services_and_recovery: recoveryScope / EXP-restore territory scope is not runtime-wired in l2-server"
+      }
+    ]
   },
   "uncovered": {
     "count": 0,
@@ -1785,7 +1890,6 @@
       "shot.item_grade_compatibility",
       "shot.loading_consumption",
       "siege.artifacts_and_capture",
-      "siege.castle_services_and_recovery",
       "siege.death_and_restart",
       "siege.headquarters_and_siege_skills",
       "siege.registration_eligibility",
@@ -3384,12 +3488,6 @@
         "reasons": []
       },
       {
-        "ruleId": "siege.castle_services_and_recovery",
-        "status": "pass",
-        "wiring": "runtime-wired",
-        "reasons": []
-      },
-      {
         "ruleId": "siege.death_and_restart",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -3745,8 +3843,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 316,
-      "runtimeWired": 308,
+      "total": 315,
+      "runtimeWired": 307,
       "coreOnly": 0,
       "dataOnly": 8
     },
@@ -24103,7 +24201,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/212",
       "knownDivergences": 0,
-      "reason": "vector-executable: existing fixture-corpus test(s) economy_inventory_and_enchant_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 17/17 vectors (pass 17, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) economy_inventory_and_enchant_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 3/17 vectors (pass 3, fail 0, unsupported 14).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-economy-verified/src/lib.rs::siege_mass_teleporter_delay_ms"
@@ -24113,11 +24211,11 @@
           "crates/l2-server/src/game_server/siege.rs::active_siege_participant"
         ]
       },
-      "blocking": true,
+      "blocking": false,
       "executed": true,
-      "status": "pass",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 17/17 vector(s) passed",
+        "adapter: 14 vector(s) unsupported",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -24125,15 +24223,24 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 17,
-        "adapterSupported": 17,
-        "unionLowerBound": 17,
-        "unionUpperBound": 17
+        "adapterSupported": 3,
+        "unionLowerBound": 3,
+        "unionUpperBound": 3
       },
       "oracleFiles": [
         "oracle-vectors/siege-rules.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); no matching reference divergence",
+        "divergences": []
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -24145,10 +24252,10 @@
         "hasAdapter": true,
         "vectors": 17,
         "executed": 17,
-        "supported": 17,
-        "pass": 17,
+        "supported": 3,
+        "pass": 3,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 14,
         "allUnsupported": false
       },
       "existingTests": {

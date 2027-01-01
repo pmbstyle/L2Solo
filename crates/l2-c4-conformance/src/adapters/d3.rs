@@ -7701,17 +7701,19 @@ fn stats_effect_stat_keys(vector: &Value) -> Outcome {
             mods.apply_stat(key, val);
         }
         let mut diffs = Vec::new();
-        for key in ["pCritDamageMul", "pCritDamageAdd", "mCritRateMul", "mCritRateAdd"] {
-            if exp.get(key).is_none() {
+        for (key, actual) in [
+            ("pCritDamageMul", mods.p_crit_damage_mul),
+            ("pCritDamageAdd", mods.p_crit_damage_add),
+            ("mCritRateMul", mods.m_crit_rate_mul),
+            ("mCritRateAdd", mods.m_crit_rate_add),
+        ] {
+            let Some(want) = exp.get(key).and_then(as_f64) else {
                 return Outcome::Unsupported(format!(
-                    "stats.effect_stat_keys: missing expected.{key}"
+                    "stats.effect_stat_keys: missing or non-numeric expected.{key}"
                 ));
-            }
+            };
+            cmp_f(key, want, actual, &mut diffs);
         }
-        compare_f(exp, "pCritDamageMul", mods.p_crit_damage_mul, &mut diffs);
-        compare_f(exp, "pCritDamageAdd", mods.p_crit_damage_add, &mut diffs);
-        compare_f(exp, "mCritRateMul", mods.m_crit_rate_mul, &mut diffs);
-        compare_f(exp, "mCritRateAdd", mods.m_crit_rate_add, &mut diffs);
         return finish(diffs);
     }
     Outcome::Unsupported("stats.effect_stat_keys: unrecognized shape".into())
@@ -7720,6 +7722,24 @@ fn stats_effect_stat_keys(vector: &Value) -> Outcome {
 #[cfg(test)]
 mod reflect_audit_tests {
     use super::*;
+
+    #[test]
+    fn stats_effect_stat_keys_rejects_non_numeric_expected_values() {
+        let non_numeric = json!({
+            "id": "crit-non-numeric",
+            "inputs": { "modifiers": [] },
+            "expected": {
+                "pCritDamageMul": "invalid",
+                "pCritDamageAdd": 0.0,
+                "mCritRateMul": 1.0,
+                "mCritRateAdd": 0.0
+            }
+        });
+        assert!(matches!(
+            stats_effect_stat_keys(&non_numeric),
+            Outcome::Unsupported(_)
+        ));
+    }
 
     #[test]
     fn reflect_source_audit_checks_stat_drift_and_reports_dynamic_count_gap() {

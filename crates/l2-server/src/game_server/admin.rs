@@ -1885,6 +1885,8 @@ pub(super) fn handle_bypass_admin_full_buff(
                     );
                     broadcast_to_npc_viewers(state, summon_id, Some(char_id as u32), &npc_pkt, outbound);
                 }
+            } else {
+                super::progression::mark_pending_summon_effect_refresh(state, conn_id);
             }
         }
     }

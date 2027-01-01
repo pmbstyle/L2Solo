@@ -2566,10 +2566,10 @@
       "executed": 17,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 17,
+      "pass": 3,
       "ruleId": "siege.castle_services_and_recovery",
-      "supported": 17,
-      "unsupported": 0,
+      "supported": 3,
+      "unsupported": 14,
       "vectors": 17
     },
     {
@@ -3168,14 +3168,99 @@
   "totals": {
     "executed": 7484,
     "fail": 0,
-    "pass": 7484,
+    "pass": 7470,
     "rules": 316,
     "rulesWithAdapter": 315,
     "rulesWithAdapterExecution": 315,
-    "supported": 7484,
-    "unsupported": 0,
+    "supported": 7470,
+    "unsupported": 14,
     "vectors": 7532
   },
-  "unsupported": [],
+  "unsupported": [
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "auto-renew-exact"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "auto-renew-short"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "auto-renew-shortfall-many-periods"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle function auto-renewal loop is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "auto-renew-covered"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: recoveryScope / EXP-restore territory scope is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "service-tables"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle regalia owner/lord equip gating is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "regalia-owner-member-goods"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle regalia owner/lord equip gating is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "regalia-non-owner-goods"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle regalia owner/lord equip gating is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "regalia-lord-crown"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle regalia owner/lord equip gating is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "regalia-member-crown"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "mercenary-lord-inside-60"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "mercenary-non-lord"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "mercenary-outside-zone"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "mercenary-too-far"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.castle_services_and_recovery: castle mercenary ticket placement gating is not runtime-wired in l2-server",
+      "ruleId": "siege.castle_services_and_recovery",
+      "vectorId": "mercenary-during-siege"
+    }
+  ],
   "vectorsDir": "verification/c4/oracle-vectors"
 }
