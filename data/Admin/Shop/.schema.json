@@ -2,17 +2,47 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
     "definitions": {
+        "selector": {
+            "type": "string",
+            "pattern": "^((armor:(none|d|c|b|a|s)(:(heavy|light|robe|helm|gloves|boots|shield|jewel|cloak|underwear|accessory))?)|(weapon:(none|d|c|b|a|s)(:((sa:)?(magic1h|magic2h|sword|greatsword|blunt1h|blunt2h|blunt|dagger|bow|pole|fist|dual)))?)|armorset:[0-9]+|weapon:(fishing|hero)|nonplayer:(weapons:(npc|misc)|armor:(npc|b-unused|cas-unused|cloak|underwear|formal))|pet:(food|equipment|summons)|tattoo:dyes(:(normal|greater))?)$"
+        },
+        "idList": {
+            "type": "array",
+            "items": {
+                "type": "integer"
+            }
+        },
         "category": {
             "oneOf": [
                 {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "$ref": "#/definitions/idList"
                 },
                 {
-                    "type": "string",
-                    "pattern": "^((armor:(none|d|c|b|a|s)(:(heavy|light|robe|helm|gloves|boots|shield|jewel|cloak|underwear|accessory))?)|(weapon:(none|d|c|b|a|s)(:((sa:)?(magic1h|magic2h|sword|greatsword|blunt1h|blunt2h|blunt|dagger|bow|pole|fist|dual)))?)|armorset:[0-9]+|weapon:(fishing|hero)|nonplayer:(weapons:(npc|misc)|armor:(npc|b-unused|cas-unused|cloak|underwear|formal))|pet:(food|equipment|summons)|tattoo:dyes(:(normal|greater))?)$"
+                    "$ref": "#/definitions/selector"
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                        "items"
+                    ],
+                    "properties": {
+                        "items": {
+                            "oneOf": [
+                                {
+                                    "$ref": "#/definitions/idList"
+                                },
+                                {
+                                    "$ref": "#/definitions/selector"
+                                }
+                            ]
+                        },
+                        "enchant": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 32767
+                        }
+                    }
                 }
             ]
         }

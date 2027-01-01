@@ -1092,6 +1092,18 @@
     "weapon-c-sa-bow": "weapon:c:sa:bow",
     "weapon-c-sa-pole": "weapon:c:sa:pole",
     "weapon-c-sa-fist": "weapon:c:sa:fist",
+    "weapon-c-sa-dual": {
+        "enchant": 4,
+        "items": [
+            2582, 2575, 2573, 2572, 2574, 4036,
+            2599, 2592, 2584, 2583, 2591, 4036,
+            2565, 2564, 2562, 4036, 2563, 4036,
+            4036, 4036, 4036, 2561, 4036, 4036,
+            2560, 4036, 4036, 4036, 4036, 4036,
+            4036, 2559, 4036, 4036, 4036, 4036,
+            4036, 4036, 2557, 2554, 2558
+        ]
+    },
     "weapon-b-magic-1h": "weapon:b:magic1h",
     "weapon-b-magic-2h": "weapon:b:magic2h",
     "weapon-b-sword": "weapon:b:sword",
@@ -1111,6 +1123,23 @@
     "weapon-b-sa-bow": "weapon:b:sa:bow",
     "weapon-b-sa-pole": "weapon:b:sa:pole",
     "weapon-b-sa-fist": "weapon:b:sa:fist",
+    "weapon-b-sa-dual": {
+        "enchant": 4,
+        "items": [
+            2626, 4036, 4036, 4036, 4036, 4036,
+            2611, 2625, 2620, 2616, 2623, 4036,
+            4036, 2605, 2590, 2581, 2598, 4036,
+            2609, 2608, 2606, 2571, 2607, 4036,
+            2615, 2614, 2612, 2610, 2613, 4036,
+            2622, 2621, 2618, 2617, 2619, 4036,
+            4036, 2624, 4036, 4036, 4036, 4036,
+            2580, 2579, 2577, 2576, 2578, 4036,
+            2589, 2588, 2586, 2585, 2587, 4036,
+            2597, 2596, 2594, 2593, 2595, 4036,
+            2604, 2603, 2601, 2600, 2602, 4036,
+            2570, 2569, 2567, 2566, 2568
+        ]
+    },
     "weapon-a-magic-1h": "weapon:a:magic1h",
     "weapon-a-magic-2h": "weapon:a:magic2h",
     "weapon-a-sword": "weapon:a:sword",
@@ -1130,6 +1159,14 @@
     "weapon-a-sa-bow": "weapon:a:sa:bow",
     "weapon-a-sa-pole": "weapon:a:sa:pole",
     "weapon-a-sa-fist": "weapon:a:sa:fist",
+    "weapon-a-sa-dual": {
+        "enchant": 4,
+        "items": [
+            4036, 4036, 4036, 5706, 4036, 4036,
+            4036, 4036, 4036, 4036, 5705, 4036,
+            5233
+        ]
+    },
     "weapon-s-magic-1h": "weapon:s:magic1h",
     "weapon-s-magic-2h": "weapon:s:magic2h",
     "weapon-s-sword": "weapon:s:sword",
@@ -1151,6 +1188,12 @@
     "weapon-s-sa-bow": "weapon:s:sa:bow",
     "weapon-s-sa-pole": "weapon:s:sa:pole",
     "weapon-s-sa-fist": "weapon:s:sa:fist",
+    "weapon-s-sa-dual": {
+        "enchant": 4,
+        "items": [
+            6580
+        ]
+    },
     "weapon-fishing": "weapon:fishing",
     "nonplayer-weapons-npc": "nonplayer:weapons:npc",
     "nonplayer-weapons-misc": "nonplayer:weapons:misc",
