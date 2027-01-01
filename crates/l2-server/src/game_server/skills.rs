@@ -669,7 +669,12 @@ fn target_is_valid(
                 return Err(Some(CONSOLE_INCORRECT_TARGET));
             }
         }
-        if semantic.target == "enemy" && !npc.template.is_attackable() && !ctrl {
+        let viewer_clan = session.actor.as_ref().map(|a| a.clan_id).unwrap_or(0);
+        let hq_attackable =
+            super::siege::siege_hq_attackable_by_clan(state, target_id, viewer_clan);
+        if semantic.target == "enemy"
+            && (hq_attackable == Some(false) || (!npc.template.is_attackable() && !ctrl))
+        {
             return Err(None);
         }
         if semantic.target == "friendly" && npc.template.is_attackable() {
@@ -4292,6 +4297,9 @@ fn apply_skill_damage(
     };
     let shots = super::shots::loaded_shots(state, conn_id);
     for tid in targets {
+        if !super::siege::is_npc_attackable_by_actor(state, tid, player_id, true) {
+            continue;
+        }
         if is_hostile_aoe
             && cast.is_enemy_target
             && !cast.is_seed_skill
@@ -4465,6 +4473,9 @@ fn apply_skill_drain(
     let mut is_crit = false;
     let mut npc_attackable = false;
     if !cast.is_corpse_target {
+        if !super::siege::is_npc_attackable_by_actor(state, cast.target_id, player_id, true) {
+            return;
+        }
         let Some((target_level, target_m_def, target_p_def, attackable)) =
             skill_target_defense(state, cast.target_id)
         else {
@@ -5433,7 +5444,12 @@ fn collect_hostile_aoe_targets(
             }
             continue;
         }
-        if !npc.template.is_attackable() {
+        if !super::siege::is_npc_attackable_by_clan(
+            state,
+            nid,
+            caster_clan_id,
+            npc.template.is_attackable(),
+        ) {
             continue;
         }
         if !super::arena::check_arena_interaction(state, caster_id, nid).0
@@ -7122,7 +7138,13 @@ fn apply_combat_point_damage(
         } else if super::arena::is_arena_opponent(state, cast.target_id) {
             super::arena::opponent_alive(state, cast.target_id)
         } else if let Some(npc) = state.npc_world.npcs.get(&cast.target_id) {
-            !npc.dead && npc.template.is_attackable()
+            !npc.dead
+                && super::siege::is_npc_attackable_by_clan(
+                    state,
+                    cast.target_id,
+                    viewer_clan,
+                    npc.template.is_attackable(),
+                )
         } else if super::bots::is_bot_id(state, cast.target_id)
             || (cast.target_id != player_id
                 && state.char_to_conn.contains_key(&i64::from(cast.target_id)))
@@ -7178,7 +7200,14 @@ fn apply_combat_point_damage(
         let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
             continue;
         };
-        if npc.dead || !npc.template.is_attackable() {
+        if npc.dead
+            || !super::siege::is_npc_attackable_by_clan(
+                state,
+                npc_id,
+                viewer_clan,
+                npc.template.is_attackable(),
+            )
+        {
             continue;
         }
         if let Some(snap) = state.hot_world.get_entity(npc_id) {

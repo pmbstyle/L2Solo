@@ -16320,6 +16320,17 @@ fn run_live_siege_hq_and_skills_e2e(
             };
 
             // Neg control B: insufficient reagents (299 < 300) in valid HQ field rejects 247 cleanly without consuming Gemstones.
+            // Hop through Giran peace zone (>4000u away) and let the chase tick
+            // drop outer-gate guard aggro before returning to the HQ field spot.
+            let _ = admin_teleport_and_appear(
+                &mut lead,
+                GIRAN_GROCERY_SPOT.0,
+                GIRAN_GROCERY_SPOT.1,
+                GIRAN_GROCERY_SPOT.2,
+                timeout,
+            )?;
+            lead.pump(Duration::from_millis(1_200));
+
             let _ = admin_teleport_and_appear(
                 &mut lead,
                 SIEGE_GLUDIO_HQ_FIELD_SPOT.0,
@@ -16415,6 +16426,17 @@ fn run_live_siege_hq_and_skills_e2e(
                 ));
             }
 
+            // Hop through Giran peace zone (>4000u away) and let the chase tick
+            // drop outer-gate guard aggro before returning to the HQ field spot.
+            let _ = admin_teleport_and_appear(
+                &mut lead,
+                GIRAN_GROCERY_SPOT.0,
+                GIRAN_GROCERY_SPOT.1,
+                GIRAN_GROCERY_SPOT.2,
+                timeout,
+            )?;
+            lead.pump(Duration::from_millis(1_200));
+
             let _ = admin_teleport_and_appear(
                 &mut lead,
                 SIEGE_GLUDIO_HQ_FIELD_SPOT.0,
@@ -16474,12 +16496,113 @@ fn run_live_siege_hq_and_skills_e2e(
                 ));
             }
 
-            // Positive control 2: Verify HQ1 max_hp == 158,000 and destroy HQ1 live with 3 attackers.
+            // Negative control E2: clanless attackers see HQ1 as unattackable on 0x8c
+            // and normal/force attacks are refused without damaging HQ1.
             let mut hq1_pos = (0i32, 0i32, 0i32);
             for (idx, atk) in [&mut atk1, &mut atk2, &mut atk3].into_iter().enumerate() {
                 let h_info = wait_for_siege_npc_oid(atk, atk_seqs[idx], hq1_oid, timeout)?;
                 if h_info.is_attackable {
                     return Err(format!("clanless attacker {idx} saw HQ1 oid={hq1_oid} as attackable on SiegeNpcInfo(0x8c)"));
+                }
+                hq1_pos = (h_info.x, h_info.y, h_info.z);
+                select_target(atk, hq1_oid, h_info.x, h_info.y, h_info.z, timeout)?;
+                drain_trailing_packets(atk);
+                let seq_ref = atk.next_seq();
+                atk.attack(hq1_oid, h_info.x, h_info.y, h_info.z, false)?;
+                if idx == 0 {
+                    atk.attack(hq1_oid, h_info.x, h_info.y, h_info.z, true)?;
+                }
+                atk.pump(Duration::from_millis(500));
+                let got_action_failed = atk.packets_from(seq_ref).any(|p| p.opcode == Some(0x25));
+                let got_hq_swing = atk.packets_from(seq_ref).any(|p| {
+                    p.opcode == Some(0x05)
+                        && decode_attack_summary(&p.body).is_some_and(|(_, tid, _)| tid == hq1_oid)
+                });
+                let (_, min_hp_ref) = extract_status_hp(atk, seq_ref, hq1_oid);
+                let hq_died_ref = atk.packets_from(seq_ref).any(|p| {
+                    p.opcode == Some(0x06)
+                        && decode_die(&p.body).is_ok_and(|d| d.object_id == hq1_oid)
+                });
+                if !got_action_failed
+                    || got_hq_swing
+                    || min_hp_ref.is_some_and(|hp| hp < 50_000)
+                    || hq_died_ref
+                {
+                    return Err(format!(
+                        "clanless attacker {idx} attack on HQ1 oid={hq1_oid} was not cleanly refused: rej={got_action_failed} swing={got_hq_swing} min_hp={min_hp_ref:?} died={hq_died_ref}"
+                    ));
+                }
+            }
+
+            // Form a rival clan (SiegeHqRival) for atk1..3 while keeping Lv76 gear/buffs,
+            // then re-enter HQ1 AOI so all three receive live 0x8c with is_attackable == true.
+            let atk2_id = i32::try_from(read_char_ro(&db_path, "SiegeHqAtk2")?.id)
+                .map_err(|_| "atk2 char_id overflow".to_string())?;
+            let atk3_id = i32::try_from(read_char_ro(&db_path, "SiegeHqAtk3")?.id)
+                .map_err(|_| "atk3 char_id overflow".to_string())?;
+            let _ = talk_to_template_at(
+                &mut atk1,
+                TI_GRAND_MASTER_BITZ_ID,
+                TI_GRAND_MASTER_SPOT.0,
+                TI_GRAND_MASTER_SPOT.1,
+                TI_GRAND_MASTER_SPOT.2,
+                timeout,
+            )?;
+            let rival_html = send_bypass_html_local(&mut atk1, "clan create SiegeHqRival", timeout)?;
+            if query_clan_row_ro(&db_path, "SiegeHqRival")?.is_none() {
+                return Err(format!(
+                    "rival clan SiegeHqRival missing after create: html={}",
+                    truncate_chars(&rival_html, 160)
+                ));
+            }
+            for (mem, mem_id, label) in [
+                (&mut atk2, atk2_id, "atk2"),
+                (&mut atk3, atk3_id, "atk3"),
+            ] {
+                let _ = admin_teleport_and_appear(
+                    mem,
+                    TI_GRAND_MASTER_SPOT.0,
+                    TI_GRAND_MASTER_SPOT.1,
+                    TI_GRAND_MASTER_SPOT.2,
+                    timeout,
+                )?;
+                let seq_ask = mem.next_seq();
+                atk1.request_join_pledge(mem_id)?;
+                mem.wait_packet(seq_ask, timeout, |p| p.opcode == Some(0x32))
+                    .map_err(|e| format!("{label} AskJoinPledge(0x32) for SiegeHqRival: {e}"))?;
+                let seq_ans = mem.next_seq();
+                mem.request_answer_join_pledge(1)?;
+                mem.wait_packet(seq_ans, timeout, |p| {
+                    matches!(p.opcode, Some(0x83) | Some(0x88) | Some(0x64))
+                })
+                .map_err(|e| format!("{label} join SiegeHqRival ack: {e}"))?;
+            }
+            for (idx, (atk, dx)) in [
+                (&mut atk1, 40),
+                (&mut atk2, -40),
+                (&mut atk3, 0),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                drain_trailing_packets(atk);
+                atk_seqs[idx] = admin_teleport_and_appear(
+                    atk,
+                    SIEGE_GLUDIO_HQ_FIELD_SPOT.0 + dx,
+                    SIEGE_GLUDIO_HQ_FIELD_SPOT.1 + 35,
+                    SIEGE_GLUDIO_HQ_FIELD_SPOT.2,
+                    timeout,
+                )?;
+            }
+
+            // Positive control 2: Rival clan sees HQ1 as attackable on 0x8c,
+            // verifies max_hp == 50,000, and destroys HQ1 live with 3 attackers.
+            for (idx, atk) in [&mut atk1, &mut atk2, &mut atk3].into_iter().enumerate() {
+                let h_info = wait_for_siege_npc_oid(atk, atk_seqs[idx], hq1_oid, timeout)?;
+                if !h_info.is_attackable {
+                    return Err(format!(
+                        "rival-clan attacker {idx} saw HQ1 oid={hq1_oid} as unattackable on SiegeNpcInfo(0x8c)"
+                    ));
                 }
                 hq1_pos = (h_info.x, h_info.y, h_info.z);
                 select_target(atk, hq1_oid, h_info.x, h_info.y, h_info.z, timeout)?;
@@ -16627,6 +16750,11 @@ fn run_live_siege_hq_and_skills_e2e(
                 return Err(format!("Build Advanced HQ (326) expected Gemstone C 600->300, got {gem_300}"));
             }
             let h2_info = wait_for_siege_npc_oid(&mut atk1, atk1_pre_hq2, hq2_oid, timeout)?;
+            if !h2_info.is_attackable {
+                return Err(format!(
+                    "rival-clan attacker saw Advanced HQ2 oid={hq2_oid} as unattackable on SiegeNpcInfo(0x8c)"
+                ));
+            }
             let (h2x, h2y, h2z) = (h2_info.x, h2_info.y, h2_info.z);
             select_target(&mut atk1, hq2_oid, h2x, h2y, h2z, timeout)?;
             let seq_hit2 = atk1.next_seq();
@@ -16717,7 +16845,7 @@ fn run_live_siege_hq_and_skills_e2e(
             }
 
             Ok(format!(
-                "live_hq_e2e(Lv3_no_skills,Lv4_246_247,noblesse_326,closed_gate_246_rej_msg,nonparticipant_326_rej,no_hq_zone_rej,gem299_rej,hq1_247_oid={hq1_oid}_hp=50000,dup_326_rej,hq1_destroyed_{destroy_ms}ms,no_hq_rp3_rej,hq2_326_oid={hq2_oid}_hp=100000,gem_900->600->300,death_dist={death_dist_from_hq2:.1},hq_restart_dist={dist_hq2:.1},moved_from_death={dist_from_death:.1},revived_hp={})",
+                "live_hq_e2e(Lv3_no_skills,Lv4_246_247,noblesse_326,closed_gate_246_rej_msg,nonparticipant_326_rej,no_hq_zone_rej,gem299_rej,hq1_247_oid={hq1_oid}_hp=50000,dup_326_rej,clanless_hq1_refused,rival_hq1_attackable_true,hq1_destroyed_{destroy_ms}ms,no_hq_rp3_rej,hq2_326_oid={hq2_oid}_hp=100000,gem_900->600->300,death_dist={death_dist_from_hq2:.1},hq_restart_dist={dist_hq2:.1},moved_from_death={dist_from_death:.1},revived_hp={})",
                 revived_ui.hp
             ))
         })();

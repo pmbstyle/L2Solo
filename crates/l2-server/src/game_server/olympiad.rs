@@ -2013,11 +2013,23 @@ fn cleanse_player_for_olympiad(
         );
     }
     super::summon::unsummon_for_owner_with_store(state, char_id, Some(store), outbound);
-    let unequipped_hero = store
-        .lock()
-        .ok()
-        .and_then(|mut st| st.unequip_hero_weapons_atomic(char_id).ok())
-        .unwrap_or(false);
+    let unequipped_hero = match store.lock() {
+        Ok(mut st) => match st.unequip_hero_weapons_atomic(char_id) {
+            Ok(unequipped) => unequipped,
+            Err(err) => {
+                eprintln!(
+                    "[olympiad] failed to unequip hero weapons for char_id={char_id}: {err}"
+                );
+                false
+            }
+        },
+        Err(_) => {
+            eprintln!(
+                "[olympiad] store lock poisoned while unequipping hero weapons for char_id={char_id}"
+            );
+            false
+        }
+    };
     if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
         let now_wall = state.wall_clock.now_ms();
         let cleared = state.sessions.get_mut(&conn_id).is_some_and(|s| {

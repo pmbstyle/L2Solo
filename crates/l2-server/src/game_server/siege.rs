@@ -3902,6 +3902,82 @@ pub(super) fn is_registered_siege_golem(state: &WorldState, summon_object_id: u3
         .contains_key(&summon_object_id)
 }
 
+/// Canonical Siege HQ attackability check: returns `Some(allowed)` when
+/// `npc_object_id` is a registered Siege HQ (matching `SiegeNpcInfo` `0x8c`),
+/// and `None` for non-HQ NPCs so callers preserve normal template rules.
+pub(super) fn siege_hq_attackable_by_clan(
+    state: &WorldState,
+    npc_object_id: u32,
+    attacker_clan_id: i64,
+) -> Option<bool> {
+    let &(castle_id, owner_clan_id) = state
+        .npc_world
+        .siege_runtime
+        .hq_by_object_id
+        .get(&npc_object_id)?;
+    let snap = state.hot_world.get_entity(npc_object_id);
+    let hq = state
+        .npc_world
+        .siege_runtime
+        .hqs
+        .get(&(castle_id, owner_clan_id));
+    let alive =
+        snap.is_some_and(|s| (s.flags & FLAG_ALIVE) != 0) && hq.is_some_and(|h| h.alive);
+    Some(alive && attacker_clan_id > 0 && attacker_clan_id != owner_clan_id)
+}
+
+/// Resolves the effective clan ID of a player, summon/pet (via owner), or bot.
+/// Regular NPCs and unknown entities resolve to `0`.
+pub(super) fn attacker_clan_id_for_entity(state: &WorldState, attacker_id: u32) -> i64 {
+    let owner_id = state
+        .npc_world
+        .summons
+        .get(&attacker_id)
+        .map(|s| s.owner_char_id)
+        .unwrap_or_else(|| i64::from(attacker_id));
+    if let Some(&conn_id) = state.char_to_conn.get(&owner_id) {
+        return state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+            .unwrap_or(0);
+    }
+    super::bots::bot_clan_id(&state.sim.living, owner_id).unwrap_or(0)
+}
+
+/// Returns whether `npc_object_id` may be attacked by `attacker_clan_id`:
+/// Siege HQs use [`siege_hq_attackable_by_clan`] (clanless, owning clan, and
+/// dead HQ refused); non-HQ NPCs preserve `template_attackable`.
+pub(super) fn is_npc_attackable_by_clan(
+    state: &WorldState,
+    npc_object_id: u32,
+    attacker_clan_id: i64,
+    template_attackable: bool,
+) -> bool {
+    siege_hq_attackable_by_clan(state, npc_object_id, attacker_clan_id)
+        .unwrap_or(template_attackable)
+}
+
+/// Resolves `attacker_id`'s effective clan ID only when `npc_object_id` is a
+/// registered Siege HQ; non-HQ NPCs return `template_attackable` directly.
+pub(super) fn is_npc_attackable_by_actor(
+    state: &WorldState,
+    npc_object_id: u32,
+    attacker_id: u32,
+    template_attackable: bool,
+) -> bool {
+    if !state
+        .npc_world
+        .siege_runtime
+        .hq_by_object_id
+        .contains_key(&npc_object_id)
+    {
+        return template_attackable;
+    }
+    let attacker_clan_id = attacker_clan_id_for_entity(state, attacker_id);
+    is_npc_attackable_by_clan(state, npc_object_id, attacker_clan_id, template_attackable)
+}
+
 /// Builds a `SiegeNpcInfo` (`0x8c`, `cddSdddddffffdddd`) packet for a Siege HQ,
 /// Life/Flame Control Tower, or Holy Artifact. Returns `None` for regular NPCs/guards,
 /// which continue to use `NpcInfo` (`0x16`).
@@ -3927,9 +4003,9 @@ pub(super) fn build_siege_npc_info_packet(
             .siege_runtime
             .hqs
             .get(&(castle_id, owner_clan_id));
-        let alive = (snap.flags & FLAG_ALIVE) != 0 && hq.is_some_and(|h| h.alive);
         let clan_name = hq.map_or("", |h| h.clan_name.as_str());
-        let is_attackable = i32::from(alive && viewer_clan_id != 0 && viewer_clan_id != owner_clan_id);
+        let is_attackable =
+            i32::from(siege_hq_attackable_by_clan(state, oid, viewer_clan_id).unwrap_or(false));
         return Some(encode_siege_npc_info(&SiegeNpcInfo {
             object_id: oid as i32,
             npc_id: npc.template.disp_self_id(),
@@ -9217,6 +9293,195 @@ mod tests {
         let (far_8c, far_16) = find_hq_packets(4);
         assert!(far_8c.is_empty() && far_16 == 0);
         assert!(!state.sessions[&4].known_npcs.contains(&hq_oid));
+    }
+
+    #[test]
+    fn siege_hq_attack_permissions_match_0x8c_across_combat_and_summons() {
+        let (_tmp, runtime) = setup_clan_runtime("siege_hq_atk_perm");
+        let mut state = runtime.state.lock().unwrap();
+        let def_id = spawn_clan_player(&runtime, &mut state, 1, "hqp-def", "HqpDef", 60);
+        let atk_lead_id = spawn_clan_player(&runtime, &mut state, 2, "hqp-atk", "HqpAtk", 60);
+        let atk_mem_id = spawn_clan_player(&runtime, &mut state, 3, "hqp-mem", "HqpMem", 60);
+        let solo_id = spawn_clan_player(&runtime, &mut state, 4, "hqp-solo", "HqpSolo", 60);
+        let rival_id = spawn_clan_player(&runtime, &mut state, 5, "hqp-riv", "HqpRiv", 60);
+        let (def_clan, atk_clan, rival_clan) = {
+            let mut st = runtime.store.lock().unwrap();
+            let c1 = st.create_clan("HqpDefClan", def_id).unwrap();
+            let c2 = st.create_clan("HqpAtkClan", atk_lead_id).unwrap();
+            st.set_clan_level(c2.id, 4).unwrap();
+            st.add_clan_member(c2.id, atk_mem_id, 0).unwrap();
+            let c3 = st.create_clan("HqpRivalClan", rival_id).unwrap();
+            (c1.id, c2.id, c3.id)
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = def_clan;
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = atk_clan;
+        state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().clan_id = atk_clan;
+        state.sessions.get_mut(&5).unwrap().actor.as_mut().unwrap().clan_id = rival_clan;
+        state.sim.sieges.push(CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            owner_clan_id: Some(def_clan),
+            attacker_clan_id: Some(atk_clan),
+            registrations: vec![(atk_clan, "attacker".to_string())],
+            active: true,
+            starts_at: 0,
+            ends_at: 7_200_000,
+            lead_ms: 0,
+            interval_ms: 1,
+            duration_ms: 7_200_000,
+            score: 0.0,
+            tax_percent: 15,
+            treasury: 0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            route: None,
+            route_requested: false,
+        });
+
+        let (hq_x, hq_y, hq_z) = (-21_500.0f32, 115_500.0f32, -2_800.0f32);
+        for pid in [def_id, atk_lead_id, atk_mem_id, solo_id, rival_id] {
+            let _ = state.hot_world.set_position(pid as u32, hq_x, hq_y, hq_z);
+        }
+        let mut out = Vec::new();
+        let hq_oid = place_siege_hq(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            2,
+            1,
+            HEADQUARTERS as u32,
+            true,
+            &mut out,
+        )
+        .expect("leader places HQ");
+
+        // Negative controls: clanless, owning leader, and owning member match 0x8c == 0
+        // and cannot deal damage or queue attack (even with ctrl = true).
+        for (conn, pid, clan, label) in [
+            (4u64, solo_id as u32, 0i64, "clanless"),
+            (2u64, atk_lead_id as u32, atk_clan, "owner_leader"),
+            (3u64, atk_mem_id as u32, atk_clan, "owner_member"),
+        ] {
+            let pkt = build_siege_npc_info_packet(
+                &state,
+                hq_oid,
+                clan,
+                (f64::from(hq_x), f64::from(hq_y), f64::from(hq_z)),
+            )
+            .expect("0x8c packet");
+            let mut r = l2_c4_protocol::PacketReader::new(&pkt);
+            assert_eq!(r.opcode(), Some(0x8c));
+            let _ = r.read_d().unwrap();
+            let _ = r.read_d().unwrap();
+            let _ = r.read_s().unwrap();
+            assert_eq!(r.read_d().unwrap(), 0, "{label} 0x8c is_attackable must be 0");
+            assert_eq!(siege_hq_attackable_by_clan(&state, hq_oid, clan), Some(false));
+            assert!(!is_npc_attackable_by_actor(&state, hq_oid, pid, true));
+
+            out.clear();
+            runtime.on_attack_request(&mut state, conn, hq_oid as i32, true, &mut out);
+            assert!(
+                out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(c, f) if *c == conn && l2_c4_protocol::unframe_body(f).is_ok_and(|b| b.first() == Some(&0x25)))),
+                "{label} force-attack must emit ActionFailed (0x25)"
+            );
+            assert!(
+                state.sessions[&conn].player_approach.is_none(),
+                "{label} must not fall through to talk_only approach"
+            );
+
+            let hp_before = state.hot_world.get_entity(hq_oid).unwrap().hp;
+            out.clear();
+            let dealt = super::combat::apply_damage_to_npc(
+                &mut state, pid, hq_oid, 500, 10_000, &mut out, None, false, None, None,
+            );
+            assert_eq!(dealt, 0, "{label} must deal 0 damage to HQ");
+            assert_eq!(state.hot_world.get_entity(hq_oid).unwrap().hp, hp_before);
+        }
+
+        // Summon/pet attribution: owner clan summon refused, rival clan summon allowed.
+        let mk_summon = |state: &mut WorldState, sum_oid: u32, owner_char_id: i64| {
+            state.npc_world.summons.insert(
+                sum_oid,
+                super::summon::SummonState::new_servitor(
+                    owner_char_id,
+                    0,
+                    super::summon::SummonControlMode::Follow,
+                    true,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ),
+            );
+        };
+        let (owner_sum, solo_sum, rival_sum) = (990_001u32, 990_002u32, 990_003u32);
+        mk_summon(&mut state, owner_sum, atk_lead_id);
+        mk_summon(&mut state, solo_sum, solo_id);
+        mk_summon(&mut state, rival_sum, rival_id);
+        assert_eq!(
+            super::combat::apply_damage_to_npc(&mut state, owner_sum, hq_oid, 100, 10_010, &mut out, None, false, None, None),
+            0
+        );
+        assert_eq!(
+            super::combat::apply_damage_to_npc(&mut state, solo_sum, hq_oid, 100, 10_010, &mut out, None, false, None, None),
+            0
+        );
+
+        // Positive control: rival clan matches 0x8c == 1, attack accepted, damage applied.
+        for (pid, clan, label) in [(def_id as u32, def_clan, "defender"), (rival_id as u32, rival_clan, "rival")] {
+            let pkt = build_siege_npc_info_packet(
+                &state,
+                hq_oid,
+                clan,
+                (f64::from(hq_x), f64::from(hq_y), f64::from(hq_z)),
+            )
+            .expect("0x8c packet");
+            let mut r = l2_c4_protocol::PacketReader::new(&pkt);
+            assert_eq!(r.opcode(), Some(0x8c));
+            let _ = r.read_d().unwrap();
+            let _ = r.read_d().unwrap();
+            let _ = r.read_s().unwrap();
+            assert_eq!(r.read_d().unwrap(), 1, "{label} 0x8c is_attackable must be 1");
+            assert_eq!(siege_hq_attackable_by_clan(&state, hq_oid, clan), Some(true));
+            assert!(is_npc_attackable_by_actor(&state, hq_oid, pid, true));
+        }
+        let hp_before = state.hot_world.get_entity(hq_oid).unwrap().hp;
+        let rival_dealt = super::combat::apply_damage_to_npc(
+            &mut state, rival_id as u32, hq_oid, 250, 10_020, &mut out, None, false, None, None,
+        );
+        assert_eq!(rival_dealt, 250);
+        let sum_dealt = super::combat::apply_damage_to_npc(
+            &mut state, rival_sum, hq_oid, 150, 10_025, &mut out, None, false, None, None,
+        );
+        assert_eq!(sum_dealt, 150);
+        assert_eq!(state.hot_world.get_entity(hq_oid).unwrap().hp, hp_before - 400.0);
+
+        // Non-HQ fallback preserved (no regression).
+        assert_eq!(siege_hq_attackable_by_clan(&state, 777_777, 0), None);
+        assert!(is_npc_attackable_by_actor(&state, 777_777, solo_id as u32, true));
+        assert!(!is_npc_attackable_by_actor(&state, 777_777, rival_id as u32, false));
+
+        // Dead HQ flag returns Some(false) even while still indexed in hq_by_object_id,
+        // and lethal hit leaves HQ unattackable (0 damage).
+        state.npc_world.siege_runtime.hqs.get_mut(&(1, atk_clan)).unwrap().alive = false;
+        assert_eq!(siege_hq_attackable_by_clan(&state, hq_oid, rival_clan), Some(false));
+        assert!(!is_npc_attackable_by_actor(&state, hq_oid, rival_id as u32, true));
+        state.npc_world.siege_runtime.hqs.get_mut(&(1, atk_clan)).unwrap().alive = true;
+        let lethal = super::combat::apply_damage_to_npc(
+            &mut state, rival_id as u32, hq_oid, 100_000, 10_030, &mut out, None, false, None, None,
+        );
+        assert!(lethal > 0);
+        assert_eq!(
+            super::combat::apply_damage_to_npc(&mut state, rival_id as u32, hq_oid, 100, 10_040, &mut out, None, false, None, None),
+            0
+        );
     }
 
     #[test]
