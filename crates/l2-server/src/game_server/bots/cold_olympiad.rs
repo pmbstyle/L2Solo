@@ -103,6 +103,7 @@ pub(super) struct HumanVsBotMatchState {
     pub saved_deaths: u64,
     pub last_bot_hp: f64,
     pub last_bot_cp: f64,
+    pub max_cp: f64,
     pub next_action_ms: u64,
     pub last_move_step_ms: u64,
     pub skill_ready_at_ms: u64,
@@ -178,7 +179,7 @@ fn is_cold_bot_olympiad_base_eligible(state: &WorldState, bot: &BotState) -> boo
         && !is_seated_bot(bot)
         && !matches!(
             bot.activity.as_str(),
-            "crafting" | "party_companion" | "siege" | "siege_defend" | "merchant"
+            "crafting" | "party_companion" | "siege" | "siege_defend" | "merchant" | "olympiad"
         )
         && bot.observing_raid.is_none()
         && !state.char_to_conn.contains_key(&bot.id)
@@ -281,6 +282,12 @@ pub(super) fn active_match_participants(matches: &[ColdOlympiadMatch]) -> HashSe
         set.insert(m.char_a_id);
         set.insert(m.char_b_id);
     }
+    set
+}
+
+pub(super) fn active_and_hvb_match_participants(cold: &ColdOlympiadState) -> HashSet<i64> {
+    let mut set = active_match_participants(&cold.active_matches);
+    set.extend(cold.hvb_matches.values().map(|m| m.bot_char_id));
     set
 }
 
@@ -393,6 +400,20 @@ pub(in crate::game_server) fn bot_hud_snapshot(
             f64::from(snap.cp).max(0.0).round() as i32,
             f64::from(snap.max_cp).max(0.0).round() as i32,
         )
+    } else if let Some(hvb) = state
+        .sim
+        .living
+        .cold_olympiad
+        .hvb_matches
+        .values()
+        .find(|h| h.bot_char_id == bot_id)
+    {
+        (
+            bot.hp.max(0.0).round() as i32,
+            bot.max_hp.max(1.0).round() as i32,
+            hvb.last_bot_cp.max(0.0).round() as i32,
+            hvb.max_cp.max(0.0).round() as i32,
+        )
     } else {
         (
             bot.hp.max(0.0).round() as i32,
@@ -423,6 +444,7 @@ fn snapshot_bot_for_hvb(
         saved_deaths: bot.deaths,
         last_bot_hp: bot.hp,
         last_bot_cp: 0.0,
+        max_cp: 0.0,
         next_action_ms: now_ms,
         last_move_step_ms: now_ms,
         skill_ready_at_ms: now_ms,
@@ -546,6 +568,9 @@ pub(in crate::game_server) fn prepare_hvb_bot_for_stadium(
             outbound,
         );
     }
+    if let Some(&cur_idx) = state.sim.living.by_id.get(&bot_id) {
+        state.sim.living.detach_bot_from_party(cur_idx);
+    }
     let unequipped_hero = store
         .lock()
         .ok()
@@ -587,39 +612,44 @@ pub(in crate::game_server) fn prepare_hvb_bot_for_stadium(
         (bot.max_hp, bot.max_mp, max_cp)
     };
     let _ = sync_visible_bots(world_data, store, state, epoch_now_u64, aoi_radius, outbound);
-    if let Ok(entity) = u32::try_from(bot_id) {
-        let _ = state.hot_world.set_flags(
-            entity,
-            FLAG_ALIVE | l2_hot_world_core::FLAG_BOT,
-        );
-        let _ = state.hot_world.set_position(
-            entity,
-            dest.0 as f32,
-            dest.1 as f32,
-            dest.2 as f32,
-        );
-        let _ = state.hot_world.set_vitals(
-            entity,
-            max_hp as f32,
-            max_hp as f32,
-            max_mp as f32,
-            max_mp as f32,
-            max_cp as f32,
-            max_cp as f32,
-        );
+    // Do not upsert hot_world/aoi_grid while the sole viewer is still waiting on
+    // Appearing (0x30); otherwise a pre-0x30 abort leaks an orphan stadium entry.
+    if state.sim.living.bot_visibility.is_tracked(bot_id) {
+        if let Ok(entity) = u32::try_from(bot_id) {
+            let _ = state.hot_world.set_flags(
+                entity,
+                FLAG_ALIVE | l2_hot_world_core::FLAG_BOT,
+            );
+            let _ = state.hot_world.set_position(
+                entity,
+                dest.0 as f32,
+                dest.1 as f32,
+                dest.2 as f32,
+            );
+            let _ = state.hot_world.set_vitals(
+                entity,
+                max_hp as f32,
+                max_hp as f32,
+                max_mp as f32,
+                max_mp as f32,
+                max_cp as f32,
+                max_cp as f32,
+            );
+            state
+                .aoi_grid
+                .upsert(entity, f64::from(dest.0), f64::from(dest.1));
+        }
         state
-            .aoi_grid
-            .upsert(entity, f64::from(dest.0), f64::from(dest.1));
+            .sim
+            .living
+            .bot_visibility
+            .set_tracked_cp(bot_id, max_cp, max_cp);
+        state.sim.living.bot_visibility.set_tracked_head(bot_id, 32768);
     }
-    state
-        .sim
-        .living
-        .bot_visibility
-        .set_tracked_cp(bot_id, max_cp, max_cp);
-    state.sim.living.bot_visibility.set_tracked_head(bot_id, 32768);
     let mut entry = refreshed_snap;
     entry.last_bot_hp = max_hp;
     entry.last_bot_cp = max_cp;
+    entry.max_cp = max_cp;
     state
         .sim
         .living
@@ -4425,6 +4455,154 @@ mod tests {
             "hot_world CP must be synced to full max_cp immediately on restore (got {}, want {})",
             snap.cp,
             max_cp
+        );
+    }
+
+    fn ex_olympiad_user_info_cp(
+        outbound: &[OutboundCmd],
+        conn_id: u64,
+        want_oid: i32,
+    ) -> Option<(i32, i32)> {
+        for cmd in outbound {
+            let OutboundCmd::Send(cid, frame) = cmd else {
+                continue;
+            };
+            if *cid != conn_id || frame.len() < 12 {
+                continue;
+            }
+            if frame[2] != 0xfe || u16::from_le_bytes([frame[3], frame[4]]) != 0x0029 {
+                continue;
+            }
+            let oid = i32::from_le_bytes([frame[6], frame[7], frame[8], frame[9]]);
+            if oid != want_oid {
+                continue;
+            }
+            let mut pos = 10usize;
+            while pos + 1 < frame.len() {
+                let ch = u16::from_le_bytes([frame[pos], frame[pos + 1]]);
+                pos += 2;
+                if ch == 0 {
+                    break;
+                }
+            }
+            // class_id (4) + cur_hp (4) + max_hp (4) + cur_cp (4) + max_cp (4)
+            if pos + 20 > frame.len() {
+                continue;
+            }
+            let cur_cp = i32::from_le_bytes(frame[pos + 12..pos + 16].try_into().unwrap());
+            let max_cp = i32::from_le_bytes(frame[pos + 16..pos + 20].try_into().unwrap());
+            return Some((cur_cp, max_cp));
+        }
+        None
+    }
+
+    #[test]
+    fn hvb_prep_before_appear_preserves_hud_cp_avoids_aoi_leak_and_detaches_bot_party() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_prep_pending_appear");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let town = (83_400, 148_600, -3_400);
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 0;
+        state.sim.config.olympiad.prep_seconds = 10;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_pa", "HumPa", 76, 88, town);
+        let b1 = seed_bot(&runtime, &mut state, "bot_pa", "BotPa", 76, 88, "fighter", "cold", town);
+        let b2 = seed_bot(&runtime, &mut state, "bot_mate", "BotMate", 76, 88, "fighter", "cold", town);
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumPa", 76, &mut out);
+        grant_test_noble(&runtime, &mut state, b1, 88, "BotPa", 76, &mut out);
+
+        // Verify base cold eligibility excludes "olympiad" (positive control: "hunting").
+        let b2_idx = *state.sim.living.by_id.get(&b2).unwrap();
+        assert!(is_cold_bot_olympiad_base_eligible(&state, &state.sim.living.bots[b2_idx]));
+        state.sim.living.bots[b2_idx].activity = "olympiad".to_string();
+        assert!(!is_cold_bot_olympiad_base_eligible(&state, &state.sim.living.bots[b2_idx]));
+        state.sim.living.bots[b2_idx].activity = "hunting".to_string();
+
+        // Put b1 into a 2-bot LivingWorld party before pairing.
+        let b1_idx = *state.sim.living.by_id.get(&b1).unwrap();
+        state.sim.living.bots[b1_idx].party_id = Some("p_hvb".to_string());
+        state.sim.living.bots[b2_idx].party_id = Some("p_hvb".to_string());
+        state
+            .sim
+            .living
+            .parties
+            .push(crate::game_server::bots::living_world::SimParty {
+                id: "p_hvb".to_string(),
+                members: vec![b1, b2],
+            });
+        state.sim.living.rebuild_party_indexes();
+
+        state.sim.olympiad.non_classed_queue.push(h1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+        assert!(
+            state.sessions.get(&1).unwrap().pending_appear.is_some(),
+            "human must still be awaiting Appearing (0x30)"
+        );
+        let match_id = state.sim.olympiad.matches[0].id;
+        let (sx, sy) = (
+            state.sim.living.bots[b1_idx].loc_x,
+            state.sim.living.bots[b1_idx].loc_y,
+        );
+        assert_ne!((sx, sy), (town.0, town.1), "bot must have moved to stadium coordinates");
+
+        // 1. active_and_hvb_match_participants includes both cold and H-vs-B bots.
+        state.sim.living.cold_olympiad.active_matches.push(ColdOlympiadMatch {
+            id: 99,
+            cycle: 1,
+            fight_type: "non_classed",
+            char_a_id: 901,
+            char_b_id: 902,
+            started_epoch_ms: 0,
+            finish_at_ms: 60_000,
+            damage_a: 0.0,
+            damage_b: 0.0,
+        });
+        let busy = active_and_hvb_match_participants(&state.sim.living.cold_olympiad);
+        assert!(busy.contains(&b1) && busy.contains(&901) && busy.contains(&902));
+        state.sim.living.cold_olympiad.active_matches.clear();
+
+        // 2. Bot-only LivingWorld party must be detached immediately at stadium prep.
+        assert!(state.sim.living.bots[b1_idx].party_id.is_none());
+        assert!(state.sim.living.parties.is_empty());
+
+        // 3. Before 0x30, bot is untracked and must NOT leak into aoi_grid at stadium coords.
+        assert!(!state.sim.living.bot_visibility.is_tracked(b1));
+        assert!(
+            !state
+                .aoi_grid
+                .query_radius(f64::from(sx), f64::from(sy), 2_000.0)
+                .contains(&(b1 as u32)),
+            "untracked H-vs-B bot must not be upserted into aoi_grid while pending_appear is set"
+        );
+
+        // 4. Initial ExOlympiadUserInfo emitted while pending_appear is set carries full max_cp.
+        let (_, _, want_max_cp) = runtime.world_data.vitals_for(88, 76);
+        let want_max_cp_i32 = want_max_cp.round() as i32;
+        assert!(want_max_cp_i32 > 0);
+        let hud_cp = ex_olympiad_user_info_cp(&out, 1, b1 as i32)
+            .expect("ExOlympiadUserInfo for bot opponent during Prep");
+        assert_eq!(hud_cp, (want_max_cp_i32, want_max_cp_i32));
+
+        // 5. Pre-0x30 abort/restore leaves no orphan stadium entry in aoi_grid.
+        let (is_hvb, teleported) = restore_hvb_bot_after_match(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            match_id,
+            b1,
+            true,
+            3200.0,
+            &mut out,
+        );
+        assert!(is_hvb && teleported);
+        assert!(
+            !state
+                .aoi_grid
+                .query_radius(f64::from(sx), f64::from(sy), 2_000.0)
+                .contains(&(b1 as u32)),
+            "pre-0x30 abort must not leak orphan bot entity in stadium aoi_grid"
         );
     }
 }

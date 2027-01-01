@@ -83,6 +83,7 @@ pub(super) fn is_bot_seven_signs_eligible(bot: &BotState) -> bool {
         && !is_seated_bot(bot)
         && bot.activity != "crafting"
         && bot.activity != "party_companion"
+        && bot.activity != "olympiad"
         && !matches!(bot.activity.as_str(), "siege" | "siege_defend")
         && bot.observing_raid.is_none()
 }
@@ -1309,5 +1310,14 @@ mod tests {
             choose_bot_cabal_and_seal(42, 7, true, false, 5, 2).0,
             SIDE_DAWN
         );
+    }
+
+    #[test]
+    fn seven_signs_eligibility_excludes_olympiad_activity() {
+        let env = test_env("olympiad_excl");
+        let mut bot = spawn_bot(&env, "OlySsq", 0, 40, 100_000, "cold", "hunting");
+        assert!(is_bot_seven_signs_eligible(&bot));
+        bot.activity = "olympiad".to_string();
+        assert!(!is_bot_seven_signs_eligible(&bot));
     }
 }

@@ -154,7 +154,7 @@ pub(super) fn is_bot_cold_manor_hunter_eligible(bot: &BotState) -> bool {
         && !is_non_hunting_town_activity(&bot.activity)
         && !matches!(
             bot.activity.as_str(),
-            "siege" | "siege_defend" | "party_companion"
+            "siege" | "siege_defend" | "party_companion" | "olympiad"
         )
         && bot.observing_raid.is_none()
 }
@@ -171,7 +171,7 @@ pub(super) fn is_bot_cold_manor_leader_eligible(bot: &BotState, clan_id: i64) ->
         && !is_seated_bot(bot)
         && !matches!(
             bot.activity.as_str(),
-            "siege" | "siege_defend" | "party_companion"
+            "siege" | "siege_defend" | "party_companion" | "olympiad"
         )
         && bot.observing_raid.is_none()
 }
@@ -2431,5 +2431,17 @@ mod tests {
             policy,
         );
         assert_eq!((p3.scanned_bots, p3.next_cursor), (2, 1));
+    }
+
+    #[test]
+    fn cold_manor_leader_and_hunter_exclude_olympiad_activity() {
+        let env = test_env("olympiad_excl");
+        let mut bot = spawn_bot(&env, "OlyManor", 40, 100_000, "cold", "hunting", "Giran", CLOSED_CONFIG_MS);
+        bot.clan_id = 7;
+        assert!(is_bot_cold_manor_hunter_eligible(&bot));
+        assert!(is_bot_cold_manor_leader_eligible(&bot, 7));
+        bot.activity = "olympiad".to_string();
+        assert!(!is_bot_cold_manor_hunter_eligible(&bot));
+        assert!(!is_bot_cold_manor_leader_eligible(&bot, 7));
     }
 }

@@ -5550,6 +5550,7 @@ impl LivingWorld {
                     && b.level >= clan_cfg.founder_min_level as i32
                     && !is_seated_bot(b)
                     && b.activity != "party_companion"
+                    && b.activity != "olympiad"
             })
             .map(|(i, _)| i)
             .collect();
@@ -5655,7 +5656,10 @@ impl LivingWorld {
                 .iter()
                 .enumerate()
                 .filter(|(_, b)| {
-                    b.clan_id == 0 && !is_seated_bot(b) && b.activity != "party_companion"
+                    b.clan_id == 0
+                        && !is_seated_bot(b)
+                        && b.activity != "party_companion"
+                        && b.activity != "olympiad"
                 })
                 .map(|(i, _)| i)
                 .collect();
@@ -6390,7 +6394,7 @@ impl LivingWorld {
             return;
         };
         let mut unavailable_ids =
-            super::cold_olympiad::active_match_participants(&self.cold_olympiad.active_matches);
+            super::cold_olympiad::active_and_hvb_match_participants(&self.cold_olympiad);
         unavailable_ids.extend(players.iter().map(|&(pid, _, _)| pid));
         let rates = crate::game_server::kill_rewards::reward_rate_profile(&config.general);
         let leader_reserves: HashMap<i64, i64> = self
@@ -17628,6 +17632,55 @@ mod tests {
         hydrated.initialize(&world, &hyd_cfg, &store, now + 5_000);
         assert_eq!(hydrated.bots[hydrated.by_id[&oly_bot.id]].activity, "hunting");
         assert_eq!(hydrated.bots[hydrated.by_id[&merch_bot.id]].activity, "merchant");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn review_clans_excludes_olympiad_bots_from_founding_and_growth() {
+        let (dir, store, world) = temp_dir("review_clans_oly");
+        let now = 400_000i64;
+        let mut cfg = profession_config();
+        cfg.clan_simulation.enabled = true;
+        cfg.clan_simulation.founder_quorum = 2;
+        cfg.clan_simulation.founder_min_level = 20;
+        cfg.clan_simulation.max_bot_clans = 1;
+        cfg.clan_simulation.max_bot_member_share = 1.0;
+
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        let mut oly_bot = make_bot(&world, &[], &store, 0, "giran_town", 0, Some(40), now, 88)
+            .expect("oly bot");
+        oly_bot.activity = "olympiad".to_string();
+        let hunt_a = make_bot(&world, &[], &store, 1, "giran_town", 0, Some(40), now, 88)
+            .expect("hunt_a");
+        let hunt_b = make_bot(&world, &[], &store, 2, "giran_town", 0, Some(40), now, 88)
+            .expect("hunt_b");
+        let oly_id = oly_bot.id;
+        let hunt_a_id = hunt_a.id;
+        let hunt_b_id = hunt_b.id;
+        living.add_bot(oly_bot);
+        living.add_bot(hunt_a);
+        living.add_bot(hunt_b);
+
+        let mut wars = HashSet::new();
+        living.review_clans(&world, &cfg, &store, &mut wars, now);
+        assert_eq!(living.clans.len(), 1, "positive control: eligible hunters must found a clan");
+        assert_eq!(living.bots[living.by_id[&oly_id]].clan_id, 0, "olympiad bot must not found or join a clan");
+        assert_ne!(living.bots[living.by_id[&hunt_a_id]].clan_id, 0);
+        assert_ne!(living.bots[living.by_id[&hunt_b_id]].clan_id, 0);
+
+        // Second review tests clan growth directly with an unclanned olympiad bot + hunter.
+        let hunt_c = make_bot(&world, &[], &store, 3, "giran_town", 0, Some(40), now, 88)
+            .expect("hunt_c");
+        let hunt_c_id = hunt_c.id;
+        living.add_bot(hunt_c);
+        living.review_clans(&world, &cfg, &store, &mut wars, now + 60_000);
+        assert_eq!(living.bots[living.by_id[&oly_id]].clan_id, 0, "olympiad bot must be skipped by clan growth");
+        assert_eq!(
+            living.bots[living.by_id[&hunt_c_id]].clan_id,
+            living.clans[0].id,
+            "positive control: eligible hunter must join existing clan during growth"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
