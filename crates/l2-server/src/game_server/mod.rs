@@ -2800,6 +2800,7 @@ pub struct GameServer {
     runtime: Arc<GameRuntime>,
     local_port: u16,
     tick_thread: Option<JoinHandle<()>>,
+    admin_watcher: Option<admin::AdminAssetWatcher>,
 }
 
 impl GameServer {
@@ -3143,7 +3144,6 @@ impl GameServer {
                 .name("l2-game-tick".to_string())
                 .spawn(move || {
                 let mut next_tick = Instant::now() + tick_interval;
-                let mut last_admin_refresh = Instant::now();
                 let (lock, cvar) = &tick_rt.tick_stop;
                 loop {
                     let wait = next_tick.saturating_duration_since(Instant::now());
@@ -3170,10 +3170,6 @@ impl GameServer {
                         break;
                     }
 
-                    if last_admin_refresh.elapsed() >= Duration::from_secs(1) {
-                        admin::refresh_admin_assets_from_disk(&admin_data_dir);
-                        last_admin_refresh = Instant::now();
-                    }
                     tick_rt.tick_step(dt_sec);
 
                     let now = Instant::now();
@@ -3197,6 +3193,22 @@ impl GameServer {
             None
         };
 
+        let admin_watcher = if spawn_tick_thread {
+            match admin::AdminAssetWatcher::spawn(admin_data_dir.clone()) {
+                Ok(w) => {
+                    // Close the startup race between initial asset load and OS watch registration.
+                    admin::refresh_admin_assets_from_disk(&admin_data_dir);
+                    Some(w)
+                }
+                Err(err) => {
+                    eprintln!("l2-server: failed to spawn admin file watcher: {err}; use admin-reload");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
         // Attach only after TCP bind and tick-thread spawn have both succeeded
         // so early error returns never leave `publisher_attached` stuck `true`.
         if let Some(observer) = observer_to_attach.as_ref() {
@@ -3207,6 +3219,7 @@ impl GameServer {
             runtime,
             local_port,
             tick_thread,
+            admin_watcher,
         })
     }
 
@@ -3297,6 +3310,9 @@ impl GameServer {
 
     /// Stops the simulation tick loop, closes all TCP connections, and flushes live positions.
     pub fn close(&mut self) {
+        if let Some(mut watcher) = self.admin_watcher.take() {
+            watcher.stop();
+        }
         if let Ok(mut stop) = self.runtime.tick_stop.0.lock() {
             *stop = true;
             self.runtime.tick_stop.1.notify_all();

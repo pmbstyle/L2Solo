@@ -46,6 +46,9 @@ pub(super) struct ActiveNpcShop {
     /// Castle tax quote captured when the buy list opened; `None` = untaxed.
     pub castle_tax: Option<ShopTaxQuote>,
     pub is_admin: bool,
+    /// Enchant level applied to non-stackable items bought from admin-shop lists
+    /// (always forced to `0` for non-admin shops and stackable items).
+    pub default_enchant: i16,
 }
 
 #[derive(Clone, Debug)]
@@ -541,6 +544,7 @@ pub(super) fn handle_bypass_buy_shop(
         base_prices,
         castle_tax: castle_quote,
         is_admin: false,
+        default_enchant: 0,
     });
 
     let list_pkt = encode_purchase_list(adena as f64, f64::from(list_id), &rows);
@@ -960,7 +964,11 @@ impl GameRuntime {
                     self_id,
                     name: wire.name.clone(),
                     amount,
-                    enchant: 0,
+                    enchant: if shop.is_admin && !wire.stackable {
+                        shop.default_enchant.max(0)
+                    } else {
+                        0
+                    },
                     slot: wire.slot as i32,
                     stackable: wire.stackable,
                 });
@@ -2122,6 +2130,7 @@ mod tests {
                 base_prices: HashMap::from([(item_id, 100)]),
                 castle_tax: None,
                 is_admin: false,
+                default_enchant: 0,
             });
             out.clear();
             runtime.on_purchase(
@@ -2178,7 +2187,7 @@ mod tests {
             state.sessions.get_mut(&conn_id).unwrap().active_npc_shop = Some(ActiveNpcShop {
                 list_id: 778, npc_self_id: 12833, npc_object_id: ch_oid,
                 prices: HashMap::from([(item_id, 100)]), base_prices: HashMap::from([(item_id, 100)]),
-                castle_tax: None, is_admin: false,
+                castle_tax: None, is_admin: false, default_enchant: 0,
             });
             out.clear();
             runtime.on_purchase(&mut state, conn_id, Some(PurchaseRequest { list_id: 778, items_flat: vec![item_id as i32, 1] }), &mut out);

@@ -239,6 +239,8 @@ pub(super) enum BypassCommand {
     AdminTeleportRandom,
     AdminSavedLocations,
     AdminShop,
+    AdminShopSearch,
+    AdminReload,
     AdminFullBuff,
     AdminRestoreMp,
     AdminGiveItem,
@@ -311,6 +313,8 @@ impl BypassCommand {
         Self::AdminTeleportRandom,
         Self::AdminSavedLocations,
         Self::AdminShop,
+        Self::AdminShopSearch,
+        Self::AdminReload,
         Self::AdminFullBuff,
         Self::AdminRestoreMp,
         Self::AdminGiveItem,
@@ -383,6 +387,8 @@ impl BypassCommand {
             "admin-teleport-random" => Some(Self::AdminTeleportRandom),
             "admin-saved-locations" => Some(Self::AdminSavedLocations),
             "admin-shop" => Some(Self::AdminShop),
+            "admin-shop-search" => Some(Self::AdminShopSearch),
+            "admin-reload" => Some(Self::AdminReload),
             "admin-full-buff" => Some(Self::AdminFullBuff),
             "admin-restore-mp" => Some(Self::AdminRestoreMp),
             "admin-give-item" => Some(Self::AdminGiveItem),
@@ -458,6 +464,8 @@ impl BypassCommand {
             Self::AdminTeleportRandom => "admin-teleport-random",
             Self::AdminSavedLocations => "admin-saved-locations",
             Self::AdminShop => "admin-shop",
+            Self::AdminShopSearch => "admin-shop-search",
+            Self::AdminReload => "admin-reload",
             Self::AdminFullBuff => "admin-full-buff",
             Self::AdminRestoreMp => "admin-restore-mp",
             Self::AdminGiveItem => "admin-give-item",
@@ -533,6 +541,8 @@ impl BypassCommand {
             Self::AdminTeleportRandom => super::admin::handle_bypass_admin_teleport_random,
             Self::AdminSavedLocations => super::admin::handle_bypass_admin_saved_locations,
             Self::AdminShop => super::admin::handle_bypass_admin_shop,
+            Self::AdminShopSearch => super::admin::handle_bypass_admin_shop_search,
+            Self::AdminReload => super::admin::handle_bypass_admin_reload,
             Self::AdminFullBuff => super::admin::handle_bypass_admin_full_buff,
             Self::AdminRestoreMp => super::admin::handle_bypass_admin_restore_mp,
             Self::AdminGiveItem => super::admin::handle_bypass_admin_give_item,
@@ -2056,7 +2066,7 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 67);
+        assert_eq!(BypassCommand::ALL.len(), 69);
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");
