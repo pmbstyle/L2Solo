@@ -1146,6 +1146,9 @@ fn is_huntable_mob(
     if npc.dead || !npc.template.is_attackable() || !npc.template.is_killable() {
         return false;
     }
+    if crate::game_server::siege::is_passive_siege_structure(state, npc_id) {
+        return false;
+    }
     if npc.template.raid_boss {
         return false;
     }
@@ -8157,5 +8160,125 @@ mod tests {
             .expect("Bishop must start healing injured active bot-only mate C");
         assert_eq!(heal.target_id, c_dd);
         assert!(heal.is_heal);
+    }
+
+    #[test]
+    fn huntable_mob_excludes_passive_siege_structures() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let monster_tmpl = runtime
+            .world_data
+            .npc_templates
+            .values()
+            .find(|t| t.is_attackable() && t.is_killable() && !t.raid_boss && t.kind == "Monster")
+            .map(Arc::clone)
+            .expect("attackable killable Monster template");
+        let (x, y, z) = (116_500.0f32, 145_000.0f32, -2500.0f32);
+        assert!(
+            !runtime
+                .world_data
+                .zones
+                .is_in_peace_zone(f64::from(x), f64::from(y), Some(z.round() as i32)),
+            "test coords must be outside peace zone"
+        );
+        let spawn_same_template = |state: &mut WorldState, oid: u32| {
+            state.npc_world.npcs.insert(
+                oid,
+                crate::game_server::npc_world::NpcInstance {
+                    id: oid,
+                    template: Arc::clone(&monster_tmpl),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    state_attack: false,
+                    show_summon_animation: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: x as i32,
+                    home_y: y as i32,
+                    home_z: z as i32,
+                },
+            );
+            state
+                .hot_world
+                .upsert_entity(l2_hot_world_core::EntitySpec {
+                    entity_id: oid,
+                    flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                    hp: 1000.0,
+                    max_hp: 1000.0,
+                    mp: 100.0,
+                    max_mp: 100.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    hp_regen: 1.0,
+                    mp_regen: 1.0,
+                    cp_regen: 0.0,
+                    x,
+                    y,
+                    z,
+                    move_speed: 100.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                })
+                .unwrap();
+        };
+
+        let bot_entity = 990_001u32;
+        let normal_mob_oid = 990_010u32;
+        let hq_oid = 990_011u32;
+        let tower_oid = 990_012u32;
+        let artifact_oid = 990_013u32;
+        for oid in [normal_mob_oid, hq_oid, tower_oid, artifact_oid] {
+            spawn_same_template(&mut state, oid);
+        }
+        state.npc_world.siege_runtime.hqs.insert(
+            (1, 8001),
+            crate::game_server::siege::SiegeHqState {
+                x: f64::from(x),
+                y: f64::from(y),
+                z: f64::from(z),
+                alive: true,
+                clan_name: "HeadlessHq".to_string(),
+            },
+        );
+        state
+            .npc_world
+            .siege_runtime
+            .hq_by_object_id
+            .insert(hq_oid, (1, 8001));
+        state.npc_world.siege_runtime.towers.insert(
+            tower_oid,
+            crate::game_server::siege::CastleTowerState {
+                object_id: tower_oid,
+                castle_id: 1,
+                is_life_tower: true,
+                alive: true,
+            },
+        );
+        state
+            .npc_world
+            .siege_runtime
+            .artifact_by_object_id
+            .insert(artifact_oid, 1);
+
+        assert!(
+            is_huntable_mob(&runtime.world_data, &state, bot_entity, normal_mob_oid),
+            "normal attackable killable monster outside peace zone must remain huntable"
+        );
+        assert!(
+            !is_huntable_mob(&runtime.world_data, &state, bot_entity, hq_oid),
+            "Siege HQ flag must not be huntable even with an attackable Monster template"
+        );
+        assert!(
+            !is_huntable_mob(&runtime.world_data, &state, bot_entity, tower_oid),
+            "Control Tower must not be huntable even with an attackable Monster template"
+        );
+        assert!(
+            !is_huntable_mob(&runtime.world_data, &state, bot_entity, artifact_oid),
+            "Holy Artifact must not be huntable even with an attackable Monster template"
+        );
     }
 }
