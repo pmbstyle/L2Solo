@@ -4788,6 +4788,10 @@ mod tests {
                 fallback_deadline_ms: 20_000,
                 moved_summon: None,
                 needs_skills_list: false,
+                needs_shortcut_refresh: false,
+                needs_ex_storage_max_count: false,
+                needs_status_update: None,
+                needs_summon_effect_refresh: false,
             });
         let hp_before = hs.hp;
         let cp_before = hs.cp;

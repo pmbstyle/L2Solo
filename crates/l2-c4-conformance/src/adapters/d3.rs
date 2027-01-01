@@ -139,6 +139,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "stats.base_stat_composition" => Some(stats_base_stat_composition),
         "stats.base_stat_tables" => Some(stats_base_stat_tables),
         "stats.situational_stat_multipliers" => Some(stats_situational_stat_multipliers),
+        "stats.effect_stat_keys" => Some(stats_effect_stat_keys),
         "sa.attack_angle" => Some(sa_attack_angle),
         "sa.weapon_passives" => Some(sa_weapon_passives),
         "sa.weapon_procs" => Some(sa_weapon_procs),
@@ -7045,9 +7046,700 @@ fn summon_pet_cubic(vector: &Value) -> Outcome {
     Outcome::Unsupported("summon.pet_cubic: unrecognized shape".into())
 }
 
+// ---------------------------------------------------------------------------
+// stats.effect_stat_keys
+// ---------------------------------------------------------------------------
+
+fn d3_load_all_skill_names(
+    root: &std::path::Path,
+) -> Result<std::collections::BTreeMap<i32, String>, String> {
+    let mut names = std::collections::BTreeMap::<i32, String>::new();
+    for rel in [
+        "data/Skills/Active/active.json",
+        "data/Skills/Passive/passive.json",
+        "data/Skills/Switch/switch.json",
+    ] {
+        let Some(path) = d3_resolve_repo_path(root, rel)? else {
+            return Err(format!("{rel} unavailable"));
+        };
+        let raw = std::fs::read_to_string(&path).map_err(|e| format!("read {rel}: {e}"))?;
+        let val: Value = serde_json::from_str(&raw).map_err(|e| format!("parse {rel}: {e}"))?;
+        let Some(rows) = val.as_array() else {
+            return Err(format!("{rel} not array"));
+        };
+        for row in rows {
+            let Some(sid) = i(row, "selfId").and_then(|v| i32::try_from(v).ok()) else {
+                continue;
+            };
+            if let Some(name) = row
+                .get("template")
+                .and_then(|t| t.get("name"))
+                .and_then(Value::as_str)
+            {
+                names.entry(sid).or_insert_with(|| name.to_string());
+            }
+        }
+    }
+    Ok(names)
+}
+
+fn modifier_stat_value(mods: &EffectStatModifiers, key: &str) -> Option<f64> {
+    use l2_hot_combat_core::{
+        ATTACKER_BONUS_STAT_KEYS, DAMAGE_VULN_STAT_KEYS, PVP_DAMAGE_STAT_KEYS,
+        TRAIT_RESIST_STAT_KEYS,
+    };
+    let snapshot = DamageModifierStats::from_modifiers(mods);
+    if DAMAGE_VULN_STAT_KEYS.contains(&key) {
+        Some(snapshot.target_vuln_mul(key))
+    } else if ATTACKER_BONUS_STAT_KEYS.contains(&key) {
+        Some(snapshot.attacker_bonus_mul(key))
+    } else if PVP_DAMAGE_STAT_KEYS.contains(&key) {
+        let kind = match key {
+            "pvpPhysDmg" => PvpDamageKind::Melee,
+            "pvpPhysSkillsDmg" => PvpDamageKind::PhysicalSkill,
+            "pvpMagicalDmg" => PvpDamageKind::Magic,
+            _ => return None,
+        };
+        Some(snapshot.pvp_damage_mul(kind))
+    } else if TRAIT_RESIST_STAT_KEYS.contains(&key) {
+        Some(mods.trait_resist_add(key))
+    } else {
+        None
+    }
+}
+
+fn audit_modifier_key_domain(exp: &Value) -> Outcome {
+    use std::collections::{BTreeMap, BTreeSet};
+    use l2_hot_combat_core::{
+        ATTACKER_BONUS_STAT_KEYS, DAMAGE_VULN_STAT_KEYS, PVP_DAMAGE_STAT_KEYS,
+        TRAIT_RESIST_STAT_KEYS,
+    };
+    use l2_items_core::armor_sets::SET_SKILLS;
+    use l2_items_core::equipment_skills_data::{CONDITIONAL_SKILL_STATS, SKILLS};
+    use l2_skills_core::skill_rules::{RuleAttr, StatValue};
+    use l2_skills_core::skill_rules_data::RULES;
+
+    let Some(root) = d3_repo_root() else {
+        return Outcome::Unsupported("stats.effect_stat_keys: repo root unavailable".into());
+    };
+    let ws_path = match d3_resolve_repo_path(&root, "data/Items/weapon_sa.json") {
+        Ok(Some(p)) => p,
+        Ok(None) => {
+            return Outcome::Unsupported("stats.effect_stat_keys: weapon_sa.json unavailable".into());
+        }
+        Err(e) => return Outcome::Unsupported(format!("stats.effect_stat_keys: {e}")),
+    };
+    let ws_raw = match std::fs::read_to_string(&ws_path) {
+        Ok(s) => s,
+        Err(e) => {
+            return Outcome::Unsupported(format!(
+                "stats.effect_stat_keys: read weapon_sa.json: {e}"
+            ));
+        }
+    };
+    let ws_val: Value = match serde_json::from_str(&ws_raw) {
+        Ok(v) => v,
+        Err(e) => {
+            return Outcome::Unsupported(format!(
+                "stats.effect_stat_keys: parse weapon_sa.json: {e}"
+            ));
+        }
+    };
+    let Some(weapons) = ws_val.get("weapons").and_then(Value::as_object) else {
+        return Outcome::Unsupported(
+            "stats.effect_stat_keys: weapon_sa.json missing weapons".into(),
+        );
+    };
+
+    let mut impl_keys = BTreeSet::<&'static str>::new();
+    for k in ATTACKER_BONUS_STAT_KEYS
+        .iter()
+        .chain(DAMAGE_VULN_STAT_KEYS.iter())
+        .chain(PVP_DAMAGE_STAT_KEYS.iter())
+        .chain(TRAIT_RESIST_STAT_KEYS.iter())
+    {
+        impl_keys.insert(*k);
+    }
+    let handled_existing = ["reflectDam"];
+    // Classify residual modifier-family keys independently of `exp` so empty or
+    // mutated expectations cannot pass and newly added `*Vuln`/`*Resist`/`*Dmg` keys fail loudly.
+    let is_unhandled_modifier_key = |k: &str| -> bool {
+        !impl_keys.contains(k)
+            && k != "reflectDam"
+            && (k.ends_with("Vuln")
+                || k.ends_with("Resist")
+                || k.ends_with("Dmg")
+                || matches!(
+                    k,
+                    "absorbDam"
+                        | "absorbDamMul"
+                        | "atkReuseMul"
+                        | "breathAdd"
+                        | "cancelAdd"
+                        | "gainHpMul"
+                        | "mCritRate"
+                        | "reflectSkillMagic"
+                        | "reflectSkillPhysic"
+                        | "shieldDefAngle"
+                ))
+    };
+
+    let count_map = |raw_counts: &BTreeMap<String, i64>| -> serde_json::Map<String, Value> {
+        let mut out = serde_json::Map::new();
+        for (k, c) in raw_counts {
+            if impl_keys.contains(k.as_str()) {
+                out.insert(k.clone(), json!(c));
+            }
+        }
+        out
+    };
+    let unhandled_list = |raw_counts: &BTreeMap<String, i64>| -> Vec<String> {
+        raw_counts
+            .keys()
+            .filter(|k| is_unhandled_modifier_key(k.as_str()))
+            .cloned()
+            .collect()
+    };
+
+    let mut ws_counts = BTreeMap::<String, i64>::new();
+    for w in weapons.values() {
+        if let Some(st) = w.get("stats").and_then(Value::as_object) {
+            for k in st.keys() {
+                *ws_counts.entry(k.clone()).or_default() += 1;
+            }
+        }
+        if let Some(conds) = w.get("conditionalStats").and_then(Value::as_array) {
+            for c in conds {
+                if let Some(st) = c.get("stats").and_then(Value::as_object) {
+                    for k in st.keys() {
+                        *ws_counts.entry(k.clone()).or_default() += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut eq_counts = BTreeMap::<String, i64>::new();
+    for sk in SKILLS {
+        for lvl in sk.levels {
+            for kv in lvl.stats {
+                *eq_counts.entry(kv.key.to_string()).or_default() += 1;
+            }
+        }
+    }
+    for csk in CONDITIONAL_SKILL_STATS {
+        for lvl in csk.levels {
+            for entry in lvl.entries {
+                for kv in entry.stats {
+                    *eq_counts.entry(kv.key.to_string()).or_default() += 1;
+                }
+            }
+        }
+    }
+
+    let mut ar_counts = BTreeMap::<String, i64>::new();
+    for sk in SET_SKILLS {
+        for kv in sk.stats {
+            *ar_counts.entry(kv.key.to_string()).or_default() += 1;
+        }
+        for entry in sk.conditional_stats {
+            for kv in entry.stats {
+                *ar_counts.entry(kv.key.to_string()).or_default() += 1;
+            }
+        }
+    }
+
+    let mut sr_counts = BTreeMap::<String, i64>::new();
+    for rule in RULES {
+        for attr in rule.attrs {
+            match attr {
+                RuleAttr::Stats(list) => {
+                    for (k, v) in *list {
+                        if matches!(v, StatValue::Num(_)) {
+                            *sr_counts.entry((*k).to_string()).or_default() += 1;
+                        }
+                    }
+                }
+                RuleAttr::StatsByLevel(list) => {
+                    for (k, _) in *list {
+                        *sr_counts.entry((*k).to_string()).or_default() += 1;
+                    }
+                }
+                RuleAttr::SelfEffect(eff) => {
+                    for (k, v) in eff.stats {
+                        if matches!(v, StatValue::Num(_)) {
+                            *sr_counts.entry((*k).to_string()).or_default() += 1;
+                        }
+                    }
+                }
+                RuleAttr::ConditionalStats(conds) => {
+                    for c in *conds {
+                        for (k, v) in c.stats {
+                            if matches!(v, StatValue::Num(_)) {
+                                *sr_counts.entry((*k).to_string()).or_default() += 1;
+                            }
+                        }
+                        for (k, _) in c.stats_by_level {
+                            *sr_counts.entry((*k).to_string()).or_default() += 1;
+                        }
+                    }
+                }
+                RuleAttr::SituationalStats(sits) => {
+                    for s in *sits {
+                        for (k, v) in s.stats {
+                            if matches!(v, StatValue::Num(_)) {
+                                *sr_counts.entry((*k).to_string()).or_default() += 1;
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut resist_with = Vec::<&str>::new();
+    let mut resist_without = Vec::<&str>::new();
+    for k in TRAIT_RESIST_STAT_KEYS {
+        let present = ws_counts.contains_key(k)
+            || eq_counts.contains_key(k)
+            || ar_counts.contains_key(k)
+            || sr_counts.contains_key(k);
+        if present {
+            resist_with.push(k);
+        } else {
+            resist_without.push(k);
+        }
+    }
+    resist_with.sort_unstable();
+    resist_without.sort_unstable();
+
+    let actual = json!({
+        "implementedKeys": impl_keys.iter().copied().collect::<Vec<_>>(),
+        "handledExistingModifierKeys": handled_existing,
+        "sources": [
+            "data/Items/weapon_sa.json",
+            "crates/l2-items-core/src/equipment_skills_data.rs",
+            "crates/l2-items-core/src/armor_sets.rs",
+            "crates/l2-skills-core/src/skill_rules_data.rs",
+        ],
+        "weaponSaOccurrences": Value::Object(count_map(&ws_counts)),
+        "equipmentSkillOccurrences": Value::Object(count_map(&eq_counts)),
+        "armorSetOccurrences": Value::Object(count_map(&ar_counts)),
+        "skillRuleOccurrences": Value::Object(count_map(&sr_counts)),
+        "handledExistingModifierKeyOccurrences": {
+            "reflectDam": {
+                "weaponSa": ws_counts.get("reflectDam").copied().unwrap_or(0),
+                "equipmentSkills": eq_counts.get("reflectDam").copied().unwrap_or(0),
+                "armorSets": ar_counts.get("reflectDam").copied().unwrap_or(0),
+                "skillRules": sr_counts.get("reflectDam").copied().unwrap_or(0),
+            }
+        },
+        "resistKeysWithDataSource": resist_with,
+        "resistKeysWithoutDataSource": resist_without,
+        "unhandledModifierKeysBySource": {
+            "weaponSa": unhandled_list(&ws_counts),
+            "equipmentSkills": unhandled_list(&eq_counts),
+            "armorSets": unhandled_list(&ar_counts),
+            "skillRules": unhandled_list(&sr_counts),
+        },
+    });
+    let mut diffs = Vec::new();
+    for key in [
+        "implementedKeys",
+        "handledExistingModifierKeys",
+        "sources",
+        "resistKeysWithDataSource",
+        "resistKeysWithoutDataSource",
+    ] {
+        let mut e_list: Vec<String> = exp
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+            .unwrap_or_default();
+        let mut a_list: Vec<String> = actual
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+            .unwrap_or_default();
+        e_list.sort();
+        a_list.sort();
+        if e_list != a_list {
+            diffs.push(format!("{key}: expected {e_list:?}, actual {a_list:?}"));
+        }
+    }
+    for key in [
+        "weaponSaOccurrences",
+        "equipmentSkillOccurrences",
+        "armorSetOccurrences",
+        "skillRuleOccurrences",
+        "handledExistingModifierKeyOccurrences",
+        "unhandledModifierKeysBySource",
+    ] {
+        match (exp.get(key), actual.get(key)) {
+            (Some(ev), Some(av)) => d3_exact_cmp(key, ev, av, &mut diffs),
+            _ => diffs.push(format!("missing {key}")),
+        }
+    }
+    finish(diffs)
+}
+
+fn audit_crit_stat_keys(exp: &Value) -> Outcome {
+    use std::collections::{BTreeMap, BTreeSet};
+    use l2_hot_combat_core::{
+        CRITICAL_ANGER_ADD, CRITICAL_ANGER_MIN_HP, CRITICAL_ANGER_WEAPON_SELF_ID,
+    };
+    use l2_items_core::equipment_skills_data::{ITEM_SKILLS, SKILLS};
+    use l2_skills_core::skill_rules::{RuleAttr, StatValue};
+    use l2_skills_core::skill_rules_data::RULES;
+
+    let Some(root) = d3_repo_root() else {
+        return Outcome::Unsupported("stats.effect_stat_keys: repo root unavailable".into());
+    };
+    let names = match d3_load_all_skill_names(&root) {
+        Ok(m) => m,
+        Err(e) => return Outcome::Unsupported(format!("stats.effect_stat_keys: {e}")),
+    };
+    let ws_path = match d3_resolve_repo_path(&root, "data/Items/weapon_sa.json") {
+        Ok(Some(p)) => p,
+        Ok(None) => {
+            return Outcome::Unsupported("stats.effect_stat_keys: weapon_sa.json unavailable".into());
+        }
+        Err(e) => return Outcome::Unsupported(format!("stats.effect_stat_keys: {e}")),
+    };
+    let ws_raw = match std::fs::read_to_string(&ws_path) {
+        Ok(s) => s,
+        Err(e) => {
+            return Outcome::Unsupported(format!(
+                "stats.effect_stat_keys: read weapon_sa.json: {e}"
+            ));
+        }
+    };
+    let ws_val: Value = match serde_json::from_str(&ws_raw) {
+        Ok(v) => v,
+        Err(e) => {
+            return Outcome::Unsupported(format!(
+                "stats.effect_stat_keys: parse weapon_sa.json: {e}"
+            ));
+        }
+    };
+    let Some(weapons) = ws_val.get("weapons").and_then(Value::as_object) else {
+        return Outcome::Unsupported(
+            "stats.effect_stat_keys: weapon_sa.json missing weapons".into(),
+        );
+    };
+
+    let collect_base_skills = |stat_key: &str| -> Vec<Value> {
+        let mut rows = Vec::<(i32, Value)>::new();
+        for rule in RULES {
+            let mut vals = Vec::<Value>::new();
+            for attr in rule.attrs {
+                match attr {
+                    RuleAttr::Stats(list) => {
+                        for (k, v) in *list {
+                            if *k == stat_key {
+                                if let StatValue::Num(n) = v {
+                                    if let Some(jv) = d3_norm_num(*n) {
+                                        vals.push(jv);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    RuleAttr::StatsByLevel(list) => {
+                        for (k, arr) in *list {
+                            if *k == stat_key {
+                                for v in *arr {
+                                    if let StatValue::Num(n) = v {
+                                        if let Some(jv) = d3_norm_num(*n) {
+                                            vals.push(jv);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if !vals.is_empty() {
+                let sem = resolve_rule(rule.skill_id, 1, "", 0.0, 0.0, false, 0.0);
+                let name = names.get(&rule.skill_id).cloned().unwrap_or_default();
+                rows.push((
+                    rule.skill_id,
+                    json!({
+                        "skillId": rule.skill_id,
+                        "name": name,
+                        "skillType": sem.skill_type,
+                        "values": vals,
+                    }),
+                ));
+            }
+        }
+        rows.sort_by_key(|(id, _)| *id);
+        rows.into_iter().map(|(_, v)| v).collect()
+    };
+
+    let mut sit_rows = Vec::<(i32, Value)>::new();
+    for rule in RULES {
+        let mut entries = Vec::<Value>::new();
+        for attr in rule.attrs {
+            if let RuleAttr::SituationalStats(sits) = attr {
+                for s in *sits {
+                    let mut vals = Vec::<Value>::new();
+                    for (k, v) in s.stats {
+                        if *k == "pCritDamageMul" {
+                            if let StatValue::Num(n) = v {
+                                if let Some(jv) = d3_norm_num(*n) {
+                                    vals.push(jv);
+                                }
+                            }
+                        }
+                    }
+                    if !vals.is_empty() {
+                        entries.push(json!({
+                            "position": s.position,
+                            "weaponKinds": s.weapon_kinds,
+                            "values": vals,
+                        }));
+                    }
+                }
+            }
+        }
+        if !entries.is_empty() {
+            let sem = resolve_rule(rule.skill_id, 1, "", 0.0, 0.0, false, 0.0);
+            let name = names.get(&rule.skill_id).cloned().unwrap_or_default();
+            sit_rows.push((
+                rule.skill_id,
+                json!({
+                    "skillId": rule.skill_id,
+                    "name": name,
+                    "skillType": sem.skill_type,
+                    "situational": entries,
+                }),
+            ));
+        }
+    }
+    sit_rows.sort_by_key(|(id, _)| *id);
+    let p_crit_dmg_mul_sit: Vec<Value> = sit_rows.into_iter().map(|(_, v)| v).collect();
+
+    let skill_by_id: BTreeMap<i32, &_> = SKILLS.iter().map(|s| (s.skill_id, s)).collect();
+    let collect_equip_items = |stat_key: &str| -> Vec<Value> {
+        let mut rows = Vec::<(i32, Value)>::new();
+        for item in ITEM_SKILLS {
+            let Some(sk) = skill_by_id.get(&item.skill_id) else {
+                continue;
+            };
+            let Some(lvl) = sk.levels.iter().find(|l| l.level == item.level) else {
+                continue;
+            };
+            if let Some(kv) = lvl.stats.iter().find(|kv| kv.key == stat_key) {
+                if let Some(jv) = d3_norm_num(kv.val) {
+                    rows.push((
+                        item.self_id,
+                        json!({
+                            "itemSelfId": item.self_id,
+                            "name": item.name,
+                            "skillId": item.skill_id,
+                            "level": item.level,
+                            "value": jv,
+                        }),
+                    ));
+                }
+            }
+        }
+        rows.sort_by_key(|(id, _)| *id);
+        rows.into_iter().map(|(_, v)| v).collect()
+    };
+
+    let mut sa_entries = Vec::<(i64, Value)>::new();
+    let mut uncond_count = 0i64;
+    let mut cond_count = 0i64;
+    let mut min_enchants = BTreeSet::<i64>::new();
+    for (wid_str, w) in weapons {
+        let Ok(wid) = wid_str.parse::<i64>() else {
+            continue;
+        };
+        let name = w.get("name").and_then(Value::as_str).unwrap_or("");
+        if let Some(val) = w
+            .get("stats")
+            .and_then(|s| s.get("pCritDamageAdd"))
+            .and_then(Value::as_f64)
+        {
+            if let Some(jv) = d3_norm_num(val) {
+                uncond_count += 1;
+                sa_entries.push((
+                    wid,
+                    json!({
+                        "weaponSelfId": wid,
+                        "name": name,
+                        "kind": "unconditional",
+                        "value": jv,
+                    }),
+                ));
+            }
+        }
+        if let Some(conds) = w.get("conditionalStats").and_then(Value::as_array) {
+            for c in conds {
+                if let Some(val) = c
+                    .get("stats")
+                    .and_then(|s| s.get("pCritDamageAdd"))
+                    .and_then(Value::as_f64)
+                {
+                    if let Some(jv) = d3_norm_num(val) {
+                        cond_count += 1;
+                        let cond = c.get("condition").cloned().unwrap_or(Value::Null);
+                        if let Some(me) = cond.get("minEnchantLevel").and_then(as_i64) {
+                            min_enchants.insert(me);
+                        }
+                        sa_entries.push((
+                            wid,
+                            json!({
+                                "weaponSelfId": wid,
+                                "name": name,
+                                "kind": "conditional",
+                                "value": jv,
+                                "condition": cond,
+                            }),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    sa_entries.sort_by_key(|(id, _)| *id);
+    let sa_values: Vec<Value> = sa_entries.into_iter().map(|(_, v)| v).collect();
+
+    let anger_item = ITEM_SKILLS
+        .iter()
+        .find(|it| it.self_id as u32 == CRITICAL_ANGER_WEAPON_SELF_ID);
+    let anger_json = match anger_item {
+        Some(it) => json!({
+            "itemSelfId": it.self_id,
+            "name": it.name,
+            "passiveSkillId": it.skill_id,
+            "passiveLevel": it.level,
+            "add": d3_norm_num(CRITICAL_ANGER_ADD).unwrap_or(json!(CRITICAL_ANGER_ADD)),
+            "hpHigherThan": d3_norm_num(CRITICAL_ANGER_MIN_HP).unwrap_or(json!(CRITICAL_ANGER_MIN_HP)),
+        }),
+        None => Value::Null,
+    };
+
+    let actual = json!({
+        "pCritDamageAddSkills": collect_base_skills("pCritDamageAdd"),
+        "pCritDamageMulSkills": collect_base_skills("pCritDamageMul"),
+        "pCritDamageMulSituationalSkills": p_crit_dmg_mul_sit,
+        "mCritRateMulSkills": collect_base_skills("mCritRateMul"),
+        "mCritRateAddSkills": collect_base_skills("mCritRateAdd"),
+        "pCritDamageAddEquipmentItems": collect_equip_items("pCritDamageAdd"),
+        "pCritDamageAddWeaponSaEntries": sa_values,
+        "pCritDamageAddWeaponSaSummary": {
+            "entryCount": uncond_count + cond_count,
+            "unconditionalCount": uncond_count,
+            "conditionalCount": cond_count,
+            "conditionalMinEnchantLevels": min_enchants.into_iter().collect::<Vec<_>>(),
+        },
+        "pCritDamageMulEquipmentItems": collect_equip_items("pCritDamageMul"),
+        "mCritRateMulEquipmentItems": collect_equip_items("mCritRateMul"),
+        "mCritRateAddEquipmentItems": collect_equip_items("mCritRateAdd"),
+        "criticalAngerWeapon": anger_json,
+        "residualUnhandledFlatMcritRateEquipmentItems": collect_equip_items("mCritRate"),
+    });
+    let mut diffs = Vec::new();
+    d3_exact_cmp("out", exp, &actual, &mut diffs);
+    finish(diffs)
+}
+
+fn stats_effect_stat_keys(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("stats.effect_stat_keys: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "data-audit-modifier-key-domain" {
+        return audit_modifier_key_domain(exp);
+    }
+    if vid == "data-audit-crit-stat-keys" {
+        return audit_crit_stat_keys(exp);
+    }
+    if let Some(entries) = inputs.get("entries").and_then(Value::as_array) {
+        let mut mods = EffectStatModifiers::default();
+        for entry in entries {
+            let (Some(key), Some(val)) = (s(entry, "key"), opt_f(entry, "value")) else {
+                return Outcome::Unsupported("stats.effect_stat_keys: invalid entry".into());
+            };
+            mods.apply_stat(key, val);
+        }
+        let Some(exp_mods) = exp.get("modifiers").and_then(Value::as_object) else {
+            return Outcome::Unsupported("stats.effect_stat_keys: missing expected.modifiers".into());
+        };
+        if exp_mods.is_empty() {
+            return Outcome::Unsupported("stats.effect_stat_keys: empty expected.modifiers".into());
+        }
+        let mut diffs = Vec::new();
+        for (key, raw) in exp_mods {
+            let Some(want) = raw.as_f64().or_else(|| raw.as_i64().map(|n| n as f64)) else {
+                diffs.push(format!("modifiers.{key}: non-numeric expected"));
+                continue;
+            };
+            match modifier_stat_value(&mods, key) {
+                Some(got) => {
+                    if (got - want).abs() > 1e-12 * want.abs().max(1.0) {
+                        diffs.push(format!("modifiers.{key}: expected {want}, got {got}"));
+                    }
+                }
+                None => diffs.push(format!("modifiers.{key}: unknown modifier key")),
+            }
+        }
+        return finish(diffs);
+    }
+    if let Some(modifiers) = inputs.get("modifiers").and_then(Value::as_array) {
+        let mut mods = EffectStatModifiers::default();
+        for entry in modifiers {
+            let (Some(key), Some(val)) = (s(entry, "key"), opt_f(entry, "value")) else {
+                return Outcome::Unsupported("stats.effect_stat_keys: invalid modifier".into());
+            };
+            mods.apply_stat(key, val);
+        }
+        let mut diffs = Vec::new();
+        for (key, actual) in [
+            ("pCritDamageMul", mods.p_crit_damage_mul),
+            ("pCritDamageAdd", mods.p_crit_damage_add),
+            ("mCritRateMul", mods.m_crit_rate_mul),
+            ("mCritRateAdd", mods.m_crit_rate_add),
+        ] {
+            let Some(want) = exp.get(key).and_then(as_f64) else {
+                return Outcome::Unsupported(format!(
+                    "stats.effect_stat_keys: missing or non-numeric expected.{key}"
+                ));
+            };
+            cmp_f(key, want, actual, &mut diffs);
+        }
+        return finish(diffs);
+    }
+    Outcome::Unsupported("stats.effect_stat_keys: unrecognized shape".into())
+}
+
 #[cfg(test)]
 mod reflect_audit_tests {
     use super::*;
+
+    #[test]
+    fn stats_effect_stat_keys_rejects_non_numeric_expected_values() {
+        let non_numeric = json!({
+            "id": "crit-non-numeric",
+            "inputs": { "modifiers": [] },
+            "expected": {
+                "pCritDamageMul": "invalid",
+                "pCritDamageAdd": 0.0,
+                "mCritRateMul": 1.0,
+                "mCritRateAdd": 0.0
+            }
+        });
+        assert!(matches!(
+            stats_effect_stat_keys(&non_numeric),
+            Outcome::Unsupported(_)
+        ));
+    }
 
     #[test]
     fn reflect_source_audit_checks_stat_drift_and_reports_dynamic_count_gap() {
@@ -7359,5 +8051,82 @@ mod w6_d3_closure_tests {
         assert_eq!(hit_physical(&uphill), Outcome::Pass);
         assert_eq!(hit_physical(&low_clamp), Outcome::Pass);
         assert!(matches!(hit_physical(&neg_old_linear), Outcome::Fail(_)));
+    }
+
+    #[test]
+    fn stats_effect_stat_keys_positive_and_negative_controls() {
+        let mult_ok = json!({
+            "id": "multiplicative-target-pvp-stat-stacking",
+            "inputs": { "entries": [
+                { "key": "pAtkUndeadMul", "value": 1.3 },
+                { "key": "pAtkUndeadMul", "value": 1.2 },
+                { "key": "pvpPhysDmg", "value": 1.05 },
+                { "key": "pvpPhysDmg", "value": 1.02 }
+            ] },
+            "expected": { "modifiers": { "pAtkUndeadMul": 1.56, "pvpPhysDmg": 1.0710000000000002 } }
+        });
+        assert_eq!(stats_effect_stat_keys(&mult_ok), Outcome::Pass);
+        let mult_neg = json!({
+            "id": "multiplicative-target-pvp-stat-stacking",
+            "inputs": mult_ok["inputs"],
+            "expected": { "modifiers": { "pAtkUndeadMul": 1.5, "pvpPhysDmg": 1.0710000000000002 } }
+        });
+        assert!(matches!(stats_effect_stat_keys(&mult_neg), Outcome::Fail(_)));
+
+        let crit_ok = json!({
+            "id": "stat-aggregate-wild-magic-and-prophecy-of-water",
+            "inputs": { "modifiers": [
+                { "key": "mCritRateMul", "value": 4 },
+                { "key": "mCritRateMul", "value": 2 }
+            ] },
+            "expected": { "pCritDamageMul": 1, "pCritDamageAdd": 0, "mCritRateMul": 8, "mCritRateAdd": 0 }
+        });
+        assert_eq!(stats_effect_stat_keys(&crit_ok), Outcome::Pass);
+        let crit_neg = json!({
+            "id": "stat-aggregate-wild-magic-and-prophecy-of-water",
+            "inputs": crit_ok["inputs"],
+            "expected": { "pCritDamageMul": 1, "pCritDamageAdd": 0, "mCritRateMul": 6, "mCritRateAdd": 0 }
+        });
+        assert!(matches!(stats_effect_stat_keys(&crit_neg), Outcome::Fail(_)));
+        let crit_missing = json!({
+            "id": "stat-aggregate-missing-field",
+            "inputs": crit_ok["inputs"],
+            "expected": { "mCritRateMul": 8 }
+        });
+        assert!(matches!(stats_effect_stat_keys(&crit_missing), Outcome::Unsupported(_)));
+        let empty_mods = json!({
+            "id": "empty-expected-modifiers",
+            "inputs": mult_ok["inputs"],
+            "expected": { "modifiers": {} }
+        });
+        assert!(matches!(stats_effect_stat_keys(&empty_mods), Outcome::Unsupported(_)));
+
+        // Non-circularity controls for data-audit-modifier-key-domain:
+        // empty or injected `expected.unhandledModifierKeysBySource` must fail.
+        let dm_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../verification/c4/oracle-vectors/damage-modifiers.json");
+        let dm_doc: Value = serde_json::from_str(&std::fs::read_to_string(&dm_path).unwrap()).unwrap();
+        let audit_ok = dm_doc["vectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["id"] == "data-audit-modifier-key-domain")
+            .unwrap()
+            .clone();
+        assert_eq!(stats_effect_stat_keys(&audit_ok), Outcome::Pass);
+        let mut audit_empty = audit_ok.clone();
+        audit_empty["expected"]["unhandledModifierKeysBySource"] = json!({
+            "weaponSa": [],
+            "equipmentSkills": [],
+            "armorSets": [],
+            "skillRules": []
+        });
+        assert!(matches!(stats_effect_stat_keys(&audit_empty), Outcome::Fail(_)));
+        let mut audit_injected = audit_ok;
+        audit_injected["expected"]["unhandledModifierKeysBySource"]["weaponSa"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("pAtkAdd"));
+        assert!(matches!(stats_effect_stat_keys(&audit_injected), Outcome::Fail(_)));
     }
 }

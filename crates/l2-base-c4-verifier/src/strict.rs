@@ -1,7 +1,7 @@
 //! Strict Layer 1 Base C4 judge (`--strict`).
 //!
 //! Enforces zero bot crates, Lean/Kani/TLA+ (treating `SKIPPED`/`UNAVAILABLE` as failure),
-//! conformance report `fail == 0` + exhaustive 63-rule coverage matrix, `l2-c4-rules-core`
+//! conformance report `fail == 0` + exhaustive 64-rule coverage matrix, `l2-c4-rules-core`
 //! runtime wiring scan, all 8 live TCP & catalog oracle modules, and `/observer/api/perf`
 //! (`bots.count == 0`, `botsEnabled == false`, `tick_total.count > 0`, `p95_ms <= 25.0`).
 //! Never short-circuits; emits a clean `redBugs` inventory and exits `1` whenever any check
@@ -196,7 +196,7 @@ pub fn evaluate_strict_outcome(
         });
     }
 
-    // Pillar 1: Exhaustive 63-rule coverage matrix
+    // Pillar 1: Exhaustive 64-rule coverage matrix
     if !rule_coverage.ok {
         red_bugs.push(RedBugEntry {
             id: "pillar1::rule_coverage_matrix".to_string(),

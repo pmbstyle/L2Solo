@@ -55,6 +55,51 @@ pub(super) fn mark_pending_skills_list(state: &mut WorldState, conn_id: u64) {
     }
 }
 
+pub(super) fn mark_pending_shortcut_refresh(state: &mut WorldState, conn_id: u64) {
+    if let Some(pending) = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| s.pending_appear.as_mut())
+    {
+        pending.needs_shortcut_refresh = true;
+    }
+}
+
+pub(super) fn mark_pending_ex_storage_max_count(state: &mut WorldState, conn_id: u64) {
+    if let Some(pending) = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| s.pending_appear.as_mut())
+    {
+        pending.needs_ex_storage_max_count = true;
+    }
+}
+
+pub(super) fn mark_pending_status_update(
+    state: &mut WorldState,
+    conn_id: u64,
+    include_exp_and_load: bool,
+) {
+    if let Some(pending) = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| s.pending_appear.as_mut())
+    {
+        pending.needs_status_update =
+            Some(pending.needs_status_update.unwrap_or(false) || include_exp_and_load);
+    }
+}
+
+pub(super) fn mark_pending_summon_effect_refresh(state: &mut WorldState, conn_id: u64) {
+    if let Some(pending) = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| s.pending_appear.as_mut())
+    {
+        pending.needs_summon_effect_refresh = true;
+    }
+}
+
 /// Takes the overhit context recorded by the killing hit for `npc_id` when it
 /// belongs to `attacker_id`; a mismatch (or no context) yields an ordinary hit.
 /// Consuming at the very start of the kill-reward path guarantees a stale
@@ -212,7 +257,9 @@ pub(super) fn send_exp_change_actor_refresh(
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
     }
-    if !pending_appear {
+    if pending_appear {
+        mark_pending_status_update(state, conn_id, true);
+    } else {
         send_full_status_update(
             state,
             conn_id,
@@ -280,6 +327,9 @@ pub(super) fn apply_level_up_sequence(
     queue_send(&mut state.sessions, conn_id, &level_up_pkt, outbound);
     if pending_appear {
         mark_pending_skills_list(state, conn_id);
+        mark_pending_shortcut_refresh(state, conn_id);
+        mark_pending_ex_storage_max_count(state, conn_id);
+        mark_pending_status_update(state, conn_id, true);
     } else {
         queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
         if let Ok(st) = store.lock() {
@@ -820,7 +870,9 @@ pub(super) fn grant_kill_experience(
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
     }
-    if !pending_appear {
+    if pending_appear {
+        mark_pending_status_update(state, conn_id, true);
+    } else {
         send_full_status_update(
             state,
             conn_id,
@@ -902,22 +954,13 @@ pub(super) fn award_skills_for_class_and_level(
     store.skills_for_character(character_id)
 }
 
-pub(super) fn send_skills_and_shortcut_refresh(
-    store: &WorldStore,
+pub(super) fn send_skill_shortcut_refresh_pkts(
     state: &mut WorldState,
     conn_id: u64,
-    char_id: i64,
     skills: &[(i32, i32, bool)],
+    shortcuts: &[NewShortcutSpec],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let mut flat = Vec::with_capacity(skills.len() * 3);
-    for &(self_id, lv, passive) in skills {
-        flat.extend_from_slice(&[i32::from(passive), lv, self_id]);
-    }
-    let sl_pkt = encode_skills_list(&flat);
-    queue_send(&mut state.sessions, conn_id, &sl_pkt, outbound);
-
-    let shortcuts = store.shortcuts_for_character(char_id);
     for sc in shortcuts {
         if sc.kind != 2 {
             continue;
@@ -929,6 +972,30 @@ pub(super) fn send_skills_and_shortcut_refresh(
             }
         }
     }
+}
+
+pub(super) fn send_skills_and_shortcut_refresh(
+    store: &WorldStore,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    skills: &[(i32, i32, bool)],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if is_pending_appear(state, conn_id) {
+        mark_pending_skills_list(state, conn_id);
+        mark_pending_shortcut_refresh(state, conn_id);
+        return;
+    }
+    let mut flat = Vec::with_capacity(skills.len() * 3);
+    for &(self_id, lv, passive) in skills {
+        flat.extend_from_slice(&[i32::from(passive), lv, self_id]);
+    }
+    let sl_pkt = encode_skills_list(&flat);
+    queue_send(&mut state.sessions, conn_id, &sl_pkt, outbound);
+
+    let shortcuts = store.shortcuts_for_character(char_id);
+    send_skill_shortcut_refresh_pkts(state, conn_id, skills, &shortcuts, outbound);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -946,6 +1013,10 @@ pub(super) fn send_full_status_update(
     include_exp_and_load: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if is_pending_appear(state, conn_id) {
+        mark_pending_status_update(state, conn_id, include_exp_and_load);
+        return;
+    }
     let d = |v: f64| v.round();
     let pkt = if include_exp_and_load {
         let attr_ids = [

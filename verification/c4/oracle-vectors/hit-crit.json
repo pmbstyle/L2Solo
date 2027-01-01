@@ -2748,7 +2748,7 @@
       "arithmetic": "integer+data",
       "inputs": {
         "sources": [
-          "crates/l2-skills-core/src/skill_rules_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
+          "crates/l2-skills-core/src/skill_rules_data.rs @ 5d3d7d5c54de9ba3ed18a79ce4c67710052a400d",
           "crates/l2-items-core/src/equipment_skills_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
           "data/Items/weapon_sa.json @ b7df731ac2c00d773611f4e354ed4615398aa414"
         ],
@@ -2871,6 +2871,66 @@
             "name": "My critical is really scary.",
             "skillType": "passive",
             "values": [
+              1.25
+            ]
+          },
+          {
+            "skillId": 4360,
+            "name": "Clan Hall: Death Whisper",
+            "skillType": "effect",
+            "values": [
+              1.25,
+              1.3,
+              1.35
+            ]
+          },
+          {
+            "skillId": 4405,
+            "name": "Death Whisper",
+            "skillType": "effect",
+            "values": [
+              1.25,
+              1.3,
+              1.35
+            ]
+          },
+          {
+            "skillId": 4611,
+            "name": "NPC Clan Buff - Death Whisper",
+            "skillType": "effect",
+            "values": [
+              1.25,
+              1.3,
+              1.35
+            ]
+          },
+          {
+            "skillId": 4646,
+            "name": "Area Buff - Death Whisper",
+            "skillType": "effect",
+            "values": [
+              1.25,
+              1.3,
+              1.35
+            ]
+          },
+          {
+            "skillId": 4699,
+            "name": "Blessing of Queen",
+            "skillType": "effect",
+            "values": [
+              1.15,
+              1.15,
+              1.15,
+              1.2,
+              1.2,
+              1.2,
+              1.2,
+              1.25,
+              1.25,
+              1.25,
+              1.25,
+              1.25,
               1.25
             ]
           }

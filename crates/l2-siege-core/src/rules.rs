@@ -774,6 +774,21 @@ pub const fn castle_function_spec(func_type: i32, level: i32) -> Option<(i64, i6
     }
 }
 
+/// Daily lease duration (ms) for castle support and recovery functions.
+pub const CASTLE_FUNC_DAILY_LEASE_MS: i64 = 86_400 * 1_000;
+/// Weekly lease duration (ms) for castle teleport functions.
+pub const CASTLE_FUNC_WEEKLY_LEASE_MS: i64 = 7 * 86_400 * 1_000;
+
+/// Lease duration (ms) for a canonical C4 castle function type.
+#[inline]
+pub const fn castle_function_lease_ms(func_type: i32) -> i64 {
+    if func_type == CASTLE_FUNC_TELEPORT {
+        CASTLE_FUNC_WEEKLY_LEASE_MS
+    } else {
+        CASTLE_FUNC_DAILY_LEASE_MS
+    }
+}
+
 /// Evaluates `(cost_adena, regen_multiplier, bonus_pct)` for a castle HP/MP regen
 /// function level (`1..=5`), returning `(None, 1.0, 0)` for inactive/unknown levels.
 #[inline]
@@ -945,6 +960,8 @@ mod tests {
         assert_eq!(evaluate_castle_regen("hp", 5), (Some(5_166), 4.0, 300));
         assert_eq!(evaluate_castle_regen("mp", 3), (Some(13_750), 1.3, 30));
         assert_eq!(evaluate_castle_regen("hp", 0), (None, 1.0, 0));
+        assert_eq!(castle_function_lease_ms(CASTLE_FUNC_TELEPORT), CASTLE_FUNC_WEEKLY_LEASE_MS);
+        assert_eq!(castle_function_lease_ms(CASTLE_FUNC_HP_REGEN), CASTLE_FUNC_DAILY_LEASE_MS);
 
         assert_eq!(castle_door_upgrade_spec(2), Some((2, 3_000_000)));
         assert_eq!(castle_door_upgrade_spec(3), Some((3, 4_000_000)));

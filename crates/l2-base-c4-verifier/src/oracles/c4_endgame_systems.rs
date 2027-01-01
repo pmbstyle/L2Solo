@@ -9938,8 +9938,10 @@ fn check_d8_grand_epic_bosses_live(
         let seq_app = c1.next_seq().max(ktp_pkt.seq.saturating_add(1));
         c1.send_packet(l2_c4_protocol::wire::PacketWriter::new(0x30)).map_err(fail_msg)?;
         let _ = c1.wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04)).map_err(fail_msg)?;
-        if dist_2d_i32(ktp.x, ktp.y, 212_552, -114_842) > 300.0 {
-            return Err(fail_ev("Valakas lair teleport landed off target", format!("ktp={ktp:?}")));
+        if dist_2d_i32(ktp.x, ktp.y, 183_813, -115_157) > 300.0
+            || (i64::from(ktp.z) + 3_303).abs() > 300
+        {
+            return Err(fail_ev("Hall of Flames teleport landed off target", format!("ktp={ktp:?}")));
         }
         c1.pump(Duration::from_millis(200));
         if !c1.packets_from(seq_k_pos).any(|p| p.opcode == Some(0x1b))

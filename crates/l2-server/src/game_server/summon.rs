@@ -1954,6 +1954,7 @@ pub(super) fn begin_summon_travel(
 
 /// Places the detached summon beside the owner at `(loc_x, loc_y, loc_z, head)`
 /// and restores follow + pet status window (`PetTravel.js::finish`).
+/// Returns `true` when `PetStatusUpdate` (`0xb5`) was emitted.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn finish_summon_travel(
     state: &mut WorldState,
@@ -1966,9 +1967,9 @@ pub(super) fn finish_summon_travel(
     head: i32,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
-) {
+) -> bool {
     if state.npc_world.owner_to_summon.get(&owner_char_id).copied() != Some(moved.npc_id) {
-        return;
+        return false;
     }
     let owner_radius = state
         .sessions
@@ -2004,7 +2005,7 @@ pub(super) fn finish_summon_travel(
         lod_tier: moved.snap.lod_tier,
     };
     if state.hot_world.upsert_entity(spec).is_err() {
-        return;
+        return false;
     }
     state
         .aoi_grid
@@ -2014,12 +2015,15 @@ pub(super) fn finish_summon_travel(
     let is_dead = moved.npc.dead;
     state.npc_world.npcs.insert(moved.npc_id, moved.npc);
 
+    let mut emitted_pet_status = false;
     if let Some(pet_status) = build_pet_status_update_packet(state, moved.npc_id, now_ms) {
         queue_send(&mut state.sessions, owner_conn_id, &pet_status, outbound);
+        emitted_pet_status = true;
     }
     if moved.was_following && !is_dead {
         start_follow_owner(state, moved.npc_id, now_ms, outbound);
     }
+    emitted_pet_status
 }
 
 #[inline]
