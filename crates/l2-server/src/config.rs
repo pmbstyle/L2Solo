@@ -367,58 +367,121 @@ impl Default for ObserverConfig {
     }
 }
 
+#[cfg(feature = "bots")]
+pub(crate) mod open_router;
+#[cfg(feature = "bots")]
+pub(crate) mod management;
+
 /// Autonomous bot population settings (`[BotPopulation]`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct BotPopulationConfig {
+    #[cfg(feature = "bots")]
+    pub inference: Option<std::sync::Arc<open_router::Settings>>,
     pub enabled: bool,
+    pub speech_language: String,
+    pub global_chat_enabled: bool,
+    pub chat_reactions_enabled: bool,
+    pub chat_reaction_chance: f64,
+    pub global_chat_chance: f64,
+    pub global_chat_important_chance: f64,
+    pub global_chat_min_interval_ms: u64,
+    pub global_chat_topic_interval_ms: u64,
+    pub market_trade_chat_enabled: bool,
+    pub market_trade_chat_interval_ms: u64,
+    pub market_trade_chat_global_min_interval_ms: u64,
+    pub clan_chat_enabled: bool,
+    pub clan_chat_min_interval_ms: u64,
     pub background_resolver_enabled: bool,
     pub background_party_enabled: bool,
+    /// Formation target. Existing C4 rosters can have up to nine members.
+    pub party_max_size: u8,
     pub opportunistic_raids_enabled: bool,
+    pub opportunistic_raid_alive_fraction: f64,
+    pub opportunistic_raid_interval_ms: u64,
+    pub opportunistic_raid_member_cooldown_ms: u64,
+    pub opportunistic_raid_max_parties: u32,
+    pub opportunistic_raid_max_fight_seconds: f64,
+    pub opportunistic_raid_shot_reserve: f64,
+    pub opportunistic_raid_expedition_ms: u64,
+    pub static_shots_disabled: bool,
+    pub static_buyers_disabled: bool,
+    pub developer_diagnostics: bool,
+    pub decision_trace: bool,
+    pub knowledge_errors_enabled: bool,
     pub pvp_aggression: f64,
+    pub cold_competition_actions_enabled: bool,
+    pub cold_competition_conflicts_enabled: bool,
+    pub cold_competition_pvp_enabled: bool,
     /// Optional cap on how many bots the native population may create from the seed plan.
     pub max_bots: u32,
-    /// Bots seeded per starting race in the first population wave (`starterBotsPerRace`).
+    /// Bots seeded per starting race in each population wave (`starterBotsPerRace`).
     pub starter_bots_per_race: u32,
     /// Hard ceiling on live bot actors (`maxPlayingPopulation`).
     pub max_playing_population: u32,
     /// Player proximity that promotes cold bots into hot actors.
     pub activation_radius: f64,
-    /// Generated cold bots added per seed delay (`generatedColdBatchSize`).
+    pub cooldown_radius: f64,
+    pub cooldown_grace_ms: u64,
+    /// Maximum births queued at once within an admitted wave (`generatedColdBatchSize`).
     pub generated_cold_batch_size: u32,
-    /// Delay between generated cold bot batches.
-    pub generated_cold_seed_delay_ms: u64,
     /// Weighted base-class mix (`classMix`, e.g. `humanFighter:18,dwarf:12`).
     pub class_mix: String,
 }
 
-/// Hard ceiling enforced for autonomous bot population (`maxBots` and `maxPlayingPopulation`).
-pub const HARD_MAX_BOT_POPULATION: u32 = 2000;
-
-fn clamp_bot_population(field: &str, raw: u32) -> u32 {
-    if raw > HARD_MAX_BOT_POPULATION {
-        eprintln!(
-            "l2-server: [BotPopulation] {field} ({raw}) exceeds hard cap {HARD_MAX_BOT_POPULATION}; clamping to {HARD_MAX_BOT_POPULATION}"
-        );
-        HARD_MAX_BOT_POPULATION
-    } else {
-        raw
+impl BotPopulationConfig {
+    /// The launcher sets maxPlayingPopulation. Some lab scenarios also reserve
+    /// slots by explicitly limiting the number of generated characters.
+    pub(crate) fn seed_limit(&self) -> u32 {
+        self.max_playing_population.min(self.max_bots)
     }
 }
 
 impl Default for BotPopulationConfig {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "bots")]
+            inference: None,
             enabled: true,
+            speech_language: "en".into(),
+            global_chat_enabled: true,
+            chat_reactions_enabled: true,
+            chat_reaction_chance: 0.45,
+            global_chat_chance: 0.015,
+            global_chat_important_chance: 0.25,
+            global_chat_min_interval_ms: 18_000,
+            global_chat_topic_interval_ms: 120_000,
+            market_trade_chat_enabled: true,
+            market_trade_chat_interval_ms: 480_000,
+            market_trade_chat_global_min_interval_ms: 100_000,
+            clan_chat_enabled: true,
+            clan_chat_min_interval_ms: 15_000,
             background_resolver_enabled: true,
             background_party_enabled: true,
+            party_max_size: 5,
             opportunistic_raids_enabled: true,
+            opportunistic_raid_alive_fraction: 0.5,
+            opportunistic_raid_interval_ms: 900_000,
+            opportunistic_raid_member_cooldown_ms: 1_800_000,
+            opportunistic_raid_max_parties: 2,
+            opportunistic_raid_max_fight_seconds: 720.0,
+            opportunistic_raid_shot_reserve: 1.3,
+            opportunistic_raid_expedition_ms: 2_700_000,
+            static_shots_disabled: false,
+            static_buyers_disabled: false,
+            developer_diagnostics: false,
+            decision_trace: false,
+            knowledge_errors_enabled: true,
             pvp_aggression: 0.5,
-            max_bots: 1000,
+            cold_competition_actions_enabled: true,
+            cold_competition_conflicts_enabled: true,
+            cold_competition_pvp_enabled: true,
+            max_bots: u32::MAX,
             starter_bots_per_race: 30,
             max_playing_population: 1700,
             activation_radius: 7600.0,
+            cooldown_radius: 9000.0,
+            cooldown_grace_ms: 120_000,
             generated_cold_batch_size: 50,
-            generated_cold_seed_delay_ms: 45_000,
             class_mix: "humanFighter:18,humanMystic:4,elfFighter:16,elfMystic:6,darkFighter:17,darkMystic:6,orcFighter:16,orcMystic:5,dwarf:12".to_string(),
         }
     }
@@ -427,8 +490,17 @@ impl Default for BotPopulationConfig {
 /// Autonomous clan simulation settings (`[ClanSimulation]`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClanSimulationConfig {
+    #[cfg(feature = "bots")]
+    pub management: management::Management,
     pub enabled: bool,
+    pub operation_min_members: u8,
+    pub operation_max_members: u8,
+    pub operation_max_target_level_gap: i32,
     pub founder_min_level: u32,
+    pub founder_top_share: f64,
+    pub founder_min_party_history: u32,
+    pub existing_clan_suitability_threshold: f64,
+    pub resolve_batch_size: u32,
     pub founder_quorum: u32,
     pub max_bot_clans: u32,
     pub max_bot_member_share: f64,
@@ -438,8 +510,17 @@ pub struct ClanSimulationConfig {
 impl Default for ClanSimulationConfig {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "bots")]
+            management: management::Management::default(),
             enabled: true,
+            operation_min_members: 3,
+            operation_max_members: 9,
+            operation_max_target_level_gap: 5,
             founder_min_level: 20,
+            founder_top_share: 0.05,
+            founder_min_party_history: 1,
+            existing_clan_suitability_threshold: 0.55,
+            resolve_batch_size: 16,
             founder_quorum: 5,
             max_bot_clans: 40,
             max_bot_member_share: 0.70,
@@ -483,14 +564,42 @@ impl Default for SiegesConfig {
 }
 
 /// Clan war settings (`[ClanWars]`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ClanWarsConfig {
     pub enabled: bool,
+    pub hostility_threshold: f64,
+    pub min_harm_episodes: u32,
+    pub review_ms: i64,
+    pub intel_ttl_ms: i64,
+    pub operation_ms: i64,
+    pub operation_cooldown_ms: i64,
+    pub quiet_withdraw_ms: i64,
+    pub redeclare_cooldown_ms: i64,
+    pub loss_window_ms: i64,
+    pub counterattack_cooldown_ms: i64,
+    pub min_members: usize,
+    pub max_members: usize,
+    pub max_active_operations: usize,
 }
 
 impl Default for ClanWarsConfig {
     fn default() -> Self {
-        Self { enabled: true }
+        Self {
+            enabled: true,
+            hostility_threshold: 25.0,
+            min_harm_episodes: 3,
+            review_ms: 60_000,
+            intel_ttl_ms: 900_000,
+            operation_ms: 900_000,
+            operation_cooldown_ms: 600_000,
+            quiet_withdraw_ms: 3_600_000,
+            redeclare_cooldown_ms: 21_600_000,
+            loss_window_ms: 3_600_000,
+            counterattack_cooldown_ms: 120_000,
+            min_members: 3,
+            max_members: 9,
+            max_active_operations: 4,
+        }
     }
 }
 
@@ -684,6 +793,22 @@ pub fn load_config(
         config_env.as_deref(),
         overrides,
     )?;
+    #[cfg(feature = "bots")]
+    if let Some(settings) = cfg.bot_population.inference.as_mut() {
+        std::sync::Arc::make_mut(settings).apply_env(|name| env::var(name).ok());
+    }
+    #[cfg(feature = "bots")]
+    cfg.clan_simulation.management.apply_env(|name| env::var(name).ok())?;
+    if let Ok(raw) = env::var("BOT_DEVELOPER_DIAGNOSTICS") {
+        cfg.bot_population.developer_diagnostics = parse_bool("BotPopulation", "developerDiagnostics", &raw)?;
+    }
+    if let Ok(raw) = env::var("BOT_KNOWLEDGE_ERRORS_ENABLED") {
+        cfg.bot_population.knowledge_errors_enabled =
+            parse_bool("BotPopulation", "knowledgeErrorsEnabled", &raw)?;
+    }
+    if let Ok(raw) = env::var("BOT_PVP_AGGRESSION") {
+        cfg.bot_population.pvp_aggression = parse_aggression(&raw);
+    }
     // QA-only world time acceleration: environment beats INI/default. Unset keeps
     // whatever the INI layer configured (real time unless `[General] worldTimeScale`
     // was set); empty/invalid values explicitly turn acceleration off.
@@ -691,6 +816,10 @@ pub fn load_config(
         cfg.runtime.world_time_scale = parse_world_time_scale(Some(&raw));
     }
     Ok(cfg)
+}
+
+fn parse_aggression(raw: &str) -> f64 {
+    raw.trim().parse::<f64>().ok().filter(|n| n.is_finite()).unwrap_or(0.5).clamp(0., 1.)
 }
 
 /// Load [`ServerConfig`] with explicit environment layer paths (useful for
@@ -1197,6 +1326,10 @@ fn build_server_config(
         cfg.observer.port = parse_u16("WorldObserver", "port", v)?;
     }
 
+    #[cfg(feature = "bots")]
+    {
+        cfg.bot_population.inference = open_router::settings(ini)?.map(std::sync::Arc::new);
+    }
     // [BotPopulation]
     if let Some(v) = get_opt(ini, "BotPopulation", "enabled") {
         cfg.bot_population.enabled = parse_bool("BotPopulation", "enabled", v)?;
@@ -1209,17 +1342,84 @@ fn build_server_config(
         cfg.bot_population.background_party_enabled =
             parse_bool("BotPopulation", "backgroundPartyEnabled", v)?;
     }
+    if let Some(v) = get_opt(ini, "BotPopulation", "partyMaxSize") {
+        let size = parse_u8("BotPopulation", "partyMaxSize", v)?;
+        if !(2..=9).contains(&size) {
+            return Err(ConfigError::InvalidValue {
+                section: "BotPopulation".to_string(),
+                key: "partyMaxSize".to_string(),
+                value: v.to_string(),
+                reason: "expected a C4 party size between 2 and 9".to_string(),
+            });
+        }
+        cfg.bot_population.party_max_size = size;
+    }
     if let Some(v) = get_opt(ini, "BotPopulation", "opportunisticRaidsEnabled") {
         cfg.bot_population.opportunistic_raids_enabled =
             parse_bool("BotPopulation", "opportunisticRaidsEnabled", v)?;
     }
+    if let Some(v) = get_opt(ini, "BotPopulation", "opportunisticRaidAliveFraction") {
+        cfg.bot_population.opportunistic_raid_alive_fraction =
+            parse_nonneg_f64("BotPopulation", "opportunisticRaidAliveFraction", v)?.clamp(0., 1.);
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "opportunisticRaidIntervalMs") {
+        cfg.bot_population.opportunistic_raid_interval_ms =
+            parse_u64("BotPopulation", "opportunisticRaidIntervalMs", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "opportunisticRaidMemberCooldownMs") {
+        cfg.bot_population.opportunistic_raid_member_cooldown_ms =
+            parse_u64("BotPopulation", "opportunisticRaidMemberCooldownMs", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "opportunisticRaidMaxParties") {
+        cfg.bot_population.opportunistic_raid_max_parties =
+            parse_u32("BotPopulation", "opportunisticRaidMaxParties", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "opportunisticRaidMaxFightSeconds") {
+        cfg.bot_population.opportunistic_raid_max_fight_seconds =
+            parse_nonneg_f64("BotPopulation", "opportunisticRaidMaxFightSeconds", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "opportunisticRaidShotReserve") {
+        cfg.bot_population.opportunistic_raid_shot_reserve =
+            parse_nonneg_f64("BotPopulation", "opportunisticRaidShotReserve", v)?.max(1.);
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "opportunisticRaidExpeditionMs") {
+        cfg.bot_population.opportunistic_raid_expedition_ms =
+            parse_u64("BotPopulation", "opportunisticRaidExpeditionMs", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "staticBuyersDisabled") {
+        cfg.bot_population.static_buyers_disabled = parse_bool("BotPopulation", "staticBuyersDisabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "staticShotsDisabled") {
+        cfg.bot_population.static_shots_disabled = parse_bool("BotPopulation", "staticShotsDisabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "coldCompetitionActionsEnabled") {
+        cfg.bot_population.cold_competition_actions_enabled =
+            parse_bool("BotPopulation", "coldCompetitionActionsEnabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "coldCompetitionConflictsEnabled") {
+        cfg.bot_population.cold_competition_conflicts_enabled =
+            parse_bool("BotPopulation", "coldCompetitionConflictsEnabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "coldCompetitionPvpEnabled") {
+        cfg.bot_population.cold_competition_pvp_enabled =
+            parse_bool("BotPopulation", "coldCompetitionPvpEnabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "decisionTrace") {
+        cfg.bot_population.decision_trace = parse_bool("BotPopulation", "decisionTrace", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "developerDiagnostics") {
+        cfg.bot_population.developer_diagnostics = parse_bool("BotPopulation", "developerDiagnostics", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "knowledgeErrorsEnabled") {
+        cfg.bot_population.knowledge_errors_enabled =
+            parse_bool("BotPopulation", "knowledgeErrorsEnabled", v)?;
+    }
     if let Some(v) = get_opt(ini, "BotPopulation", "pvpAggression") {
-        let raw = parse_nonneg_f64("BotPopulation", "pvpAggression", v)?;
-        cfg.bot_population.pvp_aggression = raw.clamp(0.0, 1.0);
+        cfg.bot_population.pvp_aggression = parse_aggression(v);
     }
     if let Some(v) = get_opt(ini, "BotPopulation", "maxBots") {
         let raw = parse_u32("BotPopulation", "maxBots", v)?;
-        cfg.bot_population.max_bots = clamp_bot_population("maxBots", raw);
+        cfg.bot_population.max_bots = raw;
     }
     if let Some(v) = get_opt(ini, "BotPopulation", "starterBotsPerRace") {
         cfg.bot_population.starter_bots_per_race =
@@ -1228,19 +1428,73 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "BotPopulation", "maxPlayingPopulation") {
         let raw = parse_u32("BotPopulation", "maxPlayingPopulation", v)?;
         cfg.bot_population.max_playing_population =
-            clamp_bot_population("maxPlayingPopulation", raw);
+            raw;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "cooldownRadius") {
+        cfg.bot_population.cooldown_radius = parse_nonneg_f64("BotPopulation", "cooldownRadius", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "cooldownGraceMs") {
+        cfg.bot_population.cooldown_grace_ms = parse_u64("BotPopulation", "cooldownGraceMs", v)?;
     }
     if let Some(v) = get_opt(ini, "BotPopulation", "activationRadius") {
         cfg.bot_population.activation_radius =
             parse_nonneg_f64("BotPopulation", "activationRadius", v)?;
     }
+    if let Some(v) = get_opt(ini, "BotPopulation", "globalChatEnabled") {
+        cfg.bot_population.global_chat_enabled =
+            parse_bool("BotPopulation", "globalChatEnabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "chatReactionsEnabled") {
+        cfg.bot_population.chat_reactions_enabled =
+            parse_bool("BotPopulation", "chatReactionsEnabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "chatReactionChance") {
+        cfg.bot_population.chat_reaction_chance =
+            parse_nonneg_f64("BotPopulation", "chatReactionChance", v)?.min(1.0);
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "globalChatChance") {
+        cfg.bot_population.global_chat_chance =
+            parse_nonneg_f64("BotPopulation", "globalChatChance", v)?.min(1.0);
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "globalChatImportantChance") {
+        cfg.bot_population.global_chat_important_chance =
+            parse_nonneg_f64("BotPopulation", "globalChatImportantChance", v)?.min(1.0);
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "globalChatMinIntervalMs") {
+        cfg.bot_population.global_chat_min_interval_ms =
+            parse_u64("BotPopulation", "globalChatMinIntervalMs", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "globalChatTopicIntervalMs") {
+        cfg.bot_population.global_chat_topic_interval_ms =
+            parse_u64("BotPopulation", "globalChatTopicIntervalMs", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "marketTradeChatEnabled") {
+        cfg.bot_population.market_trade_chat_enabled =
+            parse_bool("BotPopulation", "marketTradeChatEnabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "marketTradeChatIntervalMs") {
+        cfg.bot_population.market_trade_chat_interval_ms =
+            parse_u64("BotPopulation", "marketTradeChatIntervalMs", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "marketTradeChatGlobalMinIntervalMs") {
+        cfg.bot_population.market_trade_chat_global_min_interval_ms =
+            parse_u64("BotPopulation", "marketTradeChatGlobalMinIntervalMs", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "clanChatEnabled") {
+        cfg.bot_population.clan_chat_enabled = parse_bool("BotPopulation", "clanChatEnabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "clanChatMinIntervalMs") {
+        cfg.bot_population.clan_chat_min_interval_ms = parse_u64("BotPopulation", "clanChatMinIntervalMs", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "speechLanguage") {
+        cfg.bot_population.speech_language = match v.trim().to_ascii_lowercase().as_str() {
+            lang @ ("pt" | "fr" | "es" | "ru") => lang.into(),
+            _ => "en".into(),
+        };
+    }
     if let Some(v) = get_opt(ini, "BotPopulation", "generatedColdBatchSize") {
         cfg.bot_population.generated_cold_batch_size =
             parse_u32("BotPopulation", "generatedColdBatchSize", v)?;
-    }
-    if let Some(v) = get_opt(ini, "BotPopulation", "generatedColdSeedDelayMs") {
-        cfg.bot_population.generated_cold_seed_delay_ms =
-            parse_u64("BotPopulation", "generatedColdSeedDelayMs", v)?;
     }
     if let Some(v) = get_opt(ini, "BotPopulation", "classMix") {
         let trimmed = v.trim();
@@ -1250,12 +1504,46 @@ fn build_server_config(
     }
 
     // [ClanSimulation]
+    #[cfg(feature = "bots")]
+    {
+        cfg.clan_simulation.management = management::Management::parse(ini)?;
+    }
     if let Some(v) = get_opt(ini, "ClanSimulation", "enabled") {
         cfg.clan_simulation.enabled = parse_bool("ClanSimulation", "enabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "operationMinMembers") {
+        cfg.clan_simulation.operation_min_members =
+            parse_u32("ClanSimulation", "operationMinMembers", v)?.clamp(2, 9) as u8;
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "operationMaxMembers") {
+        cfg.clan_simulation.operation_max_members =
+            parse_u32("ClanSimulation", "operationMaxMembers", v)?.clamp(2, 9) as u8;
+    }
+    cfg.clan_simulation.operation_max_members = cfg.clan_simulation.operation_max_members
+        .max(cfg.clan_simulation.operation_min_members);
+    if let Some(v) = get_opt(ini, "ClanSimulation", "operationMaxTargetLevelGap") {
+        cfg.clan_simulation.operation_max_target_level_gap =
+            parse_u32("ClanSimulation", "operationMaxTargetLevelGap", v)?.min(255) as i32;
     }
     if let Some(v) = get_opt(ini, "ClanSimulation", "founderMinLevel") {
         cfg.clan_simulation.founder_min_level =
             parse_u32("ClanSimulation", "founderMinLevel", v)?;
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "founderTopShare") {
+        cfg.clan_simulation.founder_top_share =
+            parse_nonneg_f64("ClanSimulation", "founderTopShare", v)?.min(1.0);
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "founderMinPartyHistory") {
+        cfg.clan_simulation.founder_min_party_history =
+            parse_u32("ClanSimulation", "founderMinPartyHistory", v)?;
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "existingClanSuitabilityThreshold") {
+        cfg.clan_simulation.existing_clan_suitability_threshold =
+            parse_nonneg_f64("ClanSimulation", "existingClanSuitabilityThreshold", v)?.min(1.0);
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "resolveBatchSize") {
+        cfg.clan_simulation.resolve_batch_size =
+            parse_u32("ClanSimulation", "resolveBatchSize", v)?.clamp(1, 2000);
     }
     if let Some(v) = get_opt(ini, "ClanSimulation", "founderQuorum") {
         cfg.clan_simulation.founder_quorum = parse_u32("ClanSimulation", "founderQuorum", v)?;
@@ -1324,6 +1612,44 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "ClanWars", "enabled") {
         cfg.clan_wars.enabled = parse_bool("ClanWars", "enabled", v)?;
     }
+
+    let war = &mut cfg.clan_wars;
+    if let Some(v) = get_opt(ini, "ClanWars", "hostilityThreshold") {
+        let n=parse_nonneg_f64("ClanWars", "hostilityThreshold", v)?;
+        if n>0.0 { war.hostility_threshold = n.clamp(20.0,90.0); }
+    }
+    // Non-positive durations keep the JS policy default.
+    for (key, field) in [
+        ("reviewMs", &mut war.review_ms),
+        ("intelTtlMs", &mut war.intel_ttl_ms),
+        ("operationMs", &mut war.operation_ms),
+        ("operationCooldownMs", &mut war.operation_cooldown_ms),
+        ("quietWithdrawMs", &mut war.quiet_withdraw_ms),
+        ("redeclareCooldownMs", &mut war.redeclare_cooldown_ms),
+        ("lossWindowMs", &mut war.loss_window_ms),
+        ("counterattackCooldownMs", &mut war.counterattack_cooldown_ms),
+    ] {
+        if let Some(v) = get_opt(ini, "ClanWars", key) {
+            let n = parse_u64("ClanWars", key, v)?;
+            if n>0 { *field = n.min(i64::MAX as u64) as i64; }
+        }
+    }
+    if let Some(v) = get_opt(ini, "ClanWars", "minHarmEpisodes") {
+        let n=parse_u32("ClanWars", "minHarmEpisodes", v)?;
+        if n>0 { war.min_harm_episodes=n; }
+    }
+    for (key, field) in [
+        ("minMembers", &mut war.min_members),
+        ("maxMembers", &mut war.max_members),
+        ("maxActiveOperations", &mut war.max_active_operations),
+    ] {
+        if let Some(v) = get_opt(ini, "ClanWars", key) {
+            let n=parse_u32("ClanWars", key, v)?;
+            if n>0 { *field=n as usize; }
+        }
+    }
+    war.min_members=war.min_members.clamp(3,9);
+    war.max_members=war.max_members.clamp(war.min_members,9);
 
     // [SevenSigns]
     if let Some(v) = get_opt(ini, "SevenSigns", "enabled") {
@@ -1597,8 +1923,10 @@ mod tests {
     #[test]
     fn parses_real_default_ini_from_worktree() {
         let default_ini = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/default.ini");
-        let cfg = load_config_with_env(Some(&default_ini), None, None, &CliOverrides::default())
-            .expect("load real default.ini");
+        // A developer's config/local.ini can override rates in a live checkout.
+        let mut defaults = BTreeMap::new();
+        merge_ini_file(&mut defaults, &default_ini).expect("load real default.ini");
+        let cfg = build_server_config(&defaults, &CliOverrides::default()).expect("parse defaults");
 
         assert_eq!(cfg.auth.hostname, "0.0.0.0");
         assert_eq!(cfg.auth.port, 2106);
@@ -1865,6 +2193,38 @@ mod tests {
     }
 
     #[test]
+    fn decision_trace_does_not_require_developer_diagnostics() {
+        let dir = make_temp_dir("bot-trace");
+        let path = dir.join("overrides.ini");
+        assert!(!super::BotPopulationConfig::default().decision_trace);
+        assert!(!super::BotPopulationConfig::default().developer_diagnostics);
+        for (trace, counters) in [(true, false), (false, true)] {
+            fs::write(&path, format!("[BotPopulation]\ndecisionTrace={trace}\ndeveloperDiagnostics={counters}\n")).unwrap();
+            let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+            assert_eq!(cfg.bot_population.decision_trace, trace);
+            if std::env::var("BOT_DEVELOPER_DIAGNOSTICS").is_err() {
+                assert_eq!(cfg.bot_population.developer_diagnostics, counters);
+            }
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cold_competition_switches_can_be_set_independently() {
+        let dir = make_temp_dir("cold-competition");
+        let path = dir.join("overrides.ini");
+        fs::write(&path, "[BotPopulation]\ncoldCompetitionActionsEnabled=true\ncoldCompetitionConflictsEnabled=false\ncoldCompetitionPvpEnabled=false\nknowledgeErrorsEnabled=false\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert!(cfg.bot_population.cold_competition_actions_enabled);
+        assert!(!cfg.bot_population.cold_competition_conflicts_enabled);
+        assert!(!cfg.bot_population.cold_competition_pvp_enabled);
+        assert!(!cfg.bot_population.knowledge_errors_enabled);
+        assert!(super::BotPopulationConfig::default().knowledge_errors_enabled);
+        assert!(super::BotPopulationConfig::default().cold_competition_pvp_enabled);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn supports_ini_layering_and_cli_overrides() {
         let dir = make_temp_dir("layering");
         let base = dir.join("default.ini");
@@ -2068,10 +2428,27 @@ mod native_section_tests {
             &[
                 ("enabled", "false"),
                 ("starterBotsPerRace", "7"),
+                ("partyMaxSize", "9"),
+                ("globalChatChance", "0.42"),
+                ("globalChatMinIntervalMs", "19000"),
+                ("marketTradeChatEnabled", "false"),
+                ("chatReactionChance", "1.7"),
+                ("clanChatEnabled", "false"),
+                ("clanChatMinIntervalMs", "32000"),
+                ("staticShotsDisabled", "true"),
+                ("staticBuyersDisabled", "true"),
+                ("opportunisticRaidIntervalMs", "4000"),
+                ("opportunisticRaidMemberCooldownMs", "8000"),
+                ("opportunisticRaidMaxParties", "4"),
+                ("opportunisticRaidAliveFraction", "0.75"),
+                ("opportunisticRaidMaxFightSeconds", "480"),
+                ("opportunisticRaidShotReserve", "1.75"),
+                ("opportunisticRaidExpeditionMs", "1200000"),
                 ("maxPlayingPopulation", "123"),
                 ("activationRadius", "4000"),
+                ("cooldownRadius", "8000"),
+                ("cooldownGraceMs", "40000"),
                 ("generatedColdBatchSize", "9"),
-                ("generatedColdSeedDelayMs", "2500"),
             ],
         );
         section(
@@ -2080,6 +2457,13 @@ mod native_section_tests {
             &[
                 ("enabled", "false"),
                 ("founderMinLevel", "12"),
+                ("founderTopShare", "0.12"),
+                ("founderMinPartyHistory", "2"),
+                ("existingClanSuitabilityThreshold", "0.64"),
+                ("resolveBatchSize", "19"),
+                ("operationMinMembers", "4"),
+                ("operationMaxMembers", "3"),
+                ("operationMaxTargetLevelGap", "7"),
                 ("founderQuorum", "4"),
                 ("maxBotClans", "6"),
                 ("resolveIntervalMs", "5000"),
@@ -2113,12 +2497,42 @@ mod native_section_tests {
         assert_eq!(cfg.observer.port, 18088);
         assert!(!cfg.bot_population.enabled);
         assert_eq!(cfg.bot_population.starter_bots_per_race, 7);
+        assert_eq!(BotPopulationConfig::default().party_max_size, 5);
+        assert_eq!(cfg.bot_population.party_max_size, 9);
+        for invalid in ["1", "10"] {
+            section(&mut ini, "BotPopulation", &[("partyMaxSize", invalid)]);
+            assert!(build_server_config(&ini, &CliOverrides::default()).is_err());
+        }
         assert_eq!(cfg.bot_population.max_playing_population, 123);
+        let population = &cfg.bot_population;
+        assert_eq!(population.global_chat_chance, 0.42);
+        assert_eq!(population.global_chat_min_interval_ms, 19000);
+        assert!(!population.market_trade_chat_enabled);
+        assert_eq!(population.chat_reaction_chance, 1.0);
+        assert!(!population.clan_chat_enabled);
+        assert_eq!(population.clan_chat_min_interval_ms, 32000);
+        assert!(population.static_shots_disabled);
+        assert!(population.static_buyers_disabled);
+        assert_eq!(population.opportunistic_raid_interval_ms, 4000);
+        assert_eq!(population.opportunistic_raid_member_cooldown_ms, 8000);
+        assert_eq!(population.opportunistic_raid_max_parties, 4);
+        assert_eq!(population.opportunistic_raid_alive_fraction, 0.75);
+        assert_eq!(population.opportunistic_raid_max_fight_seconds, 480.);
+        assert_eq!(population.opportunistic_raid_shot_reserve, 1.75);
+        assert_eq!(population.opportunistic_raid_expedition_ms, 1200000);
         assert_eq!(cfg.bot_population.activation_radius, 4000.0);
+        assert_eq!(cfg.bot_population.cooldown_radius, 8000.0);
+        assert_eq!(cfg.bot_population.cooldown_grace_ms, 40000);
         assert_eq!(cfg.bot_population.generated_cold_batch_size, 9);
-        assert_eq!(cfg.bot_population.generated_cold_seed_delay_ms, 2500);
         assert!(!cfg.clan_simulation.enabled);
         assert_eq!(cfg.clan_simulation.founder_min_level, 12);
+        assert_eq!(cfg.clan_simulation.founder_top_share, 0.12);
+        assert_eq!(cfg.clan_simulation.founder_min_party_history, 2);
+        assert_eq!(cfg.clan_simulation.existing_clan_suitability_threshold, 0.64);
+        assert_eq!(cfg.clan_simulation.resolve_batch_size, 19);
+        assert_eq!(cfg.clan_simulation.operation_min_members, 4);
+        assert_eq!(cfg.clan_simulation.operation_max_members, 4);
+        assert_eq!(cfg.clan_simulation.operation_max_target_level_gap, 7);
         assert_eq!(cfg.clan_simulation.founder_quorum, 4);
         assert_eq!(cfg.clan_simulation.max_bot_clans, 6);
         assert!(cfg.sieges.enabled);
@@ -2133,15 +2547,15 @@ mod native_section_tests {
     }
 
     #[test]
-    fn bot_population_caps_clamp_at_hard_limit() {
+    fn bot_population_respects_explicit_limits() {
         let ini = parse_ini(
             "[BotPopulation]\nmaxBots = 9999\nmaxPlayingPopulation = 5000\n",
         );
         let cfg = build_server_config(&ini, &CliOverrides::default()).unwrap();
-        assert_eq!(cfg.bot_population.max_bots, HARD_MAX_BOT_POPULATION);
+        assert_eq!(cfg.bot_population.max_bots, 9999);
         assert_eq!(
             cfg.bot_population.max_playing_population,
-            HARD_MAX_BOT_POPULATION
+            5000
         );
 
         let ini_exact = parse_ini(

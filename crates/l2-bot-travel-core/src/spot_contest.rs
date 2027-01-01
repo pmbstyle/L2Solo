@@ -125,6 +125,16 @@ pub enum RollPart<'a> {
     Num(f64),
 }
 
+/// JS TendencyRoll.seeded. A vote consumes one continuous stream,
+/// then a subsequent draw selects the warning.
+pub fn tendency_stream(seed: &str) -> impl FnMut() -> f64 + use<> {
+    let mut h = hash_utf16(FNV_OFFSET, seed);
+    move || {
+        h = h.wrapping_add(0x6D2B_79F5);
+        mulberry32(h)
+    }
+}
+
 pub fn tendency_roll(parts: &[RollPart<'_>]) -> f64 {
     let mut h = FNV_OFFSET;
     for (i, part) in parts.iter().enumerate() {

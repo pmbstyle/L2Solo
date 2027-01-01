@@ -18,7 +18,7 @@
   ],
   "sourceFiles": {
     "crates/l2-items-core/src/npc_shop_buy_lists_data.rs": "15b0aa676b4e076b6ab11f85a8cc91cdd8c3ee9646d4648bf0ce3b34dfb0e009",
-    "crates/l2-server/src/data_loader.rs": "c41debda1b97458edfa44488c630c9c104c273effa37f7c4e4684931baac1b3a",
+    "crates/l2-server/src/data_loader.rs": "a3aaecc35e69b3232f1b55f506ce301b5b1e48a9f6695d2dd7d259c932f785b5",
     "data/Items/Armors/armors.json": "c1a57ac1ed43e88720eb29d574a46966f6a1d2b0b02a6272500d861afe53c231",
     "data/Items/Armors/c4_a_grade.json": "4d09b9ba9779a57e884ecd0817d7b982a8f7f69c1039d8f246f682a76464266d",
     "data/Items/Armors/c4_b_grade.json": "48df418caf80ef4fa74c79379005ca22fd02bd19d109014e88bfcdd86b4d3779",
@@ -215,7 +215,7 @@
     "data/Npcs/c4_raid_boss_minions.json": "bc6577ed0e55fd0a28f6f56de603bb44fdf4a9d6f7b848d79bb4d5464a1ba8d7",
     "data/Npcs/c4_raid_bosses.json": "92b348edefa90c0c472e9e7771f592e5fd7c8f6ee0bf1e14007dfa8ddf5fe29e",
     "data/Npcs/c4_remaining_high_level_monsters.json": "e7c0aa007e3d974821f6ba5860614955907fe1281a47e8011a8c00d623f7e60d",
-    "data/Npcs/c4_service_npcs.json": "644d62f7f857c00b15c64ac5ac10f4ce5cc47bf3cc8efcac2e2bdd3c4b89e574",
+    "data/Npcs/c4_service_npcs.json": "884287e3b625d8caea38f7f98196dd734490e012269b2def43d89025628d4658",
     "data/Npcs/c4_shrine_of_loyalty.json": "44e9f46a8036ad2b7df135aa7e7e1291071dc13d4b320af6a8099f2e5e4f378f",
     "data/Npcs/c4_skyshadow_meadow.json": "963f2ad82bdaf309dcd712768ce44584526d959448765325296563da840f00a6",
     "data/Npcs/c4_swamp_of_screams.json": "daf25e1ab43187b1213f54eb37b5777c10fba3c29e10fbe3fb2f5b0848b4efd8",

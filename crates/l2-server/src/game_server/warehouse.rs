@@ -871,20 +871,21 @@ impl GameRuntime {
                         {
                             Err(WarehouseError::OwnerChanged)
                         } else {
-                            let now_ms = std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .unwrap_or_default()
-                                .as_millis() as i64;
-                            st.clan_warehouse_deposit_batch(
-                                char_id,
-                                clan_id,
-                                &lines,
-                                CLAN_WAREHOUSE_SHARED_CAPACITY,
-                                WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
-                                now_ms,
-                            )
-                            .map(|_| ())
-                        }
+                        let now_ms = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_millis() as i64;
+                        st.clan_warehouse_deposit_for_game(
+                            char_id,
+                            clan_id,
+                            &lines,
+                            CLAN_WAREHOUSE_SHARED_CAPACITY,
+                            WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+                            now_ms,
+                            state.sim.config.bot_population.enabled,
+                        )
+                        .map(|_| ())
+                }
                     }
                     Some(WarehouseScope::Personal) => {
                         let player_wh_capacity = effective_personal_warehouse_capacity(
@@ -910,6 +911,12 @@ impl GameRuntime {
 
         match outcome {
             Ok(()) => {
+                #[cfg(feature = "bots")]
+                if let Some(WarehouseScope::Clan { clan_id }) = active_wh.map(|w| w.scope) {
+                    super::bots::living_world::deposits::deposited(
+                        &self.world_data, &self.store, state, clan_id, outbound,
+                    );
+                }
                 refresh_actor_equipment_and_stats(
                     &self.world_data,
                     &self.store,
@@ -1459,6 +1466,8 @@ impl GameRuntime {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "bots")]
+    mod gear;
     use super::*;
     use crate::persistence::AddItemSpec;
     use l2_c4_protocol::PacketReader;

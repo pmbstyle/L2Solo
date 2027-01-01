@@ -32,7 +32,7 @@ use l2_skills_core::lifecycle::{
     select_bane_effects, select_cancel_effects_with_vuln, select_negate_effects,
     select_skill_targets, CleanEffectEntry, TargetCandidate,
 };
-use l2_skills_core::skill_rules::{resolve_rule, shot_boosts_heal, SkillSemantic};
+use l2_skills_core::skill_rules::{resolve_rule, rolls_magic_level, shot_boosts_heal, SkillSemantic};
 use l2_world_data::restart::{
     chaotic_respawn_coords, evaluate_recall_escape, respawn_coords, RecallEscapeState,
     RestartDestination,
@@ -358,7 +358,7 @@ fn is_drain_skill_type(skill_type: &str) -> bool {
 /// Required reagent (item_id, count) for a cast: semantic override first, then
 /// the level record from active skill data (e.g. Mana Regeneration 1047
 /// consumes Spirit Ore 3031, 7/9/12/15 by level).
-fn skill_item_requirement(
+pub(super) fn skill_item_requirement(
     semantic: &SkillSemantic,
     level_def: &crate::data_loader::SkillLevelDef,
 ) -> (u32, i64) {
@@ -407,22 +407,6 @@ fn has_required_skill_items(
             .sum::<i64>()
             >= count
     })
-}
-
-fn rolls_magic_level(semantic: &SkillSemantic, magic: bool) -> bool {
-    let offensive = semantic.target != "self" && semantic.effect_type.as_deref() != Some("buff");
-    magic
-        && offensive
-        && semantic.skill_type != "blow"
-        && !matches!(
-            semantic.skill_type.as_str(),
-            "effect"
-                | "damageEffect"
-                | "cancel"
-                | "bane"
-                | "aggroRemove"
-                | "aggroReduceChar"
-        )
 }
 
 fn effective_skill_power(
@@ -585,8 +569,15 @@ fn target_is_valid(
         return Err(Some(CONSOLE_INCORRECT_TARGET));
     }
     if session.known_bots.contains(&target_i64) {
-        // Corpse-target skills only accept their own corpse domain; bot corpses
-        // are not player resurrection targets (and cannot be revived by scrolls).
+        // A player may resurrect a fallen companion, but cannot use a bot
+        // as a pet/mob corpse or resurrect an unrelated character.
+        #[cfg(feature = "bots")]
+        if semantic.target == "corpse_player" && semantic.skill_type == "resurrect"
+            && super::bots::aid::corpse(state, player_id, target_id)
+        {
+            return super::bots::bot_attack_target(state, target_id)
+                .map(|(_, r, x, y, z)| (x, y, z, r)).ok_or(None);
+        }
         if matches!(
             semantic.target.as_str(),
             "corpse_mob" | "corpse_player" | "corpse_pet"
@@ -602,6 +593,12 @@ fn target_is_valid(
         }
         // Bot targets: offensive skills only (bots have no effect store yet).
         if semantic.target != "enemy" {
+            #[cfg(feature = "bots")]
+            if super::bots::aid::allowed(semantic)
+                && super::bots::aid::companion(state, player_id, target_id)
+            {
+                return super::bots::bot_skill_target(state, target_id).ok_or(None);
+            }
             return Err(None);
         }
         // Neutral bots need an explicit Ctrl/force cast or a hostile relation.
@@ -1480,6 +1477,9 @@ fn begin_skill_cast(
             resurrect_percent,
             effect_range: if is_resurrect_skill {
                 semantic.effect_range.unwrap_or(600.0)
+            } else if semantic.target != "enemy" && target_id != player_id {
+                semantic.effect_range.filter(|&r| r > 0.)
+                    .or(semantic.cast_range).unwrap_or(f64::from(def.distance))
             } else {
                 0.0
             },
@@ -1501,6 +1501,10 @@ fn begin_skill_cast(
             is_item_skill: !consume_reagent_at_landing,
             weapon_self_id,
         });
+        #[cfg(feature = "bots")]
+        if is_enemy_target && !is_aura_enemy {
+            super::bots::competition::accepted(Some(world_data),state,player_id,target_id);
+        }
     }
 }
 
@@ -2909,6 +2913,14 @@ pub(super) fn tick_player_skill_cast(
                 });
                 (in_view, target_alive_for_cast(state, player_id, cast.target_id, cast.is_corpse_target))
             };
+            #[cfg(feature = "bots")]
+            let target_valid_alive = target_valid_alive && (cast.is_enemy_target
+                || cast.target_id == player_id || !super::bots::is_bot_id(state, cast.target_id)
+                || if cast.is_resurrect_skill && cast.is_corpse_target && cast.skill_id != 2179 {
+                    super::bots::aid::corpse_in_range(state, player_id, cast.target_id, cast.effect_range)
+                } else {
+                    super::bots::aid::in_range(state, player_id, cast.target_id, cast.effect_range)
+                });
             if !target_in_view || !target_valid_alive {
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
                     s.combat.active_cast = None;
@@ -2983,6 +2995,10 @@ pub(super) fn tick_player_skill_cast(
                 )
                 .is_ok()
             };
+            #[cfg(feature = "bots")]
+            let resurrect_target_valid = resurrect_target_valid || (cast.is_resurrect_skill
+                && cast.skill_id != 2179 && cast.is_corpse_target
+                && super::bots::aid::corpse(state, player_id, cast.target_id));
             if cast.is_resurrect_skill && !resurrect_target_valid {
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
                     s.combat.active_cast = None;
@@ -3074,6 +3090,7 @@ pub(super) fn tick_player_skill_cast(
                 return;
             }
 
+            super::combat::grand::skill_seen(world_data, state, player_id, cast.skill_id, cast.skill_level);
             if cast.is_spoil {
                 super::spoil_sweep::land_spoil(
                     world_data,
@@ -3112,10 +3129,9 @@ pub(super) fn tick_player_skill_cast(
                 let is_cubic = world_data
                     .skill_def(cast.skill_id)
                     .is_some_and(|d| d.summon_is_cubic);
-                let golem_invalid = l2_skills_core::lifecycle::is_siege_golem_summon_skill(cast.skill_id)
-                    && !super::siege::can_summon_siege_golem(state, char_id);
-                if golem_invalid
-                    || (!is_cubic && state.npc_world.active_summon_for_owner(char_id).is_some())
+                if !super::siege::weapons::may_summon(
+                    state, player_id, cast.skill_id, cast.summon_npc_template_id,
+                ) || (!is_cubic && state.npc_world.active_summon_for_owner(char_id).is_some())
                     || !super::summon::consume_summon_items(
                         world_data,
                         store,
@@ -3769,7 +3785,7 @@ pub(super) fn tick_player_skill_cast(
                     } else {
                         1000.0
                     };
-                    for (tid, _) in party_member_targets(state, conn_id, player_id, radius) {
+                    for (tid, _) in support_party_targets(state, conn_id, player_id, radius) {
                         if tid == cast.target_id || (reflected_to_caster && tid == player_id) {
                             continue;
                         }
@@ -3993,7 +4009,7 @@ pub(super) fn tick_player_skill_cast(
                                                 .sessions
                                                 .get(&conn_id)
                                                 .and_then(|s| s.actor.as_ref().map(|a| a.combat)),
-                                            skill_target_defense(state, cast.target_id),
+                                            skill_target_defense(world_data, state, cast.target_id, now_ms),
                                         ) {
                                             let pvp_mul =
                                                 if player_id >= 2_000_000 && cast.target_id >= 2_000_000 {
@@ -4158,14 +4174,12 @@ pub(super) fn tick_player_skill_cast(
 
 /// Target combat stats used by skill damage and drain resolution:
 /// (level, m_def, p_def, is_attackable_npc).
-fn skill_target_defense(state: &WorldState, target_id: u32) -> Option<(i32, f64, f64, bool)> {
+fn skill_target_defense(world: &LoadedWorldData, state: &WorldState, target_id: u32, now: u64) -> Option<(i32, f64, f64, bool)> {
     if let Some(npc) = state.npc_world.npcs.get(&target_id) {
-        return Some((
-            npc.template.level,
-            npc.template.m_def,
-            npc.template.p_def,
-            npc.template.is_attackable(),
-        ));
+        let defense = super::damage_modifiers::npc_defense(
+            world, state, target_id, &npc.template, npc.template.effective_max_hp(), now,
+        );
+        return Some((npc.template.level, defense.m_def, defense.melee.p_def, npc.template.is_attackable()));
     }
     if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
         let ta = state.sessions.get(&tconn)?.actor.as_ref()?;
@@ -4177,16 +4191,41 @@ fn skill_target_defense(state: &WorldState, target_id: u32) -> Option<(i32, f64,
     super::bots::bot_skill_defender(state, target_id).map(|(l, m, p)| (l, m, p, false))
 }
 
+/// The damage inputs shared by a player's active cast and a learned bot rank.
+/// No session, target vector or packet construction is required for a bot hit.
+#[derive(Clone, Copy)]
+pub(super) struct DirectSkill {
+    pub uses_magic_formula: bool,
+    pub power: f64,
+    pub magic_level: f64,
+    pub level_depend: f64,
+    pub rolls_magic_level: bool,
+    pub base_crit_rate: f64,
+}
+
+impl From<&PlayerActiveCast> for DirectSkill {
+    fn from(cast: &PlayerActiveCast) -> Self {
+        Self {
+            uses_magic_formula: cast.uses_magic_formula,
+            power: cast.power,
+            magic_level: cast.magic_level,
+            level_depend: cast.level_depend,
+            rolls_magic_level: cast.rolls_magic_level,
+            base_crit_rate: cast.base_crit_rate,
+        }
+    }
+}
+
 /// One skill hit's damage (magic hit formula or physical melee skill formula),
 /// shared by damaging casts and HP-drain casts.
 #[allow(clippy::too_many_arguments)]
-fn compute_skill_damage(
+pub(super) fn compute_skill_damage(
     attacker_level: i32,
-    combat_stats: PlayerCombatStats,
+    combat_stats: &PlayerCombatStats,
     target_level: i32,
     target_m_def: f64,
     target_p_def: f64,
-    cast: &PlayerActiveCast,
+    cast: DirectSkill,
     shots: l2_hot_combat_core::shots::LoadedShots,
     modifier: f64,
     rng: &mut l2_hot_combat_core::CombatRng,
@@ -4368,7 +4407,7 @@ fn apply_skill_damage(
             );
         }
         let Some((target_level, target_m_def, target_p_def, npc_attackable)) =
-            skill_target_defense(state, tid)
+            skill_target_defense(world_data, state, tid, now_ms)
         else {
             continue;
         };
@@ -4415,11 +4454,11 @@ fn apply_skill_damage(
         }
         let (damage, is_crit) = compute_skill_damage(
             attacker_level,
-            combat_stats,
+            &combat_stats,
             target_level,
             target_m_def,
             target_p_def,
-            cast,
+            cast.into(),
             shots,
             modifier,
             &mut state.npc_world.rng,
@@ -4462,7 +4501,7 @@ fn apply_skill_damage(
             super::combat::notify_social_aggro(state, tid, player_id, now_ms, outbound);
         } else if cast.is_enemy_target {
             if super::bots::is_bot_id(state, tid) {
-                super::bots::notify_bot_attacked(state, tid, player_id, outbound);
+                super::bots::notify_bot_attacked(state, tid, player_id);
             } else if npc_attackable {
                 enter_npc_combat(state, tid, player_id, now_ms, outbound);
                 super::combat::notify_social_aggro(state, tid, player_id, now_ms, outbound);
@@ -4520,7 +4559,7 @@ fn apply_skill_drain(
             return;
         }
         let Some((target_level, target_m_def, target_p_def, attackable)) =
-            skill_target_defense(state, cast.target_id)
+            skill_target_defense(world_data, state, cast.target_id, now_ms)
         else {
             return;
         };
@@ -4544,11 +4583,11 @@ fn apply_skill_drain(
         npc_attackable = attackable;
         let (dmg, crit) = compute_skill_damage(
             attacker_level,
-            combat_stats,
+            &combat_stats,
             target_level,
             target_m_def,
             target_p_def,
-            cast,
+            cast.into(),
             super::shots::loaded_shots(state, conn_id),
             modifier,
             &mut state.npc_world.rng,
@@ -4582,7 +4621,7 @@ fn apply_skill_drain(
         );
     } else if cast.is_enemy_target {
         if super::bots::is_bot_id(state, cast.target_id) {
-            super::bots::notify_bot_attacked(state, cast.target_id, player_id, outbound);
+            super::bots::notify_bot_attacked(state, cast.target_id, player_id);
         } else if npc_attackable {
             enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
         }
@@ -4955,6 +4994,18 @@ pub(super) fn target_gain_hp_mul(state: &WorldState, target_id: u32, now_ms: u64
             }
             None => (None, 1.0),
         }
+    } else if super::bots::is_bot_id(state, target_id) {
+        #[cfg(feature = "bots")]
+        {
+            // The bot profile already combines gear, passives and active
+            // effects. Applying active multipliers again would double them.
+            if let Some(mul) = super::bots::aid::gain_hp(state, target_id) {
+                return mul;
+            }
+            (super::bots::aid::active(state, target_id), 1.)
+        }
+        #[cfg(not(feature = "bots"))]
+        { (None, 1.) }
     } else {
         (state.npc_world.npc_effects.get(&target_id).map(Vec::as_slice), 1.0)
     };
@@ -4979,7 +5030,21 @@ pub(super) fn target_gain_hp_mul(state: &WorldState, target_id: u32, now_ms: u64
     }
 }
 
-#[cfg(test)]
+pub(super) fn reflects_hostile(
+    state: &mut WorldState,
+    target: u32,
+    magic: bool,
+    now_ms: u64,
+) -> bool {
+    let refl_m = target_reflect_skill_chance(state, target, true, now_ms);
+    let refl_p = target_reflect_skill_chance(state, target, false, now_ms);
+    if refl_m <= 0.0 && refl_p <= 0.0 {
+        return false;
+    }
+    let roll = state.npc_world.rng.next_f64() * 100.0;
+    c4_skill_reflect_applies_bucket(true, u8::from(magic), refl_p, refl_m, 0., roll)
+}
+
 fn target_reflect_skill_chance(
     state: &WorldState,
     target_id: u32,
@@ -5004,6 +5069,14 @@ fn target_reflect_skill_chance_for_bucket(
     if !l2_hot_combat_core::skill_reflect_allowed(is_raid_boss) {
         return 0.0;
     }
+    #[cfg(feature = "bots")]
+    if !state.char_to_conn.contains_key(&i64::from(target_id))
+        && let Some((effs, _, magic, physical)) =
+            super::bots::aid::hostile::dispel_view(&state.sim.living, target_id)
+    {
+        let gear = match bucket { 0 => physical, 1 => magic, _ => 0. };
+        return reflect_total(gear.max(0.), effs, bucket, state.epoch_now_ms().max(0) as u64);
+    }
     let (gear_reflect, effs) = if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
         let Some(session) = state.sessions.get(&tconn) else {
             return 0.0;
@@ -5019,6 +5092,10 @@ fn target_reflect_skill_chance_for_bucket(
     } else {
         return 0.0;
     };
+    reflect_total(gear_reflect, effs, bucket, now_ms)
+}
+
+fn reflect_total(gear_reflect: f64, effs: &[super::effects::ActiveEffect], bucket: u8, now_ms: u64) -> f64 {
     // Filter strictly by expires_at_ms > now_ms so expired buffs drop immediately even when
     // tick_combat runs before tick_effects in the same tick.
     // C4 p_reflect_skill uses overwrite semantics per bucket (last active value wins, never summed).
@@ -5698,12 +5775,61 @@ pub(super) fn apply_sa_cancel_proc(
 /// Dispel runtime handler wired to `l2_skills_core::lifecycle` cancel/bane/negate selectors.
 /// Supports C4 skill reflection redirection, real `magic_level` lookup, land-rate roll,
 /// `negate_stats` dispatch for `skill_type = "cancel"` skills (342/4094), and NPC viewer refresh.
+/// Targeting and cast attributes shared by human and bot dispels.
+/// The effect runtime does not need a player connection to release one.
+pub(super) struct Dispel {
+    pub magic_level: f64,
+    pub skill_id: u32,
+    pub skill_level: i32,
+    pub target_id: u32,
+    pub force: bool,
+    pub area_radius: f64,
+    pub landing_kind: CastLandingKind,
+    pub is_enemy_target: bool,
+    pub is_seed_skill: bool,
+    pub magic_skill: bool,
+}
+
 fn apply_skill_dispel(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     caster_id: u32,
     cast: &PlayerActiveCast,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> usize {
+    dispel(
+        world_data,
+        store,
+        state,
+        caster_id,
+        Dispel {
+            skill_id: cast.skill_id,
+            skill_level: cast.skill_level,
+            target_id: cast.target_id,
+            force: cast.force,
+            area_radius: cast.area_radius,
+            landing_kind: cast.landing_kind,
+            is_enemy_target: cast.is_enemy_target,
+            is_seed_skill: cast.is_seed_skill,
+            magic_level: cast.magic_level,
+            magic_skill: cast.magic_skill,
+        },
+        now_ms,
+        outbound,
+    )
+}
+
+/// Dispel runtime handler wired to `l2_skills_core::lifecycle` cancel/bane/negate selectors.
+/// Supports C4 skill reflection redirection, real `magic_level` lookup, land-rate roll,
+/// `negate_stats` dispatch for `skill_type = "cancel"` skills (342/4094), and NPC viewer refresh.
+pub(super) fn dispel(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    cast: Dispel,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> usize {
@@ -5815,12 +5941,23 @@ fn apply_skill_dispel(
             raw_target_id
         };
         let target_conn_opt = state.char_to_conn.get(&i64::from(effect_target_id)).copied();
+        #[cfg(feature = "bots")]
+        let bot_view = target_conn_opt.is_none().then(||
+            super::bots::aid::hostile::dispel_view(&state.sim.living, effect_target_id)
+        ).flatten();
+        #[cfg(not(feature = "bots"))]
+        let bot_view: Option<(&[super::effects::ActiveEffect], f64, f64, f64)> = None;
+        // Bot effects are on the persisted simulation clock. Player and
+        // NPC effects are on the live combat clock.
+        let effect_now = if bot_view.is_some() { state.epoch_now_ms().max(0) as u64 } else { now_ms };
         let removed_keys = {
             let effs: &[super::effects::ActiveEffect] = if let Some(tconn) = target_conn_opt {
                 match state.sessions.get(&tconn) {
                     Some(s) => &s.effects,
                     None => continue,
                 }
+            } else if let Some((effects, ..)) = bot_view {
+                effects
             } else {
                 match state.npc_world.npc_effects.get(&effect_target_id) {
                     Some(v) => v.as_slice(),
@@ -5829,7 +5966,7 @@ fn apply_skill_dispel(
             };
             let active_effs: Vec<&super::effects::ActiveEffect> = effs
                 .iter()
-                .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
+                .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > effect_now))
                 .collect();
             let entries: Vec<CleanEffectEntry<'_>> = active_effs
                 .iter()
@@ -5937,7 +6074,7 @@ fn apply_skill_dispel(
                     .iter()
                     .map(|e| {
                         e.expires_at_ms
-                            .map(|exp| exp.saturating_sub(now_ms) as f64 / 1000.0)
+                            .map(|exp| exp.saturating_sub(effect_now) as f64 / 1000.0)
                             .unwrap_or(0.0)
                     })
                     .collect();
@@ -5954,6 +6091,10 @@ fn apply_skill_dispel(
                             m
                         })
                         .unwrap_or_default()
+        } else if let Some((_, cancel, ..)) = bot_view {
+            let mut mods = super::effects::compute_modifiers(effs, now_ms);
+            mods.cancel_vuln_mul = cancel.max(0.);
+            mods
                 } else {
                     super::effects::compute_modifiers(effs, now_ms)
                 };
@@ -6002,6 +6143,13 @@ fn apply_skill_dispel(
             }
         };
         if removed_keys.is_empty() {
+            continue;
+        }
+        #[cfg(feature = "bots")]
+        if bot_view.is_some() {
+            total_removed += super::bots::aid::hostile::dispel(
+                world_data, state, caster_id, effect_target_id, &removed_keys, outbound,
+            );
             continue;
         }
         if let Some(tconn) = target_conn_opt {
@@ -6649,34 +6797,75 @@ pub(super) fn try_apply_lethal_strike(
     cast: &PlayerActiveCast,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<l2_cold_world_core::hit_rules::LethalStrikeOutcome> {
-    use l2_skills_core::skill_rules::LethalDef;
-    let (source_formula, kill_chance, half_kill_chance) = match cast.lethal? {
-        LethalDef::Disabled => return None,
-        LethalDef::SourceFormula => (true, 0.0, 0.0),
-        LethalDef::KillChance(chance) => (false, chance, 0.0),
-        LethalDef::HalfKillChance(chance) => (false, 0.0, chance),
-    };
+    let lethal = cast.lethal?;
     let attacker_conn = *state.char_to_conn.get(&i64::from(player_id))?;
     let attacker_level = state
         .sessions
         .get(&attacker_conn)
         .and_then(|s| s.actor.as_ref().map(|a| f64::from(a.level.max(1))))?;
-    let tsnap = state.hot_world.get_entity(cast.target_id)?;
+    apply_lethal(world_data, store, state, player_id, attacker_level, cast.target_id,
+                 cast.magic_level, lethal, outbound)
+}
+
+/// Roll only after checking immunity and dealing normal damage. A half-kill
+/// is a cap. It cannot heal an injured opponent or replenish spent CP.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn roll_lethal<R: l2_cold_world_core::rng::ColdRng>(
+    lethal: l2_skills_core::skill_rules::LethalDef,
+    magic_level: f64,
+    attacker_level: f64,
+    target_level: f64,
+    hp: f64,
+    max_hp: f64,
+    cp: f64,
+    rng: &mut R,
+) -> Option<l2_cold_world_core::hit_rules::LethalStrikeOutcome> {
+    use l2_skills_core::skill_rules::LethalDef;
+    let (source_formula, kill_chance, half_kill_chance) = match lethal {
+        LethalDef::Disabled => return None,
+        LethalDef::SourceFormula => (true, 0.0, 0.0),
+        LethalDef::KillChance(chance) => (false, chance, 0.0),
+        LethalDef::HalfKillChance(chance) => (false, 0.0, chance),
+    };
+    let mut outcome = l2_cold_world_core::hit_rules::lethal_strike_with_cp(
+        source_formula, magic_level, kill_chance, half_kill_chance, attacker_level,
+        target_level, hp, max_hp, cp, false, rng,
+    )?;
+    outcome.hp_after = outcome.hp_after.min(hp).max(1.);
+    outcome.cp_after = outcome.cp_after.min(cp).max(0.);
+    Some(outcome)
+}
+
+/// Apply a confirmed skill hit to the surviving target. A bot supplies its
+/// authoritative level directly because it owns no player connection.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_lethal(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    player_id: u32,
+    attacker_level: f64,
+    target_id: u32,
+    magic_level: f64,
+    lethal: l2_skills_core::skill_rules::LethalDef,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<l2_cold_world_core::hit_rules::LethalStrikeOutcome> {
+    let tsnap = state.hot_world.get_entity(target_id)?;
     if (tsnap.flags & FLAG_ALIVE) == 0 || tsnap.hp <= 1.0 {
         return None;
     }
     let now_ms = state.wall_clock.now_ms();
-    if player_id != cast.target_id
-        && (!super::arena::check_arena_interaction(state, player_id, cast.target_id).0
-            || super::olympiad::check_olympiad_interaction(state, player_id, cast.target_id)
+    if player_id != target_id
+        && (!super::arena::check_arena_interaction(state, player_id, target_id).0
+            || super::olympiad::check_olympiad_interaction(state, player_id, target_id)
                 .is_some_and(|(can_interact, _)| !can_interact))
     {
         return None;
     }
-    let target_blocked = if let Some(npc_id) = state.npc_world.npcs.contains_key(&cast.target_id).then_some(cast.target_id) {
+    let target_blocked = if let Some(npc_id) = state.npc_world.npcs.contains_key(&target_id).then_some(target_id) {
         let imp = super::effects::npc_impairments(state, npc_id, now_ms);
         !l2_hot_combat_core::can_take_damage(&imp) || !l2_hot_combat_core::can_change_hp(&imp)
-    } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
+    } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
         state.sessions.get(&tconn).is_some_and(|s| {
             let imp = super::effects::player_impairments(s, now_ms);
             !l2_hot_combat_core::can_take_damage(&imp) || !l2_hot_combat_core::can_change_hp(&imp)
@@ -6694,11 +6883,12 @@ pub(super) fn try_apply_lethal_strike(
         Bot { idx: usize, bot_i64: i64 },
     }
     let (kind, target_level, target_cp, guarded) =
-        if let Some(npc) = state.npc_world.npcs.get(&cast.target_id) {
+        if let Some(npc) = state.npc_world.npcs.get(&target_id) {
             if npc.dead {
                 return None;
             }
             let guarded = (tsnap.flags & l2_hot_world_core::FLAG_RAID_BOSS) != 0
+                || npc.template.raid_boss
                 || !npc.template.is_killable();
             (
                 TargetKind::Npc,
@@ -6706,7 +6896,7 @@ pub(super) fn try_apply_lethal_strike(
                 0.0,
                 guarded,
             )
-        } else if let Some(&target_conn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
+        } else if let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) {
             let actor = state
                 .sessions
                 .get(&target_conn)
@@ -6722,7 +6912,7 @@ pub(super) fn try_apply_lethal_strike(
             )
         } else {
             let (idx, bot_i64, level, cp) =
-                super::bots::bot_lethal_target(state, cast.target_id, f64::from(tsnap.cp))?;
+                super::bots::bot_lethal_target(state, target_id, f64::from(tsnap.cp))?;
             (TargetKind::Bot { idx, bot_i64 }, level, cp, false)
         };
     if guarded {
@@ -6730,23 +6920,20 @@ pub(super) fn try_apply_lethal_strike(
     }
 
     let mut rng = CombatColdRng(&mut state.npc_world.rng);
-    let outcome = l2_cold_world_core::hit_rules::lethal_strike_with_cp(
-        source_formula,
-        cast.magic_level,
-        kill_chance,
-        half_kill_chance,
+    let outcome = roll_lethal(
+        lethal,
+        magic_level,
         attacker_level,
         target_level,
         f64::from(tsnap.hp),
         f64::from(tsnap.max_hp),
         target_cp,
-        guarded,
         &mut rng,
     )?;
 
     let new_hp = (outcome.hp_after as f32).min(tsnap.hp).max(1.0);
     // Clamp against authoritative target_cp (not stale hot_world snapshot CP for bots).
-    let raw_cp_after = if matches!(cast.lethal, Some(LethalDef::KillChance(_)))
+    let raw_cp_after = if matches!(lethal, l2_skills_core::skill_rules::LethalDef::KillChance(_))
         && matches!(kind, TargetKind::Player { .. } | TargetKind::Bot { .. })
     {
         0.0
@@ -6754,15 +6941,14 @@ pub(super) fn try_apply_lethal_strike(
         outcome.cp_after
     };
     let new_cp = (raw_cp_after as f32).min(target_cp as f32).max(0.0);
-    // C4 lethal messages: 1667 to caster on every lethal proc; 1668 to caster on player target.
-    let lethal_msg_1667 = encode_console_text(1667, &[]);
-    queue_send(&mut state.sessions, attacker_conn, &lethal_msg_1667, outbound);
-    if !matches!(kind, TargetKind::Npc) {
-        let lethal_msg_1668 = encode_console_text(1668, &[]);
-        queue_send(&mut state.sessions, attacker_conn, &lethal_msg_1668, outbound);
+    if let Some(&attacker_conn) = state.char_to_conn.get(&i64::from(player_id)) {
+        queue_send(&mut state.sessions, attacker_conn, &encode_console_text(1667, &[]), outbound);
+        if !matches!(kind, TargetKind::Npc) {
+            queue_send(&mut state.sessions, attacker_conn, &encode_console_text(1668, &[]), outbound);
+        }
     }
     let _ = state.hot_world.set_vitals(
-        cast.target_id,
+        target_id,
         new_hp,
         tsnap.max_hp,
         tsnap.mp,
@@ -6773,7 +6959,7 @@ pub(super) fn try_apply_lethal_strike(
     match kind {
         TargetKind::Npc => {
             let status_pkt = build_vitals_status_update(
-                cast.target_id as i32,
+                target_id as i32,
                 f64::from(new_hp),
                 f64::from(tsnap.max_hp),
                 f64::from(tsnap.mp),
@@ -6781,7 +6967,7 @@ pub(super) fn try_apply_lethal_strike(
                 0.0,
                 0.0,
             );
-            broadcast_to_npc_viewers(state, cast.target_id, Some(player_id), &status_pkt, outbound);
+            broadcast_to_npc_viewers(state, target_id, Some(player_id), &status_pkt, outbound);
         }
         TargetKind::Player { conn_id, char_id } => {
             if let Ok(mut st) = store.lock() {
@@ -6796,7 +6982,7 @@ pub(super) fn try_apply_lethal_strike(
                 );
             }
             let status_pkt = build_vitals_status_update(
-                cast.target_id as i32,
+                target_id as i32,
                 f64::from(new_hp),
                 f64::from(tsnap.max_hp),
                 f64::from(tsnap.mp),
@@ -6822,7 +7008,7 @@ pub(super) fn try_apply_lethal_strike(
             let bot_hp = f64::from(new_hp);
             let bot_cp = f64::from(new_cp);
             let status_pkt = build_vitals_status_update(
-                cast.target_id as i32,
+                target_id as i32,
                 bot_hp,
                 f64::from(tsnap.max_hp),
                 f64::from(tsnap.mp),
@@ -6968,6 +7154,36 @@ pub(super) fn revive_connected_player_for_test(
     revive_connected_player(world_data, store, state, target_id, restore_percent, outbound);
 }
 
+/// Restorative skills include player companions without inventing connections.
+/// Player-only skills such as recall still use party_member_targets.
+fn support_party_targets(
+    state: &mut WorldState, conn_id: u64, player: u32, radius: f64,
+) -> Vec<(u32, Option<u64>)> {
+    #[allow(unused_mut)]
+    let mut targets = party_member_targets(state, conn_id, player, radius)
+        .into_iter().map(|(id, conn)| (id, Some(conn))).collect();
+    #[cfg(feature = "bots")]
+    super::bots::aid::append_group(state, player, radius, &mut targets);
+    targets
+}
+
+fn support_targets(
+    state: &mut WorldState, conn_id: u64, player: u32, cast: &PlayerActiveCast, default_range: f64,
+) -> Vec<(u32, Option<u64>)> {
+    if cast.target_is_party || cast.target_is_ally {
+        let radius = if cast.area_radius > 0. { cast.area_radius } else { default_range };
+        return support_party_targets(state, conn_id, player, radius);
+    }
+    if let Some(&conn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
+        return vec![(cast.target_id, Some(conn))];
+    }
+    #[cfg(feature = "bots")]
+    if super::bots::aid::companion(state, player, cast.target_id) {
+        return vec![(cast.target_id, None)];
+    }
+    Vec::new()
+}
+
 fn party_member_targets(
     state: &WorldState,
     conn_id: u64,
@@ -7046,7 +7262,7 @@ fn castle_defender_restart(castle_id: u32) -> Option<RestartDestination> {
     })
 }
 
-fn emit_vitals_status(
+pub(super) fn emit_vitals_status(
     state: &mut WorldState,
     target_conn: u64,
     target_id: u32,
@@ -7077,19 +7293,7 @@ fn apply_combat_point_heal(
     cast: &PlayerActiveCast,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let targets: Vec<(u32, u64)> = if cast.target_is_party || cast.target_is_ally {
-        let radius = if cast.area_radius > 0.0 {
-            cast.area_radius
-        } else {
-            400.0
-        };
-        party_member_targets(state, conn_id, player_id, radius)
-    } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
-        vec![(cast.target_id, tconn)]
-    } else {
-        return;
-    };
-
+    let targets = support_targets(state, conn_id, player_id, cast, 400.);
     for (tid, tconn) in targets {
         let Some(snap) = state.hot_world.get_entity(tid) else {
             continue;
@@ -7100,6 +7304,12 @@ fn apply_combat_point_heal(
         let new_cp =
             combat_point_heal(cast.power, f64::from(snap.cp), f64::from(snap.max_cp)) as f32;
         if (new_cp - snap.cp).abs() > f32::EPSILON {
+            let Some(tconn) = tconn else {
+                #[cfg(feature = "bots")]
+                super::bots::aid::write_vitals(state, tid,
+                    f64::from(snap.hp), f64::from(snap.mp), f64::from(new_cp), outbound);
+                continue;
+            };
             let _ = state.hot_world.set_vitals(
                 tid,
                 snap.hp,
@@ -7307,7 +7517,7 @@ fn apply_combat_point_damage(
             super::pvp::mark_attack_on_playable(
                 world_data, store, state, conn_id, player_id, tid, now_ms, outbound,
             );
-            super::bots::notify_bot_attacked(state, tid, player_id, outbound);
+            super::bots::notify_bot_attacked(state, tid, player_id);
         } else if state
             .npc_world
             .npcs
@@ -7336,7 +7546,7 @@ fn apply_balance_life(
     } else {
         1000.0
     };
-    let targets = party_member_targets(state, conn_id, player_id, radius);
+    let targets = support_party_targets(state, conn_id, player_id, radius);
     let mut inputs = Vec::with_capacity(targets.len());
     let mut conn_by_id = Vec::with_capacity(targets.len());
     for (tid, tconn) in targets {
@@ -7344,9 +7554,7 @@ fn apply_balance_life(
             continue;
         };
         let alive = (snap.flags & FLAG_ALIVE) != 0;
-        let blocked_hp = state
-            .sessions
-            .get(&tconn)
+        let blocked_hp = tconn.and_then(|conn| state.sessions.get(&conn))
             .is_some_and(|s| !l2_hot_combat_core::can_change_hp(&super::effects::player_impairments(s, now_ms)));
         if blocked_hp {
             continue;
@@ -7361,6 +7569,15 @@ fn apply_balance_life(
         }
         let new_hp = (new_hp_f64 as f32).clamp(0.0, snap.max_hp);
         if (new_hp - snap.hp).abs() > f32::EPSILON {
+            let Some(tconn) = tconn else {
+                #[cfg(feature = "bots")]
+                {
+                    super::bots::aid::write_vitals(state, tid,
+                        f64::from(new_hp), f64::from(snap.mp), f64::from(snap.cp), outbound);
+                    super::bots::aid::memory::healed(state,player_id,tid,f64::from(snap.hp));
+                }
+                continue;
+            };
             let _ = state.hot_world.set_vitals(
                 tid,
                 new_hp,
@@ -7411,19 +7628,7 @@ fn apply_mana_restore(
         .get(&conn_id)
         .and_then(|s| s.actor.as_ref().map(|a| a.level))
         .unwrap_or(1);
-    let targets: Vec<(u32, u64)> = if cast.target_is_party || cast.target_is_ally {
-        let radius = if cast.area_radius > 0.0 {
-            cast.area_radius
-        } else {
-            1000.0
-        };
-        party_member_targets(state, conn_id, player_id, radius)
-    } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
-        vec![(cast.target_id, tconn)]
-    } else {
-        return;
-    };
-
+    let targets = support_targets(state, conn_id, player_id, cast, 1000.);
     for (tid, tconn) in targets {
         let Some(snap) = state.hot_world.get_entity(tid) else {
             continue;
@@ -7431,19 +7636,19 @@ fn apply_mana_restore(
         if (snap.flags & FLAG_ALIVE) == 0 {
             continue;
         }
-        let target_imp = state
-            .sessions
-            .get(&tconn)
-            .map(|s| super::effects::player_impairments(s, now_ms))
-            .unwrap_or_default();
-        if !l2_hot_combat_core::can_change_mp(&target_imp) {
-            continue;
-        }
-        let (target_level, target_gain_mp) = state
-            .sessions
-            .get(&tconn)
-            .and_then(|s| s.actor.as_ref().map(|a| (a.level, a.combat.gain_mp)))
-            .unwrap_or((1, 0.0));
+        let (target_level, target_gain_mp) = if let Some(conn) = tconn {
+            if !state.sessions.get(&conn).is_some_and(|s|
+                l2_hot_combat_core::can_change_mp(&super::effects::player_impairments(s, now_ms))
+            ) { continue; }
+            state.sessions.get(&conn)
+                .and_then(|s| s.actor.as_ref().map(|a| (a.level, a.combat.gain_mp)))
+                .unwrap_or((1, 0.))
+        } else {
+            #[cfg(feature = "bots")]
+            { super::bots::aid::mana_terms(state, tid) }
+            #[cfg(not(feature = "bots"))]
+            { continue; }
+        };
         let cur_mp = f64::from(snap.mp);
         let max_mp = f64::from(snap.max_mp);
         let new_mp_f64 = match cast.landing_kind {
@@ -7459,6 +7664,12 @@ fn apply_mana_restore(
         };
         let new_mp = new_mp_f64 as f32;
         if (new_mp - snap.mp).abs() > f32::EPSILON {
+            let Some(tconn) = tconn else {
+                #[cfg(feature = "bots")]
+                super::bots::aid::write_vitals(state, tid,
+                    f64::from(snap.hp), f64::from(new_mp), f64::from(snap.cp), outbound);
+                continue;
+            };
             let _ = state.hot_world.set_vitals(
                 tid,
                 snap.hp,
@@ -7497,23 +7708,10 @@ fn apply_skill_heal(
 ) {
     let shots = super::shots::loaded_shots(state, conn_id);
     let boost_allowed = shot_boosts_heal(cast.landing_kind.as_skill_type());
-    let targets: Vec<(u32, Option<u64>)> = if cast.target_is_party || cast.target_is_ally {
-        let radius = if cast.area_radius > 0.0 {
-            cast.area_radius
-        } else {
-            1000.0
-        };
-        party_member_targets(state, conn_id, player_id, radius)
-            .into_iter()
-            .map(|(tid, tconn)| (tid, Some(tconn)))
-            .collect()
-    } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
-        vec![(cast.target_id, Some(tconn))]
-    } else if state.npc_world.npcs.contains_key(&cast.target_id) {
-        vec![(cast.target_id, None)]
-    } else {
-        return;
-    };
+    let mut targets = support_targets(state, conn_id, player_id, cast, 1000.);
+    if targets.is_empty() && state.npc_world.npcs.contains_key(&cast.target_id) {
+        targets.push((cast.target_id, None));
+    }
 
     for (tid, tconn_opt) in targets {
         let Some(snap) = state.hot_world.get_entity(tid) else {
@@ -7567,6 +7765,13 @@ fn apply_skill_heal(
         let hp_changed = (new_hp - snap.hp).abs() > f32::EPSILON;
         let mp_changed = (new_mp - snap.mp).abs() > f32::EPSILON;
         if hp_changed || mp_changed {
+            #[cfg(feature = "bots")]
+            if tconn_opt.is_none() && super::bots::is_bot_id(state, tid) {
+                super::bots::aid::write_vitals(state, tid, f64::from(new_hp), f64::from(new_mp),
+                    f64::from(snap.cp), outbound);
+                super::bots::aid::memory::healed(state,player_id,tid,f64::from(snap.hp));
+                continue;
+            }
             let _ = state.hot_world.set_vitals(
                 tid,
                 new_hp,
@@ -7978,7 +8183,7 @@ fn revive_dead_pet(
 /// Hot resurrection skill (`1016`/`2014`/`2049`/`2062` on `corpse_player`,
 /// `1254` Mass Resurrection on `corpse_ally`, or `2179` on `corpse_pet`).
 fn apply_resurrection_skill(
-    _world_data: &LoadedWorldData,
+    world_data: &LoadedWorldData,
     _store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     player_id: u32,
@@ -8010,6 +8215,15 @@ fn apply_resurrection_skill(
             l2_cold_world_core::resurrect::MASS_RESURRECTION_RADIUS,
         );
         for target_id in targets {
+            #[cfg(feature = "bots")]
+            if super::bots::is_bot_id(state, target_id) {
+                if super::bots::aid::corpse_in_range(state, player_id, target_id,
+                    l2_cold_world_core::resurrect::MASS_RESURRECTION_RADIUS)
+                {
+                    super::bots::revival::revive(world_data, state, player_id, target_id, restore_percent, outbound);
+                }
+                continue;
+            }
             offer_resurrection_confirm_dlg(
                 state,
                 player_id,
@@ -8019,6 +8233,11 @@ fn apply_resurrection_skill(
                 outbound,
             );
         }
+        return;
+    }
+    #[cfg(feature = "bots")]
+    if super::bots::aid::corpse_in_range(state, player_id, cast.target_id, cast.effect_range) {
+        super::bots::revival::revive(world_data, state, player_id, cast.target_id, restore_percent, outbound);
         return;
     }
     offer_resurrection_confirm_dlg(
@@ -8140,11 +8359,26 @@ fn collect_mass_resurrect_targets(
             })
         })
         .collect();
+    #[cfg(feature = "bots")]
+    if let Some((_, group)) = state.sim.parties.group_for_char(player_id.into()) {
+        for &member in group.roster.members() {
+            let Ok(id) = u32::try_from(member) else { continue };
+            if !super::bots::aid::corpse(state, player_id, id) {
+                continue;
+            }
+            if let Some(snap) = state.hot_world.get_entity(id) {
+                candidates.push(l2_cold_world_core::resurrect::MassResurrectCandidate {
+                    id, clan_id: 0, ally_id: 0, party_id: caster.party_id, dead: true,
+                    x: f64::from(snap.x), y: f64::from(snap.y),
+                });
+            }
+        }
+    }
     candidates.sort_by_key(|c| c.id);
     l2_cold_world_core::resurrect::mass_resurrect_targets(caster, &candidates, radius)
 }
 
-fn offer_resurrection_confirm_dlg(
+pub(super) fn offer_resurrection_confirm_dlg(
     state: &mut WorldState,
     caster_id: u32,
     target_id: u32,
@@ -8189,6 +8423,13 @@ fn offer_resurrection_confirm_dlg(
                 .actor
                 .as_ref()
                 .map(|a| a.name.clone())
+        })
+        .or_else(|| {
+            #[cfg(feature = "bots")]
+            if let Some(&slot) = state.sim.living.by_id.get(&i64::from(caster_id)) {
+                return Some(state.sim.living.bots[slot].name.clone());
+            }
+            None
         })
         .unwrap_or_default();
     let accepted = {
@@ -8436,6 +8677,8 @@ pub(super) fn on_dlg_answer(
     });
     if let Some((target_id, offer)) = player_offer {
         if answer == 1 {
+        #[cfg(feature="bots")]
+        let was_dead=state.hot_world.get_entity(target_id).is_some_and(|e|e.flags & l2_hot_world_core::FLAG_ALIVE == 0);
             revive_connected_player(
                 world_data,
                 store,
@@ -8444,6 +8687,11 @@ pub(super) fn on_dlg_answer(
                 offer.restore_pct,
                 outbound,
             );
+        #[cfg(feature="bots")]
+        if was_dead && state.hot_world.get_entity(target_id).is_some_and(|e|e.flags & l2_hot_world_core::FLAG_ALIVE != 0 && e.hp>0.) {
+            use super::bots::companions::dialogue::{announce,Notice};
+            announce(state,requester_id.into(),target_id.into(),Notice::Revived,outbound);
+        }
         }
         return;
     }
@@ -8483,6 +8731,7 @@ pub(super) fn on_dlg_answer(
             now_ms.max(0) as u64,
             outbound,
         );
+
     }
 }
 
@@ -8659,8 +8908,11 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
+        // Parallel fixtures can receive the same Windows clock reading.
+        static NEXT_DB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let serial = NEXT_DB.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let db_path = std::env::temp_dir().join(format!(
-            "l2_skills_unit_{}_{nanos}.sqlite",
+            "l2_skills_unit_{}_{nanos}_{serial}.sqlite",
             std::process::id()
         ));
         let _ = std::fs::remove_file(&db_path);
@@ -10148,6 +10400,170 @@ mod tests {
             landed: false,
             is_item_skill: false,
             weapon_self_id: 0,
+        }
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn incoming_companion_aid_obeys_roster_range_and_life_and_updates_both_worlds() {
+        let (_, store, mut state, player, _) = mystic_test_world(500., -90400);
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&root).unwrap();
+        let mut b = bots::living_world::make_bot(&world, &[], &store, 888, "human", 0, Some(40), 1_000, 78).unwrap();
+        let id = b.id;
+        let target = id as u32;
+        b.activity = "party_companion".into();
+        b.phase = "hot".into();
+        b.dead = false;
+        b.hp = 20.;
+        b.mp = 10.;
+        let actor = state.hot_world.get_entity(player).unwrap();
+        let mut spec = EntitySpec {
+            entity_id: target, flags: FLAG_ALIVE, hp: 20., max_hp: b.max_hp as f32, mp: 10.,
+            max_mp: b.max_mp as f32, cp: 5., max_cp: 100., hp_regen: 0., mp_regen: 0., cp_regen: 0.,
+            x: actor.x+40., y: actor.y, z: actor.z, move_speed: 120., aggro_radius: 0.,
+            aggro_eligible_at_ms: 0, lod_tier: 0,
+        };
+        state.hot_world.upsert_entity(spec).unwrap();
+        state.sim.living.add_bot(b);
+        let slot = state.sim.living.by_id[&id];
+        state.sessions.get_mut(&1).unwrap().known_bots.insert(id);
+        let rule = resolve_rule(1011, 1, "Heal", 50., 0., true, 600.);
+        assert!(target_is_valid(&state, 1, player, 1011, target, &rule, true).is_err());
+        let party_id = state.sim.parties.insert_test_party(player.into(), 0, &[(player.into(), "Player"), (id, "Companion")]);
+        state.sessions.get_mut(&1).unwrap().party_id = Some(party_id);
+        assert!(target_is_valid(&state, 1, player, 1011, target, &rule, false).is_ok());
+        let mut out = Vec::new();
+        let now = state.wall_clock.now_ms() + 100;
+        let epoch=state.epoch_now_ms();
+        bots::aid::memory::damaged(&mut state, 55555, id, epoch);
+        // This first genuine cast must clear the five percent threshold.
+        state.sim.living.bots[slot].max_hp = 1000.;
+        state.hot_world.set_vitals(target,20.,1000.,10.,spec.max_mp,5.,100.);
+        let mut cast = base_test_cast(target, CastLandingKind::HealStatic, 70.);
+        cast.effect_range = 600.;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(cast);
+        tick_player_skill_cast(&world, &store, &mut state, 1, player, true, now, &mut out);
+        assert_eq!(state.sim.living.bots[slot].hp, 90.);
+        assert_eq!(state.hot_world.get_entity(target).unwrap().hp, 90.);
+        assert_eq!(state.sim.living.bots[slot].last_interaction(player.into()).map(|e|e.0),
+            Some(bots::living_world::Interaction::Healed));
+
+        let mut group = base_test_cast(player, CastLandingKind::ManaHeal, 35.);
+        group.target_is_party = true;
+        group.area_radius = 200.;
+        apply_mana_restore(&mut state, 1, player, &group, now, &mut out);
+        assert_eq!(state.sim.living.bots[slot].mp, 45.);
+        assert_eq!(state.hot_world.get_entity(target).unwrap().mp, 45.);
+        assert!(apply_skill_effect_to_target(&world, &store, &mut state, player, target, 1068, 3, now, false, &mut out));
+        let effects = bots::aid::active(&state, target).unwrap();
+        assert_eq!((effects[0].id, effects[0].level, effects[0].source_id), (1068, 3, player));
+        assert!(!apply_skill_effect_to_target(&world, &store, &mut state, player, target, 1068, 1, now, false, &mut out));
+        spec.x = actor.x + 800.;
+        state.hot_world.set_position(target, spec.x, spec.y, spec.z);
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(cast);
+        tick_player_skill_cast(&world, &store, &mut state, 1, player, true, now + 100, &mut out);
+        assert_eq!(state.sim.living.bots[slot].hp, 90.);
+        apply_mana_restore(&mut state, 1, player, &group, now, &mut out);
+        assert_eq!(state.sim.living.bots[slot].mp, 45.);
+        state.hot_world.set_position(target, actor.x, actor.y, actor.z);
+        let chant = resolve_rule(1229, 1, "Chant of Life", 12., 15000., true, 1000.);
+        assert!(bots::aid::allowed(&chant));
+        assert!(apply_skill_effect_to_target(&world, &store, &mut state, player, target, 1229, 1, now, false, &mut out));
+        let pulse = bots::aid::active(&state,target).unwrap().iter().find(|e|e.id==1229).unwrap().hot.unwrap();
+        assert_eq!((pulse.amount,pulse.remaining), (12.,15));
+        assert_eq!(state.sim.living.bots[slot].hp,90., "no immediate payment of a full HoT");
+        state.hot_world.set_flags(target, 0);
+        assert!(!bots::aid::in_range(&mut state,player,target,1000.));
+        assert!(target_is_valid(&state, 1, player, 1011, target, &rule, true).is_err());
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn companion_death_and_resurrection_are_single_use_and_survive_checkpoint() {
+        let (_, store, mut state, player, npc) = mystic_test_world(500., -90400);
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&root).unwrap();
+        let mut b = bots::living_world::make_bot(&world, &[], &store, 890, "human", 0,
+            Some(40), 1_000, 78).unwrap();
+        let id = b.id;
+        let target = id as u32;
+        b.phase = "hot".into();
+        b.activity = "party_companion".into();
+        b.hp = 20.;
+        b.mp = 10.;
+        b.karma = 100;
+        let before = b.exp;
+        let actor = state.hot_world.get_entity(player).unwrap();
+        state.hot_world.upsert_entity(EntitySpec {
+            entity_id: target, flags: FLAG_ALIVE, hp: 20., max_hp: b.max_hp as f32, mp: 10.,
+            max_mp: b.max_mp as f32, cp: 5., max_cp: 100., hp_regen: 0., mp_regen: 0., cp_regen: 0.,
+            x: actor.x+40., y: actor.y, z: actor.z, move_speed: 120., aggro_radius: 0.,
+            aggro_eligible_at_ms: 0, lod_tier: 0,
+        }).unwrap();
+        state.sim.living.initialized = true;
+        state.sim.living.add_bot(b);
+        let slot = state.sim.living.by_id[&id];
+        state.sessions.get_mut(&1).unwrap().known_bots.insert(id);
+        let mut out = Vec::new();
+        let now = state.wall_clock.now_ms() + 100;
+        let epoch = state.epoch_now_ms();
+        let rule = resolve_rule(1016, 1, "Resurrection", 50., 0., true, 600.);
+        assert!(target_is_valid(&state, 1, player, 1016, target, &rule, false).is_err());
+        assert_eq!(bots::apply_damage_to_bot(&mut state, npc, target, 1000, now,
+            &mut out, Some((&world, &store)), None), 20);
+        let b = &state.sim.living.bots[slot];
+        assert!(b.dead && b.deaths == 1 && b.hp == 0.);
+        assert!(b.respawn_at_ms >= epoch + 60_000);
+        assert!(b.exp < before);
+        let after = b.exp;
+        let karma = b.karma;
+        assert!(target_is_valid(&state, 1, player, 1016, target, &rule, false).is_err());
+        let party = state.sim.parties.insert_test_party(player.into(), 0,
+            &[(player.into(), "Player"), (id, "Companion")]);
+        state.sessions.get_mut(&1).unwrap().party_id = Some(party);
+        assert!(target_is_valid(&state, 1, player, 1016, target, &rule, false).is_ok());
+        assert!(collect_mass_resurrect_targets(&state, player, 200.).contains(&target));
+        state.sim.living.save_on_close(&world, &store, epoch);
+        {
+            let st = store.lock().unwrap();
+            let d = st.fetch_character_death_experience(id).unwrap().unwrap();
+            assert!(d.pending_restoration);
+            assert_eq!((d.exp_before_death, d.exp_lost, d.exp_after_death), (before, before-after, after));
+            let ch = st.character_by_id(id).unwrap();
+            assert_eq!((ch.exp, ch.karma), (after, karma));
+        }
+        let mut cast = base_test_cast(target, CastLandingKind::None, 50.);
+        cast.is_corpse_target = true;
+        cast.is_resurrect_skill = true;
+        cast.skill_id = 1016;
+        cast.effect_range = 600.;
+        cast.resurrect_percent = 50.;
+        state.hot_world.set_position(target, actor.x + 800., actor.y, actor.z);
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(cast);
+        tick_player_skill_cast(&world, &store, &mut state, 1, player, true, now, &mut out);
+        assert!(state.sim.living.bots[slot].dead);
+        state.hot_world.set_position(target, actor.x + 40., actor.y, actor.z);
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(cast);
+        tick_player_skill_cast(&world, &store, &mut state, 1, player, true, now + 1, &mut out);
+        let b = &state.sim.living.bots[slot];
+        let expected = after + (before-after+1) / 2;
+        assert!(!b.dead);
+        assert_eq!(b.exp, expected);
+        assert_eq!(b.hp, l2_cold_world_core::resurrect::respawn_hp(b.max_hp));
+        let snap = state.hot_world.get_entity(target).unwrap();
+        assert!(snap.flags & FLAG_ALIVE != 0);
+        assert_eq!((snap.hp, snap.mp, snap.cp), (b.hp as f32, 10., 0.));
+        assert_eq!(b.last_interaction(player.into()).map(|e|e.0), Some(bots::living_world::Interaction::Resurrected));
+        assert!(!bots::revival::revive(&world, &mut state, player, target, 100., &mut out));
+        for _ in 0..2 {
+            state.sim.living.save_on_close(&world, &store, epoch + 20);
+            let st = store.lock().unwrap();
+            let d = st.fetch_character_death_experience(id).unwrap().unwrap();
+            assert!(!d.pending_restoration && d.resolved_at.is_some());
+            assert_eq!(d.resolution_reason, "resurrection");
+            assert_eq!(d.death_sequence, 1);
+            assert_eq!(st.character_by_id(id).unwrap().exp, expected);
         }
     }
 
@@ -14632,6 +15048,15 @@ mod tests {
             Err(Some(CONSOLE_INCORRECT_TARGET))
         );
         state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = atk_clan;
+        // Registration does not permit a siege attack from outside the field.
+        assert!(target_is_valid(&state, 1, player_id, 325, door_oid, &hammer_sem, false).is_err());
+        let b = l2_siege_core::catalog_data::GLUDIO_DEF.battlefield.bounds;
+        assert!(state.hot_world.set_position(
+            player_id,
+            ((b[0] + b[3]) / 2.) as f32,
+            (b[1] + 50.) as f32,
+            ((b[2] + b[5]) / 2.) as f32,
+        ));
         // Strider + attacking clan + intact door accepted for 325; non-door NPC rejected for 325.
         assert!(target_is_valid(&state, 1, player_id, 325, door_oid, &hammer_sem, false).is_ok());
         assert_eq!(
@@ -16452,6 +16877,10 @@ mod tests {
         state.npc_world.siege_runtime.hqs.insert(
             (1, hq_owner_clan),
             super::super::siege::SiegeHqState {
+                #[cfg(feature = "bots")]
+                fallen_at: None,
+                #[cfg(feature = "bots")]
+                hit_at: None,
                 x: 10.0,
                 y: 0.0,
                 z: 0.0,
@@ -16695,6 +17124,10 @@ mod tests {
         state.npc_world.siege_runtime.hqs.insert(
             (1, hq_owner_clan),
             super::super::siege::SiegeHqState {
+                #[cfg(feature = "bots")]
+                fallen_at: None,
+                #[cfg(feature = "bots")]
+                hit_at: None,
                 x: 10.0,
                 y: 0.0,
                 z: 0.0,
@@ -17050,6 +17483,10 @@ mod tests {
         state.npc_world.siege_runtime.hqs.insert(
             (1, hq_owner_clan),
             super::super::siege::SiegeHqState {
+                #[cfg(feature = "bots")]
+                fallen_at: None,
+                #[cfg(feature = "bots")]
+                hit_at: None,
                 x: 10.0,
                 y: 0.0,
                 z: 0.0,

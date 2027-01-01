@@ -120,10 +120,14 @@ pub fn pressure_for_window(input: &WindowInput) -> Option<SpotPressure> {
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default, rename_all = "camelCase"))]
 pub struct SpotRiskWindow {
     pub spot_id: Option<String>,
     pub version: f64,
     pub entered_at: f64,
+    // Derived from enteredAt by the loader, not a field in the JS packet.
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub entered_at_truthy: bool,
     pub deaths_at_entry: f64,
     pub fights_at_entry: f64,
@@ -135,6 +139,7 @@ pub struct SpotRiskWindow {
     pub unrecovered_deaths: Option<f64>,
     pub failed_hunt_recovery_wins: f64,
     pub failed_hunts: f64,
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "std::ops::Not::not"))]
     pub item_hunt: bool,
 }
 
@@ -349,7 +354,9 @@ pub fn death_pressure(state: &SpotRiskState, spot_id_arg: Option<&str>) -> Optio
     })
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default, rename_all = "camelCase"))]
 pub struct HuntingRecovery {
     pub level_penalty: f64,
     pub clean_wins: f64,
@@ -712,8 +719,11 @@ pub fn with_backoff(
     })
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default, rename_all = "camelCase"))]
 pub struct SpotMarkIn {
+    #[cfg_attr(feature = "serde", serde(rename = "spotId"))]
     pub raw_spot_id: String,
     pub reason: String,
 }

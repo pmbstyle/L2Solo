@@ -84,6 +84,88 @@ fn encode_manufacture_sell_list_for(
     ))
 }
 
+pub(super) fn show_workshop(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn: u64,
+    buyer: i64,
+    crafter: i64,
+    shop: &PlayerManufactureShop,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    if !workshop_in_range(state, buyer, crafter, MANUFACTURE_INTERACT_RANGE) {
+        return false;
+    }
+    let Some(list) = encode_manufacture_sell_list_for(store, state, buyer, crafter, shop) else {
+        return false;
+    };
+    let Some(session) = state.sessions.get_mut(&conn) else { return false };
+    session.active_npc_shop = None;
+    session.active_npc_sell_shop = None;
+    session.active_merchant_trade = None;
+    session.viewed_manufacture_crafter = Some(crafter);
+    let message = encode_recipe_shop_msg(crafter as i32, &shop.title);
+    queue_send(&mut state.sessions, conn, &message, outbound);
+    queue_send(&mut state.sessions, conn, &list, outbound);
+    true
+}
+
+fn workshop_in_range(state: &WorldState, buyer: i64, owner: i64, limit: f64) -> bool {
+    let (Some(a), Some(b)) = (
+        state.hot_world.get_entity(buyer as u32),
+        state.hot_world.get_entity(owner as u32),
+    ) else { return false };
+    let dx = f64::from(a.x) - f64::from(b.x);
+    let dy = f64::from(a.y) - f64::from(b.y);
+    let dz = f64::from(a.z) - f64::from(b.z);
+    a.flags & b.flags & FLAG_ALIVE != 0 && dx * dx + dy * dy + dz * dz <= limit * limit
+}
+
+struct ManufactureQuote {
+    fee: i64,
+    connection: Option<u64>,
+    bot_wallet: Option<i64>,
+    // A hot entity is a rounded f32 view. Even a free station visit could
+    // write an MP value above the character's f64 cap if read back from it.
+    bot_mp: Option<(f64, f64)>,
+    station: bool,
+}
+
+fn workshop_quote(
+    world: &LoadedWorldData,
+    state: &WorldState,
+    visitor: u64,
+    owner: i64,
+    recipe: i32,
+) -> Option<ManufactureQuote> {
+    if let Some(&conn) = state.char_to_conn.get(&owner) {
+        let cs = state.sessions.get(&conn)?;
+        let actor = cs.actor.as_ref()?;
+        if cs.phase != ConnPhase::InWorld || actor.private_store_type != PRIVATE_STORE_MANUFACTURE {
+            return None;
+        }
+        let shop = cs.manufacture_shop.as_ref()?;
+        let book = if shop.dwarven { &cs.dwarven_recipes } else { &cs.common_recipes };
+        if !book.contains(&recipe)
+            || craft_level_for(world, cs, actor, shop.dwarven) < world.recipe_by_id(recipe)?.level
+        {
+            return None;
+        }
+        let fee = shop.entries.iter().find(|e| e.recipe_id == recipe)?.price;
+        return Some(ManufactureQuote { fee, connection: Some(conn), bot_wallet: None, bot_mp: None, station: false });
+    }
+    #[cfg(feature = "bots")]
+    {
+        let (fee, balance, station, mp) = bots::workshop::quote(world, state, visitor, owner, recipe)?;
+        Some(ManufactureQuote { fee, connection: None, bot_wallet: Some(balance), bot_mp: Some(mp), station })
+    }
+    #[cfg(not(feature = "bots"))]
+    {
+        let _ = visitor;
+        None
+    }
+}
+
 #[inline]
 fn has_recipe(session: &ConnSession, recipe_id: i32) -> bool {
     session.dwarven_recipes.contains(&recipe_id) || session.common_recipes.contains(&recipe_id)
@@ -1232,42 +1314,10 @@ impl GameRuntime {
             queue_send(&mut state.sessions, buyer_conn_id, &fail, outbound);
             return;
         };
-        let (Some(bsnap), Some(csnap)) = (
-            state.hot_world.get_entity(buyer_id as u32),
-            state.hot_world.get_entity(crafter_id as u32),
-        ) else {
+        if !show_workshop(&self.store, state, buyer_conn_id, buyer_id, crafter_id, &shop, outbound) {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, buyer_conn_id, &fail, outbound);
-            return;
-        };
-        let dx = f64::from(bsnap.x) - f64::from(csnap.x);
-        let dy = f64::from(bsnap.y) - f64::from(csnap.y);
-        let dz = f64::from(bsnap.z) - f64::from(csnap.z);
-        if (csnap.flags & FLAG_ALIVE) == 0
-            || (dx * dx + dy * dy + dz * dz) > (MANUFACTURE_INTERACT_RANGE * MANUFACTURE_INTERACT_RANGE)
-        {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, buyer_conn_id, &fail, outbound);
-            return;
         }
-
-        if let Some(buyer_s) = state.sessions.get_mut(&buyer_conn_id) {
-            buyer_s.active_npc_shop = None;
-            buyer_s.active_npc_sell_shop = None;
-            buyer_s.active_merchant_trade = None;
-            buyer_s.viewed_manufacture_crafter = Some(crafter_id);
-        }
-
-        let Some(list_pkt) =
-            encode_manufacture_sell_list_for(&self.store, state, buyer_id, crafter_id, &shop)
-        else {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, buyer_conn_id, &fail, outbound);
-            return;
-        };
-        let msg_pkt = encode_recipe_shop_msg(crafter_id as i32, &shop.title);
-        queue_send(&mut state.sessions, buyer_conn_id, &msg_pkt, outbound);
-        queue_send(&mut state.sessions, buyer_conn_id, &list_pkt, outbound);
     }
 
     /// Handles `RequestRecipeShopMakeInfo` (`0xb5`).
@@ -1280,63 +1330,28 @@ impl GameRuntime {
         outbound: &mut Vec<OutboundCmd>,
     ) {
         let crafter_id_i64 = i64::from(crafter_id);
-        let Some((buyer_id, crafter_conn_id)) = state.sessions.get(&conn_id).and_then(|s| {
-            if s.phase != ConnPhase::InWorld {
+        let Some(((mp, max_mp), preview_fee)) = state.sessions.get(&conn_id).and_then(|s| {
+            let buyer = s.actor.as_ref()?.char_id;
+            if s.phase != ConnPhase::InWorld || buyer == crafter_id_i64 || s.fishing.is_some()
+                || !workshop_in_range(state, buyer, crafter_id_i64, MANUFACTURE_CRAFT_RANGE)
+            {
                 return None;
             }
-            let buyer_id = s.actor.as_ref()?.char_id;
-            if buyer_id == crafter_id_i64 || s.fishing.is_some() {
-                return None;
-            }
-            let c_conn = *state.char_to_conn.get(&crafter_id_i64)?;
-            Some((buyer_id, c_conn))
+            let quote = workshop_quote(&self.world_data, state, conn_id, crafter_id_i64, recipe_id)?;
+            let snap = state.hot_world.get_entity(crafter_id_i64 as u32)?;
+            Some((quote.bot_mp.unwrap_or((f64::from(snap.mp), f64::from(snap.max_mp))), quote.fee))
         }) else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        let (Some(bsnap), Some(csnap)) = (
-            state.hot_world.get_entity(buyer_id as u32),
-            state.hot_world.get_entity(crafter_id_i64 as u32),
-        ) else {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        };
-        let dx = f64::from(bsnap.x) - f64::from(csnap.x);
-        let dy = f64::from(bsnap.y) - f64::from(csnap.y);
-        let dz = f64::from(bsnap.z) - f64::from(csnap.z);
-        let preview_fee = state.sessions.get(&crafter_conn_id).and_then(|cs| {
-            cs.manufacture_shop
-                .as_ref()?
-                .entries
-                .iter()
-                .find(|e| e.recipe_id == recipe_id)
-                .map(|e| e.price)
-        });
-        let listed = (bsnap.flags & FLAG_ALIVE) != 0
-            && (csnap.flags & FLAG_ALIVE) != 0
-            && (dx * dx + dy * dy + dz * dz) <= (MANUFACTURE_CRAFT_RANGE * MANUFACTURE_CRAFT_RANGE)
-            && state.sessions.get(&crafter_conn_id).is_some_and(|cs| {
-                cs.phase == ConnPhase::InWorld
-                    && cs
-                        .actor
-                        .as_ref()
-                        .is_some_and(|a| a.private_store_type == PRIVATE_STORE_MANUFACTURE)
-            })
-            && preview_fee.is_some();
-        if !listed || self.world_data.recipe_by_id(recipe_id).is_none() {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
         let pkt = encode_recipe_shop_item_info(
             crafter_id,
             recipe_id,
-            js_num_to_wire_i32(f64::from(csnap.mp.max(0.0))),
-            js_num_to_wire_i32(f64::from(csnap.max_mp.max(0.0))),
+            js_num_to_wire_i32(mp.max(0.0)),
+            js_num_to_wire_i32(max_mp.max(0.0)),
             -1,
-            i32::try_from(preview_fee.unwrap_or(0).max(0)).unwrap_or(i32::MAX),
+            i32::try_from(preview_fee.max(0)).unwrap_or(i32::MAX),
         );
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
@@ -1367,7 +1382,7 @@ impl GameRuntime {
             return;
         };
 
-        let Some((buyer_id, buyer_race, buyer_expand_inv, buyer_cur_load, buyer_max_load, crafter_conn_id)) =
+        let Some((buyer_id, buyer_race, buyer_expand_inv, buyer_cur_load, buyer_max_load)) =
             state.sessions.get(&conn_id).and_then(|s| {
                 if s.phase != ConnPhase::InWorld {
                     return None;
@@ -1392,7 +1407,6 @@ impl GameRuntime {
                 {
                     return None;
                 }
-                let c_conn = *state.char_to_conn.get(&crafter_id_i64)?;
                 let expand_lv = crate::warehouse_limits::effective_expand_inventory_level(
                     s.known_skills
                         .get(&EXPAND_INVENTORY_SKILL_ID)
@@ -1407,7 +1421,6 @@ impl GameRuntime {
                     expand_lv,
                     actor.cur_load,
                     actor.max_load,
-                    c_conn,
                 ))
             })
         else {
@@ -1416,51 +1429,20 @@ impl GameRuntime {
             return;
         };
 
-        let Some((crafter_hp, crafter_max_hp, crafter_mp, crafter_max_mp, crafter_cp, crafter_max_cp, fee)) =
-            state.sessions.get(&crafter_conn_id).and_then(|cs| {
-                if cs.phase != ConnPhase::InWorld {
-                    return None;
-                }
-                let ca = cs.actor.as_ref()?;
-                if ca.private_store_type != PRIVATE_STORE_MANUFACTURE {
-                    return None;
-                }
-                let shop = cs.manufacture_shop.as_ref()?;
-                let craft_lv = craft_level_for(&self.world_data, cs, ca, shop.dwarven);
-                let book = if shop.dwarven {
-                    &cs.dwarven_recipes
-                } else {
-                    &cs.common_recipes
-                };
-                if craft_lv < recipe.level || !book.contains(&recipe_id) {
-                    return None;
-                }
-                let entry = shop.entries.iter().find(|e| e.recipe_id == recipe_id)?;
-                let csnap = state.hot_world.get_entity(crafter_id_i64 as u32)?;
-                let bsnap = state.hot_world.get_entity(buyer_id as u32)?;
-                let dx = f64::from(bsnap.x) - f64::from(csnap.x);
-                let dy = f64::from(bsnap.y) - f64::from(csnap.y);
-                let dz = f64::from(bsnap.z) - f64::from(csnap.z);
-                if (csnap.flags & FLAG_ALIVE) == 0
-                    || (dx * dx + dy * dy + dz * dz) > (MANUFACTURE_CRAFT_RANGE * MANUFACTURE_CRAFT_RANGE)
-                {
-                    return None;
-                }
-                Some((
-                    f64::from(csnap.hp),
-                    f64::from(csnap.max_hp),
-                    f64::from(csnap.mp),
-                    f64::from(csnap.max_mp),
-                    f64::from(csnap.cp),
-                    f64::from(csnap.max_cp),
-                    entry.price,
-                ))
-            })
+        let Some((quote, csnap)) = workshop_quote(
+            &self.world_data, state, conn_id, crafter_id_i64, recipe_id,
+        ).and_then(|q| Some((q, state.hot_world.get_entity(crafter_id_i64 as u32)?)))
+            .filter(|_| workshop_in_range(state, buyer_id, crafter_id_i64, MANUFACTURE_CRAFT_RANGE))
         else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
+        let [crafter_hp, crafter_max_hp, crafter_mp, crafter_max_mp, crafter_cp, crafter_max_cp] = [
+            csnap.hp, csnap.max_hp, csnap.mp, csnap.max_mp, csnap.cp, csnap.max_cp,
+        ].map(f64::from);
+        let (crafter_mp, crafter_max_mp) = quote.bot_mp.unwrap_or((crafter_mp, crafter_max_mp));
+        let fee = quote.fee;
 
         let fail_with_info = |state: &mut WorldState, outbound: &mut Vec<OutboundCmd>| {
             let info = encode_recipe_shop_item_info(
@@ -1477,8 +1459,9 @@ impl GameRuntime {
         };
 
         let (batch_ok, checked_fee) = check_manufacture_batch(fee, 1);
+        let mp_cost = if quote.station { 0 } else { recipe.mp_cost.max(0) };
         let (mp_ok, crafter_next_mp) =
-            l2_items_core::store_craft::check_craft_mp(crafter_mp, f64::from(recipe.mp_cost.max(0)));
+            l2_items_core::store_craft::check_craft_mp(crafter_mp, f64::from(mp_cost));
         if !batch_ok || !mp_ok {
             fail_with_info(state, outbound);
             return;
@@ -1493,7 +1476,7 @@ impl GameRuntime {
                     .map(|id| (id, i64::from(m.amount)))
             })
             .collect();
-        let filtered_materials: Vec<RecipeItemAmount> = if recipe.recipe_item_id > 0 {
+        let filtered_materials: Vec<RecipeItemAmount> = if quote.station && recipe.recipe_item_id > 0 {
             strip_recipe_scroll_material(recipe.recipe_item_id as u32, &raw_materials)
                 .into_iter()
                 .filter_map(|(self_id, amount)| {
@@ -1529,6 +1512,11 @@ impl GameRuntime {
             stackable: product_wire.stackable,
         };
 
+        // Complete any older queued snapshot before the fee becomes durable.
+        #[cfg(feature = "bots")]
+        if quote.bot_wallet.is_some() {
+            state.sim.living.flush_persist_barrier();
+        }
         let persisted = {
             let Ok(mut st) = self.store.lock() else {
                 fail_with_info(state, outbound);
@@ -1575,7 +1563,7 @@ impl GameRuntime {
                 fail_with_info(state, outbound);
                 return;
             }
-            st.craft_from_manufacture_shop_atomic(
+            st.settle_manufacture(
                 buyer_id,
                 crafter_id_i64,
                 fee,
@@ -1583,6 +1571,7 @@ impl GameRuntime {
                 if success { Some(&product_spec) } else { None },
                 crafter_next_mp,
                 inv_limit,
+                quote.bot_wallet,
             )
             .is_ok()
         };
@@ -1592,6 +1581,10 @@ impl GameRuntime {
             return;
         }
 
+        #[cfg(feature = "bots")]
+        if quote.bot_wallet.is_some() {
+            bots::workshop::paid(state, crafter_id_i64, fee, crafter_next_mp, success);
+        }
         let _ = state.hot_world.set_vitals(
             crafter_id_i64 as u32,
             crafter_hp as f32,
@@ -1615,16 +1608,18 @@ impl GameRuntime {
             let items_pkt = build_items_list_sorted_packet(false, &buyer_ch.items);
             queue_send(&mut state.sessions, conn_id, &items_pkt, outbound);
         }
-        if let Some((crafter_ch, crafter_view)) = refresh_actor_equipment_and_stats(
-            &self.world_data,
-            &self.store,
-            state,
-            crafter_conn_id,
-            false,
-            false,
-            false,
-            outbound,
-        ) {
+        if let Some(crafter_conn_id) = quote.connection
+            && let Some((crafter_ch, crafter_view)) = refresh_actor_equipment_and_stats(
+                &self.world_data,
+                &self.store,
+                state,
+                crafter_conn_id,
+                false,
+                false,
+                false,
+                outbound,
+            )
+        {
             let status_pkt = build_self_vitals_and_load_status_update(
                 crafter_id,
                 crafter_hp,

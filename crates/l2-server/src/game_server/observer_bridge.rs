@@ -30,7 +30,7 @@ pub(super) fn class_name(world: &LoadedWorldData, class_id: i32) -> String {
 }
 
 /// Clans the observer may merge as player-managed: not owned by the live bot
-/// simulation, not registered in `clan_simulation_clans`, and not a legacy bot
+/// simulation, not registered as autonomous, and not a legacy bot
 /// clan (bot leader or every member is a bot account / `bot_life_state` row).
 /// Legacy rows stay in SQLite untouched; they are only left out of the
 /// player-managed observer projection.
@@ -65,6 +65,10 @@ fn fetch_player_managed_clans(
         .collect()
 }
 
+pub(super) fn player_party_id(pid: u64) -> String {
+    format!("player_party_{pid}")
+}
+
 pub(super) fn build_players(state: &WorldState, world: &LoadedWorldData, now_ms: u64) -> Vec<Value> {
     let mut players = Vec::new();
     for session in state.sessions.values() {
@@ -92,6 +96,15 @@ pub(super) fn build_players(state: &WorldState, world: &LoadedWorldData, now_ms:
         let (loc_x, loc_y, loc_z) = snap
             .map(|s| (s.x as i32, s.y as i32, s.z as i32))
             .unwrap_or((0, 0, 0));
+        let area = crate::observer::area(world.areas.resolve(loc_x, loc_y, loc_z));
+        let party = state.sim.parties.group_for_char(actor.char_id)
+            .map(|(pid, g)| {
+                let id = g.roster.leader();
+                json!({
+                    "id": player_party_id(pid), "isLeader": id == actor.char_id, "leaderId": id,
+                    "leader": {"id": id, "name": g.names.get(&id), "kind": "player"}
+                })
+            });
         players.push(json!({
             "id": actor.char_id,
             "name": actor.name,
@@ -105,14 +118,14 @@ pub(super) fn build_players(state: &WorldState, world: &LoadedWorldData, now_ms:
             "className": class_name(world, actor.class_id),
             "raceId": actor.race,
             "raceName": race_name(actor.race),
-            "exp": 0,
-            "adena": 0,
-            "equipmentValue": 0,
+            "exp": actor.exp,
+            "adena": actor.inventory_value.adena,
+            "equipmentValue": actor.inventory_value.equipment,
             "loc": {"locX": loc_x, "locY": loc_y, "locZ": loc_z},
-            "area": null,
-            "region": null,
+            "area": area,
+            "region": area.map(|v| &v["name"]),
             "partner": null,
-            "party": null,
+            "party": party,
             "clan": if actor.clan_id > 0 { json!({"id": actor.clan_id}) } else { Value::Null },
             "online": true,
             "staticService": false,
@@ -135,12 +148,32 @@ pub(super) fn build_players(state: &WorldState, world: &LoadedWorldData, now_ms:
     players
 }
 
+#[cfg(test)]
 pub(super) fn build_live(
     state: &WorldState,
     world: &LoadedWorldData,
     now_ms: u64,
     store: &Arc<Mutex<WorldStore>>,
 ) -> ObserverLive {
+    try_build_live(state, world, now_ms, store).expect("uncontended test snapshot")
+}
+
+/// Never block the world tick behind a bot checkpoint. On contention the
+/// previous complete snapshot stays published and should_publish stays true.
+/// Read both SQL projections under one short guard, before taking a row buffer.
+pub(super) fn try_build_live(
+    state: &WorldState,
+    world: &LoadedWorldData,
+    now_ms: u64,
+    store: &Arc<Mutex<WorldStore>>,
+) -> Option<ObserverLive> {
+    let (player_clan_rows, tax_income_24h) = {
+        let st = store.try_lock().ok()?;
+        let ids = super::bots::observer_clan_ids(&state.sim.living);
+        let rows = fetch_player_managed_clans(&st, &ids);
+        let income = st.castle_tax_income_24h(now_ms as i64).unwrap_or_default();
+        (rows, income)
+    };
     let players = build_players(state, world, now_ms);
     let overlay = super::bots::collect_observer_overlay(state, world, now_ms);
     let total = overlay.bots.len() + players.len();
@@ -189,13 +222,6 @@ pub(super) fn build_live(
     }
     // Player-managed clans live in the shared database; merge them read-only
     // into the observer projection without feeding them into the bot simulation.
-    let player_clan_rows: Vec<(
-        crate::persistence::ClanRecord,
-        Vec<crate::persistence::ClanMemberRow>,
-    )> = match store.lock() {
-        Ok(st) => fetch_player_managed_clans(&st, &overlay.bot_clan_ids),
-        Err(_) => Vec::new(),
-    };
     for (clan, member_rows) in player_clan_rows {
         let bot_members = member_rows.iter().filter(|m| m.is_bot).count();
         let player_members = member_rows.len().saturating_sub(bot_members);
@@ -308,11 +334,6 @@ pub(super) fn build_live(
 
     let mut sieges = Vec::new();
     // `Repository.castleTaxIncome24h`: credited tax buckets for the last 24h.
-    let tax_income_24h: HashMap<u32, i64> = store
-        .lock()
-        .ok()
-        .and_then(|st| st.castle_tax_income_24h(now_ms as i64).ok())
-        .unwrap_or_default();
     for castle in &state.sim.sieges {
         let owner = castle.owner_clan_id.and_then(|id| {
             super::bots::clan_name(&state.sim.living, id)
@@ -339,7 +360,22 @@ pub(super) fn build_live(
     }
 
     let bots_len = overlay.bots.len();
+    #[cfg(feature = "bots")]
+    let bot_work = &state.sim.living.work;
+    #[cfg(not(feature = "bots"))]
+    let bot_work = Value::Null;
+    #[cfg(feature = "bots")]
+    let inference = state.sim.inference.as_ref().map(|g| g.metrics);
+    #[cfg(not(feature = "bots"))]
+    let inference = Value::Null;
+    #[cfg(feature = "bots")]
+    let trace = state.sim.living.decision_trace_stats();
+    #[cfg(not(feature = "bots"))]
+    let trace = json!({"enabled": false});
     let runtime = json!({
+        "decisionTrace": trace,
+        "botWork": bot_work,
+        "botInference": inference,
         "native": true,
         "bots": bots_len,
         "players": players.len(),
@@ -356,15 +392,18 @@ pub(super) fn build_live(
         // Current occupancy of the bounded living-world event ring buffer (cap 100).
         "eventsRecorded": overlay.events_recorded,
     });
-    ObserverLive {
+    Some(ObserverLive {
         epoch: overlay.epoch,
         revision: overlay.revision,
         updated_at_ms: now_ms,
         players,
-        bots: overlay.bots,
+        bots: Vec::new(),
+        bot_rows: Arc::new(overlay.bots),
         population,
         raid_bosses: overlay.raid_bosses,
         clans,
+        #[cfg(feature = "bots")]
+        bot_clan_rows: Arc::new(overlay.bot_clan_rows),
         clan_totals,
         clan_wars,
         clan_social: json!({"enabled": false}),
@@ -376,7 +415,7 @@ pub(super) fn build_live(
         events: overlay.events,
         runtime,
         ..ObserverLive::default()
-    }
+    })
 }
 
 #[cfg(test)]
@@ -618,11 +657,9 @@ mod tests {
             id: "p1".to_string(),
             members: vec![9001, 9002],
         });
-        state.sim.living.raid_fights.push(crate::game_server::bots::living_world::RaidFight {
-            boss_idx: 0,
-            party_id: "p1".to_string(),
-            finish_at_ms: 9_999,
-        });
+        state.sim.living.raid_fights.push(
+            crate::game_server::bots::living_world::RaidFight::observer_fixture("p1")
+        );
         state.sim.sieges.push(crate::game_server::siege::CastleState {
             id: 1,
             name: "Gludio".to_string(),
@@ -703,7 +740,22 @@ mod tests {
         state.sim.living.market_adena = 45_000;
         state.sim.living.events.push(json!({"type": "siege", "summary": "test", "createdAt": 5000, "weight": 1}));
 
+        // A pending checkpoint must not deadlock the tick or publish incomplete
+        // clan and tax data. Release it and publish the same revision intact.
+        let writing = store.lock().unwrap();
+        assert!(try_build_live(&state, &world, 5_000, &store).is_none());
+        drop(writing);
         let live = build_live(&state, &world, 5_000, &store);
+        // A publish holds a point-in-time copy, independent of subsequent ticks.
+        state.sim.living.bots[0].adena = 0;
+        let clone = live.clone();
+        assert!(Arc::ptr_eq(&live.bot_rows, &clone.bot_rows));
+        let row = clone.bot_rows[0].json(clone.updated_at_ms, &clone.bot_rows);
+        assert_eq!(row["id"], 9001);
+        assert_eq!(row["adena"], 12_345);
+        assert_eq!(row["updatedAt"], 5_000);
+        assert_eq!(row["kind"], "bot");
+        assert_eq!(row["intent"], "background_resolve");
         assert_eq!(live.clan_wars["enabled"], true);
         let decls = live.clan_wars["declarations"]
             .as_array()

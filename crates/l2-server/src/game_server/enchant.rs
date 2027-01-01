@@ -16,7 +16,7 @@ use l2_items_core::enchant_rules::{
 use crate::persistence::{EnchantPersistAction, ItemRecord};
 
 use super::items::refresh_actor_equipment_and_stats;
-use super::packets::rules_weapon_kind_id;
+use super::actor_stats::rules_weapon_kind_id;
 use super::*;
 
 const CONSOLE_ENCHANT_SUCCESS: i32 = 62;
@@ -98,6 +98,177 @@ fn send_enchant_failure(state: &mut WorldState, conn_id: u64, outbound: &mut Vec
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
+#[derive(Debug)]
+pub(super) struct EnchantPlan<'a> {
+    pub scroll: &'a ItemRecord,
+    pub target: &'a ItemRecord,
+    pub category: EnchantCategory,
+    pub grade: String,
+    pub is_full_body: bool,
+    pub is_safe: bool,
+    pub chance: f64,
+    pub max_level: i32,
+    pub blessed: bool,
+    pub fallback: Option<crate::persistence::WeaponFallback<'a>>,
+}
+
+pub(super) enum EnchantExecOutcome {
+    Success {
+        target_self_id: u32,
+        old_level: i32,
+    },
+    BlessedFail,
+    Break {
+        target_self_id: u32,
+        old_level: i32,
+        crystal_id: u32,
+        crystal_amount: i32,
+    },
+}
+/// A resolved roll can cross the persistence queue without retaining the
+/// world or the character. Object and paperdoll checks stay in SQLite.
+pub(super) struct PreparedEnchant {
+    scroll: (i64, u32),
+    target: (i64, u32, i16, bool),
+    action: EnchantPersistAction,
+    outcome: EnchantExecOutcome,
+    fallback: Option<(Vec<ItemRecord>, Vec<crate::persistence::EquipStateChange>)>,
+}
+
+impl PreparedEnchant {
+    pub fn commit(
+        self,
+        st: &mut crate::persistence::WorldStore,
+        char_id: i64,
+    ) -> std::io::Result<EnchantExecOutcome> {
+        let (scroll_id, scroll_self_id) = self.scroll;
+        let (target_id, target_self_id, level, worn) = self.target;
+        let (reviewed, changes) = self.fallback.unzip();
+        st.enchant_with_fallback(
+            char_id,
+            scroll_id,
+            scroll_self_id,
+            target_id,
+            target_self_id,
+            level,
+            Some(worn),
+            self.action,
+            reviewed.as_deref().zip(changes).map(|(reviewed, changes)| {
+                crate::persistence::WeaponFallback { reviewed, changes }
+            }),
+        )?;
+        Ok(self.outcome)
+    }
+}
+
+impl EnchantPlan<'_> {
+    /// The C4 client and autonomous characters consume the exact objects
+    /// selected by the validator and share the same failure and payout rules.
+    pub fn commit(
+        self,
+        world_data: &LoadedWorldData,
+        st: &mut crate::persistence::WorldStore,
+        char_id: i64,
+        rolled_unit: f64,
+    ) -> std::io::Result<EnchantExecOutcome> {
+        self.prepare(world_data, rolled_unit)?.commit(st, char_id)
+    }
+
+    pub fn prepare(
+        self,
+        world_data: &LoadedWorldData,
+        rolled_unit: f64,
+    ) -> std::io::Result<PreparedEnchant> {
+        let Self {
+            scroll,
+            target,
+            category,
+            grade,
+            is_full_body,
+            is_safe,
+            chance,
+            max_level,
+            blessed,
+            fallback,
+        } = self;
+        let old_level = i32::from(target.enchant.max(0));
+        let rolled_success = (rolled_unit * 100.0) < chance;
+        let safe_arg = if is_safe { (old_level + 1) as u16 } else { 0 };
+        let Some(step) = apply_enchant(
+            old_level as u16,
+            safe_arg,
+            max_level as u16,
+            rolled_success,
+            blessed,
+        ) else {
+            return Err(std::io::Error::other("invalid enchant step"));
+        };
+
+        let scroll_id = scroll.id;
+        let scroll_self_id = scroll.self_id;
+        let target_item_id = target.id;
+        let target_self_id = target.self_id;
+        let target_expected_enchant = target.enchant;
+
+        let (action, exec_outcome) = if step.broken {
+            let crystal_id = crystal_id_for_grade(&grade).unwrap_or(1458);
+            let base_crystals = world_data
+                .static_world
+                .get_item(target_self_id)
+                .map(|it| it.cristals)
+                .unwrap_or(0);
+            let crystal_amount = break_crystal_yield(
+                base_crystals,
+                &grade,
+                category == EnchantCategory::Weapon,
+                is_full_body,
+                old_level,
+            );
+            let crystal_name = world_data
+                .item_wire
+                .get(&crystal_id)
+                .map(|w| w.name.clone())
+                .unwrap_or_default();
+            (
+                EnchantPersistAction::BreakToCrystals {
+                    crystal_self_id: crystal_id,
+                    crystal_name,
+                    crystal_amount: i64::from(crystal_amount),
+                },
+                EnchantExecOutcome::Break {
+                    target_self_id,
+                    old_level,
+                    crystal_id,
+                    crystal_amount,
+                },
+            )
+        } else if i32::from(step.level) > old_level {
+            (
+                EnchantPersistAction::SetEnchant(step.level as i16),
+                EnchantExecOutcome::Success {
+                    target_self_id,
+                    old_level,
+                },
+            )
+        } else {
+            (
+                EnchantPersistAction::SetEnchant(0),
+                EnchantExecOutcome::BlessedFail,
+            )
+        };
+
+        Ok(PreparedEnchant {
+            scroll: (scroll_id, scroll_self_id),
+            target: (target_item_id, target_self_id, target_expected_enchant, target.equipped),
+            action,
+            outcome: exec_outcome,
+            fallback: fallback.map(|f| {
+                let reviewed = crate::persistence::reviewed_equipment(f.reviewed, &f.changes);
+                (reviewed, f.changes)
+            }),
+        })
+    }
+}
 /// Checks `target_item_crystal_type` for an enchant scroll skill ID when the
 /// skill has a verified `(grade, target)` binding (`2006`/`2007`, `2015..=2022`, `2026..=2030`).
 pub(super) fn validate_enchant_skill_crystal_type(
@@ -140,14 +311,26 @@ pub(super) fn validate_enchant_plan<'a>(
     items: &'a [ItemRecord],
     active: ActiveEnchantItem,
     target_object_id: i64,
-) -> Option<(&'a ItemRecord, &'a ItemRecord, EnchantCategory, String, bool, f64, i32, bool)> {
+) -> Option<EnchantPlan<'a>> {
     let scroll = items
         .iter()
         .find(|it| it.id == active.item_id && it.self_id == active.self_id && it.amount >= 1)?;
     let target = items
         .iter()
         .find(|it| it.id == target_object_id && it.amount > 0)?;
-    if super::olympiad::is_hero_weapon_unenchantable(target.self_id)
+    validate_pair(world_data, config, scroll, target)
+}
+
+pub(super) fn validate_pair<'a>(
+    world_data: &LoadedWorldData,
+    config: &EnchantConfig,
+    scroll: &'a ItemRecord,
+    target: &'a ItemRecord,
+) -> Option<EnchantPlan<'a>> {
+    if scroll.id == target.id
+        || scroll.amount <= 0
+        || target.amount != 1
+        || super::olympiad::is_hero_weapon_unenchantable(target.self_id)
         || super::olympiad::is_hero_circlet(target.self_id)
         || super::olympiad::is_noblesse_tiara(target.self_id)
     {
@@ -227,16 +410,18 @@ pub(super) fn validate_enchant_plan<'a>(
     };
     let blessed = scroll_rule.scroll_type == EnchantScrollType::Blessed;
 
-    Some((
+    Some(EnchantPlan {
         scroll,
         target,
         category,
         grade,
+        is_full_body,
         is_safe,
         chance,
         max_level,
         blessed,
-    ))
+        fallback: None,
+    })
 }
 
 impl GameRuntime {
@@ -330,20 +515,6 @@ impl GameRuntime {
         let target_id = i64::from(object_id);
         let rolled_unit = state.npc_world.rng.next_f64();
 
-        enum EnchantExecOutcome {
-            Success {
-                target_self_id: u32,
-                old_level: i32,
-            },
-            BlessedFail,
-            Break {
-                target_self_id: u32,
-                old_level: i32,
-                crystal_id: u32,
-                crystal_amount: i32,
-            },
-        }
-
         let outcome = {
             let Ok(mut st) = self.store.lock() else {
                 send_enchant_failure(state, conn_id, outbound);
@@ -353,7 +524,7 @@ impl GameRuntime {
                 send_enchant_failure(state, conn_id, outbound);
                 return;
             };
-            let Some((scroll, target, category, grade, is_safe, chance, max_level, blessed)) =
+            let Some(plan) =
                 validate_enchant_plan(
                     &self.world_data,
                     enchant_config,
@@ -366,96 +537,10 @@ impl GameRuntime {
                 return;
             };
 
-            let old_level = i32::from(target.enchant.max(0));
-            let rolled_success = (rolled_unit * 100.0) < chance;
-            let safe_arg = if is_safe {
-                (old_level + 1) as u16
-            } else {
-                0
-            };
-            let Some(step) = apply_enchant(
-                old_level as u16,
-                safe_arg,
-                max_level as u16,
-                rolled_success,
-                blessed,
-            ) else {
+            let Some(exec_outcome) = plan.commit(&self.world_data, &mut st, char_id, rolled_unit).ok() else {
                 send_enchant_failure(state, conn_id, outbound);
                 return;
             };
-
-            let scroll_id = scroll.id;
-            let scroll_self_id = scroll.self_id;
-            let target_item_id = target.id;
-            let target_self_id = target.self_id;
-            let target_expected_enchant = target.enchant;
-
-            let (action, exec_outcome) = if step.broken {
-                let crystal_id = crystal_id_for_grade(&grade).unwrap_or(1458);
-                let base_crystals = self
-                    .world_data
-                    .static_world
-                    .get_item(target_self_id)
-                    .map(|it| it.cristals)
-                    .unwrap_or(0);
-                let is_full_body = category == EnchantCategory::Armor
-                    && super::items::item_canonical_slot(&self.world_data, target) == 15;
-                let crystal_amount = break_crystal_yield(
-                    base_crystals,
-                    &grade,
-                    category == EnchantCategory::Weapon,
-                    is_full_body,
-                    old_level,
-                );
-                let crystal_name = self
-                    .world_data
-                    .item_wire
-                    .get(&crystal_id)
-                    .map(|w| w.name.clone())
-                    .unwrap_or_default();
-                (
-                    EnchantPersistAction::BreakToCrystals {
-                        crystal_self_id: crystal_id,
-                        crystal_name,
-                        crystal_amount: i64::from(crystal_amount),
-                    },
-                    EnchantExecOutcome::Break {
-                        target_self_id,
-                        old_level,
-                        crystal_id,
-                        crystal_amount,
-                    },
-                )
-            } else if i32::from(step.level) > old_level {
-                (
-                    EnchantPersistAction::SetEnchant(step.level as i16),
-                    EnchantExecOutcome::Success {
-                        target_self_id,
-                        old_level,
-                    },
-                )
-            } else {
-                (
-                    EnchantPersistAction::SetEnchant(0),
-                    EnchantExecOutcome::BlessedFail,
-                )
-            };
-
-            if st
-                .enchant_inventory_item(
-                    char_id,
-                    scroll_id,
-                    scroll_self_id,
-                    target_item_id,
-                    target_self_id,
-                    target_expected_enchant,
-                    action,
-                )
-                .is_err()
-            {
-                send_enchant_failure(state, conn_id, outbound);
-                return;
-            }
             exec_outcome
         };
 
@@ -1451,8 +1536,8 @@ mod tests {
             armor_id,
         )
         .expect("full-body armor +3 -> +4 plan");
-        assert!(plan.4, "unequipped full-body armor (slot 0, canonical 15) must stay safe at +3 -> +4");
-        assert_eq!(plan.5, 100.0, "safe enchant chance must be 100% even when armor_chance=0");
+        assert!(plan.is_safe, "unequipped full-body armor (slot 0, canonical 15) must stay safe at +3 -> +4");
+        assert_eq!(plan.chance, 100.0, "safe enchant chance must be 100% even when armor_chance=0");
     }
 
     #[test]

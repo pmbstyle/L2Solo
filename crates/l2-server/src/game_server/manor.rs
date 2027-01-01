@@ -2125,62 +2125,61 @@ pub(super) fn tick_manor(
     {
         return;
     }
+    // A rolling population checkpoint can hold the store for several frames.
+    // Leave this pass due until we can run it. The persisted turnover boundary
+    // and the reserve transaction still decide whether money must move.
+    let mut st = match store.try_lock() {
+        Ok(st) => st,
+        Err(std::sync::TryLockError::WouldBlock) => return,
+        Err(err) => {
+            eprintln!("l2-server: manor store lock poisoned in tick: {err}");
+            return;
+        }
+    };
     state.sim.last_manor_tick_ms = now_ms;
-    run_manor_tick_now(world_data, store, state, now_ms);
+    run_manor_tick_now(world_data, &mut st, state, now_ms);
 }
 
 /// Unthrottled manor reserve + turnover evaluation pass across all castles.
-pub(super) fn run_manor_tick_now(
+fn run_manor_tick_now(
     world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
+    st: &mut WorldStore,
     state: &mut WorldState,
     now_ms: i64,
 ) {
+    let next_boundary = next_manor_turnover_ms(now_ms);
     for castle in &world_data.manor_castles {
         let castle_id = i64::from(castle.castle_id);
         let owner_clan_id = castle_owner_clan_id(state, castle.castle_id);
-        let next_boundary = next_manor_turnover_ms(now_ms);
-        let current_state = match store.lock() {
-            Ok(mut st) => match st.load_manor_state(castle_id) {
-                Ok(Some(row)) => row,
-                Ok(None) => {
-                    let row = ManorStateRow {
-                        castle_id,
-                        next_turnover_ms: next_boundary,
-                        last_turnover_ms: 0,
-                        approved: false,
-                        reserved_budget: 0,
-                        spent_budget: 0,
-                    };
-                    if let Err(err) = st.save_manor_state(&row) {
-                        eprintln!("l2-server: manor failed to init state for castle {castle_id}: {err}");
-                        continue;
-                    }
-                    row
-                }
-                Err(err) => {
-                    eprintln!("l2-server: manor failed to load state for castle {castle_id}: {err}");
+        let current_state = match st.load_manor_state(castle_id) {
+            Ok(Some(row)) => row,
+            Ok(None) => {
+                let row = ManorStateRow {
+                    castle_id,
+                    next_turnover_ms: next_boundary,
+                    last_turnover_ms: 0,
+                    approved: false,
+                    reserved_budget: 0,
+                    spent_budget: 0,
+                };
+                if let Err(err) = st.save_manor_state(&row) {
+                    eprintln!("l2-server: manor failed to init state for castle {castle_id}: {err}");
                     continue;
                 }
-            },
+                row
+            }
             Err(err) => {
-                eprintln!("l2-server: manor store lock poisoned in tick: {err}");
-                return;
+                eprintln!("l2-server: manor failed to load state for castle {castle_id}: {err}");
+                continue;
             }
         };
 
         // At 06:00+ (config window closed), reserve projected crop budget from treasury once.
         if !is_manor_config_window_open(now_ms) && current_state.reserved_budget == 0 {
-            match store.lock() {
-                Ok(mut st) => match st.manor_reserve_budget(castle_id, now_ms) {
-                    Ok(Some(after)) => set_castle_treasury(state, castle.castle_id, after),
-                    Ok(None) => {}
-                    Err(err) => eprintln!("l2-server: manor reserve failed for castle {castle_id}: {err}"),
-                },
-                Err(err) => {
-                    eprintln!("l2-server: manor store lock poisoned in reserve: {err}");
-                    return;
-                }
+            match st.manor_reserve_budget(castle_id, now_ms) {
+                Ok(Some(after)) => set_castle_treasury(state, castle.castle_id, after),
+                Ok(None) => {}
+                Err(err) => eprintln!("l2-server: manor reserve failed for castle {castle_id}: {err}"),
             }
         }
 
@@ -2192,19 +2191,13 @@ pub(super) fn run_manor_tick_now(
                 .iter()
                 .map(|s| (s.crop_id, s.mature_id))
                 .collect();
-            let outcome = match store.lock() {
-                Ok(mut st) => st.manor_run_turnover(
-                    castle_id,
-                    owner_clan_id,
-                    now_ms,
-                    next_boundary.max(now_ms.saturating_add(MANOR_TICK_INTERVAL_MS)),
-                    &mature_map,
-                ),
-                Err(err) => {
-                    eprintln!("l2-server: manor store lock poisoned in turnover: {err}");
-                    return;
-                }
-            };
+            let outcome = st.manor_run_turnover(
+                castle_id,
+                owner_clan_id,
+                now_ms,
+                next_boundary.max(now_ms.saturating_add(MANOR_TICK_INTERVAL_MS)),
+                &mature_map,
+            );
             match outcome {
                 Ok(done) if done.ran => set_castle_treasury(state, castle.castle_id, done.treasury_after),
                 Ok(_) => {}
@@ -2602,8 +2595,15 @@ pub(in crate::game_server) mod tests {
             .unwrap();
         }
 
-        // Run manor tick at 20:05 boundary
-        run_manor_tick_now(&world, &store, &mut state, 72_300_000);
+        // Run manor tick at 20:06 boundary
+        // A pending population write must not consume the scheduled pass.
+        let writer = store.lock().unwrap();
+        state.sim.last_manor_tick_ms = 0;
+        tick_manor(&world, &store, &mut state, 72_359_999);
+        assert_eq!(state.sim.last_manor_tick_ms, 0);
+        drop(writer);
+        tick_manor(&world, &store, &mut state, 72_360_000);
+        assert_eq!(state.sim.last_manor_tick_ms, 72_360_000);
 
         let st = store.lock().unwrap();
         let fin = st.load_castle_finance().unwrap();

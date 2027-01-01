@@ -3982,10 +3982,12 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
     let combat_ast = extract_non_test_ast_symbols(&server_gs.join("combat.rs"))?;
     let fishing_ast = extract_non_test_ast_symbols(&server_gs.join("fishing.rs"))?;
     let items_ast = extract_non_test_ast_symbols(&server_gs.join("items.rs"))?;
+    let crystal_station_ast = extract_non_test_ast_symbols(&server_gs.join("crystal_station.rs"))?;
     let skills_list_ast = extract_non_test_ast_symbols(&server_gs.join("skills_list.rs"))?;
     let death_ast = extract_non_test_ast_symbols(&server_gs.join("death.rs"))?;
     let stat_sources_ast = extract_non_test_ast_symbols(&server_gs.join("stat_sources.rs"))?;
     let packets_ast = extract_non_test_ast_symbols(&server_gs.join("packets.rs"))?;
+    let actor_stats_ast = extract_non_test_ast_symbols(&server_gs.join("actor_stats.rs"))?;
     let client_requests_ast = extract_non_test_ast_symbols(&server_gs.join("client_requests.rs"))?;
     let summon_ast = extract_non_test_ast_symbols(&server_gs.join("summon.rs"))?;
     let siege_ast = extract_non_test_ast_symbols(&server_gs.join("siege.rs"))?;
@@ -4727,13 +4729,13 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
             effect_ops.insert("i_enchant_weapon".to_string());
         }
     }
-    if siege_ast.called_fns.contains("cast_seal_of_ruler")
+    if siege_ast.called_fns.contains("cast_seal_of_ruler_for")
         && (siege_ast.called_fns.contains("check_seal_of_ruler")
             || siege_ast.called_fns.contains("check_seal_of_ruler_within"))
     {
         effect_ops.insert("i_holything_possess".to_string());
     }
-    if siege_ast.called_fns.contains("place_siege_hq") {
+    if siege_ast.called_fns.contains("place_siege_hq_for") {
         if siege_ast.idents.contains("HEADQUARTERS") {
             effect_ops.insert("i_install_camp".to_string());
         }
@@ -5027,7 +5029,8 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
     if stat_key_mutates_modifiers("sDefMul")
         && stat_key_mutates_modifiers("sDefAdd")
         && combat_ast.read_members.contains("shield_p_def")
-        && packets_ast
+        && packets_ast.called_fns.contains("calculate")
+        && actor_stats_ast
             .called_fns
             .contains("compute_player_combat_stats_with_effects")
     {
@@ -5164,7 +5167,8 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
         }
     }
     if items_ast.idents.contains("SKILL_CRYSTALLIZE_ID")
-        && items_ast.called_fns.contains("crystal_count")
+        && items_ast.called_fns.contains("quote")
+        && crystal_station_ast.called_fns.contains("crystal_count")
         && items_ast.called_fns.contains("crystallize_inventory_item")
     {
         effect_ops.insert("p_crystallize".to_string());
@@ -5544,7 +5548,7 @@ fn load_skill_engine_capabilities(repo_root: &Path) -> Result<SkillEngineCapabil
     if ast.called_fns.contains("validate_sweep_cast_target") {
         operate_conds.insert("op_sweeper".to_string());
     }
-    if ast.called_fns.contains("cast_seal_of_ruler")
+    if ast.called_fns.contains("cast_seal_of_ruler_for")
         && (ast.called_fns.contains("check_seal_of_ruler")
             || ast.called_fns.contains("check_seal_of_ruler_within"))
     {
@@ -9857,7 +9861,7 @@ fn is_near_water_zone() {}
 fn on_use_pet_control_item() {}
 fn validate_summon_use() {}
 fn validate_sweep_cast_target() {}
-fn cast_seal_of_ruler() {}
+fn cast_seal_of_ruler_for() {}
 fn check_seal_of_ruler() {}
 fn can_apply_effect() {}
 fn can_use_basic_action() {}
@@ -9926,7 +9930,7 @@ fn pet_food_gain() {}
 fn on_pet_use_item() {}
 fn on_use_enchant_scroll() {}
 fn validate_enchant_plan() {}
-fn place_siege_hq() {}
+fn place_siege_hq_for() {}
 fn craft_level_for() {}
 fn on_use_recipe_item() {}
 fn effective_personal_warehouse_capacity() {}
@@ -9999,10 +10003,12 @@ pub fn dummy_entry() -> &'static str {
             "movement.rs",
             "fishing.rs",
             "items.rs",
+            "crystal_station.rs",
             "skills_list.rs",
             "death.rs",
             "stat_sources.rs",
             "packets.rs",
+            "actor_stats.rs",
             "client_requests.rs",
             "mod.rs",
             "clan_hall.rs",
@@ -10470,11 +10476,11 @@ const BOAT_DEFS: &[BoatDef] = &[
         }
 
         let (npcs, _, _) = load_npcs(&data_dir).expect("load_npcs");
-        // 6,333 data_loader templates + 3 siege artifact templates (12602, 12831, 12832) from SIEGE_NPC_TEMPLATES.
-        assert_eq!(npcs.len(), 6336, "expected all 6,336 catalog NPC templates");
+        // 6,334 data_loader templates + 3 siege artifact templates (12602, 12831, 12832) from SIEGE_NPC_TEMPLATES.
+        assert_eq!(npcs.len(), 6337, "expected all 6,337 catalog NPC templates");
         let npc_ids: HashSet<u32> = npcs.iter().map(|n| n.self_id).collect();
         for required_id in [
-            12526, 12527, 12528, 12563, 12564, 12609, 1525, 1259, 1629, 1630, 12602, 12831, 12832,
+            12526, 12527, 12528, 12563, 12564, 12609, 1525, 1259, 1629, 1630, 12602, 12831, 12832, 90003,
         ] {
             assert!(npc_ids.contains(&required_id), "missing NPC template {required_id}");
         }

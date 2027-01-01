@@ -7490,7 +7490,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "d9f941d92539749938be419cbb8ac4a34e3a2d4303214c4a9c194b2aca520c62",
+      "sha256": "d66015aec6ed26a76e1d8e905e0f45e2e5df7ad5ca4794f3250597dc7aec29b8",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -7596,7 +7596,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "7162cf9258e3ea3c011011f7ff731861a832170aa11d9d9223c9f4369eef3ef9",
+      "sha256": "67adfcade67aa677e5010b15ae3c1ca0b758dca4ba12eda2cac080599b1f22c7",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -8205,7 +8205,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "71e8ff7906997678ce3c793dce799e880b48451819c3e7c8c83c9c36bea6dd92",
+      "sha256": "68896eada4ef545fec131d1f47564ece402e43e8c2fac748a664c1b512af196b",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -8287,7 +8287,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "cdc95521387c6c0398c8b203a58a98ea7f9882a3d06d92d211f4a8ea77ea13c4",
+      "sha256": "7a0961b9beff4507ff2f668ef0d49d0d234796f6c6bc9b136ef1e23cd3346178",
       "rules": [
         "npc.grand_boss_overlay"
       ],
@@ -9105,7 +9105,7 @@
       ]
     },
     "oracle-vectors/spawn-respawn.json": {
-      "sha256": "ea1ef73b2c38634380f70db8af80b0ed8efae35fcf6b80a802c03306ad611bb9",
+      "sha256": "12395be4211c2d8c5650d533646a07b2e960e09363bed4e1cd27c3e939f76654",
       "rules": [
         "spawn.territory_point",
         "spawn.respawn_delay",

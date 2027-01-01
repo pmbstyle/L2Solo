@@ -167,6 +167,18 @@ impl GameRuntime {
         }
 
         let text: String = raw_text.chars().take(MAX_SPEAK_CHARS).collect();
+        // Route typed whispers through the normal block, flood and delivery
+        // checks. A malformed private message must never escape to local chat.
+        #[cfg(feature = "bots")]
+        let (kind, text, target) = if kind == CHAT_ALL
+            && let Some((op, args)) = text.trim().split_once(char::is_whitespace)
+            && matches!(op.to_ascii_lowercase().as_str(), "/tell" | ".tell" | "/w" | ".w")
+        {
+            let (who, message) = args.trim().split_once(char::is_whitespace).unwrap_or(("", ""));
+            (CHAT_TELL, message.trim().to_owned(), Some(who.to_owned()))
+        } else {
+            (kind, text, target)
+        };
         let actor_id = char_id as i32;
 
         if kind == CHAT_ALL && text == ".admin" {
@@ -221,6 +233,8 @@ impl GameRuntime {
             for dst_conn in clan_conns {
                 queue_send(&mut state.sessions, dst_conn, &pkt, outbound);
             }
+            #[cfg(feature = "bots")]
+            super::bots::companions::speech::clan_chat(self, state, conn_id, clan_id, &text, outbound);
             return;
         }
 
@@ -242,6 +256,24 @@ impl GameRuntime {
             for dst_conn in ally_conns {
                 queue_send(&mut state.sessions, dst_conn, &pkt, outbound);
             }
+            return;
+        }
+
+        #[cfg(feature = "bots")]
+        if kind == CHAT_ALL && text.trim_start().starts_with(['.', '/'])
+            && super::party::command::chat(self, state, conn_id, &text, outbound) {
+            return;
+        }
+
+        #[cfg(feature = "bots")]
+        if kind == CHAT_ALL && text.trim().eq_ignore_ascii_case(".buff") {
+            super::bots::buff_service::request(self, state, conn_id, outbound);
+            return;
+        }
+
+        #[cfg(feature = "bots")]
+        if kind == CHAT_ALL && matches!(text.trim(), ".companions" | ".companion-control") {
+            super::bots::companions::panel::handle(self, state, conn_id, &["companion-control"], outbound);
             return;
         }
 
@@ -302,6 +334,16 @@ impl GameRuntime {
                 }
             });
             let Some(dst_conn) = target_conn else {
+                #[cfg(feature = "bots")]
+                if let Some(id) = state.sim.living.named(target_name) {
+                    let name = &state.sim.living.bots[state.sim.living.by_id[&id]].name;
+                    let echo = encode_speak(actor_id, CHAT_TELL, &format!("->{name}"), trimmed_text);
+                    queue_send(&mut state.sessions, conn_id, &echo, outbound);
+                    super::bots::companions::speech::direct_message(
+                        self, state, conn_id, id, trimmed_text, outbound,
+                    );
+                    return;
+                }
                 if super::bots::whisper_to_visible_bot(
                     state,
                     conn_id,
@@ -353,7 +395,7 @@ impl GameRuntime {
         // Party chat (`Say2` type 3): relay to every member of the speaker's
         // party, including the speaker (no party -> ActionFailed).
         if kind == super::party::CHAT_PARTY {
-            if !super::party::relay_party_speak(state, conn_id, &speaker_name, &text, outbound) {
+            if !super::party::relay_party_speak(self, state, conn_id, &speaker_name, &text, outbound) {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
             }
@@ -388,6 +430,10 @@ impl GameRuntime {
             }
         } else {
             queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+            #[cfg(feature = "bots")]
+            if kind == CHAT_ALL {
+                super::bots::companions::speech::local(self, state, conn_id, &text, outbound);
+            }
             for other_id in neighbors {
                 if let Some(&other_conn) = state.char_to_conn.get(&other_id)
                     && other_conn != conn_id
@@ -1414,15 +1460,13 @@ impl GameRuntime {
             return;
         };
 
-        let pkt = {
-            let Ok(st) = self.store.lock() else {
-                return;
-            };
-            let Some(ch) = st.character_by_id(char_id) else {
-                return;
-            };
-            build_items_list_sorted_packet(true, &ch.items)
+        let Some(items) = state.sim.inventory_reader.as_ref()
+            .and_then(|reader| reader.load_items(char_id).ok())
+            .or_else(|| self.store.lock().ok()?.load_items(char_id).ok())
+        else {
+            return;
         };
+        let pkt = build_items_list_sorted_packet(true, &items);
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
 

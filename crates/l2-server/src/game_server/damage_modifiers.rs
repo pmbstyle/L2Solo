@@ -58,6 +58,47 @@ pub(super) fn npc_weapon_kind(world_data: &LoadedWorldData, template: &NpcTempla
         .unwrap_or(WeaponKind::Unarmed)
 }
 
+/// A single live target snapshot for character swings, polearm collateral,
+/// direct skills and bot attacks. Permanent stat bonuses are already in the
+/// loaded template. Only transient effects have to be folded here.
+pub(super) struct NpcDefense {
+    pub melee: l2_hot_combat_core::MeleeDefender,
+    pub m_def: f64,
+}
+
+pub(super) fn npc_defense(
+    world: &LoadedWorldData,
+    state: &WorldState,
+    npc_id: u32,
+    t: &NpcTemplate,
+    max_hp: f64,
+    now: u64,
+) -> NpcDefense {
+    let (shield_p_def, shield_rate) = t.shield_defense(world);
+    let mut melee = l2_hot_combat_core::MeleeDefender {
+        p_def: t.p_def.max(1.),
+        evasion: t.combat_evasion(),
+        shield_p_def,
+        shield_rate,
+        dex: t.base_dex,
+        max_hp: max_hp.max(1.),
+        reflect_pct: world.npc_effect_traits.combat(t.self_id).reflect,
+    };
+    let mut m_def = t.m_def.max(1.);
+    if let Some(active) = state.npc_world.npc_effects.get(&npc_id).filter(|v| !v.is_empty()) {
+        let mods = super::effects::compute_modifiers(active, now);
+        melee.p_def = l2_hot_combat_core::npc_effect_adjusted(
+            melee.p_def, mods.p_def_add, mods.p_def_mul, false,
+        );
+        melee.evasion = (melee.evasion * mods.p_evasion_mul + mods.p_evasion_rate_add).max(0.);
+        melee.reflect_pct = (melee.reflect_pct + mods.reflect_dam).max(0.);
+        m_def = l2_hot_combat_core::npc_effect_adjusted(
+            m_def, mods.m_def_add, mods.m_def_mul, false,
+        );
+    }
+    NpcDefense { melee, m_def }
+}
+
 /// Resolves a hit target by id: NPC template/effects first, then a live player
 /// session, then a cached hot bot view.
 pub(super) fn target_hit_terms(

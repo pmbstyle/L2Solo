@@ -19,7 +19,7 @@ const CONSOLE_MISSED_HIT: i32 = 43;
 /// Canonical C4 blow DEX-crit parameter (`damage.blow_formula`: `(dex_factor * 45) / 100`%).
 /// Kept separate from `SkillSemantic::base_crit_rate` so `crit.physical_skill` data audits
 /// continue reporting `blowSkillCountWithBaseCritRate == 0`.
-const DEFAULT_BLOW_CRIT_PARAM: f64 = 45.0;
+pub(super) const DEFAULT_BLOW_CRIT_PARAM: f64 = 45.0;
 
 /// Result of the cast-damage dispatch hook (`try_handle_cast_damage`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,29 +35,32 @@ pub(super) enum CastDamageResult {
 
 /// Defender terms for a blow: P.Def, shield block and the facing heading used by
 /// `isBehindTarget` / `isFacing`.
-struct BlowTarget {
+pub(super) struct BlowTarget {
     p_def: f64,
     shield_p_def: f64,
     shield_rate: f64,
     shield_dex: i32,
     shield_def_angle: f64,
-    head: i32,
+    pub head: i32,
     npc_attackable: bool,
     /// Target weakness/race/undead/PvP terms from the shared resolver.
     terms: super::damage_modifiers::TargetHitTerms,
 }
 
-fn resolve_blow_target(state: &WorldState, target_id: u32, now_ms: u64) -> Option<BlowTarget> {
+pub(super) fn resolve_blow_target(world: Option<&LoadedWorldData>, state: &WorldState, target_id: u32, now_ms: u64) -> Option<BlowTarget> {
     let terms = super::damage_modifiers::target_hit_terms(state, target_id, now_ms)?;
     if let Some(npc) = state.npc_world.npcs.get(&target_id) {
         if npc.dead {
             return None;
         }
+        let defense = super::damage_modifiers::npc_defense(
+            world?, state, target_id, &npc.template, npc.template.effective_max_hp(), now_ms,
+        ).melee;
         return Some(BlowTarget {
-            p_def: npc.template.p_def,
-            shield_p_def: 0.0,
-            shield_rate: 0.0,
-            shield_dex: 0,
+            p_def: defense.p_def,
+            shield_p_def: defense.shield_p_def,
+            shield_rate: defense.shield_rate,
+            shield_dex: defense.dex,
             shield_def_angle: DEFAULT_SHIELD_DEFENCE_ANGLE,
             head: npc.head,
             npc_attackable: npc.template.is_attackable(),
@@ -155,7 +158,7 @@ fn apply_cast_hit(
         false
     } else if cast.is_enemy_target {
         if super::bots::is_bot_id(state, cast.target_id) {
-            super::bots::notify_bot_attacked(state, cast.target_id, player_id, outbound);
+            super::bots::notify_bot_attacked(state, cast.target_id, player_id);
         } else if npc_attackable {
             super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
         }
@@ -272,19 +275,117 @@ fn apply_blow_damage(
     let (Some(psnap), Some(tsnap), Some(target)) = (
         state.hot_world.get_entity(player_id),
         state.hot_world.get_entity(cast.target_id),
-        resolve_blow_target(state, cast.target_id, now_ms),
+        resolve_blow_target(Some(world_data), state, cast.target_id, now_ms),
     ) else {
         return;
     };
-    let Some((combat_stats, mods)) = state.sessions.get(&conn_id).and_then(|s| {
-        let actor = s.actor.as_ref()?;
-        Some((
-            actor.combat,
-            super::effects::compute_modifiers(&s.effects, now_ms),
-        ))
-    }) else {
+    let Some(session) = state.sessions.get(&conn_id) else {
         return;
     };
+    let Some(actor) = &session.actor else {
+        return;
+    };
+    let blow = Blow::compile(semantic);
+    let mut charge = session.soulshot_state;
+    let soulshot = l2_hot_combat_core::shots::apply_blow_soulshot_transition(
+        &mut charge, session.soulshot_loaded, blow.requires_rear(),
+    );
+    let result = roll_blow(
+        Some(world_data),
+        &actor.combat,
+        &session.effects,
+        &psnap,
+        &tsnap,
+        &target,
+        blow,
+        cast.trait_kind,
+        cast.power,
+        cast.base_crit_rate,
+        soulshot,
+        now_ms,
+        &mut state.npc_world.rng,
+    );
+    if matches!(result, BlowResult::Landed(_)) {
+        super::shots::apply_blow_soulshot_transition(state, conn_id, blow.requires_rear());
+    } else {
+        super::shots::clear_loaded_shot_for_cast(state, conn_id, false);
+    }
+    let damage = match result {
+        BlowResult::Landed(value) => value,
+        BlowResult::Perfect => 1,
+        BlowResult::Miss => {
+            let miss_msg = encode_console_text(CONSOLE_MISSED_HIT, &[]);
+            queue_send(&mut state.sessions, conn_id, &miss_msg, outbound);
+            // Attack.recordPlayerAggression: a missed hostile blow still draws aggro.
+            if cast.is_enemy_target && target.npc_attackable {
+                super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+            } else if cast.is_enemy_target && super::bots::is_bot_id(state, cast.target_id) {
+                super::bots::notify_bot_attacked(state, cast.target_id, player_id);
+            }
+            return;
+        }
+    };
+    let landed = apply_cast_hit(
+        world_data,
+        store,
+        state,
+        conn_id,
+        player_id,
+        cast,
+        damage,
+        target.npc_attackable,
+        now_ms,
+        outbound,
+    );
+    if landed && matches!(result, BlowResult::Landed(_)) {
+        super::skills::try_apply_lethal_strike(world_data, store, state, player_id, cast, outbound);
+    }
+}
+
+/// The two source parameters unique to dagger blows. Resolved once per
+/// learned rank for server-controlled actors.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Blow {
+    pub condition: u32,
+    pub chance: f64,
+}
+impl Blow {
+    pub fn compile(rule: &SkillSemantic) -> Self {
+        Self {
+            condition: rule.requires.and_then(|r| r.condition).unwrap_or(0).max(0) as u32,
+            chance: rule.blow_chance.unwrap_or(50.),
+        }
+    }
+    pub fn requires_rear(self) -> bool {
+        self.condition & BLOW_COND_BEHIND != 0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BlowResult {
+    Miss,
+    Perfect,
+    Landed(i32),
+}
+
+/// Resolve the same frontal/side/rear roll, shield and DEX critical for
+/// players and bots. The caller owns the victim, hate, payment and packets.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn roll_blow(
+    world_data: Option<&LoadedWorldData>,
+    combat_stats: &l2_hot_combat_core::PlayerCombatStats,
+    effects: &[super::effects::ActiveEffect],
+    psnap: &l2_hot_world_core::EntitySnapshot,
+    tsnap: &l2_hot_world_core::EntitySnapshot,
+    target: &BlowTarget,
+    spec: Blow,
+    trait_kind: l2_hot_combat_core::DamageTrait,
+    power: f64,
+    base_crit_rate: f64,
+    soulshot: bool,
+    now_ms: u64,
+    rng: &mut l2_hot_combat_core::CombatRng,
+) -> BlowResult {
     let px = f64::from(psnap.x);
     let py = f64::from(psnap.y);
     let tx = f64::from(tsnap.x);
@@ -298,32 +399,26 @@ fn apply_blow_damage(
     } else {
         "side"
     };
-    let sit_mods = state
-        .sessions
-        .get(&conn_id)
-        .map(|s| {
+    let mods = super::effects::compute_modifiers(effects, now_ms);
+    let sit_mods = world_data
+        .map(|w| {
             super::effects::compute_situational_modifiers(
-                world_data,
-                &s.effects,
+                w,
+                effects,
                 now_ms,
                 sit_pos,
                 combat_stats.weapon_kind,
             )
         })
         .unwrap_or_default();
-    let condition = semantic
-        .requires
-        .as_ref()
-        .and_then(|r| r.condition)
-        .unwrap_or(0)
-        .max(0) as u32;
+    let condition = spec.condition;
     let attacker_dex_factor = base_stat_mod(STAT_DEX, combat_stats.dex.clamp(1, 99));
-    let land_roll = state.npc_world.rng.next_f64();
+    let land_roll = rng.next_f64();
     let landed = if condition == 0 {
         true
     } else {
-        let require_behind = (condition & BLOW_COND_BEHIND) != 0;
-        let base_blow_chance = semantic.blow_chance.unwrap_or(50.0);
+        let require_behind = spec.requires_rear();
+        let base_blow_chance = spec.chance;
         let z_diff = f64::from(psnap.z) - f64::from(tsnap.z);
         // On flat ground (`z_diff == 0`) `height_bonus` is `1.1`, so dividing the
         // skill's base blow chance by `1.1` keeps flat-ground rates anchored to the
@@ -342,16 +437,7 @@ fn apply_blow_damage(
         land_chance > 0.0 && land_roll.is_finite() && land_roll * 100.0 < land_chance
     };
     if !landed {
-        super::shots::clear_loaded_shot_for_cast(state, conn_id, false);
-        let miss_msg = encode_console_text(CONSOLE_MISSED_HIT, &[]);
-        queue_send(&mut state.sessions, conn_id, &miss_msg, outbound);
-        // Attack.recordPlayerAggression: a missed hostile blow still draws aggro.
-        if cast.is_enemy_target && target.npc_attackable {
-            super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
-        } else if cast.is_enemy_target && super::bots::is_bot_id(state, cast.target_id) {
-            super::bots::notify_bot_attacked(state, cast.target_id, player_id, outbound);
-        }
-        return;
+        return BlowResult::Miss;
     }
     let bow = combat_stats.weapon_kind.is_bow();
     let facing = is_facing(tx, ty, target.head, px, py, target.shield_def_angle);
@@ -359,10 +445,7 @@ fn apply_blow_damage(
     let (perfect_chance, succeed_chance) =
         c4_blow_shield_chances(target.shield_rate, dex_factor, facing, bow);
     let (roll_block, roll_perfect) = if perfect_chance + succeed_chance > 0.0 {
-        (
-            state.npc_world.rng.next_f64(),
-            state.npc_world.rng.next_f64(),
-        )
+        (rng.next_f64(), rng.next_f64())
     } else {
         (0.0, 0.0)
     };
@@ -375,12 +458,7 @@ fn apply_blow_damage(
         roll_perfect,
     );
     if shield == SHIELD_DEFENSE_PERFECT_BLOCK {
-        super::shots::clear_loaded_shot_for_cast(state, conn_id, false);
-        apply_cast_hit(
-            world_data, store, state, conn_id, player_id, cast, 1, target.npc_attackable, now_ms,
-            outbound,
-        );
-        return;
+        return BlowResult::Perfect;
     }
     let guarded_p_def = target.p_def
         + if shield == SHIELD_DEFENSE_SUCCEED {
@@ -388,19 +466,16 @@ fn apply_blow_damage(
         } else {
             0.0
         };
-    // C4 Fatal Blow vs Backstab soulshot state transition:
-    // Fatal Blow triggers on `charged || state == 2` (1 -> 2, 2 -> 0, else 0);
-    // Backstab boosts only when `charged` and always discharges to 0.
-    let is_backstab = (condition & BLOW_COND_BEHIND) != 0;
-    let soulshot = super::shots::apply_blow_soulshot_transition(state, conn_id, is_backstab);
-    let spread_roll = state.npc_world.rng.next_f64();
+    // `Attack.prepareSkillDamage`: a loaded soulshot doubles the P.Atk term of
+    // the blow; the loaded flag is cleared at landing by the cast dispatcher.
+    let spread_roll = rng.next_f64();
     // HitRules.physicalSkill multiplies the blow formula by
     // hitModifier(attacker, target) * C4WeaponSA.pvpMultiplier(attacker,
     // target, 'skill') before Math.round.
     let modifier = super::damage_modifiers::combined_damage_modifier(
         false,
         true,
-        cast.trait_kind,
+        trait_kind,
         combat_stats.weapon_kind,
         true,
         PvpDamageKind::PhysicalSkill,
@@ -416,7 +491,7 @@ fn apply_blow_damage(
     let spread = 1.0 + (2.0 * spread_roll.clamp(0.0, 1.0) - 1.0) * (rnd / 100.0);
     let raw = c4_blow_raw_damage(
         combat_stats.p_atk,
-        cast.power,
+        power,
         if soulshot { 2.0 } else { 1.0 },
         spread,
         combat_stats.crit_damage_mul * sit_mods.p_crit_damage_mul,
@@ -431,24 +506,14 @@ fn apply_blow_damage(
         false,
         false,
     );
-    let crit_param = if cast.base_crit_rate > 0.0 {
-        cast.base_crit_rate
+    let crit_param = if base_crit_rate > 0.0 {
+        base_crit_rate
     } else {
         DEFAULT_BLOW_CRIT_PARAM
     };
-    let critical = c4_blow_crit_rolls(
-        attacker_dex_factor,
-        crit_param,
-        state.npc_world.rng.next_f64(),
-    );
+    let critical = c4_blow_crit_rolls(attacker_dex_factor, crit_param, rng.next_f64());
     let damage = f64_to_i32((raw * eff_modifier * if critical { 2.0 } else { 1.0 }).trunc()).max(0);
-    let landed = apply_cast_hit(
-        world_data, store, state, conn_id, player_id, cast, damage, target.npc_attackable,
-        now_ms, outbound,
-    );
-    if landed {
-        super::skills::try_apply_lethal_strike(world_data, store, state, player_id, cast, outbound);
-    }
+    BlowResult::Landed(damage)
 }
 
 /// Charge-spender physical skill: consume the required charges and scale damage

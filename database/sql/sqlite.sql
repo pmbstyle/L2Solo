@@ -129,6 +129,19 @@ CREATE TABLE IF NOT EXISTS clan_simulation_clans (
 );
 CREATE INDEX IF NOT EXISTS clan_simulation_clans_updatedAt ON clan_simulation_clans(updatedAt);
 
+-- Net wealth at the last hourly contribution, scoped to one membership.
+-- Keeping this separate from the bot life snapshot prevents a retry from
+-- charging an hour twice or re-investing in the same level or auction.
+CREATE TABLE IF NOT EXISTS bot_clan_dues (
+    clanId INTEGER NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+    characterId INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    highWater INTEGER NOT NULL CHECK(highWater >= 0),
+    contributed INTEGER NOT NULL CHECK(contributed >= 0),
+    investedIn TEXT,
+    settledAt INTEGER NOT NULL,
+    PRIMARY KEY (clanId, characterId)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS clan_contributions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     clanId INTEGER NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
@@ -157,6 +170,10 @@ CREATE TABLE IF NOT EXISTS clan_warehouse_items (
 );
 CREATE INDEX IF NOT EXISTS clan_warehouse_items_clan_self
     ON clan_warehouse_items(clanId, selfId, amount);
+CREATE INDEX IF NOT EXISTS clan_warehouse_supply_by_item
+    ON clan_warehouse_items(selfId, clanId) WHERE enchant=0 AND petData IS NULL AND amount>0;
+CREATE INDEX IF NOT EXISTS clan_warehouse_items_page
+    ON clan_warehouse_items(clanId, id);
 
 CREATE TABLE IF NOT EXISTS clan_warehouse_ledger (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -172,6 +189,8 @@ CREATE TABLE IF NOT EXISTS clan_warehouse_ledger (
 );
 CREATE INDEX IF NOT EXISTS clan_warehouse_ledger_clan_item
     ON clan_warehouse_ledger(clanId, selfId, createdAt);
+CREATE INDEX IF NOT EXISTS clan_warehouse_ledger_revision
+    ON clan_warehouse_ledger(clanId, warehouseRevision);
 
 CREATE TABLE IF NOT EXISTS clan_warehouse_reservations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -284,6 +303,9 @@ CREATE TABLE IF NOT EXISTS clan_actions (
 );
 CREATE INDEX IF NOT EXISTS clan_actions_due
     ON clan_actions(status, availableAt, priority DESC, id ASC);
+CREATE INDEX IF NOT EXISTS clan_actions_gear_due
+    ON clan_actions(availableAt, priority DESC, id)
+    WHERE status='pending' AND actionType='warehouse' AND actionKey GLOB 'gear-deposit:*';
 CREATE INDEX IF NOT EXISTS clan_actions_clan_status
     ON clan_actions(clanId, status, updatedAt DESC, id DESC);
 

@@ -41,6 +41,16 @@ impl FastRng {
         }
     }
 
+    /// Preserve the exact next draw when a combat job yields or is saved.
+    /// Unlike the constructor, a live stream can legally have state zero.
+    pub fn checkpoint(&self) -> u64 {
+        self.state
+    }
+
+    pub fn resume(state: u64) -> Self {
+        Self { state }
+    }
+
     #[inline]
     pub fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);

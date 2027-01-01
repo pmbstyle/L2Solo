@@ -9,7 +9,7 @@ use l2_c4_protocol::game_responses::{
 use l2_hot_combat_core::{
     action_stop_coords, attack_times, critical_anger_proc, distance_2d,
     sa_critical_drain_cap, sa_critical_drain_heal, sa_proc_triggered,
-    is_facing, is_within_range, movement_stop_radius, npc_collective_accur, npc_collective_evasion,
+    is_facing, is_within_range, movement_stop_radius,
     position_context, resolve_melee_hit, DamageTrait, MeleeAttacker, MeleeDefender, PvpDamageKind,
 };
 use l2_hot_world_core::{
@@ -29,6 +29,9 @@ use super::skills::{
     handle_skill_use_request, tick_player_skill_approach, tick_player_skill_cast, PlayerActiveCast,
 };
 use super::*;
+
+mod npc_blow;
+pub(super) mod grand;
 
 const PLAYER_STANCE_IDLE_MS: u64 = 15_000;
 pub(super) const APPROACH_REPATH_INTERVAL_MS: u64 = 300;
@@ -734,16 +737,16 @@ fn apply_damage_inner(
             outbound,
             refresh,
             over_hit_skill,
-            None,
+            Credit::Player,
             pre_attack,
-        );
+        ).dealt;
     }
     apply_damage_to_player(
         refresh,
         state,
         attacker_id,
         target_id,
-        damage,
+        PlayerDamage::Attack(damage),
         now_ms,
         is_crit,
         is_magic,
@@ -774,6 +777,8 @@ pub(super) fn attacker_drop_levels(state: &WorldState, attacker_id: u32) -> (f64
             .and_then(|&conn_id| state.sessions.get(&conn_id))
             .and_then(|session| session.actor.as_ref())
             .map(|actor| f64::from(actor.level.max(1)))
+            .or_else(||super::bots::bot_level_and_clan(&state.sim.living,summon.owner_char_id)
+                .map(|(level,_)|f64::from(level.max(1))))
             .unwrap_or(0.0);
         let attacker = state
             .npc_world
@@ -782,6 +787,12 @@ pub(super) fn attacker_drop_levels(state: &WorldState, attacker_id: u32) -> (f64
             .map(|npc| f64::from(npc.template.level.max(1)))
             .unwrap_or(0.0);
         return (acting, attacker);
+    }
+    // Autonomous actors have no ConnSession. A zero level would silently
+    // discard their damage contribution, including the first tank hit.
+    if let Some((level, _)) = super::bots::bot_level_and_clan(&state.sim.living, attacker_i64) {
+        let level = f64::from(level.max(1));
+        return (level, level);
     }
     let level = state
         .npc_world
@@ -792,43 +803,30 @@ pub(super) fn attacker_drop_levels(state: &WorldState, attacker_id: u32) -> (f64
     (0.0, level)
 }
 
-/// Applies damage from an AoI-visible hunting bot to a real spawned NPC.
-/// Passes `refresh = None` so player-session-only `on_npc_killed` / party EXP
-/// hooks are skipped while HP drops, `StatusUpdate (0x0e)`, hate registration,
-/// `Die (0x06)`, corpse decay, and respawn scheduling run canonically.
+/// A companion uses its player's reward hooks. An independent party
+/// claims loot after combat returns. Both still use the same world store.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Credit {
+    Player,
+    #[cfg(feature = "bots")]
+    Companion(u32),
+    #[cfg(feature = "bots")]
+    Autonomous,
+}
+
+#[derive(Default)]
+pub(super) struct NpcHit {
+    pub dealt: i32,
+    #[cfg(feature = "bots")]
+    pub epic_level: Option<i32>,
+}
+
+/// Use the same HP, aggro, over-hit and corpse path for all visible bots.
+/// A player party uses the leader's normal reward hooks. A native party
+/// consumes its own reward context in bots::hot_bot_combat::rewards.
 #[cfg(feature = "bots")]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn apply_damage_to_npc_from_bot(
-    _world_data: &LoadedWorldData,
-    _store: &Arc<Mutex<WorldStore>>,
-    state: &mut WorldState,
-    bot_entity_id: u32,
-    npc_id: u32,
-    damage: i32,
-    now_ms: u64,
-    outbound: &mut Vec<OutboundCmd>,
-) -> i32 {
-    apply_damage_to_npc(
-        state,
-        bot_entity_id,
-        npc_id,
-        damage,
-        now_ms,
-        outbound,
-        None,
-        false,
-        None,
-        None,
-    )
-}
-
-/// Applies damage from a player-party bot companion to a spawned NPC. When
-/// `party_reward_owner` is `Some(leader_id)` and the hit kills the mob, loot
-/// drops and party EXP/SP run through the human leader's reward pipeline so
-/// the human player never loses rewards when their companion finishes a mob.
-#[cfg(feature = "bots")]
-#[allow(clippy::too_many_arguments)]
-pub(super) fn apply_damage_to_npc_from_party_companion(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -838,8 +836,10 @@ pub(super) fn apply_damage_to_npc_from_party_companion(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
     party_reward_owner: Option<u32>,
-) -> i32 {
-    let refresh = party_reward_owner.map(|_| (world_data, store));
+    over_hit_skill: bool,
+    pre_attack:Option<(u32,u32,&[u8])>,
+) -> NpcHit {
+    let refresh = Some((world_data, store));
     apply_damage_to_npc(
         state,
         bot_entity_id,
@@ -848,9 +848,9 @@ pub(super) fn apply_damage_to_npc_from_party_companion(
         now_ms,
         outbound,
         refresh,
-        false,
-        party_reward_owner,
-        None,
+        over_hit_skill,
+        party_reward_owner.map_or(Credit::Autonomous, Credit::Companion),
+        pre_attack,
     )
 }
 
@@ -895,9 +895,17 @@ pub(super) fn apply_damage_to_npc(
     outbound: &mut Vec<OutboundCmd>,
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
     over_hit_skill: bool,
-    party_reward_owner: Option<u32>,
+    credit: Credit,
     pre_attack: Option<(u32, u32, &[u8])>,
-) -> i32 {
+) -> NpcHit {
+    #[cfg(feature = "bots")]
+    let party_reward_owner = match credit { Credit::Companion(owner) => Some(owner), _ => None };
+    #[cfg(not(feature = "bots"))]
+    let party_reward_owner = None::<u32>;
+    // Keep the store even for actors without a player connection.
+    let deps = refresh;
+    #[cfg(feature = "bots")]
+    let refresh = deps.filter(|_| credit != Credit::Autonomous);
     let (
         is_dead,
         is_killable,
@@ -911,7 +919,7 @@ pub(super) fn apply_damage_to_npc(
         summon_owner,
     ) = {
         let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
-            return 0;
+            return NpcHit::default();
         };
         (
             npc.dead,
@@ -930,13 +938,13 @@ pub(super) fn apply_damage_to_npc(
                 .map(|summon| summon.owner_char_id),
         )
     };
-    if is_dead || !super::siege::is_npc_attackable_by_actor(state, npc_id, attacker_id, true) {
-        return 0;
+    if is_dead || !super::siege::targets::can_harm(state, attacker_id, npc_id) {
+        return NpcHit::default();
     }
     if !l2_hot_combat_core::can_take_damage(&super::effects::npc_impairments(state, npc_id, now_ms)) {
-        return 0;
+        return NpcHit::default();
     }
-    if is_raid_boss && party_reward_owner.is_none() {
+    if is_raid_boss && credit == Credit::Player {
         if let Some((world_data, store)) = refresh {
             maybe_apply_raid_anti_strider_curse(
                 world_data, store, state, attacker_id, npc_id, now_ms, outbound,
@@ -946,7 +954,7 @@ pub(super) fn apply_damage_to_npc(
     // `QuestService.onAttack` (kill-adjacent quest hook): deliver the hit with
     // its resolved damage before HP/death state changes, matching
     // `Npc/Generics/ReceivedHit.receivedHit`.
-    if party_reward_owner.is_none() && let Some((world_data, store)) = refresh {
+    if credit == Credit::Player && let Some((world_data, store)) = refresh {
         if let Some(conn_id) = super::quests::quest_session_for_attacker(state, attacker_id) {
             super::quests::on_npc_attacked(
                 world_data,
@@ -974,7 +982,7 @@ pub(super) fn apply_damage_to_npc(
         .npc_world
         .record_drop_attacker_levels(npc_id, acting_player_level, attacker_level);
     let Some(snap) = state.hot_world.get_entity(npc_id) else {
-        return 0;
+        return NpcHit::default();
     };
 
     // A spoiled corpse with spoil loot stays sweepable for the extended C4
@@ -989,6 +997,14 @@ pub(super) fn apply_damage_to_npc(
     let new_hp = (snap.hp - dmg).max(min_hp);
     let hp_lost = (snap.hp - new_hp).max(0.0).round() as i32;
 
+    #[cfg(feature = "bots")]
+    if hp_lost > 0 && let Some(&key) = state.npc_world.siege_runtime.hq_by_object_id.get(&npc_id) {
+        let epoch = state.epoch_now_ms();
+        if let Some(hq) = state.npc_world.siege_runtime.hqs.get_mut(&key) {
+            hq.hit_at = Some(epoch);
+        }
+    }
+
     // Record persistent pet damage contribution against attackable NPCs for `pet.damage_share`.
     if is_attackable && hp_lost > 0 {
         let contrib_level = if acting_player_level > 0.0 {
@@ -1002,6 +1018,18 @@ pub(super) fn apply_damage_to_npc(
             .get(&attacker_id)
             .map(|s| s.owner_char_id as u32)
             .unwrap_or(attacker_id);
+        #[cfg(feature = "bots")]
+        super::bots::competition::accepted(refresh.map(|(w,_)|w),state,contrib_owner,npc_id);
+        #[cfg(feature = "bots")]
+        super::bots::shared_hunt::hit(state, npc_id, contrib_owner, snap.hp >= snap.max_hp);
+        #[cfg(feature = "bots")]
+        if is_raid_boss || state.npc_world.minion_leader_by_npc.contains_key(&npc_id) {
+            super::bots::party_raid::record(state, contrib_owner, npc_id);
+        }
+        #[cfg(feature = "bots")]
+        if new_hp <= 0. && !is_raid_boss && !state.npc_world.minion_leader_by_npc.contains_key(&npc_id) {
+            super::bots::aid::memory::defeated(state,contrib_owner,npc_id);
+        }
         state.npc_world.record_npc_damage_contrib(
             npc_id,
             contrib_owner,
@@ -1040,7 +1068,7 @@ pub(super) fn apply_damage_to_npc(
         state
             .npc_world
             .overhit_context
-            .insert(npc_id, (attacker_id, overhit));
+            .insert(npc_id, (party_reward_owner.unwrap_or(attacker_id), overhit));
     } else {
         state.npc_world.overhit_context.remove(&npc_id);
     }
@@ -1078,6 +1106,9 @@ pub(super) fn apply_damage_to_npc(
         super::summon::send_summon_status_to_owner(state, npc_id, now_ms, outbound);
     }
 
+    if hp_lost > 0 && matches!(npc_self_id, 12001 | 12002 | 12052 | 12169 | 12173) {
+        grand::hit(state, npc_self_id, npc_id, attacker_id, new_hp, snap.max_hp);
+    }
     if new_hp > 0.0 {
         // Direct damage wakes a sleeping NPC; only DoT ticks keep it asleep.
         let show = state.npc_world.show_monster_level;
@@ -1085,6 +1116,12 @@ pub(super) fn apply_damage_to_npc(
     }
 
     if new_hp <= 0.0 {
+        #[cfg(feature = "bots")]
+        state.npc_world.hunt_claims.remove(npc_id);
+        #[cfg(feature = "bots")]
+        if is_raid_boss {
+            super::bots::party_raid::defeated(state, npc_id);
+        }
         if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
             npc.dead = true;
             npc.state_attack = false;
@@ -1239,6 +1276,8 @@ pub(super) fn apply_damage_to_npc(
             state.npc_world.drop_attacker_levels.remove(&npc_id);
             state.npc_world.npc_damage_contrib.remove(&npc_id);
         } else if let Some(s) = state.npc_world.summons.remove(&npc_id) {
+            #[cfg(feature="bots")]
+            if s.bot_servitor { super::bots::visible_servitors::died(state,s.owner_char_id,npc_id); }
             super::siege::unregister_siege_golem(state, npc_id);
             if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(npc_id) {
                 state.npc_world.owner_to_summon.remove(&s.owner_char_id);
@@ -1306,6 +1345,17 @@ pub(super) fn apply_damage_to_npc(
             );
         }
 
+        #[cfg(feature = "bots")]
+        let epic_level = if credit == Credit::Autonomous
+            && let Some((world, _)) = deps
+            && world.grand_bosses.by_id.contains_key(&npc_self_id)
+        {
+            let level = state.npc_world.npcs[&npc_id].template.level;
+            let (main, others) = grand::drop_context(state, npc_id, level, acting_player_level);
+            Some(l2_cold_world_core::rates::deep_blue_highest_level(main, &others) as i32)
+        } else {
+            None
+        };
         state.npc_world.npc_hate.remove(&npc_id);
         state.npc_world.npc_damage_contrib.remove(&npc_id);
         state.npc_world.npc_skill_cooldowns.remove(&npc_id);
@@ -1339,7 +1389,7 @@ pub(super) fn apply_damage_to_npc(
                 .npc_world
                 .push_scheduled_respawn(Some(npc_id), bp, death_schedule.respawn_at_ms);
             if l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some() {
-                if let Some((_, store)) = refresh {
+                if let Some((_, store)) = deps {
                     let epoch_now = state.epoch_now_ms();
                     let respawn_at_ms = epoch_now.saturating_add(delay_ms.min(i64::MAX as u64) as i64);
                     if let Ok(st) = store.lock() {
@@ -1350,7 +1400,11 @@ pub(super) fn apply_damage_to_npc(
                 }
             }
         }
-        return hp_lost;
+        return NpcHit {
+            dealt: hp_lost,
+            #[cfg(feature = "bots")]
+            epic_level,
+        };
     }
 
     if is_attackable && !super::siege::is_passive_siege_structure(state, npc_id) {
@@ -1385,7 +1439,30 @@ pub(super) fn apply_damage_to_npc(
         notify_social_aggro_with_damage(state, npc_id, attacker_id, hp_lost, now_ms, outbound);
     }
 
-    hp_lost
+    NpcHit { dealt: hp_lost, ..Default::default() }
+}
+
+enum PlayerDamage {
+    Attack(i32),
+    /// A fixed HP loss, or the full sacrifice at the Altar of Sacrifice.
+    Trial(Option<u32>),
+}
+
+/// Quest 501 takes HP directly, even through CP or Transfer Pain. Keep
+/// lethal outcomes on the normal player death and resurrection path.
+pub(super) fn alliance_sacrifice_or_poison(
+    world: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    player: u32,
+    damage: Option<u32>,
+    out: &mut Vec<OutboundCmd>,
+) {
+    let now = state.wall_clock.now_ms();
+    apply_damage_to_player(
+        Some((world, store)), state, player, player, PlayerDamage::Trial(damage),
+        now, false, false, None, out,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1394,7 +1471,7 @@ fn apply_damage_to_player(
     state: &mut WorldState,
     attacker_id: u32,
     player_id: u32,
-    damage: i32,
+    damage: PlayerDamage,
     now_ms: u64,
     is_crit: bool,
     is_magic: bool,
@@ -1410,34 +1487,40 @@ fn apply_damage_to_player(
     if (snap.flags & FLAG_ALIVE) == 0 {
         return 0;
     }
-    // Fake Death (EffectRestrictions.canAttack / Npc.js fakeDeath gate): a
-    // fake-dead player takes no NPC hit even from an in-flight pending swing.
-    if state
-        .sessions
-        .get(&target_conn)
-        .is_some_and(super::toggle_skills::is_fake_dead)
-    {
-        return 0;
-    }
-    if state
-        .sessions
-        .get(&target_conn)
-        .is_some_and(|s| !l2_hot_combat_core::can_take_damage(&super::effects::player_impairments(s, now_ms)))
-    {
-        return 0;
-    }
+    let dmg = match damage {
+        PlayerDamage::Trial(None) => snap.hp,
+        PlayerDamage::Trial(Some(amount)) => amount as f32,
+        PlayerDamage::Attack(amount) => {
+            // Fake Death (EffectRestrictions.canAttack / Npc.js fakeDeath gate): a
+            // fake-dead player takes no NPC hit even from an in-flight pending swing.
+            if state
+                .sessions
+                .get(&target_conn)
+                .is_some_and(super::toggle_skills::is_fake_dead)
+            {
+                return 0;
+            }
+            if state
+                .sessions
+                .get(&target_conn)
+                .is_some_and(|s| !l2_hot_combat_core::can_take_damage(&super::effects::player_impairments(s, now_ms)))
+            {
+                return 0;
+            }
 
-    let raw_dmg = damage.max(0) as f32;
-    let dmg = super::summon::apply_transfer_pain(
-        refresh,
-        state,
-        target_conn,
-        player_id,
-        attacker_id,
-        raw_dmg,
-        now_ms,
-        outbound,
-    );
+            let raw_dmg = amount.max(0) as f32;
+            super::summon::apply_transfer_pain(
+                refresh,
+                state,
+                target_conn,
+                player_id,
+                attacker_id,
+                raw_dmg,
+                now_ms,
+                outbound,
+            )
+        }
+    };
     let attacker_playable = attacker_id != player_id
         && state
             .npc_world
@@ -1460,6 +1543,15 @@ fn apply_damage_to_player(
             .get(&attacker_id)
             .map(|s| s.owner_char_id as u32)
             .unwrap_or(attacker_id);
+        #[cfg(feature = "bots")]
+        if attacker_playable && state.char_to_conn.contains_key(&i64::from(olympiad_attacker_id))
+            && state.sessions.get(&target_conn).is_some_and(|c| c.party_id.is_some())
+        {
+            let at = state.epoch_now_ms().max(0) as u64;
+            super::bots::bot_visibility::threats::hit(
+                refresh.map(|(w, _)| w), state, player_id.into(), olympiad_attacker_id.into(), at,
+            );
+        }
         super::olympiad::on_player_damage(
             state,
             olympiad_attacker_id,
@@ -1533,6 +1625,8 @@ fn apply_damage_to_player(
         if let Some(session) = state.sessions.get_mut(&target_conn) {
             session.player_approach = None;
             session.pending_resurrect = None;
+            #[cfg(feature = "bots")]
+            session.rescue_window.new_death();
             session.elemental_seeds.clear();
             session.combat.reset();
             if session.in_water {
@@ -2058,8 +2152,8 @@ fn enter_npc_combat_with_hate(
         .hot_world
         .get_entity(npc_id)
         .is_some_and(|snap| (snap.flags & FLAG_SIEGE_GUARD) != 0);
-    let can_guard_attack =
-        npc_siege_guard && super::siege::siege_guard_can_attack_target(state, npc_id, attacker_id);
+    let can_guard_attack = npc_siege_guard
+        && super::siege::guards::may_hit(state, npc_id, attacker_id);
     let passive_siege_structure = super::siege::is_passive_siege_structure(state, npc_id);
     let already_in_combat = {
         let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) else {
@@ -3322,19 +3416,9 @@ pub(super) fn start_player_melee_swing(
         (
             npc.dead,
             npc.head,
-            MeleeDefender {
-                p_def: npc.template.p_def,
-                evasion: npc_collective_evasion(
-                    f64::from(npc.template.level),
-                    npc.template.base_dex,
-                    npc.template.evasion,
-                ),
-                shield_p_def: 0.0,
-                shield_rate: 0.0,
-                dex: npc.template.base_dex,
-                max_hp: f64::from(tsnap.max_hp),
-                reflect_pct: reflect_dam_for_entity(state, target_id, now_ms),
-            },
+            damage_modifiers::npc_defense(
+                world_data, state, target_id, &npc.template, f64::from(tsnap.max_hp), now_ms,
+            ).melee,
         )
     } else {
         return;
@@ -3746,19 +3830,9 @@ pub(super) fn start_player_melee_swing(
                 } else if let Some(npc) = state.npc_world.npcs.get(&cand_id) {
                     (
                         npc.head,
-                        MeleeDefender {
-                            p_def: npc.template.p_def,
-                            evasion: npc_collective_evasion(
-                                f64::from(npc.template.level),
-                                npc.template.base_dex,
-                                npc.template.evasion,
-                            ),
-                            shield_p_def: 0.0,
-                            shield_rate: 0.0,
-                            dex: npc.template.base_dex,
-                            max_hp: f64::from(csnap.max_hp),
-                            reflect_pct: reflect_dam_for_entity(state, cand_id, now_ms),
-                        },
+                        damage_modifiers::npc_defense(
+                            world_data, state, cand_id, &npc.template, f64::from(csnap.max_hp), now_ms,
+                        ).melee,
                     )
                 } else {
                     continue;
@@ -3840,6 +3914,13 @@ pub(super) fn start_player_melee_swing(
     );
     broadcast_to_player_and_viewers(state, conn_id, &atk_pkt, outbound);
 
+    #[cfg(feature = "bots")]
+    {
+        super::bots::competition::accepted(Some(world_data),state,player_id,target_id);
+        for extra in &extra_pending {
+            super::bots::competition::accepted(Some(world_data),state,player_id,extra.target_id);
+        }
+    }
     let extra_playable_targets: Vec<u32> = extra_pending
         .iter()
         .map(|h| h.target_id)
@@ -4320,6 +4401,7 @@ pub(super) fn notify_social_aggro_with_damage(
         ) {
             continue;
         }
+        if grand::social(state, helper_id, attacked_npc_id, effective_attacker) { continue; }
         let social_hate = if damage > 0 {
             let helper_level = state
                 .npc_world
@@ -4360,6 +4442,7 @@ pub(super) fn tick_combat(
     if now_ms >= state.npc_world.next_aggro_sweep_ms {
         state.npc_world.next_aggro_sweep_ms = now_ms.saturating_add(AGGRO_SWEEP_INTERVAL_MS);
         tick_npc_aggro(state, now_ms, outbound);
+        super::siege::guards::acquire(state, now_ms, outbound);
     }
 
     state.scratch_combat_conns.clear();
@@ -4388,6 +4471,7 @@ pub(super) fn tick_combat(
         tick_player_combat(world_data, store, state, conn_id, now_ms, outbound);
     }
 
+    grand::tick(world_data, store, state, now_ms, outbound);
     tick_npc_combat(world_data, store, state, now_ms, outbound);
 }
 
@@ -5195,7 +5279,7 @@ fn tick_player_combat(
                     }
                 } else if target_is_bot_hit {
                     // A missed/0-dmg swing still pulls the bot into retaliation.
-                    super::bots::notify_bot_attacked(state, hit.target_id, player_id, outbound);
+                    super::bots::notify_bot_attacked(state, hit.target_id, player_id);
                 } else if state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| {
                     !n.dead
                         && super::siege::is_npc_attackable_by_actor(
@@ -5383,6 +5467,30 @@ fn tick_player_combat(
     }
 }
 
+fn absorb_npc_hit(
+    state: &mut WorldState,
+    id: u32,
+    victim: u32,
+    percent: f64,
+    dealt: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(s) = state.hot_world.get_entity(id).filter(|s| s.flags & FLAG_ALIVE != 0 && s.hp > 0.)
+    else {
+        return;
+    };
+    let gain = l2_cold_world_core::hit_rules::absorbed_hp(
+        percent, f64::from(dealt), s.hp.into(), s.max_hp.into(),
+    );
+    let hp = (s.hp + gain as f32).min(s.max_hp);
+    if hp > s.hp && state.hot_world.set_vitals(id, hp, s.max_hp, s.mp, s.max_mp, s.cp, s.max_cp) {
+        let status = encode_status_update(
+            id as i32, &[9, 10], &[f64::from(hp.round()), f64::from(s.max_hp.round())],
+        );
+        broadcast_to_npc_viewers(state, id, Some(victim), &status, outbound);
+    }
+}
+
 use l2_cold_world_core::npc_choice::parse_npc_ai_type;
 
 /// Selects and executes an active NPC combat skill via
@@ -5397,7 +5505,7 @@ fn try_cast_npc_combat_skill(
     npc_id: u32,
     tmpl: &Arc<crate::data_loader::NpcTemplate>,
     target_id: u32,
-    target_conn: u64,
+    target_conn: Option<u64>,
     npc_impairments: &l2_hot_combat_core::EffectImpairments,
     nsnap: l2_hot_world_core::EntitySnapshot,
     dist_3d: f64,
@@ -5414,25 +5522,27 @@ fn try_cast_npc_combat_skill(
         return false;
     }
 
-    let (target_imp, target_m_def, target_p_def) = match state.sessions.get(&target_conn) {
-        Some(s) => {
-            let imp = super::effects::compute_impairments(&s.effects, now_ms);
-            let (m_def, p_def) = s
-                .actor
-                .as_ref()
-                .map(|a| (a.combat.m_def, a.combat.p_def))
-                .unwrap_or((100.0, 100.0));
-            (
-                TargetImpairments {
-                    disabled: imp.disabled,
-                    rooted: imp.rooted,
-                    silenced: imp.silenced,
-                },
-                m_def,
-                p_def,
-            )
+    let (imp, target_m_def, target_p_def) = match target_conn {
+        Some(conn) => {
+            let Some(s) = state.sessions.get(&conn) else { return false; };
+            let (m_def, p_def) = s.actor.as_ref()
+                .map_or((100., 100.), |a| (a.combat.m_def, a.combat.p_def));
+            (super::effects::compute_impairments(&s.effects, now_ms), m_def, p_def)
         }
+        #[cfg(feature = "bots")]
+        None => {
+            let Some(d) = super::bots::aid::hostile::defense(state, target_id) else {
+                return false;
+            };
+            d
+        }
+        #[cfg(not(feature = "bots"))]
         None => return false,
+    };
+    let target_imp = TargetImpairments {
+        disabled: imp.disabled,
+        rooted: imp.rooted,
+        silenced: imp.silenced,
     };
 
     let ai_type = ai_type_for(
@@ -5456,7 +5566,7 @@ fn try_cast_npc_combat_skill(
     let mob_max_hp = f64::from(nsnap.max_hp);
     // Raid healer minion AI: heal living leader (boss priority) or lowest-HP living
     // sibling minion/self strictly below 50% HP (`RAID_HEALER_HP_THRESHOLD`).
-    if let Some(leader_id) = state.npc_world.minion_leader_by_npc.get(&npc_id).copied() {
+    if tmpl.self_id != 12003 && let Some(leader_id) = state.npc_world.minion_leader_by_npc.get(&npc_id).copied() {
         let mut eligible_leader: Option<(u32, f64)> = None;
         let mut eligible_allies: Vec<(u32, f64)> = Vec::new();
         let mut chosen_skill_by_ally: Vec<(u32, usize)> = Vec::new();
@@ -5695,7 +5805,7 @@ fn execute_npc_combat_skill(
     npc_id: u32,
     tmpl: &Arc<crate::data_loader::NpcTemplate>,
     target_id: u32,
-    target_conn: u64,
+    target_conn: Option<u64>,
     target_m_def: f64,
     target_p_def: f64,
     nsnap: l2_hot_world_core::EntitySnapshot,
@@ -5782,144 +5892,13 @@ fn execute_npc_combat_skill(
     match kind {
         SelectedActionKind::Damage => {
             if !uses_magic_formula && (sk.flags & l2_world_data::NPC_SKILL_FLAG_BLOW) != 0 {
-                let sem = l2_skills_core::skill_rules::resolve_rule(
-                    sk.self_id as i32,
-                    sk.level as i32,
-                    "",
-                    sk.power,
-                    sk.duration_ms,
-                    false,
-                    sk.raw_distance,
+                npc_blow::release(
+                    world_data, store, state, npc_id, tmpl, target_id, target_conn, target_p_def,
+                    nsnap, npc_blow::Blow {
+                        self_id: sk.self_id, level: sk.level, power: sk.power,
+                        duration_ms: sk.duration_ms, raw_distance: sk.raw_distance,
+                    }, now_ms, outbound,
                 );
-                let Some(tsnap) = state.hot_world.get_entity(target_id) else {
-                    return true;
-                };
-                let (t_head, t_dex, t_sh_rate, t_sh_pdef) = state
-                    .sessions
-                    .get(&target_conn)
-                    .and_then(|s| s.actor.as_ref())
-                    .map(|a| (a.head, a.combat.dex, a.combat.shield_rate, a.combat.shield_p_def))
-                    .unwrap_or((0, 30, 0.0, 0.0));
-                let pos_ctx = position_context(
-                    f64::from(nsnap.x),
-                    f64::from(nsnap.y),
-                    f64::from(tsnap.x),
-                    f64::from(tsnap.y),
-                    t_head,
-                    false,
-                );
-                let attacker_dex_factor = l2_c4_rules_core::base_stat_mod(
-                    l2_c4_rules_core::STAT_DEX,
-                    tmpl.base_dex.clamp(1, 99),
-                );
-                let base_blow_chance = sem.blow_chance.unwrap_or(50.0);
-                let land_chance = l2_hot_combat_core::c4_blow_land_chance_with_mode(
-                    attacker_dex_factor,
-                    base_blow_chance / 1.1,
-                    0.0,
-                    1.0,
-                    f64::from(nsnap.z) - f64::from(tsnap.z),
-                    pos_ctx.behind,
-                    pos_ctx.front,
-                    false,
-                );
-                let land_roll = state.npc_world.rng.next_f64();
-                if !(land_chance > 0.0 && land_roll.is_finite() && land_roll * 100.0 < land_chance) {
-                    let miss_pkt = encode_attack(
-                        npc_id as i32,
-                        target_id as i32,
-                        0,
-                        l2_hot_combat_core::HITFLAG_MISS,
-                        f64_to_i32(f64::from(nsnap.x)),
-                        f64_to_i32(f64::from(nsnap.y)),
-                        f64_to_i32(f64::from(nsnap.z)),
-                        &[],
-                    );
-                    broadcast_to_npc_viewers(state, npc_id, Some(target_id), &miss_pkt, outbound);
-                    return true;
-                }
-                let facing = is_facing(
-                    f64::from(tsnap.x),
-                    f64::from(tsnap.y),
-                    t_head,
-                    f64::from(nsnap.x),
-                    f64::from(nsnap.y),
-                    l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
-                );
-                let t_dex_factor = l2_c4_rules_core::base_stat_mod(
-                    l2_c4_rules_core::STAT_DEX,
-                    t_dex.clamp(1, 99),
-                );
-                let (perfect_chance, succeed_chance) =
-                    l2_hot_combat_core::c4_blow_shield_chances(t_sh_rate, t_dex_factor, facing, false);
-                let (roll_block, roll_perfect) = if perfect_chance + succeed_chance > 0.0 {
-                    (state.npc_world.rng.next_f64(), state.npc_world.rng.next_f64())
-                } else {
-                    (0.0, 0.0)
-                };
-                let shield = l2_hot_combat_core::c4_blow_roll_shield(
-                    t_sh_rate,
-                    t_dex_factor,
-                    facing,
-                    false,
-                    roll_block,
-                    roll_perfect,
-                );
-                let (dmg, critical) = if shield == l2_hot_combat_core::SHIELD_DEFENSE_PERFECT_BLOCK {
-                    (1, false)
-                } else {
-                    let guarded_p_def = target_p_def
-                        + if shield == l2_hot_combat_core::SHIELD_DEFENSE_SUCCEED {
-                            t_sh_pdef
-                        } else {
-                            0.0
-                        };
-                    let npc_mods = state
-                        .npc_world
-                        .npc_effects
-                        .get(&npc_id)
-                        .map(|effects| super::effects::compute_modifiers(effects, now_ms))
-                        .unwrap_or_default();
-                    let rnd = tmpl.p_atk_rnd.max(0.0);
-                    let spread_roll = state.npc_world.rng.next_f64();
-                    let spread = 1.0 + (2.0 * spread_roll.clamp(0.0, 1.0) - 1.0) * (rnd / 100.0);
-                    let raw = l2_hot_combat_core::c4_blow_raw_damage(
-                        tmpl.p_atk,
-                        sk.power.max(1.0),
-                        1.0,
-                        spread,
-                        npc_mods.p_crit_damage_mul,
-                        1.0,
-                        0.0,
-                        npc_mods.p_crit_damage_add,
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.0,
-                        guarded_p_def,
-                        false,
-                        false,
-                    );
-                    let crit = l2_hot_combat_core::c4_blow_crit_rolls(
-                        attacker_dex_factor,
-                        45.0,
-                        state.npc_world.rng.next_f64(),
-                    );
-                    let d = f64_to_i32((raw * if crit { 2.0 } else { 1.0 }).trunc()).max(1);
-                    (d, crit)
-                };
-                // C4 wire order for landed NPC blow: SkillStarted (0x48) -> MagicSkillLaunched (0x76) -> StatusUpdate (0x0e).
-                let launched_pkt = encode_magic_skill_launched(
-                    npc_id as i32,
-                    sk.self_id as i32,
-                    sk.level as i32,
-                    &[target_id as i32],
-                );
-                broadcast_to_npc_viewers(state, npc_id, Some(target_id), &launched_pkt, outbound);
-                apply_damage_with_stats_flags(
-                    world_data, store, state, npc_id, target_id, dmg, now_ms, critical, false, outbound,
-                );
-                handle_post_npc_skill_deaths(state, npc_id, tmpl, target_id, now_ms, outbound);
             } else {
                 let is_dist_magic = matches!(sk.self_id, 4139 | 4289);
                 let mut raw_dmg = if uses_magic_formula {
@@ -6301,7 +6280,7 @@ pub(super) fn notify_raid_see_spell(
                         nid,
                         &tmpl,
                         speller_id,
-                        target_conn,
+                        Some(target_conn),
                         target_m_def,
                         target_p_def,
                         nsnap,
@@ -6445,6 +6424,9 @@ fn pick_engageable_hate_target(
                 (Some(_), Some(_)) => AggroTargetState::Dead,
                 _ => AggroTargetState::Offline,
             },
+            None if npc_siege_guard && state.npc_world.siege_runtime.hq_by_object_id.contains_key(&cand) => {
+                AggroTargetState::Alive
+            }
             None if super::bots::is_bot_id(state, cand) => {
                 if super::bots::bot_alive_for_combat(state, cand) {
                     AggroTargetState::Alive
@@ -6485,8 +6467,7 @@ fn pick_engageable_hate_target(
             state: t_state,
             is_self: cand == npc_id,
             siege_guard: npc_siege_guard,
-            can_guard_attack: npc_siege_guard
-                && super::siege::siege_guard_can_attack_target(state, npc_id, cand),
+            can_guard_attack: npc_siege_guard && super::siege::guards::may_hit(state, npc_id, cand),
             passive_grand_boss,
             non_guard_siege_type: super::siege::is_passive_siege_structure(state, npc_id),
         });
@@ -6686,6 +6667,9 @@ fn tick_single_npc_combat(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
+    if state.npc_world.grand.casting(npc_id) {
+        return true;
+    }
     let Some((dead, tmpl, combat)) = state
         .npc_world
         .npcs
@@ -6773,7 +6757,7 @@ fn tick_single_npc_combat(
         is_self: target_id == npc_id,
         siege_guard: npc_siege_guard,
         can_guard_attack: npc_siege_guard
-            && super::siege::siege_guard_can_attack_target(state, npc_id, target_id),
+            && super::siege::guards::may_hit(state, npc_id, target_id),
         passive_grand_boss: tmpl.self_id == PASSIVE_GRAND_BOSS_SELF_ID,
         non_guard_siege_type: super::siege::is_passive_siege_structure(state, npc_id),
     });
@@ -6847,37 +6831,16 @@ c.unreachable_since_ms = None;
                     return None;
                 }
                 let ts = state.hot_world.get_entity(target_id)?;
-                let effs = state
-                    .npc_world
-                    .npc_effects
-                    .get(&target_id)
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[]);
-                let mods = super::effects::compute_modifiers(effs, now_ms);
-                let p_def = l2_hot_combat_core::npc_effect_adjusted(
-                    sn.template.p_def,
-                    mods.p_def_add,
-                    mods.p_def_mul,
-                    false,
-                )
-                .max(1.0);
-                let evasion = if sn.template.kind == "Pet" {
-                    // `data/Pets/c4-stats.json` stores final collective evasion, not a raw offset.
-                    sn.template.evasion + mods.p_evasion_rate_add
-                } else {
-                    npc_collective_evasion(
-                        f64::from(sn.template.level),
-                        sn.template.base_dex,
-                        sn.template.evasion,
-                    ) + mods.p_evasion_rate_add
-                };
+                let d = super::damage_modifiers::npc_defense(
+                    world_data, state, target_id, &sn.template, ts.max_hp.into(), now_ms,
+                ).melee;
                 Some((
                     ts,
-                    p_def,
-                    evasion,
-                    0.0,
-                    0.0,
-                    sn.template.base_dex,
+                    d.p_def,
+                    d.evasion,
+                    d.shield_p_def,
+                    d.shield_rate,
+                    d.dex,
                     sn.template.radius.max(0.0),
                     sn.head,
                 ))
@@ -6905,13 +6868,16 @@ c.unreachable_since_ms = None;
                     return None;
                 }
                 let ts = state.hot_world.get_entity(target_id)?;
+                let d = super::damage_modifiers::npc_defense(
+                    world_data, state, target_id, &tn.template, ts.max_hp.into(), now_ms,
+                ).melee;
                 Some((
                     ts,
-                    tn.template.p_def,
-                    tn.template.evasion,
-                    0.0,
-                    0.0,
-                    tn.template.base_dex,
+                    d.p_def,
+                    d.evasion,
+                    d.shield_p_def,
+                    d.shield_rate,
+                    d.dex,
                     tn.template.radius,
                     tn.head,
                 ))
@@ -7294,9 +7260,12 @@ c.unreachable_since_ms = None;
                     c.pending_hit = None;
                 }
             }
-            if hit.landed && (hit.damage > 0 || hit.reflected > 0) && dist < WORLD_CLIENT_VIEW_RADIUS {
+            if hit.landed && (hit.damage > 0 || hit.reflected > 0) && dist < WORLD_CLIENT_VIEW_RADIUS
+                && (!npc_siege_guard || (hit.target_id == target_id
+                    && super::siege::guards::can_see(state, nsnap, tsnap)))
+            {
                 if hit.damage > 0 {
-                    apply_damage_with_stats_flags(
+                    let dealt = apply_damage_with_stats_flags(
                         world_data,
                         store,
                         state,
@@ -7308,6 +7277,12 @@ c.unreachable_since_ms = None;
                         false,
                         outbound,
                     );
+                    let absorb = world_data.npc_effect_traits.combat(tmpl.self_id).absorb;
+                    if dealt > 0 && absorb > 0.
+                        && !damage_modifiers::npc_weapon_kind(world_data, &tmpl).is_bow()
+                    {
+                        absorb_npc_hit(state, npc_id, hit.target_id, absorb, dealt, outbound);
+                    }
                 }
                 if hit.reflected > 0
                     && state
@@ -7370,7 +7345,11 @@ c.unreachable_since_ms = None;
         return true;
     }
 
-    let atk_range = f64::from(tmpl.atk_radius.max(0)).max(player_radius);
+    let atk_range = if npc_siege_guard {
+        l2_hot_combat_core::effective_range(tmpl.radius, player_radius, f64::from(tmpl.atk_radius))
+    } else {
+        f64::from(tmpl.atk_radius.max(0)).max(player_radius)
+    };
 
     // While a regular raid boss's target is blocked (no LOS or |dZ| > 250u),
     // hold position without casting or swinging through walls until the 5s reset fires.
@@ -7378,36 +7357,32 @@ c.unreachable_since_ms = None;
         return true;
     }
 
-    // Hot NPC active skill selection & execution (player targets only).
-    if let Some(target_conn) = target_conn_opt {
-        if dist < WORLD_CLIENT_VIEW_RADIUS
-            && try_cast_npc_combat_skill(
-                world_data,
-                store,
-                state,
-                npc_id,
-                &tmpl,
-                target_id,
-                target_conn,
-                &npc_impairments,
-                nsnap,
-                dist_3d,
-                now_ms,
-                outbound,
-            )
-        {
-            return true;
+    // A visible bot has a real combat view and no player connection.
+    if (target_conn_opt.is_some() || is_bot_target)
+        && dist < WORLD_CLIENT_VIEW_RADIUS
+        && try_cast_npc_combat_skill(
+            world_data, store, state, npc_id, &tmpl, target_id, target_conn_opt,
+            &npc_impairments, nsnap, dist_3d, now_ms, outbound,
+        )
+    {
+        #[cfg(feature = "bots")]
+        if is_bot_target {
+            state.sim.living.work.hot_npc_spells += 1;
         }
+        return true;
     }
 
     if l2_hot_world_core::npc_ai::npc_in_attack_range(dist_3d, atk_range) {
         state.npc_world.npc_pathfind_fails.remove(&npc_id);
+        if npc_siege_guard && !super::siege::guards::can_see(state, nsnap, tsnap) {
+            end_npc_fight(state, npc_id, outbound);
+            return false;
+        }
         let _ = state.hot_world.stop_movement(npc_id);
         let new_head = compute_l2_heading(tx - nx, ty - ny, tmpl.level);
         if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
             n.head = new_head;
         }
-        let timing = attack_times(f64::from(tmpl.atk_spd), false, 0.0, 1.0);
         let pos_ctx = position_context(
             nx,
             ny,
@@ -7439,8 +7414,13 @@ c.unreachable_since_ms = None;
         let Some(target_terms) = damage_modifiers::target_hit_terms(state, target_id, now_ms) else {
             return true;
         };
-        let attacker_mods = damage_modifiers::npc_damage_modifiers(state, npc_id, &tmpl, now_ms);
+        let mut attacker_mods = tmpl.passive_damage_modifiers;
+        attacker_mods.merge(&l2_hot_combat_core::DamageModifierStats::from_modifiers(&npc_mods));
         let attacker_weapon = damage_modifiers::npc_weapon_kind(world_data, &tmpl);
+        let bow = attacker_weapon.is_bow();
+        let timing = attack_times(
+            (f64::from(tmpl.atk_spd) * npc_mods.p_atk_spd_mul).max(1.), bow, 1500., 1.,
+        );
         let modifier = damage_modifiers::combined_damage_modifier(
             false,
             false,
@@ -7452,14 +7432,15 @@ c.unreachable_since_ms = None;
             &target_terms,
         );
         let attacker = MeleeAttacker {
-            p_atk: tmpl.p_atk,
+            p_atk: (tmpl.p_atk * npc_mods.p_atk_mul + npc_mods.p_atk_add).max(1.),
             p_atk_rnd: tmpl.p_atk_rnd,
-            accur: npc_collective_accur(f64::from(tmpl.level), tmpl.base_dex, tmpl.accur),
-            crit_rate: tmpl.crit,
-            crit_damage_mul: npc_mods.p_crit_damage_mul,
+            accur: (tmpl.combat_accuracy() + npc_mods.p_accuracy_combat_add).max(1.),
+            crit_rate: (tmpl.crit * npc_mods.p_crit_rate_mul + npc_mods.p_crit_rate_add).max(0.),
+            crit_damage_mul: world_data.npc_effect_traits.combat(tmpl.self_id).crit_damage
+                * npc_mods.p_crit_damage_mul,
             crit_damage_add: npc_mods.p_crit_damage_add,
             critical_anger: 0.0,
-            bow: false,
+            bow,
             soulshot: false,
             soulshot_grade_flag: 0,
         };
@@ -10915,7 +10896,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                 &mut state,
                 killer_id,
                 player_id,
-                5_000,
+                PlayerDamage::Attack(5_000),
                 t0,
                 false,
                 false,
@@ -10957,7 +10938,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             &mut state,
             killer_id,
             player_id,
-            5_000,
+            PlayerDamage::Attack(5_000),
             t0 + 100,
             false,
             false,
@@ -11550,7 +11531,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let mut out_sil = Vec::new();
         for _ in 0..20 {
             assert!(!try_cast_npc_combat_skill(
-                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, Some(1),
                 &silenced, nsnap, 100.0, now_ms, &mut out_sil,
             ));
         }
@@ -11564,7 +11545,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let mut out_mp = Vec::new();
         for _ in 0..20 {
             assert!(!try_cast_npc_combat_skill(
-                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, Some(1),
                 &no_imp, low_mp_snap, 100.0, now_ms, &mut out_mp,
             ));
         }
@@ -11587,7 +11568,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let mut cast_fired = false;
         for _ in 0..40 {
             if try_cast_npc_combat_skill(
-                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, Some(1),
                 &no_imp, ready_snap, 100.0, now_ms, &mut out_ok,
             ) {
                 cast_fired = true;
@@ -11629,7 +11610,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let mut out_cd = Vec::new();
         for _ in 0..20 {
             assert!(!try_cast_npc_combat_skill(
-                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, Some(1),
                 &no_imp, post_snap, 100.0, now_ms + 1000, &mut out_cd,
             ));
         }
@@ -11734,7 +11715,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                     npc_id,
                     &tmpl,
                     player_id,
-                    1,
+                    Some(1),
                     &no_imp,
                     nsnap,
                     100.0,
@@ -11883,7 +11864,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let mut out = Vec::new();
         assert!(
             !try_cast_npc_combat_skill(
-                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, Some(1),
                 &no_imp, nsnap, 100.0, 10_000, &mut out,
             ),
             "NPC with active self-buff matching e.key must not re-cast it"
@@ -11891,7 +11872,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         // After expiry, NPC casts the self-buff.
         assert!(
             try_cast_npc_combat_skill(
-                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, Some(1),
                 &no_imp, nsnap, 100.0, 100_000, &mut out,
             ),
             "NPC must re-cast self-buff after expiry"
@@ -13278,7 +13259,22 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         // 4. Finding 1C: siege doors anchored on closed geodata cells are exempt from approach LOS
         //    (matching start_player_melee_swing), so tick_player_combat finishes arrival cleanly
         //    instead of livelocking MoveToPawn (0x60).
+        // A registered attacker must actually stand in Gludio. Mirror the
+        // closed-cell fixture at the real gate, in region (19, 21).
         let door_id = 19_210_001u32;
+        let gate = (-18_416, 113_065, -2_787);
+        let player = (gate.0, gate.1 - 88, gate.2);
+        let mut gate_index = vec![0i32; blocks];
+        let bx = ((gate.0 + 32_768) >> 7) as usize;
+        let by = ((gate.1 - 98_304) >> 7) as usize;
+        let z = (gate.2 as i16).to_le_bytes();
+        let mut floor = vec![0u8, z[0], z[1]];
+        gate_index[(bx << 8) + by] = floor.len() as i32;
+        floor.push(1);
+        for _ in 0..64 {
+            floor.extend_from_slice(&enc_cell(gate.2 as i16 + 400, 0));
+        }
+        state.geodata.register_test_region(19, 21, gate_index, floor).unwrap();
         state.npc_world.siege_runtime.doors.insert(
             door_id,
             super::siege::CastleDoorState {
@@ -13286,9 +13282,9 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                 castle_id: 1,
                 door_id: 19_210_001,
                 group: "outer",
-                x: 1088.0,
-                y: 1088.0,
-                z: -200.0,
+                x: f64::from(gate.0),
+                y: f64::from(gate.1),
+                z: f64::from(gate.2),
                 hp: 10_000,
                 max_hp: 10_000,
                 open: false,
@@ -13344,13 +13340,26 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                     attacker_clan_id,
                     Some((1000.0, 1088.0, -200.0)),
                 ),
+                Some((false, false, ..))
+            ),
+            "registration alone must not authorize a remote attack"
+        );
+        assert!(
+            matches!(
+                super::siege::door_attack_target_for_actor(
+                    &state,
+                    door_id,
+                    attacker_clan_id,
+                    Some((f64::from(player.0), f64::from(player.1), f64::from(player.2))),
+                ),
                 Some((true, false, ..))
             ),
             "castle 1 siege door must be attackable and alive for registered attacker clan"
         );
-        // Anchor is inside the closed (1024..1151, 1024..1151) wall block; player stands just outside.
-        assert!(!state.geodata.has_line_of_sight((1000, 1088, -200), (1088, 1088, -200)));
-        let _ = state.hot_world.set_position(player_id, 1000.0, 1088.0, -200.0);
+        assert!(!state.geodata.has_line_of_sight(player, gate));
+        let _ = state.hot_world.set_position(
+            player_id, player.0 as f32, player.1 as f32, player.2 as f32,
+        );
         let _ = state.hot_world.stop_movement(player_id);
         if let Some(s) = state.sessions.get_mut(&1) {
             s.combat.pending_hit = None;
@@ -13727,7 +13736,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                 npc_id,
                 &tmpl,
                 player_id,
-                1,
+                Some(1),
                 &no_imp,
                 nsnap,
                 30.0,
@@ -14092,6 +14101,16 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
 
     #[test]
     fn all_seven_grand_bosses_kill_persists_respawn_and_suppresses_after_restart() {
+        check_grand_respawn(false);
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn independent_bot_kills_also_suppress_grand_bosses_after_sqlite_reopen() {
+        check_grand_respawn(true);
+    }
+
+    fn check_grand_respawn(autonomous: bool) {
         let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let wd = std::sync::Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data"));
         let unique = format!(
@@ -14152,6 +14171,12 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         {
             let mut st = gs1.runtime.state.lock().expect("lock gs1 state");
             let attacker_id = 900_001_u32;
+            #[cfg(feature = "bots")]
+            if autonomous {
+                crate::game_server::bots::bot_visibility::seed_bot_with_tracked_cp_for_test(
+                    &wd, &mut st, attacker_id, 40, 500., 500., 0., 100.,
+                );
+            }
             let now_ms = 1_000_000_u64;
             let mut out = Vec::new();
             for &(boss_id, _, _) in bosses {
@@ -14163,18 +14188,26 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                     .unwrap_or_else(|| panic!("boss {boss_id} not spawned alive in boot 1"))
                     .id;
                 let hp = st.hot_world.get_entity(obj_id).expect("boss entity").max_hp.ceil() as i32;
-                let dealt = apply_damage_to_npc(
-                    &mut st,
-                    attacker_id,
-                    obj_id,
-                    hp + 100,
-                    now_ms,
-                    &mut out,
-                    Some((&wd, &store)),
-                    false,
-                    None,
-                    None,
-                );
+                let dealt = if autonomous {
+                    #[cfg(feature = "bots")]
+                    {
+                        let hit = apply_damage_to_npc_from_bot(
+                            &wd, &store, &mut st, attacker_id, obj_id, hp + 100, now_ms,
+                            &mut out, None, false, None,
+                        );
+                        if matches!(boss_id, 12001 | 12052 | 12169) {
+                            assert_eq!(hit.epic_level, Some(40));
+                        }
+                        hit.dealt
+                    }
+                    #[cfg(not(feature = "bots"))]
+                    unreachable!()
+                } else {
+                    apply_damage_to_npc(
+                        &mut st, attacker_id, obj_id, hp + 100, now_ms, &mut out,
+                        Some((&wd, &store)), false, Credit::Player, None,
+                    ).dealt
+                };
                 assert!(dealt >= hp, "boss {boss_id} kill damage mismatch: dealt={dealt}, hp={hp}");
                 assert!(
                     st.npc_world.npcs.get(&obj_id).is_some_and(|n| n.dead),
@@ -14395,7 +14428,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                     npc_a,
                     &tmpl_arc,
                     player_id,
-                    1,
+                    Some(1),
                     &no_imp,
                     nsnap,
                     f64::from(dist_x),
@@ -14700,7 +14733,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                     npc_a,
                     &tmpl_arc,
                     player_id,
-                    1,
+                    Some(1),
                     imp,
                     nsnap,
                     100.0,
@@ -15323,7 +15356,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let hsnap = state.hot_world.get_entity(healer_id).unwrap();
         let mut out = Vec::new();
         assert!(try_cast_npc_combat_skill(
-            &world_data, &store, &mut state, healer_id, &healer_tmpl, player_id, 1,
+            &world_data, &store, &mut state, healer_id, &healer_tmpl, player_id, Some(1),
             &no_imp, hsnap, 20.0, 10_000, &mut out,
         ));
         let ops: Vec<u8> = out.iter().filter_map(|c| match c {
@@ -15342,7 +15375,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let hsnap2 = state.hot_world.get_entity(healer_id).unwrap();
         let mut out_boss = Vec::new();
         assert!(try_cast_npc_combat_skill(
-            &world_data, &store, &mut state, healer_id, &healer_tmpl, player_id, 1,
+            &world_data, &store, &mut state, healer_id, &healer_tmpl, player_id, Some(1),
             &no_imp, hsnap2, 20.0, 20_000, &mut out_boss,
         ));
         let boss_ops: Vec<u8> = out_boss.iter().filter_map(|c| match c {
@@ -15358,7 +15391,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let hsnap3 = state.hot_world.get_entity(healer_id).unwrap();
         let mut out_sib = Vec::new();
         assert!(try_cast_npc_combat_skill(
-            &world_data, &store, &mut state, healer_id, &healer_tmpl, player_id, 1,
+            &world_data, &store, &mut state, healer_id, &healer_tmpl, player_id, Some(1),
             &no_imp, hsnap3, 20.0, 30_000, &mut out_sib,
         ));
         assert_eq!(state.hot_world.get_entity(boss_id).unwrap().hp, 25_000.0);
@@ -15516,7 +15549,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let mut out_in = Vec::new();
         assert!(
             try_cast_npc_combat_skill(
-                &world_data, &store, &mut state, npc_id, &guard_tmpl, player_id, 1,
+                &world_data, &store, &mut state, npc_id, &guard_tmpl, player_id, Some(1),
                 &no_imp, snap_in, 40.327, 10_000, &mut out_in,
             ),
             "distance=40 skill must cast at dist_3d=40.327 (<= 41.0)"
@@ -15545,7 +15578,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let mut out_far = Vec::new();
         assert!(
             !try_cast_npc_combat_skill(
-                &world_data, &store, &mut state, npc_id, &guard_tmpl, player_id, 1,
+                &world_data, &store, &mut state, npc_id, &guard_tmpl, player_id, Some(1),
                 &no_imp, snap_out, 41.1, 12_000, &mut out_far,
             ),
             "distance=40 skill must NOT cast at dist_3d=41.1 (> 41.0)"
@@ -15976,6 +16009,10 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         state.npc_world.siege_runtime.hqs.insert(
             (1, hq_owner_clan),
             super::super::siege::SiegeHqState {
+                #[cfg(feature = "bots")]
+                fallen_at: None,
+                #[cfg(feature = "bots")]
+                hit_at: None,
                 x: 100.0,
                 y: 0.0,
                 z: 0.0,

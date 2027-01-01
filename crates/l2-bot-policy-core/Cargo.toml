@@ -7,6 +7,7 @@ publish.workspace = true
 description = "Pure-safe Rust kernels for L2Solo bot spot-risk, naming, equipment compatibility, gear hints, pricing, and compact binary framing"
 
 [dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
 
 [lints]
 workspace = true

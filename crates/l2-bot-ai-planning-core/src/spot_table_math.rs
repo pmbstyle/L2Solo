@@ -116,17 +116,9 @@ pub fn filled_curve(values: &[Option<f64>], neutral: f64) -> Vec<f64> {
             out.push(v);
             continue;
         }
-        let mut found = None;
-        for v in values.iter().skip(i + 1).flatten() {
-            found = Some(*v);
-            break;
-        }
-        if found.is_none() {
-            for v in values[..i].iter().rev().flatten() {
-                found = Some(*v);
-                break;
-            }
-        }
+        let found = values[i + 1..].iter().flatten().next()
+            .or_else(|| values[..i].iter().rev().flatten().next())
+            .copied();
         out.push(found.unwrap_or(neutral));
     }
     out

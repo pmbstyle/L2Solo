@@ -1108,6 +1108,13 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
+            if target.self_id == l2_clan_core::alliance::POTION {
+                drop(st);
+                if !super::alliance::drink(self, state, conn_id, char_id, target_id, outbound) {
+                    queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                }
+                return;
+            }
             if target.self_id == 5707 {
                 seven_signs_record = true;
                 Vec::new()
@@ -2510,7 +2517,7 @@ impl GameRuntime {
 
 const SKILL_CRYSTALLIZE_ID: i32 = 248;
 
-fn crystallize_grade_spec(rank: &str) -> Option<(&'static str, i32, u32)> {
+pub(super) fn crystallize_grade_spec(rank: &str) -> Option<(&'static str, i32, u32)> {
     match rank.trim().to_ascii_lowercase().as_str() {
         "d" => Some(("D", 1, 1458)),
         "c" => Some(("C", 2, 1459)),
@@ -2576,50 +2583,19 @@ pub(super) fn handle_crystallize_item(
         let plan = (|| -> Option<(u32, i32, u32, String, i64)> {
             let ch = st.character_by_id(char_id)?;
             let item = ch.items.iter().find(|it| it.id == source_id)?;
-            if item.amount != 1 || item.equipped {
-                return None;
-            }
             if super::summon::is_pet_control_item_locked(state, &st, char_id, item.id) {
                 return None;
             }
-            if l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id))
-                || super::olympiad::is_hero_circlet(item.self_id)
-                || super::olympiad::is_noblesse_tiara(item.self_id)
-                || l2_items_core::enchant_rules::is_fishing_rod(item.self_id as i32)
-            {
+            let reward = super::crystal_station::quote(world_data, item)?;
+            if crystallize_level < reward.skill {
                 return None;
             }
-            let tmpl = world_data.static_world.get_item(item.self_id)?;
-            let meta = world_data.static_world.get_item_meta(item.self_id)?;
-            if !is_wearable_kind(&meta.kind) {
-                return None;
-            }
-            let (grade_upper, required_lv, crystal_id) = crystallize_grade_spec(&meta.rank)?;
-            if crystallize_level < required_lv {
-                return None;
-            }
-            let base_crystals = i32::try_from(tmpl.cristals).ok()?;
-            let is_weapon = meta.kind.starts_with("Weapon.");
-            let crystal_amount = l2_items_core::enchant_rules::crystal_count(
-                base_crystals,
-                grade_upper,
-                is_weapon,
-                i32::from(item.enchant),
-            );
-            if crystal_amount <= 0 {
-                return None;
-            }
-            let crystal_name = world_data
-                .item_wire
-                .get(&crystal_id)
-                .map(|w| w.name.clone())
-                .unwrap_or_default();
             Some((
                 item.self_id,
                 i32::from(item.enchant),
-                crystal_id,
-                crystal_name,
-                i64::from(crystal_amount),
+                reward.crystal,
+                world_data.item_wire.get(&reward.crystal)?.name.clone(),
+                reward.gross,
             ))
         })();
         let Some((source_self_id, expected_enchant, crystal_id, crystal_name, crystal_amount)) =

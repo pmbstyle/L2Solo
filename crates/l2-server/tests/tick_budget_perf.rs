@@ -402,7 +402,6 @@ fn base_server_config(data_dir: &Path, db_path: &Path, bots_enabled: bool) -> Se
         cfg.bot_population.background_resolver_enabled = true;
         cfg.bot_population.background_party_enabled = true;
         cfg.bot_population.opportunistic_raids_enabled = true;
-        cfg.bot_population.generated_cold_seed_delay_ms = 45_000;
     }
     cfg
 }

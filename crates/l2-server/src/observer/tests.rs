@@ -192,7 +192,7 @@ fn neutral_config() -> ObserverConfig {
     }
 }
 
-fn new_empty_shared() -> Arc<ObserverShared> {
+pub(super) fn new_empty_shared() -> Arc<ObserverShared> {
     let world_data = Arc::new(LoadedWorldData::minimal_builtin());
     let (store, _) = WorldStore::open(Path::new(":memory:")).expect("open in-memory store");
     ObserverShared::new(
@@ -407,6 +407,36 @@ fn actor_and_collection_schemas_match_golden() {
             .expect("test character collection");
         assert_schema(golden_key, &collection);
     }
+}
+
+#[cfg(feature = "bots")]
+#[test]
+fn bot_projection_reuses_only_released_revisions() {
+    let shared = new_empty_shared();
+    let publish = |id| shared.set_live(ObserverLive {
+        updated_at_ms: NOW,
+        bot_rows: Arc::new(vec![super::bot_row::BotRow {
+            id,
+            name: format!("Bot{id}"),
+            ..Default::default()
+        }]),
+        ..Default::default()
+    });
+    publish(11);
+    let held = shared.http_snapshot();
+    publish(12);
+    assert!(shared.take_bot_buffer().is_empty());
+    let actor = shared.actor_detail_json(&held, "bot", 11, NOW + 1).unwrap().unwrap();
+    assert_eq!(actor["name"], "Bot11");
+    assert_eq!(actor["updatedAt"], NOW);
+    assert_eq!(shared.snapshot_json(&held, NOW)["bots"][0], actor);
+    let map = shared.changes_json(&held, NOW, 0);
+    assert_eq!(map["actors"][0]["id"], actor["id"]);
+    assert_eq!(map["actors"][0]["name"], actor["name"]);
+    assert!(map["actors"][0].get("combat").is_none());
+    assert_eq!(shared.live_snapshot().bots[0]["id"], 12);
+    publish(13);
+    assert_eq!(shared.take_bot_buffer()[0].id, 12);
 }
 
 #[test]
@@ -638,7 +668,7 @@ fn disabled_bot_population_hides_static_observer_fallbacks() {
     let snapshot = f.shared.snapshot_json(&live, NOW);
     assert!(snapshot["bots"].as_array().unwrap().is_empty());
     assert_eq!(snapshot["population"]["merchants"].as_f64(), Some(0.0));
-    let changes = f.shared.changes_json(&live, NOW);
+    let changes = f.shared.changes_json(&live, NOW, 0);
     assert!(changes["actors"].as_array().unwrap().is_empty());
     let market = f.shared.market_json(&live, NOW);
     assert!(market["stores"].as_array().unwrap().is_empty());
@@ -782,4 +812,34 @@ fn detach_publisher_wakes_waiting_live_request_promptly() {
     shared.advance_mono_ms_for_test(super::OBSERVER_ACTIVE_WINDOW.as_millis() as u64 + 100);
     assert!(!shared.is_live_active());
     assert!(!shared.should_publish());
+}
+
+#[test]
+fn member_rows_come_from_the_requested_publication_and_keep_saved_player_clans() {
+    use super::bot_row::BotRow;
+    let shared = new_empty_shared();
+    let row = |id, name: &str, level| BotRow {
+        id, name: name.into(), level, class_id: 2, class_name: "Gladiator".into(),
+        ..BotRow::default()
+    };
+    let saved = json!({"id": 2, "members": [{"id": 42, "online": false}]});
+    shared.set_live(ObserverLive {
+        bot_rows: Arc::new(vec![row(10, "Two", 40), row(12, "Lead", 48)]),
+        clans: vec![json!({"id": 1, "leaderId": 12, "members": []}), saved.clone()],
+        bot_clan_rows: Arc::new(vec![vec![1, 0]]),
+        ..ObserverLive::default()
+    });
+    let held = shared.http_snapshot();
+    let full = shared.live_snapshot();
+    shared.set_live(ObserverLive::default());
+    assert!(held.clans[0]["members"].as_array().unwrap().is_empty());
+    assert!(full.bot_clan_rows.is_empty());
+    assert_eq!(full.clans[0]["members"], json!([
+        {"id": 12, "name": "Lead", "level": 48, "classId": 2, "className": "Gladiator", "leader": true, "online": true},
+        {"id": 10, "name": "Two", "level": 40, "classId": 2, "className": "Gladiator", "leader": false, "online": true}
+    ]));
+    assert_eq!(full.clans[1], saved);
+    assert_eq!(shared.clans_json(&held, 100)["clans"], json!(full.clans));
+    assert_eq!(shared.clans_json(&full, 101)["clans"], json!(full.clans));
+    assert!(shared.live_snapshot().clans.is_empty());
 }

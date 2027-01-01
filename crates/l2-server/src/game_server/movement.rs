@@ -1760,8 +1760,13 @@ impl GameRuntime {
             }
         }
 
-        let pkt = encode_validate_location(char_id as i32, reply_x, reply_y, reply_z, head);
-        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        // C4 clients report their position periodically during a run.
+        // Echoing accepted coordinates makes the client correct a position
+        // it has already moved past by the time the packet arrives.
+        if (reply_x, reply_y, reply_z) != (loc_x, loc_y, loc_z) {
+            let pkt = encode_validate_location(char_id as i32, reply_x, reply_y, reply_z, head);
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
         sync_water_state(
             &self.world_data,
             state,

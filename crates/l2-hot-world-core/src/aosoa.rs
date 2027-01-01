@@ -1218,6 +1218,11 @@ impl HotWorldEngine {
         self.npc_grid.query_radius(x, y, radius)
     }
 
+    /// Reuse the caller's buffer for repeated area queries on one world tick.
+    pub fn query_npcs_in_radius_into(&self, x: f64, y: f64, radius: f64, out: &mut Vec<u32>) {
+        self.npc_grid.query_radius_into(x, y, radius, out);
+    }
+
     pub fn query_actors_in_radius(&mut self, x: f64, y: f64, radius: f64) -> Vec<u32> {
         self.actor_grid.query_radius(x, y, radius)
     }

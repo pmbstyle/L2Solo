@@ -975,13 +975,13 @@
         "source": "data/Npcs/Spawns/*.json"
       },
       "expected": {
-        "files": 21,
-        "areas": 5646,
-        "definitions": 28340,
-        "instances": 50200,
+        "files": 22,
+        "areas": 5648,
+        "definitions": 28342,
+        "instances": 50202,
         "nightDefinitions": 446,
         "dayDefinitions": 148,
-        "alwaysDefinitions": 27746,
+        "alwaysDefinitions": 27748,
         "nightInstances": 599,
         "dayInstances": 440
       },
@@ -1852,7 +1852,7 @@
       "expected": {
         "nightDefinitions": 446,
         "dayDefinitions": 148,
-        "alwaysDefinitions": 27746,
+        "alwaysDefinitions": 27748,
         "nightInstances": 599,
         "dayInstances": 440
       },

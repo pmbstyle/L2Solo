@@ -30,9 +30,9 @@ pub(super) use l2_hot_world_core::aggro_rules::{
 };
 pub(super) use l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
 
-/// Canonical C4 open-world Grand Boss template IDs eligible for autonomous
-/// cold-world raids.
-#[cfg(any(feature = "bots", test))]
+// Legacy direct-kill fixtures exercise despawn and session cleanup only.
+// The server must resolve boss deaths exclusively through live combat.
+#[cfg(test)]
 pub(super) const OPEN_WORLD_GRAND_BOSS_IDS: [u32; 3] = [
     l2_world_data::spawn::QUEEN_ANT_SELF_ID,
     l2_world_data::spawn::CORE_SELF_ID,
@@ -41,7 +41,7 @@ pub(super) const OPEN_WORLD_GRAND_BOSS_IDS: [u32; 3] = [
 
 /// Canonical C4 key-gated Grand Boss template IDs (`Baium 12372`, `Zaken 12374`,
 /// `Antharas 12211`, `Valakas 12899`).
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 pub(super) const KEY_GATED_GRAND_BOSS_IDS: [u32; 4] = [
     l2_world_data::spawn::BAIUM_SELF_ID,
     l2_world_data::spawn::ZAKEN_SELF_ID,
@@ -54,7 +54,7 @@ pub(super) const KEY_GATED_GRAND_BOSS_IDS: [u32; 4] = [
 /// `Devil_006 21240006` midnight door + daytime `1x` regen window for Zaken).
 /// `Antharas (12211, 13.09M HP)` and `Valakas (12899, 16.66M HP)` are strictly
 /// excluded here and routed through the multi-party alliance kill bridge.
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 pub(super) const RAIDABLE_KEY_GATED_GRAND_BOSS_IDS: [u32; 2] = [
     l2_world_data::spawn::BAIUM_SELF_ID,
     l2_world_data::spawn::ZAKEN_SELF_ID,
@@ -63,21 +63,21 @@ pub(super) const RAIDABLE_KEY_GATED_GRAND_BOSS_IDS: [u32; 2] = [
 /// Alliance-scale Grand Bosses eligible strictly for multi-party cold alliance
 /// raids (`Antharas 12211` with Portal Stone `3865`; `Valakas 12899` with
 /// Floating Stone `7267`).
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 pub(super) const ALLIANCE_GRAND_BOSS_IDS: [u32; 2] = [
     l2_world_data::spawn::ANTHARAS_SELF_ID,
     l2_world_data::spawn::VALAKAS_SELF_ID,
 ];
 
 /// Returns `true` strictly for open-world Grand Bosses (`12001`, `12052`, `12169`).
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 #[inline]
 pub(super) fn is_open_world_grand_boss(self_id: u32) -> bool {
     OPEN_WORLD_GRAND_BOSS_IDS.contains(&self_id)
 }
 
 /// Returns `true` for all four key-gated Grand Bosses (`12372`, `12374`, `12211`, `12899`).
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 #[inline]
 pub(super) fn is_key_gated_grand_boss(self_id: u32) -> bool {
     KEY_GATED_GRAND_BOSS_IDS.contains(&self_id)
@@ -85,7 +85,7 @@ pub(super) fn is_key_gated_grand_boss(self_id: u32) -> bool {
 
 /// Returns `true` strictly for key-gated Grand Bosses enabled for autonomous
 /// single-party/raid-group cold raids (`Baium 12372`, `Zaken 12374`).
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 #[inline]
 pub(super) fn is_raidable_key_gated_grand_boss(self_id: u32) -> bool {
     RAIDABLE_KEY_GATED_GRAND_BOSS_IDS.contains(&self_id)
@@ -93,14 +93,14 @@ pub(super) fn is_raidable_key_gated_grand_boss(self_id: u32) -> bool {
 
 /// Returns `true` strictly for alliance-scale Grand Bosses (`Antharas 12211`,
 /// `Valakas 12899`).
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 #[inline]
 pub(super) fn is_alliance_grand_boss(self_id: u32) -> bool {
     ALLIANCE_GRAND_BOSS_IDS.contains(&self_id)
 }
 
 /// Read-only snapshot of an open-world Grand Boss instance present in `NpcWorld`.
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct OpenWorldGrandBossSnapshot {
     pub npc_id: u32,
@@ -119,7 +119,7 @@ pub(super) struct OpenWorldGrandBossSnapshot {
 /// Read-only snapshot of a key-gated Grand Boss instance (`12372`, `12374`,
 /// `12211`, `12899`) present in `NpcWorld`, including real C4 HP regen, Zaken
 /// night/door state, Archangel/minion count, suppression, and pending respawn.
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct KeyGatedGrandBossSnapshot {
     pub npc_id: u32,
@@ -143,7 +143,7 @@ pub(super) struct KeyGatedGrandBossSnapshot {
 
 /// Kill receipt returned by `NpcWorld::kill_open_world_grand_boss` when an
 /// unengaged open-world Grand Boss is cleanly removed and scheduled to respawn.
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct OpenWorldGrandBossKill {
     pub npc_id: u32,
@@ -431,9 +431,17 @@ pub(super) struct RandomSpawnGroupState {
 pub(super) struct NpcWorld {
     pub next_npc_id: u32,
     pub npcs: HashMap<u32, NpcInstance>,
+    /// Excludes quest-owned personal spawns. Never scan the full NPC map on a raid review.
+    pub raid_objects: HashSet<u32>,
+    /// Public Q503 sources only. Ownership-specific encounters use
+    /// quest_spawns. A respawn gets a different runtime object ID.
+    #[cfg(feature = "bots")]
+    pub clan_quest_sources: HashMap<u32, Vec<u32>>,
     pub npc_effects: HashMap<u32, Vec<super::effects::ActiveEffect>>,
     /// Per-NPC drop-context attacker levels recorded on damage hits.
     pub drop_attacker_levels: HashMap<u32, DropAttackerLevels>,
+    #[cfg(feature = "bots")]
+    pub(super) hunt_claims: super::bots::competition::Claims,
     /// Per-NPC damage contribution by attacker id: `npc_id -> (attacker_id -> (total_damage, level))`.
     /// Used for Grand Boss normal-drop Deep Blue context (main contributor + `<= npc_level + 8` filter).
     pub npc_damage_contrib: HashMap<u32, HashMap<u32, (f64, f64)>>,
@@ -460,6 +468,7 @@ pub(super) struct NpcWorld {
     pub aoi_radius: f64,
     /// Configured respawn delay (seconds) for slain raid-boss minions while their boss is alive.
     pub raid_minion_respawn_sec: u32,
+    pub grand: super::combat::grand::Runtime,
     pub rng: CombatRng,
     /// Wall-clock timestamp used to arm the discrete `3..=7 s` spawn aggro
     /// grace for initial spawns (0 at boot; respawns overwrite it with the
@@ -555,8 +564,13 @@ impl NpcWorld {
         Self {
             next_npc_id: INITIAL_NPC_OBJECT_ID,
             npcs: HashMap::new(),
+            raid_objects: HashSet::new(),
+            #[cfg(feature = "bots")]
+            clan_quest_sources: HashMap::new(),
             npc_effects: HashMap::new(),
             drop_attacker_levels: HashMap::new(),
+            #[cfg(feature = "bots")]
+            hunt_claims: Default::default(),
             npc_damage_contrib: HashMap::new(),
             saved_positions: HashMap::new(),
             soul_crystal_primes: HashMap::new(),
@@ -574,6 +588,7 @@ impl NpcWorld {
             show_monster_level: true,
             aoi_radius: DEFAULT_AOI_RADIUS,
             raid_minion_respawn_sec: 300,
+            grand: Default::default(),
             rng: CombatRng::new(seed),
             aggro_spawn_at_ms: 0,
             next_aggro_sweep_ms: 0,
@@ -617,8 +632,14 @@ impl NpcWorld {
 
     pub(super) fn clear(&mut self) {
         self.npcs.clear();
+        self.raid_objects.clear();
+        self.grand = Default::default();
+        #[cfg(feature = "bots")]
+        self.clan_quest_sources.clear();
         self.npc_effects.clear();
         self.drop_attacker_levels.clear();
+        #[cfg(feature = "bots")]
+        { self.hunt_claims = Default::default(); }
         self.npc_damage_contrib.clear();
         self.saved_positions.clear();
         self.soul_crystal_primes.clear();
@@ -664,16 +685,36 @@ impl NpcWorld {
         self.overhit_context.clear();
     }
 
+    #[cfg(feature = "bots")]
+    pub(super) fn index_clan_quest_source(&mut self, template: u32, id: u32) {
+        if super::bots::living_world::ambition::public_source(template)
+            || super::bots::living_world::couriers::public_source(template)
+        {
+            self.clan_quest_sources.entry(template).or_default().push(id);
+        }
+    }
+
     /// Removes an NPC instance and all associated runtime maps (effects, hate,
     /// cooldowns, damage contributions, overhit, drop context) to prevent leaks.
     pub(super) fn remove_npc_runtime_state(&mut self, npc_id: u32) {
-        self.npcs.remove(&npc_id);
+        if let Some(n) = self.npcs.remove(&npc_id) {
+            if n.template.raid_boss {
+                self.raid_objects.remove(&npc_id);
+            }
+            #[cfg(feature = "bots")]
+            if let Some(ids) = self.clan_quest_sources.get_mut(&n.template.self_id)
+                && let Some(i) = ids.iter().position(|&id| id == npc_id) {
+                ids.swap_remove(i);
+            }
+        }
         self.active_decay_at.remove(&npc_id);
         self.npc_effects.remove(&npc_id);
         self.drop_attacker_levels.remove(&npc_id);
         self.overhit_context.remove(&npc_id);
         self.npc_pet_damage.remove(&npc_id);
         self.npc_hate.remove(&npc_id);
+        #[cfg(feature = "bots")]
+        self.hunt_claims.remove(npc_id);
         self.npc_damage_contrib.remove(&npc_id);
         self.saved_positions.remove(&npc_id);
         self.soul_crystal_primes.remove(&npc_id);
@@ -887,7 +928,7 @@ impl NpcWorld {
         (main_level, filtered)
     }
 
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     fn is_single_npc_engaged(&self, npc_id: u32, npc: &NpcInstance, hot_world: &HotWorldEngine) -> bool {
         npc.combat.is_some()
             || self.active_combat_set.contains(&npc_id)
@@ -904,7 +945,7 @@ impl NpcWorld {
                 .is_some_and(|snap| (snap.flags & l2_hot_world_core::FLAG_COMBAT) != 0)
     }
 
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     fn is_boss_or_minion_engaged(&self, npc_id: u32, hot_world: &HotWorldEngine) -> bool {
         if self
             .npcs
@@ -922,13 +963,13 @@ impl NpcWorld {
         })
     }
 
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     #[inline]
     fn is_boss_hp_damaged_or_invalid(hp: f64, max_hp: f64) -> bool {
         !hp.is_finite() || !max_hp.is_finite() || (max_hp > 0.0 && hp + 1.0 < max_hp)
     }
 
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     fn has_pending_boss_respawn(&self, self_id: u32) -> bool {
         self.pending_respawns.iter().any(|Reverse(ev)| {
             ev.blueprint.template.self_id == self_id
@@ -940,7 +981,7 @@ impl NpcWorld {
     /// `OPEN_WORLD_GRAND_BOSS_IDS` (`12001`, `12052`, `12169`). Key-gated Grand
     /// Bosses (`12372`, `12374`, `12211`, `12899`) and minions (e.g. `12002`)
     /// are strictly excluded.
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     pub(super) fn open_world_grand_boss_snapshots(
         &self,
         hot_world: &HotWorldEngine,
@@ -999,7 +1040,7 @@ impl NpcWorld {
         out
     }
 
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     fn validate_open_world_grand_boss_kill(
         &self,
         hot_world: &HotWorldEngine,
@@ -1043,7 +1084,7 @@ impl NpcWorld {
     /// bosses that already have a pending leader respawn. `mono_now_ms` drives
     /// the in-memory `pending_respawns` heap while `epoch_now_ms` computes the
     /// persisted `respawn_at_ms` returned in [`OpenWorldGrandBossKill`].
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     pub(super) fn kill_open_world_grand_boss(
         &mut self,
         hot_world: &mut HotWorldEngine,
@@ -1056,7 +1097,7 @@ impl NpcWorld {
         self.execute_grand_boss_kill(hot_world, aoi_grid, npc_id, validated, false, mono_now_ms, epoch_now_ms)
     }
 
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     fn execute_grand_boss_kill(
         &mut self,
         hot_world: &mut HotWorldEngine,
@@ -1114,7 +1155,7 @@ impl NpcWorld {
     /// the canonical C4 midnight window, at least one `Devil_006` door entry is
     /// hydrated in `clan_hall_doors`, AND every hydrated `Devil_006` entry is
     /// open (failing closed when missing/unhydrated or closed).
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     pub(super) fn is_zaken_door_open_live(&self, epoch_now_ms: i64) -> bool {
         if !super::world_time::is_zaken_door_open(epoch_now_ms) {
             return false;
@@ -1131,7 +1172,7 @@ impl NpcWorld {
         found
     }
 
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     fn live_minion_count(&self, leader_id: u32) -> usize {
         self.minions_by_leader.get(&leader_id).map_or(0, |mids| {
             mids.iter()
@@ -1143,7 +1184,7 @@ impl NpcWorld {
     /// Returns read-only snapshots for all present key-gated Grand Boss
     /// instances (`12372`, `12374`, `12211`, `12899`). Open-world bosses and
     /// minions (including Archangels `12373`) are excluded.
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     pub(super) fn key_gated_grand_boss_snapshots(
         &self,
         hot_world: &HotWorldEngine,
@@ -1229,7 +1270,7 @@ impl NpcWorld {
         out
     }
 
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     fn validate_grand_boss_kill_with_predicate(
         &self,
         hot_world: &HotWorldEngine,
@@ -1269,7 +1310,7 @@ impl NpcWorld {
         ))
     }
 
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     fn validate_key_gated_grand_boss_kill(
         &self,
         hot_world: &HotWorldEngine,
@@ -1289,7 +1330,7 @@ impl NpcWorld {
     /// already-pending bosses, and engaged bosses. Inserts `self_id` into
     /// `suppressed_boss_spawns` so portal checks (`Angelic Vortex`) immediately
     /// reflect the slain state until the integer-hour respawn fires.
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     pub(super) fn kill_key_gated_grand_boss(
         &mut self,
         hot_world: &mut HotWorldEngine,
@@ -1305,7 +1346,7 @@ impl NpcWorld {
     /// Single-owner kill/despawn/respawn transition strictly for alliance-scale
     /// Grand Bosses (`Antharas 12211`, `Valakas 12899`). Rejects open-world
     /// bosses, Baium/Zaken, minions, suppressed/pending bosses, and engaged bosses.
-    #[cfg(any(feature = "bots", test))]
+    #[cfg(test)]
     pub(super) fn kill_alliance_grand_boss(
         &mut self,
         hot_world: &mut HotWorldEngine,
@@ -1851,6 +1892,11 @@ pub(super) fn spawn_instance_from_blueprint_with_geodata(
     }
     aoi_grid.upsert(npc_id, f64::from(loc_x), f64::from(loc_y));
 
+    if tmpl.raid_boss {
+        npc_world.raid_objects.insert(npc_id);
+    }
+    #[cfg(feature = "bots")]
+    npc_world.index_clan_quest_source(tmpl.self_id, npc_id);
     npc_world.npcs.insert(
         npc_id,
         NpcInstance {
@@ -2971,7 +3017,7 @@ pub(super) fn despawn_linked_minions_of_leader(
     }
 }
 
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 fn cleanup_sessions_for_despawned_npc(
     sessions: &mut HashMap<u64, ConnSession>,
     npc_id: u32,
@@ -3022,7 +3068,7 @@ fn cleanup_sessions_for_despawned_npc(
 /// Split-borrow single-owner kill bridge used by autonomous cold-epic ticks so
 /// `WorldState.sim` can stay borrowed while cleaning up boss, minions, spatial
 /// grids, and viewer sessions with `DeleteObject` packets.
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 pub(super) fn kill_open_world_grand_boss_with_sessions(
     npc_world: &mut NpcWorld,
     hot_world: &mut HotWorldEngine,
@@ -3062,7 +3108,7 @@ pub(super) fn kill_open_world_grand_boss_with_sessions(
 /// ticks (`Baium 12372`, `Zaken 12374`) so `WorldState.sim` can stay borrowed
 /// while cleaning up the boss, minions (e.g. Baium's 5 Archangels `12373`),
 /// spatial grids, suppression flag, and viewer sessions with `DeleteObject`.
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn kill_key_gated_grand_boss_with_sessions(
     npc_world: &mut NpcWorld,
@@ -3095,7 +3141,7 @@ pub(super) fn kill_key_gated_grand_boss_with_sessions(
 
 /// Split-borrow single-owner kill bridge used by autonomous multi-party
 /// alliance raids (`Antharas 12211`, `Valakas 12899`).
-#[cfg(any(feature = "bots", test))]
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn kill_alliance_grand_boss_with_sessions(
     npc_world: &mut NpcWorld,
@@ -3982,7 +4028,14 @@ pub(super) fn spawn_quest_npc(
         .values()
         .filter(|meta| meta.owner_char_id == owner_char_id && meta.quest_id == quest_id)
         .count();
-    if existing_count >= MAX_QUEST_SPAWNS_PER_OWNER_QUEST {
+    let alliance_chest = quest_id == l2_clan_core::alliance::QUEST_ID
+        && l2_clan_core::clan_rules_ext::alliance_is_chest(f64::from(template_id));
+    let limit = if alliance_chest {
+        l2_clan_core::clan_rules_ext::ALLIANCE_CHEST_LOCS.len()
+    } else {
+        MAX_QUEST_SPAWNS_PER_OWNER_QUEST
+    };
+    if existing_count >= limit {
         return None;
     }
     spawn_temp_npc_inner(
@@ -4129,7 +4182,9 @@ fn spawn_temp_npc_inner(
     let tmpl = normalize_castle_default_teleporter(base_tmpl);
     let npc_id = state.npc_world.next_npc_id;
     state.npc_world.next_npc_id = state.npc_world.next_npc_id.wrapping_add(1).max(INITIAL_NPC_OBJECT_ID);
-    let max_hp = tmpl.effective_max_hp().max(1.0);
+    let alliance_chest = quest_id == l2_clan_core::alliance::QUEST_ID
+        && l2_clan_core::clan_rules_ext::alliance_is_chest(f64::from(template_id));
+    let max_hp = if alliance_chest { 1.0 } else { tmpl.effective_max_hp().max(1.0) };
     let max_mp = tmpl.max_mp.max(0.0);
     let spec = EntitySpec {
         entity_id: npc_id,
@@ -4470,6 +4525,13 @@ pub(super) fn raid_boss_leash_reset_home(
             let _ = state.hot_world.set_flags(id, snap.flags & !FLAG_COMBAT);
         }
         state.npc_world.npc_hate.remove(&id);
+        // A full leash reset ends the encounter for damage ownership too.
+        #[cfg(feature = "bots")]
+        state.npc_world.hunt_claims.remove(id);
+        state.npc_world.npc_damage_contrib.remove(&id);
+        state.npc_world.npc_pet_damage.remove(&id);
+        state.npc_world.drop_attacker_levels.remove(&id);
+        state.npc_world.overhit_context.remove(&id);
         state.npc_world.npc_effects.remove(&id);
         state.npc_world.npc_last_debuff_at_ms.remove(&id);
         state.npc_world.npc_pathfind_fails.remove(&id);
@@ -4644,7 +4706,7 @@ pub(super) fn npc_return_home_step(
         && l2_world_data::spawn::grand_boss_respawn_hours(npc.template.self_id).is_none();
     if npc.dead
         || npc.combat.is_some()
-        || npc.blueprint.is_none()
+        || (npc.blueprint.is_none() && snap.flags & l2_hot_world_core::FLAG_SIEGE_GUARD == 0)
         || (!is_regular_raid_boss && (npc.template.kind != "Monster" || npc.template.raid_boss))
         || npc.template.walk_spd <= 0
     {

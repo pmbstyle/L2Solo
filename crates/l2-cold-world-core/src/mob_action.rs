@@ -16,7 +16,8 @@ use crate::npc_choice::{
 use crate::rng::ColdRng;
 use l2_world_data::{
     NpcCombatSkill, NpcDamageSkill, CHOICE_AI_FIGHTER, NPC_SKILL_FLAG_BLOW, NPC_SKILL_FLAG_HAS_DOT,
-    NPC_SKILL_FLAG_ROLLS_MAGIC_LEVEL, NPC_SKILL_FLAG_SPELL, NUM_VULNS, SKILL_CAT_DAMAGE,
+    NPC_SKILL_FLAG_DAMAGE_EFFECT, NPC_SKILL_FLAG_ROLLS_MAGIC_LEVEL, NPC_SKILL_FLAG_SPELL,
+    NUM_VULNS, SKILL_CAT_DAMAGE,
     SKILL_TARGET_ENEMY,
 };
 
@@ -135,6 +136,15 @@ pub fn mob_skill_cast_ms(mob_cast_spd: f64, mob_atk_spd: f64, skill: &NpcCombatS
     calc_skill_hit_time(base, speed, spell, false, false).max(250.0)
 }
 
+/// Control priority and a direct damage component are independent.
+/// Pure poison, sleep and other effect powers are not attack power.
+#[inline]
+pub fn deals_direct_damage(sk: &NpcCombatSkill) -> bool {
+    sk.target_kind == SKILL_TARGET_ENEMY
+        && (sk.category == SKILL_CAT_DAMAGE
+            || (sk.flags & NPC_SKILL_FLAG_DAMAGE_EFFECT != 0 && sk.power > 0.0))
+}
+
 /// Derive canonical `NpcDamageSkill` records and raw hit times directly from
 /// process-shared `NpcCombatSkill`s, unifying `l2-matchup-core`, `l2-spot-eval-core`,
 /// and `l2-cold-world-core` without duplicate JS skill packing in `WorldDataNative.js`.
@@ -151,7 +161,7 @@ pub fn derive_damage_skills(
     let mut dmg_skills = Vec::new();
     let mut raw_hits = Vec::new();
     for sk in skills {
-        if sk.target_kind != SKILL_TARGET_ENEMY || sk.category != SKILL_CAT_DAMAGE {
+        if !deals_direct_damage(sk) {
             continue;
         }
         let spell = (sk.flags & NPC_SKILL_FLAG_SPELL) != 0;
@@ -172,7 +182,7 @@ pub fn derive_damage_skills(
             power: sk.power,
             cast_ms: mob_skill_cast_ms(mob_cast_spd, mob_atk_spd, sk),
             reuse_ms: sk.reuse_ms,
-            chance_pct: skill_chance(sk.distance, SKILL_CAT_DAMAGE, ai_type, CHOICE_AI_FIGHTER),
+            chance_pct: skill_chance(sk.distance, sk.category, ai_type, CHOICE_AI_FIGHTER),
             magic_level: sk.magic_level,
             level_depend: sk.level_depend,
         });
@@ -272,7 +282,7 @@ pub fn action_mix(input: &ActionMixInput, skills: &[NpcCombatSkill]) -> ActionMi
     let mut spell_square = 0.0_f64;
 
     for sk in skills {
-        if sk.target_kind != SKILL_TARGET_ENEMY || sk.category != SKILL_CAT_DAMAGE {
+        if !deals_direct_damage(sk) {
             continue;
         }
         let spell = (sk.flags & NPC_SKILL_FLAG_SPELL) != 0;
@@ -280,7 +290,7 @@ pub fn action_mix(input: &ActionMixInput, skills: &[NpcCombatSkill]) -> ActionMi
             continue;
         }
         let cast_ms = mob_skill_cast_ms(input.mob_cast_spd, input.mob_atk_spd, sk);
-        let ch = skill_chance(sk.distance, SKILL_CAT_DAMAGE, ai_type, CHOICE_AI_FIGHTER) / 100.0;
+        let ch = skill_chance(sk.distance, sk.category, ai_type, CHOICE_AI_FIGHTER) / 100.0;
         let share = left * ch.min((melee_ms + cast_ms) / sk.reuse_ms);
         let skill_mod = if spell {
             vuln_mul(&input.defender_vulns, sk.vuln_idx)
@@ -470,62 +480,62 @@ where
     let mut dot_damage = 0.0_f64;
     let mut dot_landed_at = 0.0_f64;
 
-    match kind {
-        SelectedActionKind::Buff => {
-            buff_applied = true;
-        }
-        SelectedActionKind::Damage => {
-            let level_ok = !spell
-                || (sk.flags & NPC_SKILL_FLAG_ROLLS_MAGIC_LEVEL) == 0
-                || magic_level_lands(
-                    input.mob_level,
-                    input.defender_level,
-                    sk.magic_level,
-                    sk.level_depend,
+    let direct = deals_direct_damage(sk);
+    if direct {
+        let level_ok = !spell
+            || (sk.flags & NPC_SKILL_FLAG_ROLLS_MAGIC_LEVEL) == 0
+            || magic_level_lands(
+                input.mob_level,
+                input.defender_level,
+                sk.magic_level,
+                sk.level_depend,
+                rng,
+            );
+        if level_ok {
+            let skill_mod = if spell {
+                vuln_mul(&input.defender_vulns, sk.vuln_idx)
+            } else {
+                let idx = if sk.vuln_idx == 1 {
+                    1
+                } else if input.mob_wpn_vuln_idx > 0 {
+                    input.mob_wpn_vuln_idx
+                } else {
+                    sk.vuln_idx
+                };
+                vuln_mul(&input.defender_vulns, idx)
+            };
+            let one = if spell {
+                magic_skill(
+                    &input.mob,
+                    &input.defender,
+                    sk.power,
+                    false,
+                    false,
+                    skill_mod,
                     rng,
-                );
-            if level_ok {
-                let skill_mod = if spell {
-                    vuln_mul(&input.defender_vulns, sk.vuln_idx)
-                } else {
-                    let idx = if sk.vuln_idx == 1 {
-                        1
-                    } else if input.mob_wpn_vuln_idx > 0 {
-                        input.mob_wpn_vuln_idx
-                    } else {
-                        sk.vuln_idx
-                    };
-                    vuln_mul(&input.defender_vulns, idx)
-                };
-                let one = if spell {
-                    magic_skill(
-                        &input.mob,
-                        &input.defender,
-                        sk.power,
-                        false,
-                        false,
-                        skill_mod,
-                        rng,
-                    )
-                    .damage
-                } else {
-                    physical_skill(
-                        &input.mob,
-                        &input.defender,
-                        sk.power,
-                        (sk.flags & NPC_SKILL_FLAG_BLOW) != 0,
-                        false,
-                        true,
-                        input.mob_is_bow,
-                        0.0,
-                        skill_mod,
-                        rng,
-                    )
-                    .damage
-                };
-                damage = input.mob_pack * one;
-            }
+                )
+                .damage
+            } else {
+                physical_skill(
+                    &input.mob,
+                    &input.defender,
+                    sk.power,
+                    (sk.flags & NPC_SKILL_FLAG_BLOW) != 0,
+                    false,
+                    true,
+                    input.mob_is_bow,
+                    0.0,
+                    skill_mod,
+                    rng,
+                )
+                .damage
+            };
+            damage = input.mob_pack * one;
         }
+    }
+    match kind {
+        SelectedActionKind::Buff => buff_applied = true,
+        SelectedActionKind::Damage => {}
         _ => {
             if kind == SelectedActionKind::Debuff {
                 last_debuff_at = input.time;
@@ -557,7 +567,8 @@ where
                         sk.resist_stat_code,
                         target_base_stat,
                     );
-                    if chance >= rng.next_f64() * 100.0 {
+                    let roll = rng.next_f64();
+                    if chance > 0.0 && chance >= roll * 100.0 {
                         effect_landed = true;
                         if has_imp {
                             let dur = if kind == SelectedActionKind::Sleep {
@@ -586,7 +597,7 @@ where
         damage,
         reflected: 0.0,
         delay_ms: cast_ms,
-        spell: spell && kind == SelectedActionKind::Damage,
+        spell: spell && direct,
         new_mp: mp,
         new_mp_at: mp_at,
         new_last_debuff_at: last_debuff_at,

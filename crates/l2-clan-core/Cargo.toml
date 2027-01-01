@@ -7,6 +7,7 @@ publish.workspace = true
 description = "Pure-safe Rust domain logic for L2Solo clan rules, social reputation, wars, simulation, goals, equipment, raid failure, and contributions"
 
 [dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
 
 [lints]
 workspace = true

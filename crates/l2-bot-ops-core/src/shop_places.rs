@@ -822,6 +822,28 @@ impl ShopPlacesRegistry {
         self.occupy(owner, town_name, loc_x, loc_y);
     }
 
+    /// Project an authored city shop onto the nearest walkable, unoccupied
+    /// plaza slot. Only used on placement, never for the regular market tick.
+    pub fn take_nearest(&mut self, town: &str, owner: &str, x: i32, y: i32) -> Option<Loc3> {
+        self.towns.get(town)?;
+        self.release(owner);
+        let grid = self.towns.get(town)?;
+        let i = (0..grid.xs.len())
+            .filter(|&i| grid.blockers[i] == 0)
+            .min_by_key(|&i| {
+                let dx = i128::from(grid.xs[i]) - i128::from(x);
+                let dy = i128::from(grid.ys[i]) - i128::from(y);
+                dx * dx + dy * dy
+            })?;
+        let loc = Loc3 {
+            loc_x: grid.xs[i],
+            loc_y: grid.ys[i],
+            loc_z: grid.zs[i],
+        };
+        self.occupy(owner, town, loc.loc_x.into(), loc.loc_y.into());
+        Some(loc)
+    }
+
     pub fn take(&mut self, town: &str, owner: &str) -> Option<Loc3> {
         if !self.towns.contains_key(town) {
             return None;

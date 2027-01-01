@@ -1413,6 +1413,25 @@ pub fn is_special_operation(input: &TakeoverPrecheckInput) -> bool {
     })
 }
 
+/// The social decision in PlayerPartyTakeover uses the marginal bonus
+/// from the JS world's PartyRewardMath. This only governs invitations.
+/// Actual C4 awards use the server's own XP/SP rules.
+pub fn takeover_levels_compatible(levels: &[i32]) -> bool {
+    const BONUS: [f64; MAX_PARTY_MEMBERS] = [1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.71];
+    if !(3..=MAX_PARTY_MEMBERS).contains(&levels.len()) {
+        return false;
+    }
+    let n = levels.len();
+    let mut sum = 0.;
+    let mut lowest = f64::INFINITY;
+    for &level in levels {
+        let weight = f64::from(level.max(1)).powi(2);
+        sum += weight;
+        lowest = lowest.min(weight);
+    }
+    lowest >= sum * (1. - 1. / (1. + BONUS[n - 1] - BONUS[n - 2]))
+}
+
 pub fn evaluate_takeover_prechecks(input: &TakeoverPrecheckInput) -> Option<String> {
     if !input.player_has_actor || !input.player_online || input.player_dead {
         return Some("player_unavailable".to_string());
@@ -2168,6 +2187,12 @@ mod tests {
 
     #[test]
     fn takeover_join_request_and_prechecks() {
+        assert!(takeover_levels_compatible(&[30, 30, 30]));
+        assert!(!takeover_levels_compatible(&[10, 60, 60]));
+        // The JS ninth-member marginal bonus is 4%, not the C4 payout table's 5%.
+        assert!(takeover_levels_compatible(&[34, 60, 60, 60, 60, 60, 60, 60, 60]));
+        assert!(!takeover_levels_compatible(&[33, 60, 60, 60, 60, 60, 60, 60, 60]));
+        assert!(!takeover_levels_compatible(&[60; 10]));
         assert!(is_join_request("hey guys can I join?"));
         assert!(is_join_request("Could I join your party?"));
         assert!(is_join_request("May I join you guys"));

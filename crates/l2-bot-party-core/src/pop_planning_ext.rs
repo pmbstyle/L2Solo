@@ -527,6 +527,24 @@ pub fn progress_compare_evaluate(input: &ProgressCompareEvalInput) -> ProgressEv
 pub const NO_SOLO_GROUND: &str = "no_solo_ground";
 pub const PARTY_PROGRESS: &str = "party_progress";
 
+/// JS PartyWaitFallback.waiting. A paused material quest belongs to a
+/// supply trip. Closed requests retain the plan's requirement until review.
+#[inline]
+pub fn req_waiting(
+    joined: bool,
+    material: bool,
+    suspended: bool,
+    priority: Option<&str>,
+    status: Option<&str>,
+    need: Option<&str>,
+    requires_party: bool,
+) -> bool {
+    !joined
+        && !(material && suspended)
+        && (priority == Some("required")
+            || (status == Some("closed") && (requires_party || need == Some("required"))))
+}
+
 #[inline]
 pub fn req_seeks_party(status: Option<&str>, reason: Option<&str>) -> bool {
     status == Some("open") && reason == Some(NO_SOLO_GROUND)

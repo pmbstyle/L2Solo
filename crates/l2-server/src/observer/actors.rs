@@ -150,24 +150,6 @@ impl ObserverShared {
         })
     }
 
-    fn equipment_value(&self, items: &[ItemRecord]) -> f64 {
-        items
-            .iter()
-            .filter(|item| item.equipped)
-            .filter_map(|item| self.world_data.static_world.get_item(item.self_id))
-            .map(|template| template.price.max(0.0))
-            .sum::<f64>()
-            .round()
-    }
-
-    fn adena_of(items: &[ItemRecord]) -> f64 {
-        items
-            .iter()
-            .filter(|item| item.self_id == 57 && item.amount > 0)
-            .map(|item| item.amount as f64)
-            .sum()
-    }
-
     fn persisted_actor_detail(
         &self,
         record: &CharacterRecord,
@@ -178,6 +160,8 @@ impl ObserverShared {
     ) -> Value {
         let class_id = record.class_id;
         let class_name = self.class_name(class_id);
+        let totals = crate::persistence::item_value::InventoryValue::of(&self.world_data, &record.items);
+        let area = crate::observer::area(self.world_data.areas.resolve(record.loc_x, record.loc_y, record.loc_z));
         let (race_id, race_name) = self.race_info(record.race, class_id);
         let vitals = json!({
             "hp": record.hp,
@@ -204,15 +188,15 @@ impl ObserverShared {
             "pvp": record.pvp,
             "pk": record.pk,
             "karma": record.karma,
-            "adena": Self::adena_of(&record.items),
-            "equipmentValue": self.equipment_value(&record.items),
+            "adena": totals.adena,
+            "equipmentValue": totals.equipment,
             "loc": {
                 "locX": record.loc_x,
                 "locY": record.loc_y,
                 "locZ": record.loc_z
             },
-            "area": null,
-            "region": null,
+            "area": area,
+            "region": area.map(|v| &v["name"]),
             "online": online,
             "isPk": record.karma > 0,
             "clan": clan,
@@ -250,6 +234,9 @@ impl ObserverShared {
             return Ok(None);
         }
         if kind == "bot" {
+            if let Some(row) = live.bot_rows.iter().find(|row| row.id == id) {
+                return Ok(Some(row.json(live.updated_at_ms, &live.bot_rows)));
+            }
             if let Some(actor) = live
                 .bots
                 .iter()

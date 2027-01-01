@@ -112,11 +112,12 @@ fn castle_finance_for(state: &WorldState, castle_id: u32) -> Option<CastleFinanc
 /// territory, an unknown NPC entity or an untracked living-world castle.
 pub(super) fn npc_shop_tax_quote(state: &WorldState, npc_object_id: u32) -> Option<ShopTaxQuote> {
     let npc = state.hot_world.get_entity(npc_object_id)?;
-    let castle_id = u32::try_from(territory_castle_id(
-        npc.x.round() as i32,
-        npc.y.round() as i32,
-    )?)
-    .ok()?;
+    territory_shop_tax_quote(state, npc.x.round() as i32, npc.y.round() as i32)
+}
+
+/// Cold customers visit a loaded merchant spawn even outside player AOI.
+pub(super) fn territory_shop_tax_quote(state: &WorldState, x: i32, y: i32) -> Option<ShopTaxQuote> {
+    let castle_id = u32::try_from(territory_castle_id(x, y)?).ok()?;
     let castle = state
         .sim
         .sieges
@@ -229,7 +230,7 @@ pub(super) fn can_sell_item(world_data: &LoadedWorldData, item: &ItemRecord) -> 
         && !super::olympiad::is_hero_circlet(item.self_id)
 }
 
-fn sell_unit_price(world_data: &LoadedWorldData, self_id: u32) -> i64 {
+pub(super) fn sell_unit_price(world_data: &LoadedWorldData, self_id: u32) -> i64 {
     let base = world_data
         .item_wire
         .get(&self_id)

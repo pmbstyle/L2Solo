@@ -223,6 +223,8 @@ pub(super) enum BypassCommand {
     BuyShop,
     SellShop,
     Warehouse,
+    CrystallizationStation,
+    GiranMammon,
     PackageDeposit,
     PackageWithdraw,
     Multisell,
@@ -285,6 +287,28 @@ pub(super) enum BypassCommand {
     SkillLearn,
     Subclass,
     NewbieBuff,
+    #[cfg(feature = "bots")]
+    CompanionControl,
+    #[cfg(feature = "bots")]
+    NativePartyHub,
+    #[cfg(feature = "bots")]
+    SiegeTactics,
+    #[cfg(feature = "bots")]
+    NativeParty,
+    #[cfg(feature = "bots")]
+    NativeFinder,
+    #[cfg(feature = "bots")]
+    NativeFriends,
+    #[cfg(feature = "bots")]
+    NativeStatus,
+    #[cfg(feature = "bots")]
+    BotStatus,
+    #[cfg(feature = "bots")]
+    BotPath,
+    #[cfg(feature = "bots")]
+    BotFriends,
+    #[cfg(feature = "bots")]
+    BotParty,
 }
 
 impl BypassCommand {
@@ -295,6 +319,8 @@ impl BypassCommand {
         Self::BuyShop,
         Self::SellShop,
         Self::Warehouse,
+        Self::CrystallizationStation,
+        Self::GiranMammon,
         Self::PackageDeposit,
         Self::PackageWithdraw,
         Self::Multisell,
@@ -357,6 +383,28 @@ impl BypassCommand {
         Self::SkillLearn,
         Self::Subclass,
         Self::NewbieBuff,
+        #[cfg(feature = "bots")]
+        Self::CompanionControl,
+        #[cfg(feature = "bots")]
+        Self::NativePartyHub,
+        #[cfg(feature = "bots")]
+        Self::SiegeTactics,
+        #[cfg(feature = "bots")]
+        Self::NativeParty,
+        #[cfg(feature = "bots")]
+        Self::NativeFinder,
+        #[cfg(feature = "bots")]
+        Self::NativeFriends,
+        #[cfg(feature = "bots")]
+        Self::NativeStatus,
+        #[cfg(feature = "bots")]
+        Self::BotStatus,
+        #[cfg(feature = "bots")]
+        Self::BotPath,
+        #[cfg(feature = "bots")]
+        Self::BotFriends,
+        #[cfg(feature = "bots")]
+        Self::BotParty,
     ];
 
     #[inline]
@@ -367,6 +415,8 @@ impl BypassCommand {
             "buy-shop" => Some(Self::BuyShop),
             "sell-shop" => Some(Self::SellShop),
             "warehouse" => Some(Self::Warehouse),
+            "crystallization-station" => Some(Self::CrystallizationStation),
+            "mammon-unseal" => Some(Self::GiranMammon),
             "package_deposit" => Some(Self::PackageDeposit),
             "package_withdraw" => Some(Self::PackageWithdraw),
             "multisell" => Some(Self::Multisell),
@@ -429,6 +479,28 @@ impl BypassCommand {
             "skill-learn" => Some(Self::SkillLearn),
             "subclass" => Some(Self::Subclass),
             "newbie_buff" => Some(Self::NewbieBuff),
+            #[cfg(feature = "bots")]
+            "companion-control" => Some(Self::CompanionControl),
+            #[cfg(feature = "bots")]
+            "native-party-hub" => Some(Self::NativePartyHub),
+            #[cfg(feature = "bots")]
+            "siege-tactics" => Some(Self::SiegeTactics),
+            #[cfg(feature = "bots")]
+            "native-party" => Some(Self::NativeParty),
+            #[cfg(feature = "bots")]
+            "native-finder" => Some(Self::NativeFinder),
+            #[cfg(feature = "bots")]
+            "native-friends" => Some(Self::NativeFriends),
+            #[cfg(feature = "bots")]
+            "native-status" => Some(Self::NativeStatus),
+            #[cfg(feature = "bots")]
+            "bot-status" => Some(Self::BotStatus),
+            #[cfg(feature = "bots")]
+            "bot-path" => Some(Self::BotPath),
+            #[cfg(feature = "bots")]
+            "bot-friends" => Some(Self::BotFriends),
+            #[cfg(feature = "bots")]
+            "bot-party" => Some(Self::BotParty),
             _ => None,
         }
     }
@@ -442,6 +514,8 @@ impl BypassCommand {
             Self::BuyShop => "buy-shop",
             Self::SellShop => "sell-shop",
             Self::Warehouse => "warehouse",
+            Self::CrystallizationStation => "crystallization-station",
+            Self::GiranMammon => "mammon-unseal",
             Self::PackageDeposit => "package_deposit",
             Self::PackageWithdraw => "package_withdraw",
             Self::Multisell => "multisell",
@@ -504,6 +578,28 @@ impl BypassCommand {
             Self::SkillLearn => "skill-learn",
             Self::Subclass => "subclass",
             Self::NewbieBuff => "newbie_buff",
+            #[cfg(feature = "bots")]
+            Self::CompanionControl => "companion-control",
+            #[cfg(feature = "bots")]
+            Self::NativePartyHub => "native-party-hub",
+            #[cfg(feature = "bots")]
+            Self::SiegeTactics => "siege-tactics",
+            #[cfg(feature = "bots")]
+            Self::NativeParty => "native-party",
+            #[cfg(feature = "bots")]
+            Self::NativeFinder => "native-finder",
+            #[cfg(feature = "bots")]
+            Self::NativeFriends => "native-friends",
+            #[cfg(feature = "bots")]
+            Self::NativeStatus => "native-status",
+            #[cfg(feature = "bots")]
+            Self::BotStatus => "bot-status",
+            #[cfg(feature = "bots")]
+            Self::BotPath => "bot-path",
+            #[cfg(feature = "bots")]
+            Self::BotFriends => "bot-friends",
+            #[cfg(feature = "bots")]
+            Self::BotParty => "bot-party",
         }
     }
 
@@ -515,6 +611,8 @@ impl BypassCommand {
             Self::BuyShop => super::shop::handle_bypass_buy_shop,
             Self::SellShop => super::shop::handle_bypass_sell_shop,
             Self::Warehouse => super::warehouse::handle_bypass_warehouse,
+            Self::CrystallizationStation => super::crystal_station::bypass,
+            Self::GiranMammon => super::giran_mammon::bypass,
             Self::PackageDeposit => super::warehouse::handle_bypass_package_deposit,
             Self::PackageWithdraw => super::warehouse::handle_bypass_package_withdraw,
             Self::Multisell => super::multisell::handle_bypass_multisell,
@@ -579,6 +677,12 @@ impl BypassCommand {
             Self::SkillLearn => super::skills_list::handle_bypass_skill_learn,
             Self::Subclass => super::subclass::handle_bypass_subclass,
             Self::NewbieBuff => handle_bypass_newbie_buff,
+            #[cfg(feature = "bots")]
+            Self::CompanionControl => super::bots::companions::panel::handle,
+            #[cfg(feature = "bots")]
+            Self::NativePartyHub | Self::SiegeTactics | Self::NativeParty
+            | Self::NativeFinder | Self::NativeFriends | Self::NativeStatus
+            | Self::BotStatus | Self::BotPath | Self::BotFriends | Self::BotParty => super::party::command::panel::handle,
         }
     }
 }
@@ -586,6 +690,36 @@ impl BypassCommand {
 #[inline]
 pub(super) fn lookup_bypass(command: &str) -> Option<BypassHandler> {
     BypassCommand::parse(command).map(BypassCommand::handler)
+}
+
+/// Proximity and session guards shared by the two Giran item services.
+pub(super) fn nearby_item_service(state: &WorldState, conn: u64, service: u32) -> Option<(i64, u32)> {
+    let (npc, template) = teleport::has_nearby_talk_npc(state, conn)?;
+    if template != service {
+        return None;
+    }
+    let s = state.sessions.get(&conn)?;
+    let actor = s.actor.as_ref()?;
+    let me = state
+        .hot_world
+        .get_entity(u32::try_from(actor.char_id).ok()?)?;
+    let station = state.hot_world.get_entity(npc)?;
+    let dx = f64::from(me.x) - f64::from(station.x);
+    let dy = f64::from(me.y) - f64::from(station.y);
+    if dx * dx + dy * dy > 200. * 200.
+        || (me.z - station.z).abs() > 200.
+        || me.flags & FLAG_COMBAT != 0
+        || s.combat.active_cast.is_some()
+        || s.combat.swing_end_ms > state.wall_clock.now_ms()
+        || actor.private_store_type != 0
+        || s.active_trade.is_some()
+        || s.active_merchant_trade.is_some()
+        || s.active_enchant_item.is_some()
+        || olympiad::is_olympiad_locked(state, actor.char_id)
+    {
+        return None;
+    }
+    Some((actor.char_id, npc))
 }
 
 /// Validates a bypass command prefix (`SAFE_BYPASS_COMMAND = /^[A-Za-z0-9_-]+$/`).
@@ -956,6 +1090,7 @@ pub(super) fn send_npc_html(
 }
 
 fn clear_active_windows(session: &mut ConnSession) {
+    session.crystal_offer = None;
     session.active_skill_trainer = None;
     session.active_admin_panel = false;
     session.active_npc_shop = None;
@@ -1013,6 +1148,15 @@ pub(super) fn on_npc_talk(
             title: npc_title.clone(),
         });
     } else {
+        return;
+    }
+
+    if npc_self_id == super::giran_mammon::NPC {
+        super::giran_mammon::open(world_data, store, state, conn_id, outbound);
+        return;
+    }
+    if npc_self_id == super::crystal_station::NPC {
+        super::crystal_station::open(world_data, store, state, conn_id, outbound);
         return;
     }
 
@@ -1513,6 +1657,8 @@ impl GameRuntime {
 
 #[cfg(test)]
 mod tests {
+    mod station;
+    mod giran;
     use super::*;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -2056,7 +2202,7 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 67);
+        assert_eq!(BypassCommand::ALL.len(), 69 + 11 * usize::from(cfg!(feature = "bots")));
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");

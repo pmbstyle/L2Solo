@@ -27,8 +27,8 @@ use serde_json::Value;
 
 const GAME_PROTOCOL: i32 = 656;
 const IO_TIMEOUT: Duration = Duration::from_secs(6);
-const READY_TIMEOUT: Duration = Duration::from_secs(30);
-const BOT_CLAN_LV3_TIMEOUT: Duration = Duration::from_secs(120);
+const READY_TIMEOUT: Duration = Duration::from_secs(60);
+const BOT_CLAN_LV3_TIMEOUT: Duration = Duration::from_secs(360);
 const GIRAN_CENTER: (i32, i32, i32) = (81_920, 148_000, -3_464);
 const GRAND_MASTER_HANNAVALT_ID: i32 = 7109;
 const GRAND_MASTER_HANNAVALT_LOC: (i32, i32, i32) = (85_655, 146_471, -3_399);
@@ -37,10 +37,12 @@ const TEST_INI: &str = r#"
 [General]
 maxLevel = 78
 progressionPreset = x50
-expRate = 10.0
-spRate = 10.0
-adenaRate = 10.0
-dropChanceRate = 0.5
+expRate = 60.0
+; Level-one starters must fund clan promotion and acquire a real Blood Mark.
+; Accelerate the economy of this fixture without seeding clans or items.
+spRate = 100.0
+adenaRate = 100.0
+dropChanceRate = 100.0
 
 [BotPopulation]
 enabled = true
@@ -56,6 +58,8 @@ maxBotClans = 8
 maxBotMemberShare = 0.80
 founderMinLevel = 20
 founderQuorum = 4
+founderMinPartyHistory = 0
+founderTopShare = 0.2
 resolveIntervalMs = 2000
 
 [WorldObserver]
@@ -128,7 +132,7 @@ impl ServerGuard {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_l2-server"));
         cmd.env_remove("L2NODE_SHARED_CONFIG_FILE")
             .env("L2NODE_CONFIG_FILE", &override_ini)
-            .env("L2NODE_WORLD_TIME_SCALE", "40.0")
+            .env("L2NODE_WORLD_TIME_SCALE", "100.0")
             .arg("--config")
             .arg(&default_ini)
             .arg("--data-dir")

@@ -40,7 +40,7 @@ use serde_json::Value;
 
 const GAME_PROTOCOL: i32 = 656;
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
-const READY_TIMEOUT: Duration = Duration::from_secs(25);
+const READY_TIMEOUT: Duration = Duration::from_secs(75);
 const SHOT_SKILL_IDS: &[i32] = &[
     2039, 2047, 2061, 2150, 2151, 2152, 2153, 2154, 2155, 2156, 2157, 2158, 2159, 2160, 2161,
     2162, 2163, 2164, 2008, 2009, 2010,
@@ -431,6 +431,16 @@ impl LiveClient {
         let _ = self.wait_opcode_from(from, 0x25, Duration::from_millis(400));
     }
 
+    fn companion_order(&mut self, command: &str) {
+        let from = self.logged.len();
+        self.say_all(".companions");
+        self.wait_opcode_from(from, 0x0f, IO_TIMEOUT).expect("companion panel");
+        let from = self.logged.len();
+        self.send_bypass(&format!("companion-control {command}"));
+        self.wait_opcode_from(from, 0x0f, IO_TIMEOUT)
+            .unwrap_or_else(|| panic!("missing companion panel after {command}"));
+    }
+
     fn set_level(&mut self, level: i32) {
         let from = self.logged.len();
         self.send_bypass(&format!("admin-set-level {level}"));
@@ -441,9 +451,18 @@ impl LiveClient {
     fn teleport(&mut self, x: i32, y: i32, z: i32) -> usize {
         let from = self.logged.len();
         self.send_bypass(&format!("admin-teleport {x} {y} {z}"));
-        let _ = self
-            .wait_opcode_from(from, 0x28, IO_TIMEOUT)
-            .expect("TeleportToLocation (0x28)");
+        // Nearby actors can teleport in the same tick. Only acknowledge ours.
+        let deadline = Instant::now() + IO_TIMEOUT;
+        let mut cursor = from;
+        loop {
+            let packet = self
+                .wait_opcode_from(cursor, 0x28, deadline.saturating_duration_since(Instant::now()))
+                .unwrap_or_else(|| panic!("missing TeleportToLocation (0x28) for {x},{y},{z}"));
+            if packet.get(1..5) == Some(self.actor_id.to_le_bytes().as_slice()) {
+                break;
+            }
+            cursor = self.logged.len();
+        }
         let app_from = self.logged.len();
         self.send(&PacketWriter::new(0x30).finish(false));
         let _ = self
@@ -606,8 +625,32 @@ fn find_bot_in_snapshot(snap: &Value, pred: impl Fn(&Value) -> bool) -> Option<B
         .min_by_key(|b| (b.level, b.id))
 }
 
+fn ready_healer(b: &Value, skills: &Connection) -> bool {
+    let cid = b.get("classId").and_then(Value::as_i64).unwrap_or(0);
+    matches!(b["mode"].as_str(), Some("hunting" | "traveling"))
+        && b.get("trade").is_none_or(Value::is_null)
+        && b.get("party").is_none_or(Value::is_null)
+        && b.get("vitals")
+            .and_then(|v| v.get("hpPct"))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            >= 85.0
+        // Natural hunting spends MP. Invite a healer able to cast
+        // both the initial buffs and a heal without resting first.
+        && b["vitals"]["mpPct"].as_f64().unwrap_or_default() >= 45.0
+        && is_healer_class(cid)
+        && (20..=25).contains(&b.get("level").and_then(Value::as_i64).unwrap_or(0))
+        // Class promotion and paid skill training are separate steps.
+        && skills.query_row(
+            "SELECT EXISTS(SELECT 1 FROM skills WHERE characterId=?1 AND selfId IN (1068,1204))
+                AND EXISTS(SELECT 1 FROM skills WHERE characterId=?1 AND selfId IN (1011,1015,1027))",
+            [b["id"].as_i64().unwrap_or_default()],
+            |row| row.get::<_, bool>(0),
+        ).expect("read trained healer skills")
+}
+
 #[test]
-fn hot_bot_party_support_combat_exp_and_errand_e2e() {
+fn hot_bot_party_support_combat_exp_e2e() {
     let dir = TempDirGuard::new("hot_party");
     let db_name = "hot_party.sqlite";
 
@@ -615,7 +658,11 @@ fn hot_bot_party_support_combat_exp_and_errand_e2e() {
     let phase_a_ini = r#"
 [General]
 maxLevel = 78
-progressionPreset = x10
+; All hunters start at level one. Speed up only the promotion phase.
+progressionPreset = x50
+expRate = 10.0
+spRate = 10.0
+adenaRate = 10.0
 worldTimeScale = 100
 autoLearnSkills = true
 autoClassMaster = true
@@ -626,30 +673,32 @@ backgroundResolverEnabled = true
 backgroundPartyEnabled = false
 starterBotsPerRace = 16
 maxBots = 80
-generatedColdSeedDelayMs = 1500
+classMix = humanFighter:12,elfFighter:10,darkFighter:10,darkMystic:36,orcFighter:10,dwarf:10
 "#;
     let mut srv_a = ServerGuard::spawn("hot_party_a", &dir, db_name, phase_a_ini);
     let npc_exp_table = load_npc_exp_table();
-    let wait_a = Instant::now() + Duration::from_secs(45);
-    let mut promoted_support = None;
-    while Instant::now() < wait_a {
+    let wait_a = Instant::now() + Duration::from_secs(90);
+    // Promotion precedes paid training. Wait for several candidates because
+    // on reboot some of them will open a store or go shopping in real time.
+    let skills = open_db_ro(&srv_a.db_path);
+    let support_seed = loop {
         let snap = http_get_json(srv_a.observer_port, "/observer/api/snapshot");
-        promoted_support = find_bot_in_snapshot(&snap, |b| {
-            let cid = b.get("classId").and_then(Value::as_i64).unwrap_or(0);
-            let lvl = b.get("level").and_then(Value::as_i64).unwrap_or(0);
-            b.get("mode").and_then(Value::as_str) == Some("hunting")
-                && b.get("trade").is_none_or(Value::is_null)
-                && b.get("party").is_none_or(Value::is_null)
-                && is_healer_class(cid)
-                && lvl >= 20
-        });
-        if promoted_support.is_some() {
-            break;
+        let ready: HashSet<_> = snap["bots"]
+            .as_array()
+            .expect("observer bots")
+            .iter()
+            .filter(|b| ready_healer(b, &skills))
+            .filter_map(|b| b["id"].as_i64())
+            .collect();
+        if ready.len() >= 3 || Instant::now() >= wait_a {
+            break find_bot_in_snapshot(&snap, |b| {
+                b["id"].as_i64().is_some_and(|id| ready.contains(&id))
+            })
+            .expect("living world at 100x must naturally promote a trained Lv20+ healer");
         }
-        std::thread::sleep(Duration::from_millis(500));
-    }
-    let support_seed = promoted_support
-        .expect("living world at 100x must naturally promote at least one Lv20+ healer bot");
+        std::thread::sleep(Duration::from_millis(300));
+    };
+    drop(skills);
     println!(
         "Phase A promoted support bot: id={} name={} class={} lv={} pos=({},{},{})",
         support_seed.id,
@@ -678,24 +727,14 @@ backgroundResolverEnabled = true
 backgroundPartyEnabled = false
 starterBotsPerRace = 16
 maxBots = 80
+classMix = humanFighter:12,elfFighter:10,darkFighter:10,darkMystic:36,orcFighter:10,dwarf:10
 "#;
     let mut srv_b = ServerGuard::spawn("hot_party_b", &dir, db_name, phase_b_ini);
-    let wait_b = Instant::now() + Duration::from_secs(15);
+    let wait_b = Instant::now() + Duration::from_secs(120);
+    let skills = open_db_ro(&srv_b.db_path);
     let support = loop {
         let snap_b = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
-        if let Some(found) = find_bot_in_snapshot(&snap_b, |b| {
-            let cid = b.get("classId").and_then(Value::as_i64).unwrap_or(0);
-            b.get("mode").and_then(Value::as_str) == Some("hunting")
-                && b.get("trade").is_none_or(Value::is_null)
-                && b.get("party").is_none_or(Value::is_null)
-                && b.get("vitals")
-                    .and_then(|v| v.get("hpPct"))
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0)
-                    >= 85.0
-                && is_healer_class(cid)
-                && b.get("level").and_then(Value::as_i64).unwrap_or(0) >= 20
-        }) {
+        if let Some(found) = find_bot_in_snapshot(&snap_b, |b| ready_healer(b, &skills)) {
             break found;
         }
         if Instant::now() >= wait_b {
@@ -723,6 +762,8 @@ maxBots = 80
         }
         std::thread::sleep(Duration::from_millis(400));
     };
+    drop(skills);
+    println!("Party healer: {} class={} level={}", support.name, support.class_id, support.level);
     let support_exp_before_join = support.exp;
     let mut client = LiveClient::login_direct(srv_b.game_port, "hot_party_acct", "PartyOracle");
     client.open_admin();
@@ -762,12 +803,17 @@ maxBots = 80
     );
 
     // Positive control 1: invite naturally promoted support bot -> buff lands via real wire packets.
-    let tp_from = client.teleport(support.x, support.y, support.z);
+    // Login and equipment setup take several ticks. The hunter may already
+    // have left the coordinates observed before the client connected.
+    let current = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
+    let nearby = find_bot_in_snapshot(&current, |b| b["id"] == support.id)
+        .expect("invited healer is still online");
+    let tp_from = client.teleport(nearby.x, nearby.y, nearby.z);
     let mut saw_support_ci = false;
     let mut seen_mobs: Vec<(i32, i32, i32, i32)> = Vec::new();
     let mut scan = tp_from;
     let find_deadline = Instant::now() + Duration::from_secs(10);
-    while Instant::now() < find_deadline && (!saw_support_ci || seen_mobs.is_empty()) {
+    while Instant::now() < find_deadline && !saw_support_ci {
         client.pump(Duration::from_millis(300));
         while scan < client.logged.len() {
             let pkt = &client.logged[scan];
@@ -807,40 +853,60 @@ maxBots = 80
         Some((client.actor_id, support.id, support.name.clone()))
     );
 
+    // Use the open field from the town services TCP test. Random hunting
+    // locations include dungeons with stacked floors and aggressive mobs.
+    client.open_admin();
+    client.teleport(90_000, 147_900, -3_888);
+    client.companion_order("regroup");
     // Wait for real buff cast (0x48 -> 0x76 matching skill_id -> 0x7f) onto human player.
-    let mut first_buff_skill: Option<i32> = None;
-    let mut launched_skills: HashSet<i32> = HashSet::new();
+    let mut started = HashMap::new();
+    let mut launched = HashMap::new();
+    let mut active_buffs = Vec::new();
     let mut buff_scan = inv_from;
-    let buff_deadline = Instant::now() + Duration::from_secs(12);
-    while Instant::now() < buff_deadline && first_buff_skill.is_none() {
+    let buff_deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < buff_deadline
+        && !active_buffs.iter().any(|id| launched.contains_key(id))
+    {
         client.pump(Duration::from_millis(250));
         while buff_scan < client.logged.len() {
             let pkt = &client.logged[buff_scan];
             buff_scan += 1;
+            if let Some((caster, target, skill, _)) = decode_magic_skill_use(pkt) {
+                if caster == support.id {
+                    started.insert(skill, target);
+                }
+            }
             if pkt.first().copied() == Some(0x76) && pkt.len() >= 13 {
                 let caster = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
                 let skill_id = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]);
-                if caster == support.id {
-                    launched_skills.insert(skill_id);
+                if caster == support.id
+                    && pkt.get(17..).is_some_and(|targets| {
+                        targets.chunks_exact(4).any(|id| id == client.actor_id.to_le_bytes())
+                    })
+                {
+                    if let Some(target) = started.remove(&skill_id) {
+                        launched.insert(skill_id, target);
+                    }
                 }
             }
             if let Some(ids) = decode_abnormal_status_ids(pkt) {
-                if let Some(&sid) = ids.first() {
-                    first_buff_skill = Some(sid);
-                }
+                active_buffs = ids;
             }
         }
     }
-    let buff_id = first_buff_skill.expect(
-        "support bot must cast a real buff/song/dance emitting AbnormalStatusUpdate (0x7f)",
-    );
-    assert!(
-        launched_skills.contains(&buff_id),
-        "support bot must emit MagicSkillLaunched (0x76) for buff skill_id {buff_id} (saw {launched_skills:?})"
-    );
+    // A cast already in flight during teleport can lack its start packet.
+    // Require one complete cast sequence on the player after the invitation.
+    let (buff_id, buff_target) = active_buffs.iter()
+        .find_map(|id| launched.get(id).map(|target| (*id, *target)))
+        .unwrap_or_else(|| {
+            let snap = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
+            let pos = find_bot_in_snapshot(&snap, |b| b["id"] == support.id)
+                .map(|b| (b.x, b.y, b.z));
+            panic!("missing player buff sequence: started={started:?}, launched={launched:?}, active={active_buffs:?}, bot={pos:?}");
+        });
 
-    // Negative control 2: no buff spam while the buff is freshly active (6s window).
-    // Party buffs/songs/dances target the caster (`support.id`) as well as single-target (`client.actor_id`).
+    // A single-target buff on the healer after buffing the player is legitimate.
+    // For group spells the initial cast itself targets the healer.
     let no_spam_from = client.logged.len();
     client.pump(Duration::from_secs(6));
     let no_spam_casts: Vec<(i32, i32, i32)> = client.logged[no_spam_from..]
@@ -850,7 +916,7 @@ maxBots = 80
         .map(|(caster, tgt, sid, _)| (caster, tgt, sid))
         .collect();
     let spammed = no_spam_casts.iter().any(|&(_, tgt, sid)| {
-        (tgt == client.actor_id || tgt == support.id) && sid == buff_id
+        tgt == buff_target && sid == buff_id
     });
     println!("NO_SPAM_CHECK: buff_id={buff_id} casts={no_spam_casts:?} spammed={spammed}");
     assert!(
@@ -933,7 +999,11 @@ maxBots = 80
                         last_heal_cast: &mut Option<Instant>,
                         wait_for_heal: bool| {
         let mut started_heal_skills: HashSet<i32> = HashSet::new();
-        for _attempt in 0..3 {
+        let mut hp_gain_at: Option<Instant> = None;
+        let mut resumed_assist = false;
+        // The outer loop already handles up to three live guard waves.
+        let attempts = if wait_for_heal { 1 } else { 3 };
+        for _attempt in 0..attempts {
             let snap_now = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
             let (bx, by, _bz) = find_bot_in_snapshot(&snap_now, |b| {
                 b.get("id").and_then(Value::as_i64) == Some(i64::from(bot.id))
@@ -985,8 +1055,8 @@ maxBots = 80
                 client.pump(Duration::from_millis(250));
                 // Hold swings on the heal pull until the healer casts a real heal onto wounded
                 // PartyOracle (or 30s passes, or HP drops to <= 40%), so Sword of Revolution
-                // doesn't kill the hostile Lycanthrope before it aggros (3..7s spawn grace) and
-                // deals real combat damage below the healer's 80% HP threshold. Likewise, on the
+                // doesn't kill the hostile guard before it aggros (3..7s spawn grace) and
+                // deals real combat damage below the healer's 70% HP threshold. Likewise, on the
                 // combat pull, hold swings until the armed companion emits a post-invite
                 // shot-charge SkillStarted (0x48) (or 16s passes), so the player doesn't kill
                 // the mob while the companion is applying party buffs (e.g. Shield 1040).
@@ -1033,14 +1103,12 @@ maxBots = 80
                     if let Some((caster, tgt, sid, _)) = decode_magic_skill_use(pkt) {
                         if caster == bot.id {
                             diag_casts.push((caster, tgt, sid));
-                            // Single-target heals target client.actor_id; group heals (e.g. 1027) target caster.
-                            // Track cast start here and stamp last_heal_cast on MagicSkillLaunched (0x76)
-                            // so long casts (e.g. Group Heal 1027 = 7s base hitTime) cannot expire a 5s timer
-                            // before landing.
+                            // Only Heal, Battle Heal or Group Heal may satisfy this check.
                             if (tgt == client.actor_id || tgt == bot.id)
-                                && sid != buff_id
-                                && !SHOT_SKILL_IDS.contains(&sid)
+                                && matches!(sid, 1011 | 1015 | 1027)
                             {
+                                hp_gain_at = None;
+                                *last_heal_cast = None;
                                 started_heal_skills.insert(sid);
                             }
                         }
@@ -1069,12 +1137,8 @@ maxBots = 80
                     if let Some((oid, Some(hp))) = decode_status_update_hp(pkt) {
                         if oid == client.actor_id {
                             if let Some(prev) = *last_hp {
-                                if prev > 0
-                                    && hp > prev + 10
-                                    && last_heal_cast
-                                        .is_some_and(|t| t.elapsed() <= Duration::from_secs(5))
-                                {
-                                    *saw_heal = true;
+                                if prev > 0 && hp > prev + 10 && !started_heal_skills.is_empty() {
+                                    hp_gain_at = Some(Instant::now());
                                 }
                             }
                             *last_hp = Some(hp);
@@ -1149,6 +1213,17 @@ maxBots = 80
                         _ => {}
                     }
                 }
+                // The server commits HP before broadcasting the list of landed
+                // targets. Require the matching launch AND an actual HP increase,
+                // even when the two packets arrive in separate reads.
+                if wait_for_heal && !resumed_assist
+                    && hp_gain_at.is_some_and(|t| t.elapsed() <= Duration::from_secs(5))
+                    && last_heal_cast.is_some_and(|t| t.elapsed() <= Duration::from_secs(5))
+                {
+                    *saw_heal = true;
+                    client.companion_order("combat assist");
+                    resumed_assist = true;
+                }
                 if *saw_die && (!wait_for_heal || *saw_heal) && (wait_for_heal || *saw_shot) {
                     break;
                 }
@@ -1173,12 +1248,13 @@ maxBots = 80
         }
     };
 
-    // Spawn a real non-raid hostile Lv20 Lycanthrope (49) at the player's side so it
-    // deals real combat damage dropping PartyOracle to or below the healer's 80% HP threshold
-    // (HOT_PARTY_HEAL_NORMAL_HP_RATIO) without killing them, proving the healer bot actively
-    // heals the injured human over the wire (0x48 -> 0x76 -> 0x0e HP gain) and both share EXP.
-    // Retry up to 3 pulls, spawning a fresh Lycanthrope only when none remain alive so mobs
-    // never stack dangerously onto PartyOracle.
+    // A level 20 Lycanthrope can barely outdamage the player's regen.
+    // Use one real level 26 Skeleton Royal Guard per pull to reach the
+    // autonomous heal threshold (<70% HP) before the player fights back.
+    const GUARD: i32 = 169;
+    // Our companions also nuke the leader's attacker. Keep the healer on
+    // support until the player has taken real damage, then restore assist.
+    client.companion_order("combat passive");
     let heal_mob_pos = {
         let snap_h = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
         find_bot_in_snapshot(&snap_h, |b| {
@@ -1187,6 +1263,8 @@ maxBots = 80
         .map(|b| (b.x + 280, b.y, b.z))
         .unwrap_or((support.x + 280, support.y, support.z))
     };
+    // Finish processing the companion command before sending the GM bypass.
+    client.open_admin();
     let _ = client.teleport(heal_mob_pos.0, heal_mob_pos.1, heal_mob_pos.2);
     seen_mobs_live.clear();
     let mut spawned_heal_oids: HashSet<i32> = HashSet::new();
@@ -1201,33 +1279,33 @@ maxBots = 80
             client.open_admin();
             let spawn_from = client.logged.len();
             client.send_bypass(&format!(
-                "admin-spawn 49 {} {} {}",
+                "admin-spawn {GUARD} {} {} {}",
                 heal_mob_pos.0 + 25,
                 heal_mob_pos.1,
                 heal_mob_pos.2
             ));
-            let mut spawned_49: Option<(i32, i32, i32, i32)> = None;
+            let mut spawned_guard: Option<(i32, i32, i32, i32)> = None;
             let sp_deadline = Instant::now() + IO_TIMEOUT;
             let mut sp_scan = spawn_from;
-            while Instant::now() < sp_deadline && spawned_49.is_none() {
+            while Instant::now() < sp_deadline && spawned_guard.is_none() {
                 client.pump(Duration::from_millis(120));
                 while sp_scan < client.logged.len() {
                     let pkt = &client.logged[sp_scan];
                     sp_scan += 1;
                     if let Some((oid, tmpl, mx, my, mz)) = decode_npc_info_id_and_pos(pkt) {
                         npc_tmpls.insert(oid, tmpl);
-                        if tmpl == 49
+                        if tmpl == GUARD
                             && !dead_or_deleted.contains(&oid)
                             && spawned_heal_oids.insert(oid)
                         {
-                            spawned_49 = Some((oid, mx, my, mz));
+                            spawned_guard = Some((oid, mx, my, mz));
                             seen_mobs_live.insert(oid, (tmpl, mx, my, mz));
                         }
                     }
                 }
             }
-            let (h_oid, hx, hy, hz) = spawned_49.unwrap_or_else(|| {
-                panic!("heal wave {heal_wave}: admin-spawn 49 NpcInfo (0x16)")
+            let (h_oid, hx, hy, hz) = spawned_guard.unwrap_or_else(|| {
+                panic!("heal wave {heal_wave}: admin-spawn {GUARD} NpcInfo (0x16)")
             });
             client.action(h_oid, hx, hy, hz);
         }
@@ -1459,12 +1537,38 @@ maxBots = 80
         combat_bot.name
     );
 
-    // Deterministic live town-errand check (after disband so party EXP remains isolated):
-    // poll for a naturally spawned non-merchant shopping/town bot, invite it, and assert
-    // it accepts and emits CHAT_PARTY asking the player to handle town supply/unload runs.
-    let errand_deadline = Instant::now() + Duration::from_secs(45);
+    drop(client);
+    srv_b.stop();
+    assert_stderr_clean(&srv_b.stderr_path, "hot_party_b");
+}
+
+// A fresh party world may have no town trips for several real minutes.
+// Keep this independent of the healer selection and real-time combat.
+#[test]
+fn hot_bot_party_town_errand_e2e() {
+    let dir = TempDirGuard::new("town_party");
+    let ini = r#"
+[General]
+worldTimeScale = 30
+progressionPreset = x50
+expRate = 10.0
+spRate = 10.0
+adenaRate = 10.0
+
+[BotPopulation]
+enabled = true
+backgroundResolverEnabled = true
+backgroundPartyEnabled = false
+starterBotsPerRace = 32
+maxPlayingPopulation = 160
+maxBots = 160
+"#;
+    let mut server = ServerGuard::spawn("town_party", &dir, "town.sqlite", ini);
+    let mut client = LiveClient::login_direct(server.game_port, "supply_acct", "TownOracle");
+    client.open_admin();
+    let errand_deadline = Instant::now() + Duration::from_secs(150);
     let shopper = loop {
-        let snap_errand = http_get_json(srv_b.observer_port, "/observer/api/snapshot");
+        let snap_errand = http_get_json(server.observer_port, "/observer/api/snapshot");
         if let Some(found) = find_bot_in_snapshot(&snap_errand, |b| {
             matches!(
                 b.get("mode").and_then(Value::as_str),
@@ -1480,6 +1584,7 @@ maxBots = 80
         );
         std::thread::sleep(Duration::from_millis(500));
     };
+    client.set_level(shopper.level as i32);
     let tp_errand = client.teleport(shopper.x, shopper.y, shopper.z);
     let mut saw_shopper_ci = false;
     let mut e_scan = tp_errand;
@@ -1541,6 +1646,6 @@ maxBots = 80
     println!("HOT_PARTY_ERRAND_CHECK: shopper={} saw_live_errand_prompt={saw_live_errand_prompt}", shopper.name);
 
     drop(client);
-    srv_b.stop();
-    assert_stderr_clean(&srv_b.stderr_path, "hot_party_b");
+    server.stop();
+    assert_stderr_clean(&server.stderr_path, "town_party");
 }

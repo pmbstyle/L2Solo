@@ -11,19 +11,23 @@ use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_attack, encode_console_text, encode_die, encode_join_party,
     encode_magic_skill_launched, encode_move_to_location, encode_private_store_buy_msg,
     encode_private_store_msg, encode_recipe_shop_msg, encode_revive, encode_skill_started,
-    encode_social_action, encode_speak, encode_stop_move, encode_teleport_to_location,
-    ConsoleParam,
+    encode_social_action, encode_speak, encode_stop_move, ConsoleParam,
 };
 use l2_c4_protocol::social_responses::encode_relation_changed;
-use l2_c4_protocol::wire::js_num_to_wire_i32;
+mod retaliation;
+pub(in crate::game_server) mod threats;
+mod siege;
+use retaliation::tick_single_bot_retaliation;
+#[cfg(test)]
+use l2_hot_combat_core::magic_critical_rate;
 use l2_hot_combat_core::{
     attack_times, calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, distance_2d,
-    is_facing, is_within_range, magic_critical_rate, position_context, resolve_magic_skill_hit,
-    resolve_melee_hit, DamageTrait, MagicSkillAttacker, MagicSkillDefender, MeleeAttacker,
+    is_facing, is_within_range, position_context,
+    resolve_melee_hit, DamageTrait, MeleeAttacker,
     MeleeDefender, PvpDamageKind,
 };
 use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_BOT};
-use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
+use l2_skills_core::skill_rules::{resolve_rule, rolls_magic_level, SkillSemantic};
 use l2_spot_eval_core::town_ways::flat_dist;
 use l2_world_data::ADENA_ITEM_ID;
 
@@ -36,11 +40,6 @@ use crate::game_server::*;
 /// Extra distance beyond the AoI radius where a bot is kept hot, so a player
 /// walking toward a bot receives its CharInfo the moment it enters the view.
 pub(super) const BOT_AOI_MARGIN: f64 = 768.0;
-/// Maximum 3D distance from a triggering hunting party member for atomic AoI
-/// co-promotion into `hot_world` + `aoi_grid` (matches C4 party range).
-const PARTY_AOI_COPROMOTE_RADIUS: f64 = 1500.0;
-/// How long a slain bot stays down before reviving in place.
-pub(super) const BOT_REVIVE_MS: u64 = 8_000;
 /// Delay between taking damage and the bot retaliating swing.
 const BOT_RETALIATE_DELAY_MS: u64 = 250;
 /// Stop retaliating when no damage has landed for this long.
@@ -73,31 +72,116 @@ pub(in crate::game_server) struct BotVisibility {
     /// (real equipment, title, clan, speeds). Rebuilt only when level or clan
     /// changes, never per tick or per packet.
     views: HashMap<i64, BotActorView>,
+    /// Stat changes awaiting a wire update, coalesced per bot until the next sync.
+    pending_refresh: std::collections::HashSet<i64>,
+    /// Clan membership outlives a hot view. Keep only nonempty titles so
+    /// invalidating a kit during party restoration cannot erase a title
+    /// while the database writer is busy.
+    titles: HashMap<i64, (i64, String)>,
     /// Bots that recently took player damage and are retaliating.
     retaliation: HashMap<i64, BotRetaliation>,
+    defense: threats::Defense,
+    /// TCP tests can select the stand-and-fight branch without racing a clock-based roll.
+    #[cfg(test)]
+    pub(in crate::game_server) stand_ground: Option<i64>,
     /// Active hot PvE combat state for AoI-visible hunting bots.
     pub(super) pve: HashMap<i64, super::hot_bot_combat::BotPveState>,
-    /// Bots currently executing a hot bot-only party follow leg owned by `hot_bot_combat`.
-    party_follow: std::collections::HashSet<i64>,
+    pub(super) collections: HashMap<i64,super::hot_bot_combat::pickup::Collection>,
     /// Next epoch-ms timestamp when a party companion may run geodata A* fallback.
     pub(super) companion_next_path_ms: HashMap<i64, i64>,
-    /// Party companions that joined while on a town/shopping errand and owe a one-time
-    /// `CHAT_PARTY` prompt asking the human player to handle town runs.
-    pub(super) companion_pending_errand: std::collections::HashSet<i64>,
-    /// Active buff/song/dance entries tracked on hot bot companions (monotonic ms)
-    /// so party buffers/bards refresh missing/expiring buffs instead of spamming.
-    pub(super) companion_buffs: HashMap<i64, Vec<l2_bot_party_core::support_revival::SupportEffectEntry>>,
+    pub(super) pending_errand_prompts: std::collections::HashSet<i64>,
+    pub(in crate::game_server) orders: super::companions::orders::Orders,
+    pub(super) party_loot: super::companion_loot::Claims,
     /// Scratch set reused by `refresh_all_aoi` to avoid per-refresh allocs.
     pub(super) scratch_desired_bots: std::collections::HashSet<i64>,
     pub(super) scratch_arrived_bots: Vec<i64>,
     pub(super) scratch_departed_bots: Vec<i64>,
     pub(super) scratch_pve_ids: Vec<i64>,
+    pub(super) scratch_npcs: Vec<u32>,
     pub(super) pve_cursor: usize,
+    /// Rebuilt from tracked combatants at tick start. Ownership expires when
+    /// a bot releases its target, despawns or hands off to cold simulation.
+    pub(super) npc_claims: HashMap<u32, i64>,
+    pub(super) help: super::aid::memory::Combat,
+    pub(super) hunts: super::shared_hunt::Activity,
+    pub(super) party_raids: super::hot_bot_combat::party_raid::Board,
+    pub(super) field_orders: HashMap<i64,super::hot_bot_combat::field::Orders>,
 }
 
 impl BotVisibility {
+    pub(super) fn remember_title(&mut self, id: i64, clan: i64, title: &str) {
+        if clan == 0 || title.is_empty() {
+            self.titles.remove(&id);
+        } else {
+            self.titles.insert(id, (clan, title.to_owned()));
+        }
+    }
+
+    fn cache_actor(&mut self, bot: &BotState, mut actor: BotActorView) {
+        if let Some((clan, title)) = self.titles.get(&bot.id)
+            && *clan == bot.clan_id {
+            actor.view.title.clone_from(title);
+        }
+        self.views.insert(bot.id, actor);
+    }
+
+    pub(super) fn update_combat(
+        &mut self,
+        bot: &BotState,
+        combat: l2_hot_combat_core::PlayerCombatStats,
+    ) {
+        let Some(actor) = self.views.get_mut(&bot.id) else {
+            return;
+        };
+        let view = &mut actor.view;
+        if view.combat == combat {
+            return;
+        }
+        view.combat = combat;
+        view.run_speed = combat.run_speed;
+        view.walk_speed = combat.walk_speed;
+        view.swim_speed = combat.swim_speed;
+        view.cast_spd = combat.cast_spd;
+        view.atk_spd = combat.atk_spd;
+        view.atk_spd_mult = if combat.atk_spd_mult.is_finite() && combat.atk_spd_mult > 0. {
+            combat.atk_spd_mult
+        } else {
+            1.
+        };
+        let (speed, base) = if view.walking {
+            (combat.walk_speed_raw, view.base_walk_speed)
+        } else {
+            (combat.run_speed_raw, view.base_run_speed)
+        };
+        view.move_mult = if speed.is_finite() && speed >= 0. && base > 0 {
+            speed / f64::from(base)
+        } else {
+            1.
+        };
+        if self.tracked.contains_key(&bot.id) {
+            self.pending_refresh.insert(bot.id);
+        }
+    }
+
+    pub(super) fn publish_karma(&mut self, id: i64, karma: i32) {
+        if let Some(cache) = self.views.get_mut(&id) {
+            cache.view.karma = karma;
+            if self.tracked.contains_key(&id) {
+                self.pending_refresh.insert(id);
+            }
+        }
+    }
+
+    pub(super) fn invalidate_stats(&mut self, id: i64) {
+        self.views.remove(&id);
+    }
+
     pub(super) fn is_tracked(&self, bot_id: i64) -> bool {
         self.tracked.contains_key(&bot_id)
+    }
+
+    pub(in crate::game_server) fn active_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        self.tracked.keys().copied()
     }
 
     pub(super) fn tracked_is_empty(&self) -> bool {
@@ -129,41 +213,54 @@ impl BotVisibility {
         self.scratch_pve_ids = buf;
     }
 
+    pub(super) fn interrupt_retaliation(
+        &mut self,
+        id: i64,
+        control: &l2_hot_combat_core::EffectImpairments,
+    ) -> bool {
+        if let Some(r) = self.retaliation.get_mut(&id)
+            && r.pending.as_ref().is_some_and(|p| !l2_hot_combat_core::can_cast(control, p.skill.magic))
+        {
+            r.pending = None;
+            return true;
+        }
+        false
+    }
+
+    pub(super) fn retaliation_casting(&self, bot_id: i64) -> bool {
+        self.retaliation.get(&bot_id).is_some_and(|r| r.pending.is_some())
+    }
+
+    pub(in crate::game_server) fn renew_threat(&mut self, bot: i64, player: i64, now: u64) {
+        self.defense.renew(bot, player, now);
+    }
+
+    pub(super) fn opponent(&self, bot_id: i64) -> Option<i64> {
+        self.retaliation.get(&bot_id).map(|r| r.attacker_char_id)
+    }
+
+    /// Manual C4 legs use set_position for each geodata step. The hot
+    /// world's interpolator does not own their velocity or moving flag.
+    pub(super) fn walking_to_point(&self, bot_id: i64, x: i32, y: i32) -> bool {
+        self.tracked.get(&bot_id).and_then(|t| t.last_target)
+            .is_some_and(|(tx, ty, _)| (tx, ty) != (x, y))
+    }
+
     pub(super) fn is_retaliating(&self, bot_id: i64) -> bool {
         self.retaliation.contains_key(&bot_id)
     }
 
+    pub(super) fn defending(&self, id: i64) -> bool {
+        self.retaliation.get(&id).is_some_and(|r| !r.siege)
+    }
+
+    pub(super) fn must_finish(&self, id: i64) -> bool {
+        self.collections.contains_key(&id)
+            || self.pve.get(&id).is_some_and(|p| p.engaged())
+    }
+
     pub(super) fn is_pve_active(&self, bot_id: i64) -> bool {
-        self.pve.get(&bot_id).is_some_and(|p| p.is_controlling())
-    }
-
-    pub(super) fn is_party_follow_active(&self, bot_id: i64) -> bool {
-        self.party_follow.contains(&bot_id)
-    }
-
-    pub(super) fn is_hot_movement_owned(&self, bot_id: i64) -> bool {
-        self.is_pve_active(bot_id) || self.is_party_follow_active(bot_id)
-    }
-
-    pub(super) fn set_party_follow_active(&mut self, bot_id: i64, active: bool) {
-        if active {
-            self.party_follow.insert(bot_id);
-        } else {
-            self.party_follow.remove(&bot_id);
-        }
-    }
-
-    pub(super) fn clear_party_follow_active(&mut self, bot_id: i64) -> bool {
-        self.party_follow.remove(&bot_id)
-    }
-
-    pub(super) fn mark_bot_revived(&mut self, bot_id: i64) {
-        if let Some(track) = self.tracked.get_mut(&bot_id) {
-            track.was_dead = false;
-            track.last_target = None;
-            track.cp = track.max_cp;
-        }
-        self.party_follow.remove(&bot_id);
+        self.defending(bot_id) || self.field_orders.contains_key(&bot_id) || self.collections.contains_key(&bot_id) || self.pve.get(&bot_id).is_some_and(|p| p.is_controlling())
     }
 
     pub(super) fn invalidate_view(&mut self, bot_id: i64) {
@@ -189,11 +286,9 @@ impl BotVisibility {
     pub(super) fn view_pve_snapshot(&self, bot_id: i64) -> Option<BotPveActorSnap> {
         let v = self.views.get(&bot_id)?;
         Some(BotPveActorSnap {
-            class_id: u32::try_from(v.view.class_id).unwrap_or(0),
             level: v.view.level,
             radius: v.view.radius,
             run_speed: v.view.run_speed,
-            cast_spd: v.view.cast_spd,
             p_atk: v.view.combat.p_atk,
             p_atk_rnd: v.view.combat.p_atk_rnd,
             m_atk: v.view.combat.m_atk,
@@ -202,9 +297,6 @@ impl BotVisibility {
             crit_rate: v.view.combat.crit_rate,
             crit_damage_mul: v.view.combat.crit_damage_mul,
             crit_damage_add: v.view.combat.crit_damage_add,
-            m_crit_rate_mul: v.view.combat.m_crit_rate_mul,
-            m_crit_rate_add: v.view.combat.m_crit_rate_add,
-            wit: v.view.combat.wit,
             atk_spd: v.view.combat.atk_spd,
             reuse_delay: v.view.combat.reuse_delay,
             attack_range: v.view.combat.attack_range,
@@ -214,22 +306,15 @@ impl BotVisibility {
         })
     }
 
+    pub(super) fn view_combat(&self, id: i64) -> Option<&l2_hot_combat_core::PlayerCombatStats> {
+        self.views.get(&id).map(|v| &v.view.combat)
+    }
+
     pub(super) fn view_damage_modifiers(
         &self,
         bot_id: i64,
     ) -> Option<&l2_hot_combat_core::DamageModifierStats> {
         self.views.get(&bot_id).map(|v| &v.view.combat.damage_modifiers)
-    }
-
-    pub(super) fn view_support_skills(&self, bot_id: i64) -> Option<&BotSupportSkills> {
-        self.views.get(&bot_id).map(|v| &v.support_skills)
-    }
-
-    pub(super) fn view_run_speed(&self, bot_id: i64) -> Option<i32> {
-        self.views
-            .get(&bot_id)
-            .map(|v| v.view.run_speed)
-            .filter(|&spd| spd > 0)
     }
 
     pub(super) fn set_tracked_pos_and_target(
@@ -246,20 +331,8 @@ impl BotVisibility {
         }
     }
 
-    pub(super) fn set_tracked_pos_and_head(
-        &mut self,
-        bot_id: i64,
-        pos: (i32, i32, i32),
-        head: i32,
-    ) {
-        if let Some(track) = self.tracked.get_mut(&bot_id) {
-            track.last_pos = Some(pos);
-            track.head = head;
-        }
-    }
-
-    pub(super) fn tracked_head(&self, bot_id: i64) -> i32 {
-        self.tracked.get(&bot_id).map_or(0, |t| t.head)
+    pub(super) fn tracked_head(&self,id:i64)->i32 {
+        self.tracked.get(&id).map_or(0,|t|t.head)
     }
 
     pub(super) fn set_tracked_head(&mut self, bot_id: i64, head: i32) {
@@ -281,18 +354,29 @@ impl BotVisibility {
         }
     }
 
-    #[cfg(test)]
+    /// A new hot lease starts a new recovery clock. Never credit time already
+    /// resolved by cold hunting, sitting, a corpse, or an offline catch-up.
+    pub(super) fn natural_regen(&mut self, id: i64, now: u64) -> f64 {
+        let Some(t) = self.tracked.get_mut(&id) else { return 0. };
+        if now < t.regen_at_ms { return 0.; }
+        if t.regen_at_ms == 0 {
+            t.regen_at_ms = now.saturating_add(REGEN_INTERVAL_MS);
+            return 0.;
+        }
+        let elapsed = (now - t.regen_at_ms) / REGEN_INTERVAL_MS + 1;
+        t.regen_at_ms = t.regen_at_ms.saturating_add(elapsed.saturating_mul(REGEN_INTERVAL_MS));
+        if t.was_dead || self.pve.get(&id).is_some_and(|p| p.resting || p.protecting_leader()) {
+            return 0.;
+        }
+        l2_stat_core::REGEN_TICK_SECONDS * l2_stat_core::regen_state_multiplier(false, t.last_target.is_some())
+    }
+
     pub(super) fn tracked_cp(&self, bot_id: i64) -> Option<(f64, f64)> {
         self.tracked.get(&bot_id).map(|t| (t.cp, t.max_cp))
     }
 
     #[cfg(test)]
-    pub(super) fn tracked_last_target(&self, bot_id: i64) -> Option<(i32, i32, i32)> {
-        self.tracked.get(&bot_id).and_then(|t| t.last_target)
-    }
-
-    #[cfg(test)]
-    pub(super) fn insert_test_tracked(&mut self, bot_id: i64) {
+    pub(in crate::game_server) fn insert_test_tracked(&mut self, bot_id: i64) {
         self.tracked.insert(
             bot_id,
             BotTrack {
@@ -300,10 +384,10 @@ impl BotVisibility {
                 last_pos: None,
                 last_store: None,
                 was_dead: false,
+                regen_at_ms: 0,
                 head: 0,
                 cp: 0.0,
                 max_cp: 0.0,
-                last_geo_snap_epoch: 0,
             },
         );
     }
@@ -313,34 +397,15 @@ impl BotVisibility {
         self.views.insert(bot_id, view);
     }
 
-    #[cfg(test)]
-    pub(super) fn insert_test_retaliation(
-        &mut self,
-        bot_id: i64,
-        attacker_char_id: i64,
-        next_action_ms: u64,
-        expires_at_ms: u64,
-    ) {
-        self.retaliation.insert(
-            bot_id,
-            BotRetaliation {
-                attacker_char_id,
-                next_action_ms,
-                expires_at_ms,
-                pending: None,
-            },
-        );
-    }
-
     pub(super) fn clear(&mut self) {
         self.tracked.clear();
         self.views.clear();
         self.retaliation.clear();
+        self.defense = Default::default();
         self.pve.clear();
-        self.party_follow.clear();
+        self.collections.clear();
         self.companion_next_path_ms.clear();
-        self.companion_pending_errand.clear();
-        self.companion_buffs.clear();
+        self.pending_errand_prompts.clear();
         self.scratch_desired_bots.clear();
         self.scratch_arrived_bots.clear();
         self.scratch_departed_bots.clear();
@@ -363,16 +428,18 @@ impl BotVisibility {
     }
 }
 
+const REGEN_INTERVAL_MS: u64 = (l2_stat_core::REGEN_TICK_SECONDS * 1000.) as u64;
+
 struct BotTrack {
     /// Last destination sent as `MoveToLocation`; `None` while stopped.
     last_target: Option<(i32, i32, i32)>,
     last_pos: Option<(i32, i32, i32)>,
     last_store: Option<(u8, String)>,
     was_dead: bool,
+    regen_at_ms: u64,
     head: i32,
     cp: f64,
     max_cp: f64,
-    last_geo_snap_epoch: u32,
 }
 
 /// One bot's persisted inputs fetched in a single locked batch for view rebuild.
@@ -384,50 +451,19 @@ struct BotViewSource {
 
 #[derive(Clone)]
 pub(super) struct BotActorView {
+    // The current kit can fight while a background checkpoint owns SQLite.
+    // Retry only the missing display fields, without resending every frame.
+    needs_display: bool,
     pub view: PlayerActorView,
     pub weapon_grade_flag: u8,
     pub skill: Option<BotCombatSkill>,
-    pub support_skills: BotSupportSkills,
-}
-
-#[derive(Clone, Default)]
-pub(super) struct BotSupportSkills {
-    pub heals: Vec<BotSupportSkill>,
-    pub buffs: Vec<BotSupportSkill>,
-    pub resurrects: Vec<BotSupportSkill>,
-}
-
-#[derive(Clone)]
-pub(super) struct BotSupportSkill {
-    pub skill_id: u32,
-    pub level: i32,
-    pub skill_type: String,
-    pub is_party: bool,
-    pub effect: Option<String>,
-    pub effect_type: String,
-    pub stack_family: Option<String>,
-    pub stack_order: f64,
-    pub is_dance: bool,
-    pub stat_keys: Vec<String>,
-    pub duration_ms: f64,
-    pub power: f64,
-    pub mana_heal_percent: f64,
-    pub base_hit_time: f64,
-    pub static_hit_time: bool,
-    pub base_reuse: f64,
-    pub static_reuse: bool,
-    pub mp_cost: f64,
-    pub range: f64,
-    pub aura_radius: f64,
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct BotPveActorSnap {
-    pub class_id: u32,
     pub level: i32,
     pub radius: f64,
     pub run_speed: i32,
-    pub cast_spd: i32,
     pub p_atk: f64,
     pub p_atk_rnd: f64,
     pub m_atk: f64,
@@ -436,9 +472,6 @@ pub(super) struct BotPveActorSnap {
     pub crit_rate: f64,
     pub crit_damage_mul: f64,
     pub crit_damage_add: f64,
-    pub m_crit_rate_mul: f64,
-    pub m_crit_rate_add: f64,
-    pub wit: i32,
     pub atk_spd: i32,
     pub reuse_delay: f64,
     pub attack_range: f64,
@@ -447,7 +480,7 @@ pub(super) struct BotPveActorSnap {
     pub skill: Option<BotCombatSkill>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct BotCombatSkill {
     pub skill_id: u32,
     pub level: i32,
@@ -458,6 +491,7 @@ pub(super) struct BotCombatSkill {
     pub power: f64,
     pub magic_level: f64,
     pub level_depend: f64,
+    pub uses_magic_formula: bool,
     pub rolls_magic: bool,
     pub base_hit_time: f64,
     pub static_hit_time: bool,
@@ -477,16 +511,17 @@ struct BotPendingSkill {
     target_level: i32,
     target_m_def: f64,
     land_at_ms: u64,
-    skill_id: u32,
-    level: i32,
-    trait_kind: DamageTrait,
-    power: f64,
-    magic_level: f64,
-    level_depend: f64,
-    rolls_magic: bool,
+    target_p_def: f64,
+    skill: BotCombatSkill,
+    conditions: super::tactics::Conditions,
+    shots: l2_hot_combat_core::shots::LoadedShots,
+    base_crit_rate: f64,
+    effect_range: f64,
+    drain: (f64, f64),
 }
 
 struct BotRetaliation {
+    siege: bool,
     attacker_char_id: i64,
     next_action_ms: u64,
     expires_at_ms: u64,
@@ -556,138 +591,41 @@ fn bot_store_revision(bot: &BotState) -> u64 {
         .map_or_else(|| bot.market_revision.max(1), |s| s.revision.max(1))
 }
 
-fn bot_wants_move(bot: &BotState) -> bool {
+fn bot_wants_move(bot: &BotState, combat_stride: bool) -> bool {
     !bot.dead
         && bot.activity != "merchant"
         && bot.afk_shop.is_none()
         && bot_store_state(bot).is_none()
-        && (bot.activity == "party_companion"
+        && (combat_stride || bot.activity == "party_companion"
             || ((bot.phase == "hot" || bot.activity == "siege")
                 && bot.move_ends_ms > bot.move_started_ms))
         && (bot.loc_x, bot.loc_y) != (bot.target_x, bot.target_y)
 }
 
-const BOT_ARRIVAL_STOP_RADIUS: f64 = 16.0;
-const COMPANION_MOVE_RETARGET_MIN_DIST: f64 = 24.0;
-
 /// Leg a bot is actively walking, or `None` when it stands at its target.
-/// Treat `BOT_ARRIVAL_STOP_RADIUS` as arrived and close with StopMove without
-/// swallowing legitimate 17..64-unit legs.
-fn bot_move_leg(bot: &BotState) -> Option<(i32, i32, i32)> {
-    if !bot_wants_move(bot) {
+/// `LivingWorld` walks to within 64 units of the target and keeps its leg
+/// timer alive, so treat that stop radius as arrived and close with StopMove.
+fn bot_move_leg(bot: &BotState, visibility: &BotVisibility) -> Option<(i32, i32, i32)> {
+    let target = (bot.target_x, bot.target_y, bot.target_z);
+    // Combat advances by strides, without a LivingWorld timer. Keep its announced
+    // waypoint alive until combat stops, retargets or releases the bot.
+    let combat_stride = (bot.loc_x, bot.loc_y) != (target.0, target.1)
+        && bot.move_started_ms == bot.move_ends_ms
+        && visibility.pve.get(&bot.id).is_some_and(|pve| pve.moving_to(target));
+    if !bot_wants_move(bot, combat_stride) {
         return None;
     }
-    if bot.route.is_empty()
+    if !combat_stride && bot.route.is_empty()
         && flat_dist(
             f64::from(bot.loc_x),
             f64::from(bot.loc_y),
             f64::from(bot.target_x),
             f64::from(bot.target_y),
-        ) <= BOT_ARRIVAL_STOP_RADIUS
+        ) <= 64.0
     {
         return None;
     }
-    Some((bot.target_x, bot.target_y, bot.target_z))
-}
-
-/// Immediately emits `MoveToLocation (0x01)` or `StopMove (0x47)` for a party
-/// companion follow step so viewers never wait for the 1 Hz visibility sync.
-pub(super) fn sync_companion_move_event(
-    state: &mut WorldState,
-    bot_id: i64,
-    event: super::CompanionMoveEvent,
-    outbound: &mut Vec<OutboundCmd>,
-) {
-    match event {
-        super::CompanionMoveEvent::None => {}
-        super::CompanionMoveEvent::Move {
-            from,
-            target,
-            pos,
-            head,
-        } => {
-            let (should_emit, orig) = match state
-                .sim
-                .living
-                .bot_visibility
-                .tracked
-                .get(&bot_id)
-            {
-                Some(t) => match t.last_target {
-                    None => (true, from),
-                    Some(prev) => {
-                        let moved_enough = flat_dist(
-                            f64::from(prev.0),
-                            f64::from(prev.1),
-                            f64::from(target.0),
-                            f64::from(target.1),
-                        ) >= COMPANION_MOVE_RETARGET_MIN_DIST
-                            || (i64::from(target.2) - i64::from(prev.2)).abs() >= 32;
-                        let reached_prev = prev != target
-                            && flat_dist(
-                                f64::from(from.0),
-                                f64::from(from.1),
-                                f64::from(prev.0),
-                                f64::from(prev.1),
-                            ) <= 16.0;
-                        // Already running on the client: use post-step `pos` so retargeting
-                        // doesn't jump backward by one tick step; when already at `prev`,
-                        // start the short catch-up leg from `from`.
-                        let orig = if reached_prev { from } else { pos };
-                        (moved_enough || reached_prev, orig)
-                    }
-                },
-                None => (false, from),
-            };
-            if should_emit {
-                let pkt = encode_move_to_location(
-                    bot_id as i32,
-                    target.0,
-                    target.1,
-                    target.2,
-                    orig.0,
-                    orig.1,
-                    orig.2,
-                );
-                broadcast_bot_packet_in_state(state, bot_id, &pkt, outbound);
-                state
-                    .sim
-                    .living
-                    .bot_visibility
-                    .set_tracked_pos_and_target(bot_id, pos, Some(target), head);
-            } else {
-                state
-                    .sim
-                    .living
-                    .bot_visibility
-                    .set_tracked_pos_and_head(bot_id, pos, head);
-            }
-        }
-        super::CompanionMoveEvent::Stop { pos, head } => {
-            if state.sim.living.bot_visibility.take_tracked_target(bot_id) {
-                let pkt = encode_stop_move(bot_id as i32, pos.0, pos.1, pos.2, head);
-                broadcast_bot_packet_in_state(state, bot_id, &pkt, outbound);
-            }
-            state
-                .sim
-                .living
-                .bot_visibility
-                .set_tracked_pos_and_head(bot_id, pos, head);
-        }
-    }
-}
-
-/// Re-implementation of the private `skills` helper: magic level rolls apply
-/// to offensive non-blow magic skills.
-fn rolls_magic_level(semantic: &SkillSemantic, magic: bool) -> bool {
-    let offensive = semantic.target != "self" && semantic.effect_type.as_deref() != Some("buff");
-    magic
-        && offensive
-        && semantic.skill_type != "blow"
-        && !matches!(
-            semantic.skill_type.as_str(),
-            "effect" | "damageEffect" | "cancel" | "bane" | "aggroRemove" | "aggroReduceChar"
-        )
+    Some(target)
 }
 
 /// Threshold (ms) separating core spammable attack skills from long-cooldown
@@ -929,56 +867,19 @@ fn class_passive_skills(world: &LoadedWorldData, class_id: u32, level: i32) -> V
 }
 
 fn fallback_character(bot: &BotState, world: &LoadedWorldData) -> CharacterRecord {
-    let passive_skills = class_passive_skills(world, bot.class_id, bot.level);
-    let (face, hair, hair_color) =
-        super::bot_visuals::deterministic_bot_appearance(bot.id, bot.sex);
-    CharacterRecord {
-        id: bot.id,
-        username: bot.account.clone(),
-        name: bot.name.clone(),
-        title: String::new(),
-        class_id: bot.class_id as i32,
-        race: bot.race,
-        sex: bot.sex,
-        face,
-        hair,
-        hair_color,
-        level: bot.level.max(1),
-        exp: bot.exp,
-        sp: bot.sp,
-        hp: bot.hp,
-        max_hp: bot.max_hp,
-        mp: bot.mp,
-        max_mp: bot.max_mp,
-        cp: 0.0,
-        max_cp: 0.0,
-        loc_x: bot.loc_x,
-        loc_y: bot.loc_y,
-        loc_z: bot.loc_z,
-        head: 0,
-        pvp: 0,
-        pk: 0,
-        karma: 0,
-        eval_score: 0,
-        rec_remain: 0,
-        clan_id: bot.clan_id,
-        clan_privileges: 0,
-        clan_crest_id: 0,
-        clan_large_crest_id: 0,
-        clan_ally_id: 0,
-        clan_ally_crest_id: 0,
-        clan_leader_id: 0,
-        clan_join_expiry_time: 0,
-        clan_create_expiry_time: 0,
-        items: starter_fallback_items(world, bot.class_id, bot.level),
-        passive_skills,
+    if let Some(profile) = &bot.profile {
+        let passives = profile.kit.skills.iter().filter(|s| s.2)
+            .map(|s| (s.0 as u32, s.1)).collect();
+        return super::profile::character(bot, profile.kit.items.clone(), passives);
     }
+    let passive_skills = class_passive_skills(world, bot.class_id, bot.level);
+    super::profile::character(bot, starter_fallback_items(world, bot.class_id, bot.level), passive_skills)
 }
 
 #[derive(Clone, Copy)]
-struct BotCombatSkillCandidate {
-    skill: BotCombatSkill,
-    single_target: bool,
+pub(super) struct BotCombatSkillCandidate {
+    pub(super) skill: BotCombatSkill,
+    pub(super) single_target: bool,
 }
 
 fn is_mystic_class(class_id: u32) -> bool {
@@ -1039,18 +940,34 @@ fn offensive_skill_from(
         def.spell,
         f64::from(def.distance),
     );
-    if semantic.not_used_in_c4
-        || semantic.target != "enemy"
-        || !matches!(
-            semantic.skill_type.as_str(),
-            "damage" | "damageEffect" | "drain" | "fatal"
-        )
+    // Hate skills never enter the solo damage or retaliation spell pool.
+    if matches!(skill_id, 18 | 28) { return None; }
+    // A legacy snapshot has neither the actual target nor the owner's
+    // stock and cannot carry a special power curve through to impact.
+    if semantic.undead_only || matches!(semantic.skill_type.as_str(), "deathLink" | "blow")
+        || super::super::skill_requirements::requires_bow_arrow(&semantic)
+        || l2_skills_core::skill_rules::hits_area(semantic.source_target.as_deref())
+        || semantic.skill_type == "charge" || semantic.charge_on_use.is_some()
+        || semantic.requires.is_some_and(|r| r.charges.is_some_and(|n| n>0))
+        || level_def.item_id > 0 || semantic.item_consume_id.is_some_and(|id| id > 0.)
     {
         return None;
     }
-    // Exclude target-race-restricted skills (e.g. Disrupt Undead 1031, Might of
-    // Heaven 1028, Holy Strike 49) from unconditional PvE primary attack.
-    if semantic.undead_only {
+    offense_for_rule(skill_id, def, level_def, &semantic, gear)
+}
+
+pub(super) fn offense_for_rule(
+    skill_id: u32,
+    def: &crate::data_loader::SkillDef,
+    level_def: &crate::data_loader::SkillLevelDef,
+    semantic: &SkillSemantic,
+    gear: Option<&super::super::skill_requirements::GearRequirementContext>,
+) -> Option<BotCombatSkillCandidate> {
+    let focus = matches!(skill_id, 8 | 50) && semantic.skill_type == "charge" && semantic.target == "self";
+    if semantic.not_used_in_c4 || (!focus && (semantic.target != "enemy"
+        || !(matches!(semantic.skill_type.as_str(), "damage" | "damageEffect" | "drain" | "fatal" | "deathLink" | "blow")
+            || matches!(skill_id, 18 | 28) && semantic.skill_type == "aggroDamage")))
+    {
         return None;
     }
     // Exclude elemental-seed combos (1288..=1294) and special conditional skills
@@ -1064,46 +981,21 @@ fn offensive_skill_from(
     }) {
         return None;
     }
-    // Exclude reagent/item-consuming skills (e.g. Death Spike 1148 requiring
-    // Cursed Bone 2508) when bots do not carry/consume reagents in hot PvE.
-    if level_def.item_id > 0 || semantic.item_consume_id.is_some_and(|id| id > 0.0) {
-        return None;
-    }
-    // Exclude charge-spending skills that require pre-built sonic/force charges.
-    if semantic
-        .requires
-        .is_some_and(|r| r.charges.is_some_and(|c| c > 0))
-    {
-        return None;
-    }
     let magic = semantic.is_magic.unwrap_or(def.spell);
-    let range = semantic
-        .cast_range
-        .unwrap_or(f64::from(def.distance))
-        .max(0.0);
-    if matches!(semantic.source_target.as_deref(), Some("aura")) || range <= 0.0 {
+    let aura = semantic.source_target.as_deref() == Some("aura");
+    let range = if focus {
+        // Self cast. A plan may begin within the visible engagement radius.
+        900.
+    } else if aura {
+        semantic.radius
+    } else {
+        semantic.cast_range.unwrap_or(f64::from(def.distance))
+    };
+    if range <= 0.0 {
         return None;
     }
-    if !magic
-        && let (Some(req), Some(gear)) = (semantic.requires.as_ref(), gear)
-    {
-        if let Some(mask) = req.weapons_allowed
-            && mask != 0
-            && (mask & gear.weapon_mask) == 0
-        {
-            return None;
-        }
-        if !req.weapon_kinds.is_empty()
-            && !req
-                .weapon_kinds
-                .iter()
-                .any(|wk| wk.eq_ignore_ascii_case(&gear.weapon_kind))
-        {
-            return None;
-        }
-        if (req.shield == Some(true) || req.item_kind == Some("shield")) && !gear.has_shield {
-            return None;
-        }
+    if !magic && gear.is_some_and(|g| !super::tactics::control::fits(semantic, g)) {
+        return None;
     }
     let base_hit_time = semantic.hit_time.unwrap_or(f64::from(def.hit_time));
     let base_reuse = semantic
@@ -1124,7 +1016,8 @@ fn offensive_skill_from(
             power: semantic.power.unwrap_or(level_def.power),
             magic_level: semantic.magic_level.unwrap_or(0.0),
             level_depend: semantic.level_depend.unwrap_or(0.0),
-            rolls_magic: rolls_magic_level(&semantic, magic),
+            uses_magic_formula: semantic.uses_magic_formula_effective(def.spell),
+            rolls_magic: rolls_magic_level(semantic, magic),
             base_hit_time,
             static_hit_time: semantic.static_hit_time,
             base_reuse,
@@ -1136,9 +1029,7 @@ fn offensive_skill_from(
     })
 }
 
-/// Derives the best unconditional PvE class-tree offensive skill across the
-/// bot's full C4 class lineage up to `level`, preferring spammable core nukes
-/// (`base_reuse < 20_000 ms`) ranked by sustainable DPS over long-cooldown finishers.
+/// Fallback for legacy bots and classes without a usable learned attack.
 fn class_offensive_skill(
     world: &LoadedWorldData,
     class_id: u32,
@@ -1210,219 +1101,6 @@ fn pick_bot_combat_skill(
     best.map(|cand| cand.skill)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SupportSkillKind {
-    Heal,
-    Buff,
-    Resurrect,
-}
-
-fn support_skill_from(
-    world: &LoadedWorldData,
-    self_id: i32,
-    level: i32,
-) -> Option<(SupportSkillKind, BotSupportSkill)> {
-    let skill_id = u32::try_from(self_id).ok()?;
-    let def = world.skill_def(skill_id)?;
-    if def.passive {
-        return None;
-    }
-    let level_def = def.resolve_level_def(level)?;
-    let semantic = resolve_rule(
-        self_id,
-        level_def.level,
-        &def.name,
-        level_def.power,
-        f64::from(def.buff),
-        def.spell,
-        f64::from(def.distance),
-    );
-    if semantic.not_used_in_c4
-        || semantic.operate_type.as_deref() == Some("toggle")
-        || semantic.condition.is_some()
-        || level_def.item_id > 0
-        || semantic.item_consume_id.is_some_and(|id| id > 0.0)
-        || semantic.hp_consume.is_some_and(|hp| hp > 0.0)
-    {
-        return None;
-    }
-    let is_resurrect = l2_bot_party_core::support_revival::party_revival_is_resurrection_skill(
-        def.passive,
-        Some(semantic.skill_type.as_str()),
-        Some(semantic.target.as_str()),
-    );
-    // Classify buffs ahead of heals so hybrid `healPercent` party buffs (e.g.
-    // Chant of Victory 1363, Body of Avatar 1311) apply their buff effects and
-    // respect refresh/non-spam tracking instead of looping as pure heals.
-    let is_buff = !is_resurrect
-        && l2_bot_party_core::support_revival::support_plan_is_support_skill(
-            def.passive,
-            Some(semantic.skill_type.as_str()),
-            semantic.hp_consume.unwrap_or(0.0),
-            semantic.effect_type.as_deref(),
-            semantic.effect.as_deref(),
-            Some(semantic.target.as_str()),
-            &[],
-        );
-    let is_heal = !is_resurrect
-        && !is_buff
-        && matches!(
-            semantic.skill_type.as_str(),
-            "heal" | "healPercent" | "healStatic"
-        )
-        && matches!(semantic.target.as_str(), "friendly" | "ally" | "party");
-    let kind = if is_resurrect {
-        SupportSkillKind::Resurrect
-    } else if is_buff {
-        SupportSkillKind::Buff
-    } else if is_heal {
-        SupportSkillKind::Heal
-    } else {
-        return None;
-    };
-    let mp_cost = semantic
-        .mp_consume
-        .unwrap_or_else(|| level_def.mp.max(0.0))
-        + semantic.mp_initial_consume.unwrap_or(0.0);
-    let range = semantic
-        .cast_range
-        .unwrap_or(f64::from(def.distance))
-        .max(0.0);
-    let aura_radius = semantic.radius.max(0.0);
-    let is_party = semantic.target == "party"
-        || l2_bot_party_core::support_revival::support_plan_is_party_music(
-            semantic.is_dance,
-            semantic.effect.as_deref(),
-        );
-    let raw_dur = semantic
-        .duration_ms
-        .or(semantic.seed_duration_ms)
-        .unwrap_or(f64::from(def.buff));
-    let duration_ms = if raw_dur > 0.0 {
-        raw_dur
-    } else if l2_bot_party_core::support_revival::support_plan_is_party_music(
-        semantic.is_dance,
-        semantic.effect.as_deref(),
-    ) {
-        120_000.0
-    } else {
-        1_200_000.0
-    };
-    let mut stat_keys: Vec<String> = Vec::new();
-    let mut stat_refs: Vec<(&str, f64)> = Vec::new();
-    for (k, v) in &semantic.stats {
-        if let l2_skills_core::skill_rules::StatValue::Num(n) = v {
-            if n.is_finite() {
-                stat_keys.push(k.clone());
-                stat_refs.push((k.as_str(), *n));
-            }
-        }
-    }
-    let stack_family = semantic.stack_family.clone();
-    let stack_order = l2_hot_combat_core::resolve_effect_stack_order(
-        semantic.stack_order,
-        stack_family.as_deref(),
-        &stat_refs,
-        level_def.level.max(1),
-    );
-    let base_hit_time = semantic.hit_time.unwrap_or(f64::from(def.hit_time.max(0)));
-    let base_reuse = semantic
-        .reuse_time
-        .unwrap_or(f64::from(def.reuse.max(0)));
-    let power = semantic
-        .heal_power
-        .or(semantic.power)
-        .unwrap_or(level_def.power)
-        .max(0.0);
-    let skill = BotSupportSkill {
-        skill_id,
-        level: level_def.level,
-        skill_type: semantic.skill_type,
-        is_party,
-        effect: semantic.effect,
-        effect_type: semantic.effect_type.unwrap_or_else(|| "buff".to_string()),
-        stack_family,
-        stack_order,
-        is_dance: semantic.is_dance,
-        stat_keys,
-        duration_ms,
-        power,
-        mana_heal_percent: semantic.mana_heal_percent.unwrap_or(0.0),
-        base_hit_time,
-        static_hit_time: semantic.static_hit_time,
-        base_reuse,
-        static_reuse: semantic.static_reuse,
-        mp_cost: mp_cost.max(0.0),
-        range,
-        aura_radius,
-    };
-    Some((kind, skill))
-}
-
-fn build_bot_support_skills(
-    world: &LoadedWorldData,
-    skills: &[(i32, i32, bool)],
-    bot: &BotState,
-) -> BotSupportSkills {
-    let cap_level = bot.level.max(1);
-    let mut best_heal: HashMap<u32, BotSupportSkill> = HashMap::new();
-    let mut best_buff: HashMap<u32, BotSupportSkill> = HashMap::new();
-    let mut best_resurrect: HashMap<u32, BotSupportSkill> = HashMap::new();
-    let mut consider = |self_id: i32, level: i32| {
-        let Some((kind, sk)) = support_skill_from(world, self_id, level) else {
-            return;
-        };
-        let target_map = match kind {
-            SupportSkillKind::Heal => &mut best_heal,
-            SupportSkillKind::Buff => &mut best_buff,
-            SupportSkillKind::Resurrect => &mut best_resurrect,
-        };
-        target_map
-            .entry(sk.skill_id)
-            .and_modify(|cur| {
-                if sk.level > cur.level {
-                    *cur = sk.clone();
-                }
-            })
-            .or_insert(sk);
-    };
-    for cid in super::living_world::class_lineage(bot.class_id) {
-        for base in world.base_skills_for_class(cid) {
-            if !base.passive {
-                consider(base.self_id as i32, base.level);
-            }
-        }
-        if let Some(entries) = world.skill_trees.get(&cid) {
-            for entry in entries {
-                if let Some(tree_level) = entry
-                    .levels
-                    .iter()
-                    .filter(|lv| lv.p_level <= cap_level)
-                    .max_by_key(|lv| lv.level)
-                {
-                    consider(entry.self_id as i32, tree_level.level);
-                }
-            }
-        }
-    }
-    for &(self_id, level, passive) in skills {
-        if !passive {
-            consider(self_id, level);
-        }
-    }
-    let mut heals: Vec<BotSupportSkill> = best_heal.into_values().collect();
-    heals.sort_by_key(|s| s.skill_id);
-    let mut buffs: Vec<BotSupportSkill> = best_buff.into_values().collect();
-    buffs.sort_by_key(|s| s.skill_id);
-    let mut resurrects: Vec<BotSupportSkill> = best_resurrect.into_values().collect();
-    resurrects.sort_by_key(|s| s.skill_id);
-    BotSupportSkills {
-        heals,
-        buffs,
-        resurrects,
-    }
-}
-
 fn build_bot_view_from(
     bot: &BotState,
     world: &LoadedWorldData,
@@ -1430,49 +1108,74 @@ fn build_bot_view_from(
     skills: &[(i32, i32, bool)],
 ) -> BotActorView {
     let mut ch = db_char.unwrap_or_else(|| fallback_character(bot, world));
+    if bot.karma!=0 || bot.extra_stats.contains_key("nativeTally") { ch.karma=bot.karma; }
+    ch.hp = bot.hp;
+    ch.max_hp = bot.max_hp;
+    ch.mp = bot.mp;
+    ch.max_mp = bot.max_mp;
     ch.level = bot.level.max(1);
     ch.class_id = i32::try_from(bot.class_id).unwrap_or(ch.class_id);
-    // Merge all eligible class-lineage passives up to the bot's current level
-    // (keeping max level per skill id) so promoted/leveled bots gain passives
-    // even without persisted `skills` rows.
-    let mut passive_map: HashMap<u32, i32> = ch.passive_skills.into_iter().collect();
-    for (sid, lv) in class_passive_skills(world, bot.class_id, bot.level) {
-        passive_map
-            .entry(sid)
-            .and_modify(|cur| *cur = (*cur).max(lv))
-            .or_insert(lv);
+    // Trained profiles already contain the reconciled ranks. A second tree
+    // lookup here could change stats merely because a player came into view.
+    if let Some(profile) = &bot.profile {
+        ch.passive_skills = profile.kit.skills.iter().filter(|s| s.2)
+            .map(|s| (s.0 as u32, s.1)).collect();
+    } else {
+        // Merge all eligible class-lineage passives up to the bot's current level
+        // (keeping max level per skill id) so promoted/leveled bots gain passives
+        // even without persisted `skills` rows.
+        let mut passive_map: HashMap<u32, i32> = ch.passive_skills.into_iter().collect();
+        for (sid, lv) in class_passive_skills(world, bot.class_id, bot.level) {
+            passive_map
+                .entry(sid)
+                .and_modify(|cur| *cur = (*cur).max(lv))
+                .or_insert(lv);
+        }
+        let mut merged_passives: Vec<(u32, i32)> = passive_map.into_iter().collect();
+        merged_passives.sort_unstable_by_key(|&(id, _)| id);
+        ch.passive_skills = merged_passives;
     }
-    let mut merged_passives: Vec<(u32, i32)> = passive_map.into_iter().collect();
-    merged_passives.sort_unstable_by_key(|&(id, _)| id);
-    ch.passive_skills = merged_passives;
     if ch.clan_id != bot.clan_id {
         // The persisted clan display fields belong to the old clan; never leak
         // its crest/ally ids after the hot bot moves to a different clan.
         ch.clan_id = bot.clan_id;
+        ch.title.clear();
         ch.clan_crest_id = 0;
         ch.clan_large_crest_id = 0;
         ch.clan_ally_id = 0;
         ch.clan_ally_crest_id = 0;
         ch.clan_leader_id = 0;
     }
-    // Native-created bots without persisted equipment fall back to starter gear
-    // (Lv 1–19) or canonical C4 grade gear (Lv 20+) so the client renders a real character.
-    if !ch.items.iter().any(|it| it.equipped) {
-        ch.items = starter_fallback_items(world, bot.class_id, bot.level);
-    }
-    let (_, mut view) = build_user_info_and_view_with_stats(&ch, world, 0, true);
+    // An empty paperdoll is valid. Never give a disarmed bot combat
+    // bonuses from synthetic starter gear when it comes into view.
+    let skills = bot.profile.as_ref().map_or(skills, |p| p.kit.skills.as_slice());
+    let active = &bot.buffs.active;
+    let mut view = if active.is_empty() {
+        build_user_info_and_view_with_stats(&ch, world, 0, true).1
+    } else {
+        // Expiry uses the population clock. World updates already pruned the
+        // book. Do not mix absolute game deadlines and monotonic wall time.
+        let mods = effects::compute_modifiers(active, 0);
+        let ctx = packets::PlayerStatContext {
+            expand_inventory_level: 0, use_computed_stats: true, private_store_type: 0,
+            seated: false, walking: false, moving: false, mods: &mods,
+            abnormal_mask: effects::compute_abnormal_mask(active, 0), effects: active,
+            now_ms: 0, pvp_flag: 0, siege_relation: 0, is_noble: false, is_hero: false,
+            is_night: None, mount_npc_id: 0, cubics: &[],
+        };
+        packets::build_user_info_and_view_with_context(&ch, world, &ctx).1
+    };
     view.private_store_type = 0;
     view.seated = false;
-    view.abnormal_mask = 0;
+    view.pvp_flag=i32::from(bot.flag_until()>0);
     let weapon_grade_flag = super::super::shots::actor_weapon_grade_flag(world, &view);
     let gear = super::super::skill_requirements::GearRequirementContext::from_actor(world, &view);
     let skill = pick_bot_combat_skill(world, skills, bot, Some(&gear));
-    let support_skills = build_bot_support_skills(world, skills, bot);
     BotActorView {
+        needs_display: false,
         view,
         weapon_grade_flag,
         skill,
-        support_skills,
     }
 }
 
@@ -1531,10 +1234,7 @@ pub(super) fn broadcast_bot_packet(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     for (&conn_id, session) in sessions.iter_mut() {
-        if session.phase != ConnPhase::InWorld
-            || session.pending_appear.is_some()
-            || !session.known_bots.contains(&bot_id)
-        {
+        if session.phase != ConnPhase::InWorld || session.pending_appear.is_some() || !session.known_bots.contains(&bot_id) {
             continue;
         }
         if let Some(framed) = session.frame_outbound(payload) {
@@ -1591,10 +1291,10 @@ pub(in crate::game_server) fn seed_bot_with_tracked_cp_for_test(
             last_pos: Some((-90450, 248250, -3568)),
             last_store: None,
             was_dead: false,
+            regen_at_ms: 0,
             head: 0,
             cp: tracked_cp,
             max_cp: tracked_cp,
-            last_geo_snap_epoch: 0,
         },
     );
 }
@@ -1633,7 +1333,23 @@ pub(super) fn broadcast_bot_packet_in_state(
     payload: &[u8],
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    let before = outbound.len();
     broadcast_bot_packet(&mut state.sessions, bot_id, payload, outbound);
+    // The hot approach margin extends beyond player sight. Never
+    // count a simulation action as a packet observed by a C4 client.
+    let deliveries = (outbound.len() - before) as u64;
+    let w = &mut state.sim.living.work;
+    match payload.first() {
+        Some(0x05) => {
+            w.bot_attack_packets += deliveries;
+            w.bot_unseen_attacks += u64::from(deliveries == 0);
+        }
+        Some(0x48) => {
+            w.bot_skill_packets += deliveries;
+            w.bot_unseen_skills += u64::from(deliveries == 0);
+        }
+        _ => {}
+    }
 }
 
 /// Drops every combat/target reference a session holds for `bot_id`.
@@ -1669,6 +1385,19 @@ pub(super) fn clear_bot_target_refs(session: &mut ConnSession, bot_id: i64) {
     {
         session.combat.clear_pending_hits();
     }
+}
+
+fn record_player_incident(state: &mut WorldState, id: i64, player: i64, killed: bool, at: i64) {
+    let clan = state
+        .char_to_conn
+        .get(&player)
+        .and_then(|c| state.sessions.get(c))
+        .and_then(|s| s.actor.as_ref())
+        .map_or(0, |a| a.clan_id);
+    state
+        .sim
+        .living
+        .player_incident(id, player, clan, &state.sim.player_clan_wars, killed, at);
 }
 
 /// Returns `(out_war, in_war)` between `viewer_clan_id` and `bot_clan_id`
@@ -1723,6 +1452,8 @@ fn relation_changed_from(
         l2_c4_rules_core::pvp::RelationMaskInput {
             clan: bot.clan_id != 0,
             clan_leader,
+            pvp_flag: bot_pvp > 0,
+            karma: bot_karma,
             ..Default::default()
         },
     )
@@ -1755,6 +1486,43 @@ fn relation_changed_packet(state: &WorldState, viewer_clan_id: i64, bot_id: i64)
     )
 }
 
+/// Refresh only the affected viewers and already published opponents.
+pub(in crate::game_server) fn refresh_bot_war_relations(
+    state: &mut WorldState,
+    clan_a: i64,
+    clan_b: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let mut packets = Vec::new();
+    let l = &state.sim.living;
+    for (&conn, s) in &state.sessions {
+        if s.phase != ConnPhase::InWorld {
+            continue;
+        }
+        let Some(viewer) = s.actor.as_ref().map(|a| a.clan_id) else {
+            continue;
+        };
+        let enemy = if viewer == clan_a {
+            clan_b
+        } else if viewer == clan_b {
+            clan_a
+        } else {
+            continue;
+        };
+        for &id in &s.known_bots {
+            if l.by_id
+                .get(&id)
+                .is_some_and(|&i| l.bots[i].clan_id == enemy)
+            {
+                packets.push((conn, relation_changed_packet(state, viewer, id)));
+            }
+        }
+    }
+    for (conn, packet) in packets {
+        queue_send(&mut state.sessions, conn, &packet, outbound);
+    }
+}
+
 /// Whether a viewer may auto-attack a bot: positive karma or a declared clan
 /// war. Mirrors the RelationChanged auto-attackable bit; neutral bots require
 /// an explicit Ctrl/force attack.
@@ -1774,7 +1542,7 @@ pub(super) fn bot_relation_attackable(
         .get(&bot_id)
         .map(|v| v.view.karma)
         .unwrap_or(0);
-    if bot_karma > 0 {
+    if bot_karma > 0 || bot.flag_until()>state.epoch_now_ms() {
         return true;
     }
     let same_clan = viewer_clan_id != 0 && bot.clan_id != 0 && viewer_clan_id == bot.clan_id;
@@ -1798,19 +1566,17 @@ fn bot_char_info_from(
     views: &HashMap<i64, BotActorView>,
     hot_world: &l2_hot_world_core::HotWorldEngine,
     bot_id: i64,
-    is_noble: bool,
-    is_hero: bool,
+    honors: (bool, bool),
 ) -> Option<Vec<u8>> {
     let &idx = by_id.get(&bot_id)?;
     let bot = &bots[idx];
     let cached = views.get(&bot_id)?;
     let mut view = cached.view.clone();
+    (view.is_noble, view.is_hero) = honors;
     view.clan_id = bot.clan_id;
     view.private_store_type = store_type_for_bot(bot);
-    view.seated = bot_store_state(bot).is_some();
-    view.abnormal_mask = 0;
-    view.is_noble = is_noble;
-    view.is_hero = is_hero;
+    view.seated = bot_store_state(bot).is_some()
+        || hot_world.get_entity(bot_id as u32).is_some_and(|p| p.flags & l2_hot_world_core::FLAG_SEATED != 0);
     let entity = bot_entity(bot_id)?;
     let snap = hot_world.get_entity(entity);
     let (x, y, z) = snap
@@ -1827,25 +1593,23 @@ fn bot_char_info_from(
 }
 
 /// Builds bot `CharInfo (0x03)` from the cached equipment/title/clan view plus
-/// live position, dead state, and persisted/runtime Noblesse & Hero flags.
+/// live position and dead state.
 pub(super) fn bot_char_info_packet(state: &WorldState, bot_id: i64) -> Option<Vec<u8>> {
     let living = &state.sim.living;
-    let (is_noble, is_hero) = crate::game_server::olympiad::actor_noble_hero_flags(state, bot_id);
     bot_char_info_from(
         &living.bots,
         &living.by_id,
         &living.bot_visibility.views,
         &state.hot_world,
         bot_id,
-        is_noble,
-        is_hero,
+        crate::game_server::olympiad::actor_noble_hero_flags(state, bot_id),
     )
 }
 
 /// Sends a refreshed `CharInfo` (and per-viewer `RelationChanged`) to every
 /// player who currently knows `bot_id`: used after a bot's cached view is
 /// rebuilt (clan/level change) or its merchant state closes.
-fn broadcast_bot_refresh(state: &mut WorldState, bot_id: i64, outbound: &mut Vec<OutboundCmd>) {
+pub(super) fn broadcast_bot_refresh(state: &mut WorldState, bot_id: i64, outbound: &mut Vec<OutboundCmd>) {
     let Some(char_info) = bot_char_info_packet(state, bot_id) else {
         return;
     };
@@ -1853,7 +1617,7 @@ fn broadcast_bot_refresh(state: &mut WorldState, bot_id: i64, outbound: &mut Vec
         .sessions
         .iter()
         .filter_map(|(&conn_id, session)| {
-            if session.phase != ConnPhase::InWorld || !session.known_bots.contains(&bot_id) {
+            if session.phase != ConnPhase::InWorld || session.pending_appear.is_some() || !session.known_bots.contains(&bot_id) {
                 return None;
             }
             session.actor.as_ref().map(|actor| (conn_id, actor.clan_id))
@@ -1866,11 +1630,24 @@ fn broadcast_bot_refresh(state: &mut WorldState, bot_id: i64, outbound: &mut Vec
     }
 }
 
-/// Updates a hot bot's clan id in `LivingWorld`. Clearing to `0` wipes cached
-/// clan/ally crest fields and broadcasts immediately; switching to a non-zero
-/// clan invalidates the cached view so `sync_visible_bots` rebuilds fresh
-/// crest/ally fields from SQLite and broadcasts updated `CharInfo` +
-/// `RelationChanged`.
+/// Refresh existing viewers as well as the next rebuilt view.
+pub(in crate::game_server) fn refresh_bot_title(
+    state: &mut WorldState,
+    bot_id: i64,
+    title: &str,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let l = &mut state.sim.living;
+    let Some(&idx) = l.by_id.get(&bot_id) else { return };
+    l.bot_visibility.remember_title(bot_id, l.bots[idx].clan_id, title);
+    if let Some(cached) = l.bot_visibility.views.get_mut(&bot_id) {
+        cached.view.title = title.to_owned();
+        broadcast_bot_refresh(state, bot_id, outbound);
+    }
+}
+
+/// Updates a hot bot's clan id in both `LivingWorld` and its cached view, then
+/// broadcasts refreshed `CharInfo` + `RelationChanged` to viewers.
 pub(super) fn refresh_bot_clan_view(
     state: &mut WorldState,
     bot_id: i64,
@@ -1878,25 +1655,24 @@ pub(super) fn refresh_bot_clan_view(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
-        state.sim.living.bots[idx].clan_id = clan_id;
+        state.sim.living.set_membership(idx, clan_id);
     }
-    if clan_id == 0 {
-        if let Some(view) = state.sim.living.bot_visibility.views.get_mut(&bot_id) {
-            view.view.clan_id = 0;
-            view.view.clan_crest_id = 0;
-            view.view.clan_large_crest_id = 0;
-            view.view.clan_ally_id = 0;
-            view.view.clan_ally_crest_id = 0;
+    if let Some(view) = state.sim.living.bot_visibility.views.get_mut(&bot_id) {
+        if view.view.clan_id != clan_id {
+            view.view.title.clear();
         }
-        broadcast_bot_refresh(state, bot_id, outbound);
-    } else {
-        state.sim.living.bot_visibility.invalidate_view(bot_id);
+        view.view.clan_id = clan_id;
     }
+    broadcast_bot_refresh(state, bot_id, outbound);
 }
 
 /// Returns `true` when `bot_id` is a visible, alive, non-merchant hot bot
 /// eligible for a player-to-bot gift/item trade session.
 pub(super) fn is_bot_trade_eligible(state: &WorldState, conn_id: u64, bot_id: i64) -> bool {
+    if state.sim.living.services.booked(bot_id)
+        && !state.sessions.get(&conn_id).is_some_and(|s| s.buff_offer.as_ref().is_some_and(|q|q.seller==bot_id)) {
+        return false;
+    }
     let known = state
         .sessions
         .get(&conn_id)
@@ -1914,15 +1690,21 @@ pub(super) fn is_bot_trade_eligible(state: &WorldState, conn_id: u64, bot_id: i6
     !state
         .sessions
         .iter()
-        .any(|(&cid, s)| cid != conn_id && s.active_trade.as_ref().is_some_and(|t| t.partner_char_id == bot_id))
+        .any(|(&cid, s)| cid != conn_id
+            && (s.active_trade.as_ref().is_some_and(|t| t.partner_char_id == bot_id)
+                || s.bot_dialogue.reserved(super::companions::gifts::now(state)) == Some(bot_id)))
 }
 
 /// Checks whether a visible hot bot can join a player's party.
 pub(super) fn check_bot_party_eligible(
     state: &WorldState,
+    store: &Arc<Mutex<WorldStore>>,
     conn_id: u64,
     bot_id: i64,
 ) -> Result<(String, i32, i32), &'static str> {
+    if state.sim.living.services.booked(bot_id) {
+        return Err("I'm serving a customer right now.");
+    }
     let known = state
         .sessions
         .get(&conn_id)
@@ -1946,6 +1728,7 @@ pub(super) fn check_bot_party_eligible(
     if bot.party_id.is_some() || state.sim.parties.group_for_char(bot_id).is_some() {
         return Err("I'm already in a party.");
     }
+    super::companions::willing(state, store, conn_id, bot)?;
     Ok((bot.name.clone(), bot.level.max(1), i32::try_from(bot.class_id).unwrap_or(0)))
 }
 
@@ -2016,7 +1799,7 @@ pub(super) fn queue_bot_arrival(
         let living = &state.sim.living;
         living.by_id.get(&bot_id).and_then(|&idx| {
             let bot = &living.bots[idx];
-            bot_move_leg(bot).map(|target| {
+            bot_move_leg(bot, &living.bot_visibility).map(|target| {
                 encode_move_to_location(
                     bot_id as i32,
                     target.0,
@@ -2208,9 +1991,15 @@ pub(super) fn apply_damage_to_bot(
         return 0;
     }
     let epoch_now = state.epoch_now_ms().max(0) as u64;
+    if !l2_hot_combat_core::can_take_damage(&state.sim.living.bots[idx].buffs.control(epoch_now)) {
+        return 0;
+    }
     let dmg = f64::from(damage.max(0));
-    let attacker_playable =
-        attacker_id != bot_id && state.char_to_conn.contains_key(&i64::from(attacker_id));
+    let (source, acting_id) =
+        crate::game_server::death::resolve_death_source(state, bot_id, attacker_id);
+    let attacker_playable = source.killer_playable();
+    let acting_player = u32::try_from(acting_id).ok()
+        .filter(|_| attacker_playable && state.char_to_conn.contains_key(&acting_id));
     let (cp_now, max_cp) = state
         .sim
         .living
@@ -2229,8 +2018,27 @@ pub(super) fn apply_damage_to_bot(
     let old_hp = f64::from(snap.hp);
     let new_hp = (old_hp - hp_dmg).max(0.0);
     let hp_lost = (old_hp - new_hp).max(0.0).round() as i32;
+    if new_hp > 0. && (hp_lost > 0 || cp_absorbed > 0.) {
+        let l = &mut state.sim.living;
+        let bot = &mut l.bots[idx];
+        if bot.buffs.wake() && let Some((world, _)) = refresh {
+            super::buffs::recompute_visible(bot, world, &mut l.bot_visibility);
+        }
+    }
+    if hp_lost > 0 && new_hp > 0. {
+        super::aid::memory::damaged(state,attacker_id,bot_i64,epoch_now as i64);
+    }
+    if hp_lost > 0 && !attacker_playable && state.npc_world.npcs.contains_key(&attacker_id) {
+        state.sim.living.work.hot_npc_hits += 1;
+        if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_i64) {
+            pve.last_attacker = Some(attacker_id);
+            pve.wake_for_defence();
+        }
+        state.sim.living.work.hot_pve_deaths += u64::from(new_hp <= 0.);
+    }
     if let Some(bot) = state.sim.living.bots.get_mut(idx) {
         bot.hp = new_hp.min(bot.max_hp);
+        if cp_absorbed > 0. { bot.set_cp(new_cp,epoch_now as i64); }
     }
     if let Some(track) = state.sim.living.bot_visibility.tracked.get_mut(&bot_i64) {
         track.cp = new_cp;
@@ -2257,19 +2065,56 @@ pub(super) fn apply_damage_to_bot(
         crate::game_server::combat::emit_pre_attack(state, pre_attack, outbound);
     }
     broadcast_bot_packet_in_state(state, bot_i64, &status_pkt, outbound);
-    if new_hp <= 0.0 {
-        let respawn_at = epoch_now.saturating_add(BOT_REVIVE_MS);
-        if let Some(bot) = state.sim.living.bots.get_mut(idx) {
-            bot.dead = true;
-            bot.respawn_at_ms = respawn_at as i64;
-            bot.hp = 0.0;
-            bot.deaths = bot.deaths.saturating_add(1);
-            // Do not let cold resolution catch up on the dead period.
-            super::living_world::reset_bot_resolve_window(bot, epoch_now as i64);
+    if let Some(player) = acting_player
+        && (hp_lost > 0 || cp_absorbed > 0.)
+        && crate::game_server::pvp::open_world_incident(state,player,bot_id)
+    {
+        if new_hp <= 0. {
+            threats::hit(refresh.map(|(w,_)|w), state, bot_i64, player.into(), epoch_now);
         }
+        record_player_incident(state,bot_i64,i64::from(player),new_hp <= 0.,epoch_now as i64);
+    }
+    if new_hp <= 0.0 {
+        if !attacker_playable && state.npc_world.npcs.contains_key(&attacker_id) {
+            // Capture the original experience and counters before death.
+            // A losing round resets clean wins regardless of the C4 loss.
+            let b = &mut state.sim.living.bots[idx];
+            let before_fight=b.fight_facts();
+            if b.near_outcome(false,b.exp,epoch_now as i64) {
+                state.sim.living.work.risk_hot_blocks += 1;
+            }
+            b.check_fight(&mut state.sim.living.trace,before_fight,epoch_now as i64);
+        }
+        if let Some((world, _)) = refresh {
+            super::revival::lethal(state, world, idx, attacker_id, epoch_now as i64);
+        } else {
+            super::revival::mark_dead(&mut state.sim.living.bots[idx], epoch_now as i64);
+        }
+        if let Some((world_data, store)) = refresh {
+            if let Some(player) = acting_player {
+                crate::game_server::pvp::on_bot_killed(
+                    world_data, store, state, player, bot_id, outbound,
+                );
+            }
+        }
+        publish_death(state, idx, outbound);
+        return hp_lost;
+    }
+    if let Some(player) = acting_player {
+        notify_in_world(refresh.map(|(world, _)| world), state, bot_id, player);
+    }
+    hp_lost
+}
+
+/// Only called after the death and its EXP entitlement have been accepted.
+pub(super) fn publish_death(state: &mut WorldState, idx: usize, outbound: &mut Vec<OutboundCmd>) {
+    let bot_i64 = state.sim.living.bots[idx].id;
+    let bot_id = bot_i64 as u32;
+    super::companions::died(state, bot_i64);
+    if let Some(snap) = state.hot_world.get_entity(bot_id) {
         let _ = state.hot_world.set_flags(
             bot_id,
-            snap.flags & !(FLAG_ALIVE | l2_hot_world_core::FLAG_COMBAT),
+            snap.flags & !(FLAG_ALIVE | l2_hot_world_core::FLAG_COMBAT | l2_hot_world_core::FLAG_SEATED),
         );
         let _ = state.hot_world.set_vitals(
             bot_id,
@@ -2278,96 +2123,57 @@ pub(super) fn apply_damage_to_bot(
             snap.mp,
             snap.max_mp,
             0.0,
-            max_cp as f32,
+            snap.max_cp,
         );
-        if let Some(track) = state.sim.living.bot_visibility.tracked.get_mut(&bot_i64) {
-            track.cp = 0.0;
-            track.was_dead = true;
-            track.last_target = None;
-        }
-        state.sim.living.bot_visibility.retaliation.remove(&bot_i64);
-        state.sim.living.bot_visibility.pve.remove(&bot_i64);
-        state.sim.living.bot_visibility.party_follow.remove(&bot_i64);
-        state.sim.living.bot_visibility.companion_buffs.remove(&bot_i64);
-        for session in state.sessions.values_mut() {
-            clear_bot_target_refs(session, bot_i64);
-        }
-        if let Some((world_data, store)) = refresh {
-            if attacker_playable {
-                crate::game_server::pvp::on_bot_killed(
-                    world_data, store, state, attacker_id, bot_id, outbound,
-                );
-            }
-        }
-        let die_pkt = encode_die(bot_id as i32, false, false, false, false);
-        broadcast_bot_packet_in_state(state, bot_i64, &die_pkt, outbound);
-        return hp_lost;
     }
-    if attacker_playable {
-        notify_bot_attacked(state, bot_id, attacker_id, outbound);
+    if let Some(track) = state.sim.living.bot_visibility.tracked.get_mut(&bot_i64) {
+        track.cp = 0.0;
+        track.was_dead = true;
+        track.regen_at_ms = 0;
+        track.last_target = None;
     }
-    hp_lost
+    state.sim.living.bot_visibility.retaliation.remove(&bot_i64);
+    state.sim.living.bot_visibility.defense.forget(bot_i64);
+    state.sim.living.bot_visibility.pve.remove(&bot_i64);
+    for session in state.sessions.values_mut() {
+        clear_bot_target_refs(session, bot_i64);
+    }
+    state.sim.living.bots[idx].flag_until_ms = 0;
+    let die_pkt = encode_die(bot_id as i32, false, false, false, false);
+    broadcast_bot_packet_in_state(state, bot_i64, &die_pkt, outbound);
 }
 
-/// Clears any in-flight PvE/living-world movement leg and tracked target on
-/// `bot_id`, optionally broadcasting `StopMove (0x47)` when the bot was moving.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn clear_bot_leg_and_stop(
-    state: &mut WorldState,
-    bot_id: i64,
-    x: i32,
-    y: i32,
-    z: i32,
-    head: i32,
-    epoch_now: u64,
-    emit_stop: bool,
-    outbound: &mut Vec<OutboundCmd>,
-) {
-    let mut had_moving_target = false;
-    if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
-        if pve.clear_last_move_target() {
-            had_moving_target = true;
-        }
+/// Publish a skill revival immediately. A restart is published by the normal
+/// visibility sweep instead and refills CP. A resurrection leaves CP at zero.
+pub(super) fn publish_revive(state: &mut WorldState, id: u32, outbound: &mut Vec<OutboundCmd>) {
+    let key = i64::from(id);
+    let Some(snap) = state.hot_world.get_entity(id) else { return };
+    let living = &mut state.sim.living;
+    let bot = &living.bots[living.by_id[&key]];
+    if let Some(t) = living.bot_visibility.tracked.get_mut(&key) {
+        t.cp = 0.;
+        t.was_dead = false;
     }
-    if state.sim.living.bot_visibility.take_tracked_target(bot_id) {
-        had_moving_target = true;
-    }
-    state
-        .sim
-        .living
-        .bot_visibility
-        .clear_party_follow_active(bot_id);
-    // Always snap bot target and move timestamps to current position so
-    // sync_visible_bots never re-broadcasts a stale MoveToLocation (20 Hz oscillation)
-    // and LivingWorld never continues an abandoned PvE leg.
-    if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
-        if let Some(bot) = state.sim.living.bots.get_mut(idx) {
-            if (bot.target_x, bot.target_y, bot.target_z) != (x, y, z)
-                || bot.move_ends_ms > bot.move_started_ms
-                || !bot.route.is_empty()
-            {
-                bot.target_x = x;
-                bot.target_y = y;
-                bot.target_z = z;
-                bot.move_from = (x, y, z);
-                bot.move_started_ms = epoch_now as i64;
-                bot.move_ends_ms = epoch_now as i64;
-                bot.route.clear();
-            }
-        }
-    }
-    if emit_stop && had_moving_target {
-        let pkt = encode_stop_move(bot_id as i32, x, y, z, head);
-        broadcast_bot_packet_in_state(state, bot_id, &pkt, outbound);
+    let _ = state.hot_world.set_flags(id, snap.flags | FLAG_ALIVE);
+    let _ = state.hot_world.set_vitals(id, bot.hp as f32, bot.max_hp as f32,
+        bot.mp as f32, bot.max_mp as f32, 0., snap.max_cp);
+    let vitals = build_vitals_status_update(id as i32, bot.hp, bot.max_hp, bot.mp,
+        bot.max_mp, 0., f64::from(snap.max_cp));
+    for packet in [encode_revive(id as i32), encode_social_action(id as i32, 9), vitals] {
+        broadcast_bot_packet_in_state(state, key, &packet, outbound);
     }
 }
 
 /// Marks a bot as fighting back against a real player attacker.
-pub(super) fn notify_bot_attacked(
+pub(super) fn notify_bot_attacked(state: &mut WorldState, bot_id: u32, attacker_player_id: u32) {
+    notify_in_world(None, state, bot_id, attacker_player_id);
+}
+
+fn notify_in_world(
+    world: Option<&LoadedWorldData>,
     state: &mut WorldState,
     bot_id: u32,
     attacker_player_id: u32,
-    outbound: &mut Vec<OutboundCmd>,
 ) {
     let bot_i64 = i64::from(bot_id);
     let attacker_i64 = i64::from(attacker_player_id);
@@ -2400,37 +2206,29 @@ pub(super) fn notify_bot_attacked(
         return;
     }
     let epoch_now = state.epoch_now_ms().max(0) as u64;
-    let entry = state
-        .sim
-        .living
-        .bot_visibility
-        .retaliation
-        .entry(bot_i64)
-        .or_insert_with(|| BotRetaliation {
-            attacker_char_id: attacker_i64,
-            next_action_ms: epoch_now.saturating_add(BOT_RETALIATE_DELAY_MS),
-            expires_at_ms: epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS),
-            pending: None,
-        });
-    entry.attacker_char_id = attacker_i64;
-    entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
-    let (bx, by, bz) = {
-        let b = &state.sim.living.bots[idx];
-        (b.loc_x, b.loc_y, b.loc_z)
-    };
-    let head = state
-        .sim
-        .living
-        .bot_visibility
-        .tracked
-        .get(&bot_i64)
-        .map_or(0, |t| t.head);
-    let alive = state
-        .hot_world
-        .get_entity(bot_id)
-        .map_or(!bot_dead, |e| (e.flags & FLAG_ALIVE) != 0);
-    clear_bot_leg_and_stop(state, bot_i64, bx, by, bz, head, epoch_now, alive, outbound);
-    state.sim.living.bot_visibility.pve.remove(&bot_i64);
+    // A stadium hit has no open-world consequences. Keep the immediate
+    // reaction until the combat tick hands control back to the match.
+    if let Some((allowed, _)) = crate::game_server::olympiad::check_olympiad_interaction(
+        state, attacker_player_id, bot_id,
+    ) {
+        if allowed && super::cold_olympiad::is_hvb_bot_in_stadium(state, bot_i64) {
+            state.sim.living.bot_visibility.retaliation.insert(bot_i64, BotRetaliation {
+                attacker_char_id: attacker_i64,
+                siege: false,
+                next_action_ms: epoch_now,
+                expires_at_ms: epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS),
+                pending: None,
+            });
+        }
+        return;
+    }
+    let first = !state.sim.living.bot_visibility.is_retaliating(bot_i64);
+    if threats::hit(world, state, bot_i64, attacker_i64, epoch_now) {
+        record_player_incident(state, bot_i64, attacker_i64, false, epoch_now as i64);
+        if first {
+            state.sim.living.chatter.local(bot_i64, super::chatter::Event::Attacked(attacker_i64));
+        }
+    }
 }
 
 /// Advances bot retaliations every tick. Bounded by the number of bots that
@@ -2449,12 +2247,20 @@ pub(super) fn tick_bot_combat_with_stats(
     state: &mut WorldState,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    let at = state.epoch_now_ms().max(0) as u64;
+    threats::provocation::flush(world_data, state, at, outbound);
     tick_bot_combat_inner(Some((world_data, store)), state, outbound);
     let epoch_now = state.epoch_now_ms().max(0) as u64;
     let wall_now = state.now_ms();
+    super::buff_service::npc::publish(state,outbound);
+    super::buff_service::tick(world_data,store,state,epoch_now,wall_now,outbound);
+    // The player world permits intentional falls. Restrict only autonomous
+    // PvE path queries, including pursuit, pickup and regrouping.
+    let previous = state.geodata.replace_ground_step_filter(state.sim.living.land_steps.clone());
     super::hot_bot_combat::tick_bot_pve_combat(
         world_data, store, state, epoch_now, wall_now, outbound,
     );
+    state.geodata.replace_ground_step_filter(previous);
 }
 
 fn tick_bot_combat_inner(
@@ -2467,7 +2273,7 @@ fn tick_bot_combat_inner(
     }
     let epoch_now = state.epoch_now_ms().max(0) as u64;
     let wall_now = state.now_ms();
-    let bot_ids: Vec<i64> = state
+    let mut bot_ids: Vec<i64> = state
         .sim
         .living
         .bot_visibility
@@ -2475,8 +2281,15 @@ fn tick_bot_combat_inner(
         .keys()
         .copied()
         .collect();
+    bot_ids.sort_unstable();
+    use super::hot_bot_combat::defense;
+    let mut budget = defense::Budget::default();
     for bot_id in bot_ids {
-        tick_single_bot_retaliation(refresh, state, bot_id, epoch_now, wall_now, outbound);
+        let defending = state.sim.living.bot_visibility.defending(bot_id);
+        tick_single_bot_retaliation(refresh, state, bot_id, epoch_now, wall_now, outbound, &mut budget);
+        if defending && !state.sim.living.bot_visibility.defending(bot_id) {
+            defense::stop(state, bot_id, epoch_now, outbound);
+        }
     }
 }
 
@@ -2506,481 +2319,18 @@ fn apply_bot_damage(
 }
 
 fn drop_retaliation(state: &mut WorldState, bot_id: i64) {
-    state.sim.living.bot_visibility.retaliation.remove(&bot_id);
-}
-
-fn tick_single_bot_retaliation(
-    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
-    state: &mut WorldState,
-    bot_id: i64,
-    epoch_now: u64,
-    wall_now: u64,
-    outbound: &mut Vec<OutboundCmd>,
-) {
-    let Some(entry) = state.sim.living.bot_visibility.retaliation.get(&bot_id) else {
-        return;
-    };
-    let attacker_i64 = entry.attacker_char_id;
-    let next_action_ms = entry.next_action_ms;
-    let expires_at_ms = entry.expires_at_ms;
-    let pending = entry.pending.clone();
-    if epoch_now >= expires_at_ms {
-        drop_retaliation(state, bot_id);
-        return;
-    }
-    let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
-        drop_retaliation(state, bot_id);
-        return;
-    };
-    if state.sim.living.bots[idx].dead
-        || state.char_to_conn.contains_key(&bot_id)
-        || !state
-            .sim
-            .living
-            .bot_visibility
-            .tracked
-            .contains_key(&bot_id)
+    let v = &mut state.sim.living.bot_visibility;
+    v.defense.forget(bot_id);
+    if let Some(r) = v.retaliation.remove(&bot_id)
+        && v.tracked.contains_key(&bot_id)
     {
-        drop_retaliation(state, bot_id);
-        return;
-    }
-    // Active H-vs-B Olympiad bots are driven exclusively by
-    // `cold_olympiad::tick_human_vs_bot_matches` once inside the stadium.
-    if super::cold_olympiad::is_hvb_bot_in_stadium(state, bot_id) {
-        drop_retaliation(state, bot_id);
-        return;
-    }
-    let Some(entity) = bot_entity(bot_id) else {
-        drop_retaliation(state, bot_id);
-        return;
-    };
-    let Some(bot_snap) = state.hot_world.get_entity(entity) else {
-        drop_retaliation(state, bot_id);
-        return;
-    };
-    if (bot_snap.flags & FLAG_ALIVE) == 0 {
-        drop_retaliation(state, bot_id);
-        return;
-    }
-    // Pending magic skill launch. Resolve the snapshotted caster and target
-    // stats captured at cast start; another attacker hitting the bot mid-cast
-    // only changes who the *next* swing targets.
-    if let Some(pending) = pending {
-        if epoch_now < pending.land_at_ms {
-            return;
-        }
-        let target_valid = state
-            .char_to_conn
-            .get(&pending.attacker_char_id)
-            .copied()
-            .is_some_and(|conn| {
-                state.sessions.get(&conn).is_some_and(|s| {
-                    s.phase == ConnPhase::InWorld
-                        && s.known_bots.contains(&bot_id)
-                        && s.actor.as_ref().is_some_and(|a| {
-                            a.char_id == pending.attacker_char_id && a.name == pending.attacker_name
-                        })
-                })
-            })
-            && state
-                .hot_world
-                .get_entity(pending.target_id)
-                .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
-        if !target_valid {
-            if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
-                entry.pending = None;
-                entry.next_action_ms = entry
-                    .next_action_ms
-                    .max(epoch_now.saturating_add(BOT_RETALIATE_RECHECK_MS));
-                entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
-            }
-            return;
-        }
-        let Some(cached) = state.sim.living.bot_visibility.views.get(&bot_id).cloned() else {
-            drop_retaliation(state, bot_id);
-            return;
-        };
-        // Attack.prepareSkillDamage(bot, target, magic): hitModifier (target
-        // elemental weakness) * C4WeaponSA.pvpMultiplier(bot, target, 'magic').
-        let Some(target_terms) =
-            crate::game_server::damage_modifiers::target_hit_terms(state, pending.target_id, wall_now)
-        else {
-            drop_retaliation(state, bot_id);
-            return;
-        };
-        let modifier = crate::game_server::damage_modifiers::combined_damage_modifier(
-            true,
-            true,
-            pending.trait_kind,
-            cached.view.combat.weapon_kind,
-            true,
-            PvpDamageKind::Magic,
-            &cached.view.combat.damage_modifiers,
-            &target_terms,
-        );
-        let m_crit_rate = magic_critical_rate(
-            cached.view.combat.m_crit_rate_mul,
-            cached.view.combat.m_crit_rate_add,
-            cached.view.combat.wit,
-            cached.view.combat.weapon_kind.is_armed(),
-        );
-        let outcome = resolve_magic_skill_hit(
-            &MagicSkillAttacker {
-                level: cached.view.level,
-                m_atk: cached.view.combat.m_atk,
-                m_crit_rate,
-                spiritshot: false,
-                blessed_spiritshot: false,
-            },
-            &MagicSkillDefender {
-                level: pending.target_level,
-                m_def: pending.target_m_def,
-            },
-            pending.power,
-            pending.magic_level,
-            pending.level_depend,
-            pending.rolls_magic,
-            modifier,
-            &mut state.npc_world.rng,
-        );
-        let launched_pkt = encode_magic_skill_launched(
-            bot_id as i32,
-            pending.skill_id as i32,
-            pending.level,
-            &[pending.target_id as i32],
-        );
-        broadcast_bot_packet_in_state(state, bot_id, &launched_pkt, outbound);
-        if outcome.damage > 0 {
-            apply_bot_damage(
-                refresh,
-                state,
-                entity,
-                pending.target_id,
-                outcome.damage,
-                wall_now,
-                outbound,
-            );
-        }
-        if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
-            entry.pending = None;
-            entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
-        }
-        return;
-    }
-    let Some(&attacker_conn) = state.char_to_conn.get(&attacker_i64) else {
-        drop_retaliation(state, bot_id);
-        return;
-    };
-    let attacker_info = state.sessions.get(&attacker_conn).and_then(|s| {
-        if s.phase != ConnPhase::InWorld || !s.known_bots.contains(&bot_id) {
-            return None;
-        }
-        let actor = s.actor.as_ref()?;
-        let snap = state.hot_world.get_entity(actor.char_id as u32)?;
-        if (snap.flags & FLAG_ALIVE) == 0 {
-            return None;
-        }
-        Some((
-            actor.char_id as u32,
-            actor.name.clone(),
-            f64::from(snap.x),
-            f64::from(snap.y),
-            f64::from(snap.z),
-            actor.head,
-            actor.radius,
-            actor.level,
-            actor.combat.p_def,
-            actor.combat.evasion,
-            actor.combat.shield_p_def,
-            actor.combat.shield_rate,
-            actor.combat.shield_def_angle,
-            actor.combat.dex,
-            actor.combat.m_def,
-            f64::from(snap.max_hp),
-        ))
-    });
-    let Some((
-        attacker_id,
-        attacker_name,
-        ax,
-        ay,
-        az,
-        attacker_head,
-        attacker_radius,
-        attacker_level,
-        attacker_p_def,
-        attacker_evasion,
-        attacker_shield_p_def,
-        attacker_shield_rate,
-        attacker_shield_def_angle,
-        attacker_dex,
-        attacker_m_def,
-        attacker_max_hp,
-    )) = attacker_info
-    else {
-        drop_retaliation(state, bot_id);
-        return;
-    };
-    if epoch_now < next_action_ms {
-        return;
-    }
-    let Some(cached) = state.sim.living.bot_visibility.views.get(&bot_id).cloned() else {
-        drop_retaliation(state, bot_id);
-        return;
-    };
-    let bx = f64::from(bot_snap.x);
-    let by = f64::from(bot_snap.y);
-    let bz = f64::from(bot_snap.z);
-    let bot_radius = cached.view.radius;
-    let dist = distance_2d(bx, by, ax, ay);
-    // Magic skill cast when the bot has an offensive spell and enough MP.
-    if let Some(skill) = cached.skill.clone() {
-        if skill.magic
-            && dist <= skill.range.max(0.0) + 1.0
-            && f64::from(bot_snap.mp) >= skill.mp_cost
-        {
-            let speed = f64::from(cached.view.cast_spd);
-            let hit_time = calc_skill_hit_time(
-                skill.base_hit_time,
-                speed,
-                true,
-                false,
-                skill.static_hit_time,
-            );
-            let reuse_ms =
-                calc_skill_reuse_ms(skill.base_reuse, speed, skill.static_reuse, 1.0, 1.0);
-            let hit_time_wire = js_num_to_wire_i32(hit_time);
-            let reuse_wire = reuse_ms.min(i32::MAX as u64) as i32;
-            let started_pkt = encode_skill_started(
-                bot_id as i32,
-                attacker_id as i32,
-                skill.skill_id as i32,
-                skill.level,
-                hit_time_wire,
-                reuse_wire,
-                f64_to_i32(bx),
-                f64_to_i32(by),
-                f64_to_i32(bz),
-            );
-            broadcast_bot_packet_in_state(state, bot_id, &started_pkt, outbound);
-            let hit_time_ms = hit_time.round().max(0.0) as u64;
-            let new_mp = (f64::from(bot_snap.mp) - skill.mp_cost).max(0.0);
-            if let Some(bot) = state.sim.living.bots.get_mut(idx) {
-                bot.mp = new_mp.min(bot.max_mp);
-            }
-            let _ = state.hot_world.set_vitals(
-                entity,
-                bot_snap.hp,
-                bot_snap.max_hp,
-                new_mp as f32,
-                bot_snap.max_mp,
-                bot_snap.cp,
-                bot_snap.max_cp,
-            );
-            let land_at_ms = epoch_now.saturating_add(hit_time_ms);
-            // Reuse delay runs from cast start and may outlast the hit time.
-            let next_action_ms = land_at_ms.max(epoch_now.saturating_add(reuse_ms));
-            if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
-                entry.pending = Some(BotPendingSkill {
-                    target_id: attacker_id,
-                    attacker_char_id: i64::from(attacker_id),
-                    attacker_name,
-                    target_level: attacker_level,
-                    target_m_def: attacker_m_def,
-                    land_at_ms,
-                    skill_id: skill.skill_id,
-                    level: skill.level,
-                    trait_kind: skill.trait_kind,
-                    power: skill.power,
-                    magic_level: skill.magic_level,
-                    level_depend: skill.level_depend,
-                    rolls_magic: skill.rolls_magic,
-                });
-                entry.next_action_ms = next_action_ms;
-                entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
-            }
-            return;
-        }
-    }
-    if !is_within_range(
-        bx,
-        by,
-        bot_radius,
-        ax,
-        ay,
-        attacker_radius,
-        cached.view.combat.attack_range,
-    ) {
-        if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
-            entry.next_action_ms = epoch_now.saturating_add(BOT_RETALIATE_RECHECK_MS);
-            entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
-        }
-        return;
-    }
-    // Melee retaliation swing.
-    let head = compute_l2_heading(ax - bx, ay - by, 0);
-    if let Some(track) = state.sim.living.bot_visibility.tracked.get_mut(&bot_id) {
-        track.head = head;
-    }
-    let timing = attack_times(
-        f64::from(cached.view.combat.atk_spd),
-        cached.view.combat.weapon_kind.is_bow(),
-        cached.view.combat.reuse_delay,
-        1.0,
-    );
-    let pos_ctx = position_context(
-        bx,
-        by,
-        ax,
-        ay,
-        attacker_head,
-        crate::game_server::stat_sources::is_game_night_now(),
-    );
-    let facing = is_facing(
-        ax,
-        ay,
-        attacker_head,
-        bx,
-        by,
-        attacker_shield_def_angle,
-    );
-    // Attack.prepareMeleeHit(bot, player): hitModifier(weapon/undead/race) *
-    // pvpPhysDmg, since both the bot and the hot player are playable actors.
-    let Some(target_terms) =
-        crate::game_server::damage_modifiers::target_hit_terms(state, attacker_id, wall_now)
-    else {
-        if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
-            entry.next_action_ms = epoch_now.saturating_add(BOT_RETALIATE_RECHECK_MS);
-        }
-        return;
-    };
-    let modifier = crate::game_server::damage_modifiers::combined_damage_modifier(
-        false,
-        false,
-        DamageTrait::None,
-        cached.view.combat.weapon_kind,
-        true,
-        PvpDamageKind::Melee,
-        &cached.view.combat.damage_modifiers,
-        &target_terms,
-    );
-    let (critical_anger, anger_hp_cost, _) = l2_hot_combat_core::critical_anger_proc(
-        cached.view.equipped_weapon_self_id(),
-        f64::from(bot_snap.hp),
-    );
-    let attacker = MeleeAttacker {
-        p_atk: cached.view.combat.p_atk,
-        p_atk_rnd: cached.view.combat.p_atk_rnd,
-        accur: cached.view.combat.accur,
-        crit_rate: cached.view.combat.crit_rate,
-        crit_damage_mul: cached.view.combat.crit_damage_mul,
-        crit_damage_add: cached.view.combat.crit_damage_add,
-        // Pre-cutover bots attack through Attack.prepareMeleeHit, which passes
-        // WeaponSA.criticalAnger(actor): Stormbringer 4681 adds 248 while the
-        // bot's HP is above 12 and deducts 12 HP on a landed crit.
-        critical_anger,
-        bow: cached.view.combat.weapon_kind.is_bow(),
-        soulshot: false,
-        soulshot_grade_flag: 0,
-    };
-    let defender = MeleeDefender {
-        p_def: attacker_p_def,
-        evasion: attacker_evasion,
-        shield_p_def: attacker_shield_p_def,
-        shield_rate: attacker_shield_rate,
-        dex: attacker_dex,
-        max_hp: attacker_max_hp,
-        reflect_pct: crate::game_server::combat::reflect_dam_for_entity(state, attacker_id, wall_now),
-    };
-    let outcome = resolve_melee_hit(
-        &attacker,
-        &defender,
-        pos_ctx,
-        bz - az,
-        facing,
-        modifier,
-        &mut state.npc_world.rng,
-    );
-    let atk_pkt = encode_attack(
-        bot_id as i32,
-        attacker_id as i32,
-        outcome.damage,
-        outcome.flags,
-        f64_to_i32(bx),
-        f64_to_i32(by),
-        f64_to_i32(bz),
-        &[],
-    );
-    broadcast_bot_packet_in_state(state, bot_id, &atk_pkt, outbound);
-    if outcome.landed && (outcome.damage > 0 || outcome.reflected > 0) {
-        if outcome.critical && anger_hp_cost > 0.0 && f64::from(bot_snap.hp) > anger_hp_cost {
-            let new_hp = (f64::from(bot_snap.hp) - anger_hp_cost).max(1.0) as f32;
-            if new_hp < bot_snap.hp {
-                if let Some(bot) = state.sim.living.bots.get_mut(idx) {
-                    bot.hp = f64::from(new_hp).min(bot.max_hp);
-                }
-                let _ = state.hot_world.set_vitals(
-                    entity,
-                    new_hp,
-                    bot_snap.max_hp,
-                    bot_snap.mp,
-                    bot_snap.max_mp,
-                    bot_snap.cp,
-                    bot_snap.max_cp,
-                );
-                let status_pkt = build_vitals_status_update(
-                    entity as i32,
-                    f64::from(new_hp),
-                    f64::from(bot_snap.max_hp),
-                    f64::from(bot_snap.mp),
-                    f64::from(bot_snap.max_mp),
-                    f64::from(bot_snap.cp),
-                    f64::from(bot_snap.max_cp),
-                );
-                broadcast_bot_packet_in_state(state, bot_id, &status_pkt, outbound);
-            }
-        }
-        if outcome.damage > 0 {
-            apply_bot_damage(
-                refresh,
-                state,
-                entity,
-                attacker_id,
-                outcome.damage,
-                wall_now,
-                outbound,
-            );
-        }
-        if outcome.reflected > 0 {
-            if let Some((world_data, store)) = refresh {
-                if state
-                    .hot_world
-                    .get_entity(entity)
-                    .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0)
-                {
-                    crate::game_server::combat::apply_damage_with_stats(
-                        world_data,
-                        store,
-                        state,
-                        attacker_id,
-                        entity,
-                        outcome.reflected,
-                        wall_now,
-                        outbound,
-                    );
-                }
-            }
-        }
-    }
-    let cycle_ms = timing.cycle_ms.round().max(1.0) as u64;
-    if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
-        entry.next_action_ms = epoch_now.saturating_add(cycle_ms);
-        entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
+        let p = v.pve.entry(bot_id).or_default();
+        p.next_action_ms = p.next_action_ms.max(r.next_action_ms);
     }
 }
 
 fn should_track_bot(bot: &BotState, players: &[(f64, f64)], watch_sq: f64, aoi_sq: f64) -> bool {
-    if players.is_empty() {
+    if players.is_empty() || bot.fetching() {
         return false;
     }
     if bot.activity == "party_companion" {
@@ -3002,17 +2352,6 @@ fn should_track_bot(bot: &BotState, players: &[(f64, f64)], watch_sq: f64, aoi_s
     nearest_sq <= watch_sq && (bot.phase == "hot" || nearest_sq <= aoi_sq)
 }
 
-fn is_party_copromote_eligible(bot: &BotState) -> bool {
-    !bot.dead
-        && bot.activity != "dead"
-        && bot.party_id.is_some()
-        && bot.activity != "party_companion"
-        && !super::living_world::is_non_hunting_town_activity(&bot.activity)
-        && bot.afk_shop.is_none()
-        && bot.merchant_title.is_none()
-        && bot_store_state(bot).is_none()
-}
-
 /// Synchronizes hot bots near online players into `hot_world` + `aoi_grid`
 /// and emits movement/store/revive packets. Returns `true` when the tracked
 /// set or a tracked position changed (the caller then refreshes AoI).
@@ -3025,12 +2364,10 @@ pub(super) fn sync_visible_bots(
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
     let mut players: Vec<(f64, f64)> = Vec::with_capacity(state.char_to_conn.len());
+    state.sim.living.publish_contests(&mut state.sessions, &state.char_to_conn,
+        state.sim.config.bot_population.speech_language.starts_with("ru"), outbound);
     for &conn_id in state.char_to_conn.values() {
-        let Some(session) = state
-            .sessions
-            .get(&conn_id)
-            .filter(|s| s.pending_appear.is_none())
-        else {
+        let Some(session) = state.sessions.get(&conn_id).filter(|s| s.pending_appear.is_none()) else {
             continue;
         };
         let Some(actor) = session.actor.as_ref() else {
@@ -3048,99 +2385,62 @@ pub(super) fn sync_visible_bots(
         char_to_conn,
         ..
     } = state;
-    let olympiad = &sim.olympiad;
+    // Still run the normal cleanup pass when the last viewer leaves.
+    if players.is_empty() && !sim.living.interest.running && sim.living.bot_visibility.tracked.is_empty()
+        && sim.living.ambition.idle()
+        && !sim.living.siege.fielding()
+        && !sim.living.raid_fights.iter().any(|f| f.in_arena()) {
+        sim.living.bot_visibility.retaliation.clear();
+        sim.living.bot_visibility.defense = Default::default();
+        return false;
+    }
     let watch_radius = aoi_radius.max(0.0) + BOT_AOI_MARGIN;
     let watch_sq = watch_radius * watch_radius;
     let aoi_sq = aoi_radius.max(0.0) * aoi_radius.max(0.0);
-    // Never mirror a bot-account character that is currently a live player.
-    let mut decisions: Vec<bool> = sim
-        .living
-        .bots
-        .iter()
-        .map(|bot| {
-            !char_to_conn.contains_key(&bot.id) && should_track_bot(bot, &players, watch_sq, aoi_sq)
-        })
-        .collect();
-    // Atomic AoI co-promotion for eligible hunting bot-only parties: single-pass
-    // O(N + sum of triggered party sizes) via LivingWorld's O(1) party indexes.
-    if !players.is_empty() {
-        let mut copromote_triggers: HashMap<&str, Vec<(i32, i32, i32)>> = HashMap::new();
-        for (idx, bot) in sim.living.bots.iter().enumerate() {
-            if !decisions[idx] || !is_party_copromote_eligible(bot) {
-                continue;
-            }
-            if let Some(pid) = sim.living.party_id_for_bot(bot.id) {
-                if bot.party_id.as_deref() == Some(pid) {
-                    copromote_triggers
-                        .entry(pid)
-                        .or_default()
-                        .push((bot.loc_x, bot.loc_y, bot.loc_z));
-                }
-            }
-        }
-        let copromote_sq = PARTY_AOI_COPROMOTE_RADIUS * PARTY_AOI_COPROMOTE_RADIUS;
-        let mut to_promote: Vec<usize> = Vec::new();
-        for (pid, anchors) in copromote_triggers {
-            let Some(party) = sim.living.party_by_id(pid) else {
-                continue;
-            };
-            for &member_id in &party.members {
-                if char_to_conn.contains_key(&member_id) {
-                    continue;
-                }
-                let Some(&m_idx) = sim.living.by_id.get(&member_id) else {
-                    continue;
-                };
-                if decisions[m_idx] {
-                    continue;
-                }
-                let member = &sim.living.bots[m_idx];
-                if !is_party_copromote_eligible(member) || member.party_id.as_deref() != Some(pid)
-                {
-                    continue;
-                }
-                let near_trigger = anchors.iter().any(|&(ax, ay, az)| {
-                    let dx = f64::from(member.loc_x) - f64::from(ax);
-                    let dy = f64::from(member.loc_y) - f64::from(ay);
-                    let dz = f64::from(member.loc_z) - f64::from(az);
-                    dx * dx + dy * dy + dz * dz < copromote_sq
-                });
-                if near_trigger {
-                    to_promote.push(m_idx);
-                }
-            }
-        }
-        for m_idx in to_promote {
-            decisions[m_idx] = true;
-        }
-    }
+    let decisions = sim.living.actor_interest(
+        |bot| matches!(bot.activity.as_str(), "ambition" | "alliance" | "siege") || (bot.activity == "raid" && bot.observing_raid.is_some())
+            || should_track_bot(bot, &players, watch_sq, aoi_sq),
+        |id| char_to_conn.contains_key(&id),
+    );
     let LivingWorld {
         bots,
         by_id,
         clans,
         clan_crest_cache,
         bot_visibility,
+        work,
+        revision,
         ..
     } = &mut sim.living;
     // Rebuild actor views only for newly tracked or level/clan/class-changed bots.
     let mut rebuild: Vec<usize> = Vec::new();
-    for (idx, bot) in bots.iter().enumerate() {
-        if !decisions[idx] {
+    let mut retry_display = Vec::new();
+    let mut updated_views = std::mem::take(&mut bot_visibility.pending_refresh);
+    for (idx, bot) in bots.iter_mut().enumerate() {
+        if !decisions[idx].live() {
             continue;
         }
-        let needs_view = match bot_visibility.views.get(&bot.id) {
+        if bot.publish_hunter(_now_epoch_ms.min(i64::MAX as u64) as i64) {
+            *revision = revision.wrapping_add(1);
+        }
+        let needs_view = match bot_visibility.views.get_mut(&bot.id) {
             Some(cached) => {
-                cached.view.level != bot.level
+                // Colour changes only require CharInfo and per-viewer RelationChanged.
+                // Keep equipment and skill caches, especially during mass PvP.
+                let flag = i32::from(bot.flag_until_ms > 0);
+                if cached.view.pvp_flag != flag || cached.view.karma != bot.karma {
+                    cached.view.pvp_flag = flag;
+                    cached.view.karma = bot.karma;
+                    updated_views.insert(bot.id);
+                }
+                let changed = cached.view.level != bot.level
                     || cached.view.clan_id != bot.clan_id
                     || cached.view.class_id
-                        != i32::try_from(bot.class_id).unwrap_or(cached.view.class_id)
-                    || clan_crest_cache
-                        .get(&bot.clan_id)
-                        .is_some_and(|&(crest_id, ally_id, ally_crest_id)| {
-                            cached.view.clan_crest_id != crest_id
-                                || cached.view.clan_ally_id != ally_id
-                                || cached.view.clan_ally_crest_id != ally_crest_id
-                        })
+                        != i32::try_from(bot.class_id).unwrap_or(cached.view.class_id);
+                if cached.needs_display && !changed {
+                    retry_display.push(idx);
+                }
+                changed
             }
             None => true,
         };
@@ -3149,84 +2449,95 @@ pub(super) fn sync_visible_bots(
         }
     }
     // Bots already known to viewers whose view is rebuilt (clan/level/class change)
-    // or whose Noblesse/Hero flags flipped get a fresh CharInfo + RelationChanged.
-    let mut updated_views: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    // get a fresh CharInfo + RelationChanged after the rebuild.
     for &idx in &rebuild {
         let bot = &bots[idx];
         if bot_visibility.tracked.contains_key(&bot.id) {
             updated_views.insert(bot.id);
         }
     }
-    for (idx, bot) in bots.iter().enumerate() {
-        if !decisions[idx] {
-            continue;
-        }
-        let is_noble = olympiad.noblesse_chars.contains(&bot.id);
-        let is_hero = olympiad.active_heroes.contains(&bot.id);
-        if let Some(cached) = bot_visibility.views.get_mut(&bot.id) {
-            if cached.view.is_noble != is_noble || cached.view.is_hero != is_hero {
-                cached.view.is_noble = is_noble;
-                cached.view.is_hero = is_hero;
-                if bot_visibility.tracked.contains_key(&bot.id) {
-                    updated_views.insert(bot.id);
-                }
-            }
-        }
-    }
-    if !rebuild.is_empty() {
-        // Fetch character records + skills in one locked batch, then build the
-        // views after releasing the store lock (no per-bot store lock in sync).
-        let fetched: Option<Vec<BotViewSource>> = store.lock().ok().map(|st| {
-            rebuild
-                .iter()
-                .map(|&idx| {
-                    let bot = &bots[idx];
-                    BotViewSource {
-                        idx,
-                        character: st.character_by_id(bot.id),
-                        skills: st.skills_for_character(bot.id),
-                    }
-                })
-                .collect()
+    if !rebuild.is_empty() || !retry_display.is_empty() {
+        // Never wait behind a checkpoint holding the shared connection.
+        let fetched: Option<Vec<BotViewSource>> = store.try_lock().ok().map(|st| {
+            rebuild.iter().chain(&retry_display).map(|&idx| {
+                let bot = &bots[idx];
+                let (character, skills) = if bot.profile.is_some() {
+                    (st.bot_display(bot.id), Vec::new())
+                } else {
+                    (st.character_by_id(bot.id), st.skills_for_character(bot.id))
+                };
+                BotViewSource { idx, character, skills }
+            }).collect()
         });
         match fetched {
             Some(rows) => {
-                for source in rows {
+                for idx in retry_display {
+                    let id = bots[idx].id;
+                    if bot_visibility.tracked.contains_key(&id) {
+                        updated_views.insert(id);
+                    }
+                }
+                for mut source in rows {
                     let bot = &bots[source.idx];
-                    let mut view =
+                    if let (Some(ch), Some(profile)) = (&mut source.character, &bot.profile) {
+                        ch.items.clone_from(&profile.kit.items);
+                    }
+                    let view =
                         build_bot_view_from(bot, world_data, source.character, &source.skills);
-                    view.view.is_noble = olympiad.noblesse_chars.contains(&bot.id);
-                    view.view.is_hero = olympiad.active_heroes.contains(&bot.id);
-                    bot_visibility.views.insert(bot.id, view);
+                    bot_visibility.cache_actor(bot, view);
                 }
             }
             None => {
+                work.view_deferrals += 1;
                 for &idx in &rebuild {
                     let bot = &bots[idx];
                     let mut view = build_bot_view_no_store(bot, world_data);
-                    view.view.is_noble = olympiad.noblesse_chars.contains(&bot.id);
-                    view.view.is_hero = olympiad.active_heroes.contains(&bot.id);
-                    bot_visibility.views.insert(bot.id, view);
+                    view.needs_display = true;
+                    bot_visibility.cache_actor(bot, view);
                 }
             }
         }
     }
     let mut changed = false;
-    let mut reset_follow_bots: Vec<usize> = Vec::new();
+    let mut hide_summons=Vec::new();
+    let mut show_summons=Vec::new();
     for (idx, bot) in bots.iter().enumerate() {
-        let should = decisions[idx];
+        let should = decisions[idx].live();
+        if should && let Some(cached) = bot_visibility.views.get_mut(&bot.id) {
+            let v = &mut cached.view;
+            let noble = sim.olympiad.noblesse_chars.contains(&bot.id);
+            let hero = sim.olympiad.active_heroes.contains(&bot.id);
+            if (v.is_noble, v.is_hero) != (noble, hero) {
+                (v.is_noble, v.is_hero) = (noble, hero);
+                updated_views.insert(bot.id);
+            }
+            if let Some(&crests) = clan_crest_cache.get(&bot.clan_id)
+                && (v.clan_crest_id, v.clan_ally_id, v.clan_ally_crest_id) != crests
+            {
+                (v.clan_crest_id, v.clan_ally_id, v.clan_ally_crest_id) = crests;
+                updated_views.insert(bot.id);
+            }
+        }
         let bot_id = bot.id;
         let Ok(entity) = u32::try_from(bot_id) else {
             continue;
         };
+        if should && bot.dead && state.npc_world.owner_to_summon.contains_key(&bot_id) {
+            hide_summons.push(bot_id);
+        }
         if !should {
             if bot_visibility.tracked.remove(&bot_id).is_some() {
+                if state.npc_world.owner_to_summon.contains_key(&bot_id) {
+                    hide_summons.push(bot_id);
+                }
                 bot_visibility.retaliation.remove(&bot_id);
+                bot_visibility.defense.forget(bot_id);
                 bot_visibility.pve.remove(&bot_id);
-                bot_visibility.party_follow.remove(&bot_id);
+                bot_visibility.collections.remove(&bot_id);
+                bot_visibility.field_orders.remove(&bot_id);
+                bot_visibility.help.forget(bot_id);
+                bot_visibility.hunts.forget(bot_id);
                 bot_visibility.companion_next_path_ms.remove(&bot_id);
-                bot_visibility.companion_pending_errand.remove(&bot_id);
-                bot_visibility.companion_buffs.remove(&bot_id);
                 // A live player (bot account logged in) owns the hot entity and
                 // AoI entry; only remove entities that this layer created.
                 if !char_to_conn.contains_key(&bot_id) {
@@ -3237,15 +2548,24 @@ pub(super) fn sync_visible_bots(
             }
             continue;
         }
-        let (_, _, max_cp) = world_data.vitals_for(bot.class_id, bot.level.max(1) as u32);
+        if let Some(actor) = bot_visibility.views.get_mut(&bot_id) {
+            let mask = bot.buffs.mask(_now_epoch_ms);
+            if mask != actor.view.abnormal_mask {
+                actor.view.abnormal_mask = mask;
+                updated_views.insert(bot_id);
+            }
+        }
+        let max_cp = bot.profile.as_ref().map_or_else(
+            || world_data.vitals_for(bot.class_id, bot.level.max(1) as u32).2,
+            |p| p.max_cp,
+        );
         let pos = (bot.loc_x, bot.loc_y, bot.loc_z);
+        let leg = bot_move_leg(bot, bot_visibility);
         if let std::collections::hash_map::Entry::Vacant(entry) =
             bot_visibility.tracked.entry(bot_id)
         {
             let alive = !bot.dead;
-            if !alive {
-                bot_visibility.party_follow.remove(&bot_id);
-            }
+            let entry_cp=bot.carry_cp(max_cp,_now_epoch_ms as i64);
             let flags = FLAG_BOT | if alive { FLAG_ALIVE } else { 0 };
             let spec = EntitySpec {
                 entity_id: entity,
@@ -3254,7 +2574,7 @@ pub(super) fn sync_visible_bots(
                 max_hp: bot.max_hp.max(1.0) as f32,
                 mp: bot.mp.max(0.0) as f32,
                 max_mp: bot.max_mp.max(1.0) as f32,
-                cp: if alive { max_cp as f32 } else { 0.0 },
+                cp: if alive { entry_cp as f32 } else { 0.0 },
                 max_cp: max_cp as f32,
                 hp_regen: 0.0,
                 mp_regen: 0.0,
@@ -3279,30 +2599,22 @@ pub(super) fn sync_visible_bots(
             let store_state = bot_store_state(bot);
             // The arrival packet already carries MoveToLocation for a walking
             // bot, so remember the leg to avoid a duplicate broadcast.
-            let initial_target = bot_move_leg(bot);
+            if alive && bot.servitor.is_some(){show_summons.push(idx);}
             entry.insert(BotTrack {
-                last_target: initial_target,
+                last_target: leg,
                 last_pos: Some(pos),
                 last_store: store_state,
                 was_dead: bot.dead,
+                regen_at_ms: _now_epoch_ms.saturating_add(REGEN_INTERVAL_MS),
                 head,
-                cp: if alive { max_cp } else { 0.0 },
+                cp: if alive { entry_cp } else { 0.0 },
                 max_cp,
-                last_geo_snap_epoch: bot.geo_snap_epoch,
             });
             changed = true;
             continue;
         }
         // Existing tracked bot: refresh position, vitals, flags and events.
-        let (
-            last_target,
-            last_pos,
-            was_dead,
-            mut head,
-            mut cp,
-            mut max_cp_tracked,
-            last_geo_snap_epoch,
-        ) = {
+        let (last_target, last_pos, was_dead, mut head, mut cp, mut max_cp_tracked) = {
             let track = &bot_visibility.tracked[&bot_id];
             (
                 track.last_target,
@@ -3311,7 +2623,6 @@ pub(super) fn sync_visible_bots(
                 track.head,
                 track.cp,
                 track.max_cp,
-                track.last_geo_snap_epoch,
             )
         };
         // Track max CP changes (level-up/class change) so the StatusUpdate and
@@ -3321,6 +2632,13 @@ pub(super) fn sync_visible_bots(
             max_cp_tracked = max_cp;
             cp = if was_full { max_cp } else { cp.min(max_cp) };
         }
+        // Rebuild a depleted CP pool from its last paid hit or resurrection,
+        // including time spent out of sight. An encounter owns its CP until release.
+        if cp < max_cp_tracked && !bot.dead && bot.activity != "pvp"
+            && bot.extra_stats.contains_key("nativeCpAt")
+        {
+            cp = cp.max(bot.carry_cp(max_cp_tracked,_now_epoch_ms as i64));
+        }
         let snap = hot_world.get_entity(entity);
         let alive = !bot.dead;
         let reviving = was_dead && alive;
@@ -3329,7 +2647,9 @@ pub(super) fn sync_visible_bots(
             if (snap.flags & (FLAG_ALIVE | FLAG_BOT)) != (want_flags & (FLAG_ALIVE | FLAG_BOT)) {
                 let _ = hot_world.set_flags(entity, want_flags);
             }
-            if last_pos != Some(pos) {
+            // A corpse may have moved since the last visibility pass. Restart
+            // positions are authoritative even when a bot returns to the same flag.
+            if reviving || last_pos != Some(pos) {
                 let _ = hot_world.set_position(
                     entity,
                     bot.loc_x as f32,
@@ -3395,96 +2715,50 @@ pub(super) fn sync_visible_bots(
             cp = max_cp_tracked;
             changed = true;
         }
-        // Late geodata stand-point snap after the bot was already visible to
-        // viewers: emit TeleportToLocation (0x28) so clients never drift silently.
-        let geo_snapped = bot.geo_snap_epoch != last_geo_snap_epoch;
-        let had_party_follow = if geo_snapped {
-            if let Some(pve) = bot_visibility.pve.get_mut(&bot_id) {
-                pve.clear_route_and_move_target();
-            }
-            bot_visibility.companion_next_path_ms.remove(&bot_id);
-            bot_visibility.party_follow.remove(&bot_id)
-        } else {
-            false
-        };
-        if !alive {
-            bot_visibility.party_follow.remove(&bot_id);
-        }
-        if geo_snapped && alive {
-            let tp_pkt = encode_teleport_to_location(
+        // Movement leg changes (MoveToLocation / StopMove).
+        if let Some(target) = leg.filter(|target| last_target != Some(*target)) {
+            let pkt = encode_move_to_location(
                 bot_id as i32,
+                target.0,
+                target.1,
+                target.2,
                 bot.loc_x,
                 bot.loc_y,
                 bot.loc_z,
-                false,
             );
-            broadcast_bot_packet(sessions, bot_id, &tp_pkt, outbound);
+            broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
+            head = compute_l2_heading(
+                f64::from(target.0 - bot.loc_x),
+                f64::from(target.1 - bot.loc_y),
+                head,
+            );
+            if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
+                track.last_target = Some(target);
+                track.head = head;
+            }
+        } else if leg.is_none() && last_target.is_some() {
+            if !bot.dead {
+                // Close at the exact target when the bot reached it; otherwise
+                // stop where it stands (e.g. a merchant that never walks).
+                let at_target = bot.activity != "merchant"
+                    && bot.loc_z.abs_diff(bot.target_z) <= 96
+                    && bot.route.is_empty()
+                    && flat_dist(
+                        f64::from(bot.loc_x),
+                        f64::from(bot.loc_y),
+                        f64::from(bot.target_x),
+                        f64::from(bot.target_y),
+                    ) <= 64.0;
+                let (stop_x, stop_y, stop_z) = if at_target {
+                    (bot.target_x, bot.target_y, bot.target_z)
+                } else {
+                    (bot.loc_x, bot.loc_y, bot.loc_z)
+                };
+                let pkt = encode_stop_move(bot_id as i32, stop_x, stop_y, stop_z, head);
+                broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
+            }
             if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
                 track.last_target = None;
-                track.last_geo_snap_epoch = bot.geo_snap_epoch;
-            }
-            changed = true;
-        } else if geo_snapped {
-            if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
-                track.last_geo_snap_epoch = bot.geo_snap_epoch;
-            }
-        }
-        if had_party_follow {
-            reset_follow_bots.push(idx);
-        }
-        // Movement leg changes (MoveToLocation / StopMove). Active PvE bots and
-        // bot-only party follow legs are driven exclusively by `hot_bot_combat`,
-        // and party companions are driven immediately by
-        // `sync_companion_move_event`, so do not override them with stale 1 Hz
-        // StopMove / retarget snaps.
-        let movement_owned = bot_visibility.is_hot_movement_owned(bot_id);
-        let companion_owned = bot.activity == "party_companion";
-        let eff_last_target = if geo_snapped { None } else { last_target };
-        let leg = bot_move_leg(bot);
-        if !movement_owned && !companion_owned && !had_party_follow {
-            if let Some(target) = leg.filter(|target| eff_last_target != Some(*target)) {
-                let pkt = encode_move_to_location(
-                    bot_id as i32,
-                    target.0,
-                    target.1,
-                    target.2,
-                    bot.loc_x,
-                    bot.loc_y,
-                    bot.loc_z,
-                );
-                broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
-                head = compute_l2_heading(
-                    f64::from(target.0 - bot.loc_x),
-                    f64::from(target.1 - bot.loc_y),
-                    head,
-                );
-                if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
-                    track.last_target = Some(target);
-                    track.head = head;
-                }
-            } else if leg.is_none() && eff_last_target.is_some() {
-                if !bot.dead {
-                    // Close at the exact target when the bot reached it; otherwise
-                    // stop where it stands (e.g. a merchant that never walks).
-                    let at_target = bot.activity != "merchant"
-                        && bot.route.is_empty()
-                        && flat_dist(
-                            f64::from(bot.loc_x),
-                            f64::from(bot.loc_y),
-                            f64::from(bot.target_x),
-                            f64::from(bot.target_y),
-                        ) <= BOT_ARRIVAL_STOP_RADIUS;
-                    let (stop_x, stop_y, stop_z) = if at_target {
-                        (bot.target_x, bot.target_y, bot.target_z)
-                    } else {
-                        (bot.loc_x, bot.loc_y, bot.loc_z)
-                    };
-                    let pkt = encode_stop_move(bot_id as i32, stop_x, stop_y, stop_z, head);
-                    broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
-                }
-                if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
-                    track.last_target = None;
-                }
             }
         }
         // Private store title/type changes (borrow cached store state; zero String clone when unchanged).
@@ -3524,17 +2798,10 @@ pub(super) fn sync_visible_bots(
             }
         }
         if updated_views.contains(&bot_id) {
-            let is_noble = olympiad.noblesse_chars.contains(&bot_id);
-            let is_hero = olympiad.active_heroes.contains(&bot_id);
-            if let Some(ci) = bot_char_info_from(
-                bots,
-                by_id,
-                &bot_visibility.views,
-                hot_world,
-                bot_id,
-                is_noble,
-                is_hero,
-            ) {
+            if let Some(ci) =
+                bot_char_info_from(bots, by_id, &bot_visibility.views, hot_world, bot_id,
+                    (sim.olympiad.noblesse_chars.contains(&bot_id), sim.olympiad.active_heroes.contains(&bot_id)))
+            {
                 let viewers: Vec<(u64, i64)> = sessions
                     .iter()
                     .filter_map(|(&viewer_conn, session)| {
@@ -3577,20 +2844,17 @@ pub(super) fn sync_visible_bots(
             }
         }
     }
-    for idx in reset_follow_bots {
-        let bot = &mut bots[idx];
-        bot.target_x = bot.loc_x;
-        bot.target_y = bot.loc_y;
-        bot.target_z = bot.loc_z;
-        bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
-        bot.move_ends_ms = bot.move_started_ms;
-        bot.route.clear();
-    }
     {
         let tracked = &bot_visibility.tracked;
         bot_visibility
             .retaliation
             .retain(|id, _| tracked.contains_key(id));
+    }
+    for id in hide_summons {
+        super::visible_servitors::hide(world_data,state,id,outbound);
+    }
+    for idx in show_summons {
+        super::visible_servitors::show(world_data,state,idx,_now_epoch_ms,state.now_ms(),outbound);
     }
     changed
 }
@@ -3627,7 +2891,11 @@ fn clear_bot_trade(state: &mut WorldState, conn_id: u64) {
 /// 150-unit range. Bounded by the number of open trades.
 pub(super) fn tick_bot_trades(state: &mut WorldState) {
     let mut stale: Vec<u64> = Vec::new();
+    let mut expired = Vec::new();
     for (&conn_id, session) in &state.sessions {
+        if session.bot_dialogue.expired_sale(state, conn_id) {
+            expired.push(conn_id);
+        }
         let Some(trade) = session.active_merchant_trade else {
             continue;
         };
@@ -3688,6 +2956,11 @@ pub(super) fn tick_bot_trades(state: &mut WorldState) {
     for conn_id in stale {
         clear_bot_trade(state, conn_id);
     }
+    for cid in expired {
+        if let Some(session) = state.sessions.get_mut(&cid) {
+            session.bot_dialogue.forget_sale();
+        }
+    }
 }
 
 /// Opens a bot merchant native sell-store window for a player second-click.
@@ -3726,10 +2999,20 @@ fn open_bot_store(
     let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
         return false;
     };
-    let bot = state.sim.living.bots[idx].clone();
-    let Some((store_type, title)) = bot_store_state(&bot) else {
+    let bot = &state.sim.living.bots[idx];
+    let Some((store_type, title)) = bot_store_state(bot) else {
         return false;
     };
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.viewed_manufacture_crafter = None;
+    }
+    if store_type == 5 {
+        if !super::workshop::open(world_data, store, state, conn_id, buyer_id, bot_id, outbound) {
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+        return true;
+    }
+    let bot = bot.clone();
     if store_type != 1 && store_type != 3 {
         return false;
     }
@@ -3816,7 +3099,11 @@ fn open_bot_store(
             if rows.is_empty() {
                 return false;
             }
-            let merchant_adena = afk_shop.escrow_adena.max(0).saturating_add(bot.adena.max(0));
+            let merchant_adena = if afk_shop.city.is_some() {
+                i64::from(i32::MAX)
+            } else {
+                afk_shop.escrow_adena.max(0).saturating_add(bot.adena.max(0))
+            };
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.active_npc_shop = None;
                 session.active_npc_sell_shop = None;
@@ -4092,6 +3379,7 @@ pub(super) fn on_bot_private_store_buy(
         }
         let now_ms = state.epoch_now_ms();
         state.sim.living.flush_persist_barrier();
+        let mut city_receipt = None;
         let new_revision = {
             let Ok(mut guard) = store.lock() else {
                 reject(state, outbound);
@@ -4101,7 +3389,9 @@ pub(super) fn on_bot_private_store_buy(
                 reject(state, outbound);
                 return;
             };
-            if total_adena(&buyer_ch.items) < total {
+            if total_adena(&buyer_ch.items) < total
+                || (afk_shop.city.is_none() && !(0..=i64::from(i32::MAX) - total).contains(&bot.adena))
+            {
                 reject(state, outbound);
                 return;
             }
@@ -4122,17 +3412,29 @@ pub(super) fn on_bot_private_store_buy(
                 reject(state, outbound);
                 return;
             }
-            match guard.settle_bot_afk_sell_store(
-                buyer_id,
-                seller_id,
-                afk_shop.shop_id,
-                afk_shop.revision,
-                total,
-                &line_debits,
-                &grants,
-                all_empty,
-                now_ms,
-            ) {
+            let settled = if let Some(name) = afk_shop.city {
+                use crate::persistence::city::{CityTrade, Basket};
+                guard.settle_city_trade(CityTrade {
+                    player: buyer_id, merchant: seller_id, name, revision: afk_shop.revision,
+                    lines: &afk_shop.lines, debits: &line_debits, total, now: now_ms,
+                }, Basket::Buy).map(|ledger| {
+                    city_receipt = Some(ledger);
+                    afk_shop.revision + 1
+                })
+            } else {
+                guard.settle_bot_afk_sell_store(
+                    buyer_id,
+                    seller_id,
+                    afk_shop.shop_id,
+                    afk_shop.revision,
+                    total,
+                    &line_debits,
+                    &grants,
+                    all_empty,
+                    now_ms,
+                )
+            };
+            match settled {
                 Ok(rev) => rev,
                 Err(err) => {
                     eprintln!(
@@ -4146,7 +3448,11 @@ pub(super) fn on_bot_private_store_buy(
             }
         };
         if let Some(bot_state) = state.sim.living.bots.get_mut(idx) {
-            bot_state.adena = bot_state.adena.saturating_add(total);
+            if let Some(ledger) = city_receipt {
+                bot_state.extra_stats.insert("nativeCityStore".into(), ledger);
+            } else {
+                bot_state.adena = bot_state.adena.saturating_add(total);
+            }
             if let Some(shop) = bot_state.afk_shop.as_mut() {
                 for (line, &new_count) in shop.lines.iter_mut().zip(used_lines.iter()) {
                     line.count = new_count;
@@ -4161,7 +3467,12 @@ pub(super) fn on_bot_private_store_buy(
                 super::living_world::reset_bot_resolve_window(bot_state, now_ms);
             }
         }
-        if all_empty {
+        if afk_shop.city.is_none() {
+            let name = state.sessions.get(&conn_id).and_then(|s| s.actor.as_ref())
+                .map_or("", |a| a.name.as_str());
+            state.sim.living.player_market_receipt(&bot, buyer_id, name, &line_debits, now_ms);
+        }
+        if all_empty && !state.sim.living.return_dealer_to_seat(idx, now_ms) {
             state.sim.living.shop_places.release(&format!("afk:{seller_id}"));
         }
         crate::game_server::items::refresh_actor_equipment_and_stats(
@@ -4182,6 +3493,7 @@ pub(super) fn on_bot_private_store_buy(
             &[ConsoleParam::Text(&summary), ConsoleParam::Text("")],
         );
         queue_send(&mut state.sessions, conn_id, &msg, outbound);
+        super::companions::record(state, seller_id, buyer_id, super::living_world::Interaction::TradeCompleted);
         if all_empty {
             crate::game_server::private_store::clear_viewer_windows(state, seller_id);
             broadcast_bot_refresh(state, seller_id, outbound);
@@ -4258,9 +3570,11 @@ pub(super) fn on_bot_private_store_buy(
         .filter(|m| m.is_finite() && *m > 0.0)
         .unwrap_or(0.0)
         * (amount as f64);
-    // Validate funds and load, then settle Adena debit + item credit atomically
-    // enough for the bounded store flow (refund Adena if the item add fails).
-    let settlement = {
+    // A player may still hold a window from a pre-escrow save. Fence the
+    // previous snapshot and commit both wallets, quantity and item together.
+    state.sim.living.flush_persist_barrier();
+    let now_ms = state.epoch_now_ms();
+    {
         let Ok(mut guard) = store.lock() else {
             reject(state, outbound);
             return;
@@ -4290,89 +3604,21 @@ pub(super) fn on_bot_private_store_buy(
             reject(state, outbound);
             return;
         }
-        let adena_rows: Vec<(i64, i64)> = buyer_ch
-            .items
-            .iter()
-            .filter(|it| it.self_id == ADENA_ITEM_ID && !it.equipped && it.amount > 0)
-            .map(|it| (it.id, it.amount))
-            .collect();
-        let mut remaining = total;
-        let mut debited: i64 = 0;
-        for (row_id, row_amount) in &adena_rows {
-            if remaining <= 0 {
-                break;
-            }
-            let take = remaining.min(*row_amount);
-            if guard.consume_item(buyer_id, *row_id, take, true).is_err() {
-                if debited > 0 {
-                    let _ = guard.add_item(
-                        buyer_id,
-                        AddItemSpec {
-                            self_id: ADENA_ITEM_ID,
-                            name: "Adena".to_string(),
-                            amount: debited,
-                            enchant: 0,
-                            slot: 0,
-                            stackable: true,
-                        },
-                    );
-                }
-                reject(state, outbound);
-                return;
-            }
-            remaining -= take;
-            debited += take;
-        }
-        if remaining > 0 {
-            if debited > 0 {
-                let _ = guard.add_item(
-                    buyer_id,
-                    AddItemSpec {
-                        self_id: ADENA_ITEM_ID,
-                        name: "Adena".to_string(),
-                        amount: debited,
-                        enchant: 0,
-                        slot: 0,
-                        stackable: true,
-                    },
-                );
-            }
+        let grant = AddItemSpec {
+            self_id: listing.self_id,
+            name: item_name,
+            amount,
+            enchant: 0,
+            slot: wire.map_or(0, |w| w.slot as i32),
+            stackable,
+        };
+        if guard.buy_merchant_lot(buyer_id, seller_id, listing.count, listing.price, bot.adena, grant, now_ms).is_err() {
+            clear_bot_trade(state, conn_id);
             reject(state, outbound);
             return;
         }
-        if guard
-            .add_item(
-                buyer_id,
-                AddItemSpec {
-                    self_id: listing.self_id,
-                    name: item_name,
-                    amount,
-                    enchant: 0,
-                    slot: 0,
-                    stackable,
-                },
-            )
-            .is_err()
-        {
-            let _ = guard.add_item(
-                buyer_id,
-                AddItemSpec {
-                    self_id: ADENA_ITEM_ID,
-                    name: "Adena".to_string(),
-                    amount: total,
-                    enchant: 0,
-                    slot: 0,
-                    stackable: true,
-                },
-            );
-            reject(state, outbound);
-            return;
-        }
-        true
-    };
-    if !settlement {
-        return;
     }
+    state.sim.living.chatter.buyers.note(listing.self_id,buyer_id,now_ms);
     let remaining_stock = listing.count - amount;
     let sold_out = remaining_stock <= 0;
     if let Some(bot_state) = state.sim.living.bots.get_mut(idx) {
@@ -4380,6 +3626,10 @@ pub(super) fn on_bot_private_store_buy(
         bot_state.market_stock = Some(remaining_stock);
         if sold_out {
             bot_state.market_revision = bot_state.market_revision.saturating_add(1);
+            bot_state.merchant_title = None;
+            bot_state.activity = "resting".into();
+            bot_state.activity_started_ms = now_ms;
+            super::living_world::reset_bot_resolve_window(bot_state, now_ms);
         }
     }
     crate::game_server::items::refresh_actor_equipment_and_stats(
@@ -4394,6 +3644,7 @@ pub(super) fn on_bot_private_store_buy(
         &[ConsoleParam::Text(&text), ConsoleParam::Text("")],
     );
     queue_send(&mut state.sessions, conn_id, &msg, outbound);
+    super::companions::record(state, seller_id, buyer_id, super::living_world::Interaction::TradeCompleted);
     if sold_out {
         // Release the synthetic merchant's plaza slot, clear every viewer's stale
         // window, and refresh visible actor state (store closed, standing up).
@@ -4574,7 +3825,7 @@ pub(super) fn on_bot_private_store_sell(
         sales.push((li, line.id, object_id, amount, name));
     }
     let from_escrow = total.min(afk_shop.escrow_adena.max(0));
-    let from_wallet = total - from_escrow;
+    let from_wallet = if afk_shop.city.is_some() { 0 } else { total - from_escrow };
     if bot.adena.max(0) < from_wallet {
         reject(state, outbound);
         return;
@@ -4599,24 +3850,37 @@ pub(super) fn on_bot_private_store_sell(
     let all_empty = remaining_quotas.iter().all(|&c| c <= 0);
     let new_escrow = afk_shop.escrow_adena.saturating_sub(from_escrow);
     state.sim.living.flush_persist_barrier();
+    let mut city_receipt = None;
     let new_revision = {
         let Ok(mut guard) = store.lock() else {
             reject(state, outbound);
             return;
         };
-        match guard.settle_bot_afk_buy_store(
-            seller_id,
-            buyer_id,
-            afk_shop.shop_id,
-            afk_shop.revision,
-            total,
-            from_escrow,
-            from_wallet,
-            &line_debits,
-            &consumes,
-            all_empty,
-            now_ms,
-        ) {
+        let settled = if let Some(name) = afk_shop.city {
+            use crate::persistence::city::{CityTrade, Basket};
+            guard.settle_city_trade(CityTrade {
+                player: seller_id, merchant: buyer_id, name, revision: afk_shop.revision,
+                lines: &afk_shop.lines, debits: &line_debits, total, now: now_ms,
+            }, Basket::Sell(&consumes)).map(|ledger| {
+                city_receipt = Some(ledger);
+                afk_shop.revision + 1
+            })
+        } else {
+            guard.settle_bot_afk_buy_store(
+                seller_id,
+                buyer_id,
+                afk_shop.shop_id,
+                afk_shop.revision,
+                total,
+                from_escrow,
+                from_wallet,
+                &line_debits,
+                &consumes,
+                all_empty,
+                now_ms,
+            )
+        };
+        match settled {
             Ok(rev) => rev,
             Err(err) => {
                 eprintln!(
@@ -4630,6 +3894,9 @@ pub(super) fn on_bot_private_store_sell(
         }
     };
     if let Some(bot_state) = state.sim.living.bots.get_mut(idx) {
+        if let Some(ledger) = city_receipt {
+            bot_state.extra_stats.insert("nativeCityStore".into(), ledger);
+        }
         if from_wallet > 0 {
             bot_state.adena = bot_state.adena.saturating_sub(from_wallet);
         }
@@ -4647,6 +3914,11 @@ pub(super) fn on_bot_private_store_sell(
             bot_state.activity_started_ms = now_ms;
             super::living_world::reset_bot_resolve_window(bot_state, now_ms);
         }
+    }
+    if afk_shop.city.is_none() {
+        let name = state.sessions.get(&conn_id).and_then(|s| s.actor.as_ref())
+            .map_or("", |a| a.name.as_str());
+        state.sim.living.player_market_receipt(&bot, seller_id, name, &line_debits, now_ms);
     }
     if all_empty {
         state.sim.living.shop_places.release(&format!("afk:{buyer_id}"));
@@ -4672,6 +3944,7 @@ pub(super) fn on_bot_private_store_sell(
         &[ConsoleParam::Text(&summary), ConsoleParam::Text("")],
     );
     queue_send(&mut state.sessions, conn_id, &msg, outbound);
+    super::companions::record(state, buyer_id, seller_id, super::living_world::Interaction::TradeCompleted);
     if all_empty {
         crate::game_server::private_store::clear_viewer_windows(state, buyer_id);
         broadcast_bot_refresh(state, buyer_id, outbound);
@@ -4793,6 +4066,7 @@ pub(super) fn whisper_to_visible_bot(
         .unwrap_or_else(|| target_name.to_string());
     let echo = encode_speak(speaker_id, CHAT_TELL, &format!("->{name}"), text);
     queue_send(&mut state.sessions, conn_id, &echo, outbound);
+    super::companions::speech::addressed(state, conn_id, bot_id, text, outbound);
     true
 }
 
@@ -4887,10 +4161,10 @@ pub(super) fn on_bot_ask_for_team_up(
                 last_pos: Some((x, y, z)),
                 last_store: None,
                 was_dead: false,
+                regen_at_ms: 0,
                 head: 0,
                 cp,
                 max_cp,
-                last_geo_snap_epoch: 0,
             },
         );
     }
@@ -5055,7 +4329,7 @@ pub(in crate::game_server) mod tests {
         view
     }
 
-    fn empty_state(world: &LoadedWorldData) -> WorldState {
+    pub(in crate::game_server::bots) fn empty_state(world: &LoadedWorldData) -> WorldState {
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
         let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
@@ -5124,7 +4398,7 @@ pub(in crate::game_server) mod tests {
         state
     }
 
-    fn add_tracked_bot(
+    pub(in crate::game_server::bots) fn add_tracked_bot(
         state: &mut WorldState,
         world: &LoadedWorldData,
         x: i32,
@@ -5138,6 +4412,30 @@ pub(in crate::game_server) mod tests {
     pub(in crate::game_server) fn make_test_bot(world: &LoadedWorldData, class_id: u32, x: i32, y: i32, z: i32) -> BotState {
         let (max_hp, max_mp, _) = world.vitals_for(class_id, 5);
         BotState {
+            pulls: None,
+            profile: None,
+            flag_until_ms: 0,
+            relations: None,
+            persona: None,
+            history: Default::default(),
+            ground: Default::default(),
+            risk: Default::default(),
+            buffs: Default::default(),
+            bag: Default::default(),
+            commissions: Vec::new(),
+            warehouse: None,
+            project_stock: None,
+            errand: None,
+            next_review_ms: 0,
+            decisions: Default::default(),
+            recruit_review: None,
+            agreement: None,
+            shot_budget: Default::default(),
+            provisions: None,
+            servitor: None,
+            hunt: None,
+            learning: None,
+            spacing: 0.,
             id: BOT_ID,
             account: "bot_pop_test".to_string(),
             name: "TestBot".to_string(),
@@ -5174,12 +4472,12 @@ pub(in crate::game_server) mod tests {
             target_y: y,
             target_z: z,
             kill_progress: 0.0,
+            order_wait_until_ms: 0,
             next_resolve_ms: 0,
             last_resolved_ms: 0,
             activity_started_ms: 0,
             clan_id: 0,
             karma: 0,
-            pvp: 0,
             party_id: None,
             dead: false,
             respawn_at_ms: 0,
@@ -5200,6 +4498,8 @@ pub(in crate::game_server) mod tests {
             next_ambient_move_ms: 0,
             needs_geo_snap: false,
             geo_snap_epoch: 0,
+            ambition: None,
+            courier: None,
             extra_stats: serde_json::Map::new(),
             afk_shop: None,
             afk_shop_backoff_until_ms: 0,
@@ -5261,10 +4561,10 @@ pub(in crate::game_server) mod tests {
                 last_pos: Some((x, y, z)),
                 last_store: None,
                 was_dead: false,
+                regen_at_ms: 0,
                 head: 0,
                 cp: max_cp,
                 max_cp,
-                last_geo_snap_epoch: 0,
             },
         );
         state
@@ -5275,7 +4575,7 @@ pub(in crate::game_server) mod tests {
             .insert(BOT_ID);
     }
 
-    fn packets(outbound: &[OutboundCmd]) -> Vec<Vec<u8>> {
+    pub(in crate::game_server::bots) fn packets(outbound: &[OutboundCmd]) -> Vec<Vec<u8>> {
         outbound
             .iter()
             .filter_map(|cmd| match cmd {
@@ -5286,11 +4586,237 @@ pub(in crate::game_server) mod tests {
     }
 
     #[test]
+    fn an_approaching_bot_only_delivers_combat_to_an_in_world_viewer_who_knows_it() {
+        let mut state = empty_state(&real_world_data());
+        let mut out = Vec::new();
+        let mut viewer = ConnSession::new([0; 8]);
+        viewer.phase = ConnPhase::InWorld;
+        state.sessions.insert(1, viewer);
+        broadcast_bot_packet_in_state(&mut state, BOT_ID, &[0x05, 1], &mut out);
+        broadcast_bot_packet_in_state(&mut state, BOT_ID, &[0x48, 1], &mut out);
+        assert!(out.is_empty());
+        state.sessions.get_mut(&1).unwrap().known_bots.insert(BOT_ID);
+        broadcast_bot_packet_in_state(&mut state, BOT_ID, &[0x05, 2], &mut out);
+        broadcast_bot_packet_in_state(&mut state, BOT_ID, &[0x48, 2], &mut out);
+        broadcast_bot_packet_in_state(&mut state, BOT_ID, &[0x01, 2], &mut out);
+        assert_eq!(out.len(), 3);
+        let w = &state.sim.living.work;
+        assert_eq!((w.bot_attack_packets, w.bot_skill_packets), (1, 1));
+        assert_eq!((w.bot_unseen_attacks, w.bot_unseen_skills), (1, 1));
+    }
+
+    #[test]
+    fn committed_title_survives_rebuilding_a_party_view_without_the_writer() {
+        let world = real_world_data();
+        let mut state = empty_state(&world);
+        add_tracked_bot_class(&mut state, &world, -71318, 258271, -3104, 0, None);
+        let mut out = Vec::new();
+        refresh_bot_clan_view(&mut state, BOT_ID, 41, &mut out);
+        refresh_bot_title(&mut state, BOT_ID, "West Gate", &mut out);
+
+        let rebuild = |state: &mut WorldState, expected: &str| {
+            let l = &mut state.sim.living;
+            l.bot_visibility.invalidate_view(BOT_ID);
+            let bot = &l.bots[0];
+            let view = build_bot_view_no_store(bot, &world);
+            l.bot_visibility.cache_actor(bot, view);
+            assert_eq!(l.bot_visibility.views[&BOT_ID].view.title, expected);
+        };
+        rebuild(&mut state, "West Gate");
+        refresh_bot_title(&mut state, BOT_ID, "Dawn Watch", &mut out);
+        rebuild(&mut state, "Dawn Watch");
+        refresh_bot_clan_view(&mut state, BOT_ID, 52, &mut out);
+        rebuild(&mut state, "");
+        refresh_bot_clan_view(&mut state, BOT_ID, 41, &mut out);
+        rebuild(&mut state, "");
+        refresh_bot_title(&mut state, BOT_ID, "Old", &mut out);
+        refresh_bot_title(&mut state, BOT_ID, "", &mut out);
+        rebuild(&mut state, "");
+    }
+
+    fn simulate_flagged_attack(state: &mut WorldState, bot_id: u32, player_id: u32) {
+        let conn = state.char_to_conn[&i64::from(player_id)];
+        state.sessions.get_mut(&conn).unwrap().pvp_flag_until_ms = u64::MAX / 2;
+        notify_bot_attacked(state, bot_id, player_id);
+    }
+
+    fn paid_response(class: u32, active: i32) -> WorldState {
+        use crate::game_server::bots::profile;
+        let world = real_world_data();
+        let mut state = empty_state(&world);
+        add_tracked_bot_class(&mut state, &world, -71318, 258271, -3104, class, None);
+        let b = &mut state.sim.living.bots[0];
+        let kit = profile::Kit {
+            items: starter_fallback_items(&world, class, 5),
+            skills: if active != 0 {
+                vec![(active, 1, false)]
+            } else {
+                Vec::new()
+            },
+        };
+        profile::refresh(b, &world, kit, &[], true);
+        let v = build_bot_view_no_store(b, &world);
+        state.sim.living.bot_visibility.views.insert(BOT_ID, v);
+        simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .next_action_ms = 0;
+        state
+    }
+
+    fn ammunition(b: &mut BotState, id: u32, n: i64) {
+        b.bag.push(AddItemSpec {
+            self_id: id,
+            amount: n,
+            enchant: 0,
+            name: String::new(),
+            slot: 0,
+            stackable: true,
+        });
+    }
+
+    #[test]
+    fn retaliation_bow_cannot_fire_without_an_arrow_and_charges_once() {
+        for stocked in [false, true] {
+            let mut state = paid_response(0, 0);
+            let view = state
+                .sim
+                .living
+                .bot_visibility
+                .views
+                .get_mut(&BOT_ID)
+                .unwrap();
+            view.view.combat.weapon_kind = l2_hot_combat_core::WeaponKind::Bow;
+            let b = &mut state.sim.living.bots[0];
+            let ammo = &mut b.profile.as_mut().unwrap().ammo;
+            ammo.rank = "d";
+            ammo.soul = 2;
+            ammo.arrow = 1341;
+            ammo.bow_mp = 2.;
+            if stocked {
+                ammunition(b, 1341, 1)
+            }
+            ammunition(b, 1463, 4);
+            let before = state.hot_world.get_entity(BOT_ID as u32).unwrap().mp;
+            let mut out = Vec::new();
+            tick_bot_combat(&mut state, &mut out);
+            let b = &state.sim.living.bots[0];
+            assert_eq!(b.spare(1341), 0);
+            assert_eq!(b.spare(1463), if stocked { 2 } else { 4 });
+            assert_eq!(
+                state.hot_world.get_entity(BOT_ID as u32).unwrap().mp,
+                before - if stocked { 2. } else { 0. }
+            );
+            assert_eq!(packets(&out).iter().any(|p| p.first() == Some(&5)), stocked);
+            assert_eq!(state.sim.living.work.arrows_used, u64::from(stocked));
+            assert_eq!(state.sim.living.work.pvp_out_of_arrows, u64::from(!stocked));
+        }
+    }
+
+    #[test]
+    fn retaliation_pays_learned_magic_on_start_and_loses_distant_target() {
+        let mut state = paid_response(10, 1177);
+        let b = &mut state.sim.living.bots[0];
+        let ammo = &mut b.profile.as_mut().unwrap().ammo;
+        ammo.rank = "d";
+        ammo.spirit = 2;
+        ammunition(b, 3948, 4);
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        let entry = &state.sim.living.bot_visibility.retaliation[&BOT_ID];
+        let pending = entry.pending.as_ref().expect("learned direct spell");
+        assert!(pending.shots.blessed_spiritshot);
+        assert_eq!(pending.skill.skill_id, 1177);
+        let b = &state.sim.living.bots[0];
+        assert!(!b.buffs.available(1177, state.epoch_now_ms() as u64));
+        let pay = b.mp;
+        assert_eq!(b.spare(3948), 2);
+        state
+            .hot_world
+            .set_position(PLAYER_ID as u32, -77000., 258271., -3104.);
+        let entry = state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap();
+        entry.pending.as_mut().unwrap().land_at_ms = 0;
+        out.clear();
+        tick_bot_combat(&mut state, &mut out);
+        assert!(packets(&out).iter().all(|p| p.first() != Some(&0x54)));
+        assert_eq!(state.sim.living.work.pvp_failed_casts, 1);
+        assert_eq!(state.sim.living.bots[0].spare(3948), 2);
+        assert_eq!(state.sim.living.bots[0].mp, pay);
+    }
+
+    #[test]
+    fn retaliation_releases_a_learned_physical_skill_once() {
+        let mut state = paid_response(0, 3);
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        let entry = state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap();
+        let pending = entry.pending.as_mut().expect("Power Strike");
+        assert!(!pending.skill.magic);
+        assert_eq!(pending.skill.skill_id, 3);
+        pending.land_at_ms = 0;
+        let mp = state.sim.living.bots[0].mp;
+        tick_bot_combat(&mut state, &mut out);
+        assert_eq!(state.sim.living.work.pvp_spells, 1);
+        assert_eq!(state.sim.living.bots[0].mp, mp);
+        assert!(
+            state
+                .sim
+                .living
+                .bot_visibility
+                .retaliation
+                .get(&BOT_ID)
+                .is_none_or(|entry| entry.pending.is_none())
+        );
+    }
+
+    #[test]
+    fn retaliation_marks_the_actual_attacker_and_remembers_a_player_once() {
+        use super::super::living_world::Interaction;
+        let world=LoadedWorldData::minimal_builtin();
+        let mut state=empty_state(&world);
+        add_tracked_bot(&mut state,&world,-71338+20,258271,-3104,None);
+        for _ in 0..4{simulate_flagged_attack(&mut state,BOT_ID as u32,PLAYER_ID as u32);}
+        let now=state.epoch_now_ms();
+        let bot=&state.sim.living.bots[0];
+        assert_eq!(bot.flag_until(),0);
+        let memory=bot.feelings_for(PLAYER_ID,now).unwrap();
+        assert!((memory.hostility-6.).abs()<0.0001);
+        state.sim.living.bot_visibility.retaliation.get_mut(&BOT_ID).unwrap().next_action_ms=0;
+        let mut out=vec![];
+        tick_bot_combat(&mut state,&mut out);
+        assert!(state.sim.living.bots[0].flag_until()>now);
+        assert!(bot_relation_attackable(&state,0,BOT_ID));
+        let _=crate::game_server::combat::apply_damage(&mut state,PLAYER_ID as u32,BOT_ID as u32,1_000_000,0,&mut out);
+        let bot=&state.sim.living.bots[0];
+        assert!(bot.dead);
+        assert_eq!(bot.flag_until(),0);
+        assert_eq!(bot.last_interaction(PLAYER_ID).unwrap().0,Interaction::Killed);
+        assert!((bot.feelings_for(PLAYER_ID,state.epoch_now_ms()).unwrap().hostility-18.).abs()<0.001);
+    }
+
+    #[test]
     fn bot_retaliation_melee_attack_damage_death_and_revive_broadcast() {
         let world = LoadedWorldData::minimal_builtin();
         let mut state = empty_state(&world);
         add_tracked_bot(&mut state, &world, -71338 + 20, 258271, -3104, None);
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+        simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
         // Fast-forward the retaliation delay.
         state
             .sim
@@ -5380,6 +4906,7 @@ pub(in crate::game_server) mod tests {
             power: 200.0,
             magic_level: 0.0,
             level_depend: 1.0,
+            uses_magic_formula: true,
             rolls_magic: false,
             base_hit_time: 100.0,
             static_hit_time: true,
@@ -5390,7 +4917,7 @@ pub(in crate::game_server) mod tests {
         };
         add_tracked_bot(&mut state, &world, -71338 + 50, 258271, -3104, Some(skill));
         let initial_mp = state.hot_world.get_entity(BOT_ID as u32).unwrap().mp;
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+        simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
         state
             .sim
             .living
@@ -5640,6 +5167,7 @@ pub(in crate::game_server) mod tests {
             power,
             magic_level: 0.0,
             level_depend: 1.0,
+            uses_magic_formula: true,
             rolls_magic: false,
             base_hit_time,
             static_hit_time: true,
@@ -5650,7 +5178,25 @@ pub(in crate::game_server) mod tests {
         }
     }
 
-    // Native bots have no persisted skills, so mage bots must derive an
+    #[test]
+    fn disarmed_profile_stays_unarmed_when_visible() {
+        use crate::game_server::bots::profile;
+        let world = real_world_data();
+        let mut bot = make_test_bot(&world, 0, 0, 0, 0);
+        assert!(!starter_fallback_items(&world, 0, 1).is_empty());
+        let kit = profile::Kit { items: vec![], skills: vec![(217, 8, true)] };
+        profile::refresh(&mut bot, &world, kit, &[], true);
+        let record = profile::character(&bot, vec![], vec![(217, 8)]);
+        let loaded = build_bot_view_from(&bot, &world, Some(record), &[]);
+        let cached = build_bot_view_no_store(&bot, &world);
+        for view in [loaded.view, cached.view] {
+            assert_eq!(view.paperdoll[7].self_id, 0);
+            assert_eq!(view.combat.weapon_kind, l2_hot_combat_core::WeaponKind::Unarmed);
+            assert_eq!(view.combat.p_atk, bot.profile.as_ref().unwrap().stats.p_atk);
+        }
+    }
+
+    // Legacy bots can have no persisted skills, so mage bots must derive an
     // offensive class-tree spell and actually emit MagicSkillUse (0x48).
     #[test]
     fn native_mage_bot_without_db_skills_derives_class_magic_skill_and_casts() {
@@ -5674,7 +5220,7 @@ pub(in crate::game_server) mod tests {
                 .is_some_and(|s| s.magic),
             "tracked native mage bot should hold a derived magic skill"
         );
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+        simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
         state
             .sim
             .living
@@ -5710,7 +5256,7 @@ pub(in crate::game_server) mod tests {
             -3104,
             Some(synthetic_magic_skill(100.0, 1000.0, 100.0)),
         );
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+        simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
         state
             .sim
             .living
@@ -5824,7 +5370,7 @@ pub(in crate::game_server) mod tests {
             .insert(BOT_ID);
 
         // Player A starts the cast.
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+        simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
         state
             .sim
             .living
@@ -5857,7 +5403,7 @@ pub(in crate::game_server) mod tests {
         assert!(pending.target_m_def > 0.0, "snapshotted target MDEF");
 
         // Player B steals aggro before the spell lands.
-        notify_bot_attacked(&mut state, BOT_ID as u32, SECOND_PLAYER_ID as u32, &mut Vec::new());
+        simulate_flagged_attack(&mut state, BOT_ID as u32, SECOND_PLAYER_ID as u32);
         {
             let entry = state
                 .sim
@@ -5921,6 +5467,32 @@ pub(in crate::game_server) mod tests {
             .unwrap()
             .pending
             .is_none());
+    }
+
+    #[test]
+    fn a_checkpoint_does_not_hold_visibility_or_rebuild_the_same_pending_view_forever() {
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir,store) = temp_store("display-retry");
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+        state.sim.living.bot_visibility.invalidate_stats(BOT_ID);
+        let writing = store.lock().unwrap();
+        sync_visible_bots(&world,&store,&mut state,0,3200.,&mut vec![]);
+        assert!(state.sim.living.bot_visibility.views[&BOT_ID].needs_display);
+        assert!(state.hot_world.get_entity(BOT_ID as u32).is_some());
+        let mut out=vec![];
+        sync_visible_bots(&world,&store,&mut state,1,3200.,&mut out);
+        assert!(!packets(&out).iter().any(|p|p.first()==Some(&0x03)));
+        assert_eq!(state.sim.living.work.view_deferrals,2);
+        drop(writing);
+        sync_visible_bots(&world,&store,&mut state,2,3200.,&mut out);
+        assert!(!state.sim.living.bot_visibility.views[&BOT_ID].needs_display);
+        assert!(packets(&out).iter().any(|p|p.first()==Some(&0x03)));
+        out.clear();
+        sync_visible_bots(&world,&store,&mut state,3,3200.,&mut out);
+        assert!(!packets(&out).iter().any(|p|p.first()==Some(&0x03)));
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // A rebuilt view broadcasts CharInfo + RelationChanged to viewers
@@ -6350,12 +5922,29 @@ pub(in crate::game_server) mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // Bot-store settlement debits buyer Adena, adds the item, credits the
-    // bot ledger and decrements stock; buying out the stock closes the window.
+    fn insert_store_owner(db_path: &std::path::Path) {
+        let conn = rusqlite::Connection::open(&db_path).unwrap();
+        conn.execute("INSERT OR IGNORE INTO accounts (username, password) VALUES ('bot_afk_vis_1', 'pw')", []).unwrap();
+        conn.execute(
+            "INSERT INTO characters (id, username, name, level, classId, race, sex, face, hair, hairColor, locX, locY, locZ, hp, maxHp, mp, maxMp, exp, sp)
+             VALUES (?1, 'bot_afk_vis_1', 'AfkVisBot', 40, 56, 4, 0, 0, 0, 0, 81220, 147900, -3466, 900, 900, 400, 400, 15422851, 0)",
+            [BOT_ID],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO bot_life_state (characterId, accountName, characterName, level, exp, sp, adena, homeRegion, currentRegion, spotId, activity, phase, locX, locY, locZ, hp, maxHp, mp, maxMp, statsJson, updatedAt)
+             VALUES (?1, 'bot_afk_vis_1', 'AfkVisBot', 40, 15422851, 0, 0, 'dwarf', 'Giran', 's', 'merchant', 'hot', 81220, 147900, -3466, 900, 900, 400, 400, '{}', 10000000)",
+            [BOT_ID],
+        )
+        .unwrap();
+    }
+
+    // The visitor and merchant both settle before the inventory refresh.
     #[test]
     fn bot_store_purchase_settles_buyer_and_bot_ledgers() {
         let world = LoadedWorldData::minimal_builtin();
         let (dir, store) = temp_store("h1-settle");
+        insert_store_owner(&dir.join("world.sqlite"));
         let buyer_id = {
             let mut guard = store.lock().unwrap();
             guard.set_world_data(Arc::new(LoadedWorldData::minimal_builtin()));
@@ -6454,6 +6043,13 @@ pub(in crate::game_server) mod tests {
             pkts.iter().any(|p| p.first().copied() == Some(0x64)),
             "SystemMessage"
         );
+        {
+            let life=store.lock().unwrap().load_bot_life_states();
+            let row=life.iter().find(|row|row.character_id==BOT_ID).unwrap();
+            assert_eq!(row.adena, listing.price);
+            let stats: serde_json::Value=serde_json::from_str(&row.stats_json).unwrap();
+            assert_eq!(stats["nativeMarketStock"], listing.count - 1);
+        }
         assert_eq!(state.sim.living.bots[0].adena, listing.price);
         assert_eq!(
             state.sim.living.bots[0].market_stock,
@@ -7388,7 +6984,7 @@ pub(in crate::game_server) mod tests {
                 hit < 0.2 && crit * 1000.0 < bot_stats.crit_rate
             })
             .expect("deterministic bot melee crit seed");
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+        simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
         state
             .sim
             .living
@@ -7518,7 +7114,7 @@ pub(in crate::game_server) mod tests {
                     hit < 0.2 && crit * 1000.0 < bot_stats.crit_rate
                 })
                 .expect("deterministic bot melee crit seed");
-            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+            simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
             state
                 .sim
                 .living
@@ -7670,7 +7266,7 @@ pub(in crate::game_server) mod tests {
                     roll > 0.85 && roll < day_chance
                 })
                 .expect("deterministic day-and-night hit seed");
-            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+            simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
             state
                 .sim
                 .living
@@ -7745,7 +7341,8 @@ pub(in crate::game_server) mod tests {
                 power: 5.0,
                 magic_level: 0.0,
                 level_depend: 1.0,
-                rolls_magic: false,
+                uses_magic_formula: true,
+            rolls_magic: false,
                 base_hit_time: 100.0,
                 static_hit_time: true,
                 base_reuse: 1000.0,
@@ -7780,7 +7377,7 @@ pub(in crate::game_server) mod tests {
                 )
             };
             let rate = l2_hot_combat_core::magic_critical_rate(mult, 0.0, wit, armed);
-            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+            simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
             state
                 .sim
                 .living
@@ -8092,7 +7689,7 @@ pub(in crate::game_server) mod tests {
             .view
             .combat;
         let player_combat = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().combat;
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+        simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
         state
             .sim
             .living
@@ -8169,7 +7766,7 @@ pub(in crate::game_server) mod tests {
             .view
             .combat;
         let player_combat = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().combat;
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+        simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
         state
             .sim
             .living
@@ -8303,7 +7900,7 @@ pub(in crate::game_server) mod tests {
         );
         assert_eq!(bot_store_state(&bot), Some((5, "OracleCraft".to_string())));
         assert_eq!(store_type_for_bot(&bot), 5);
-        assert!(!bot_wants_move(&bot), "seated crafter must not walk");
+        assert!(!bot_wants_move(&bot, false), "seated crafter must not walk");
         let pkt = encode_store_msg(bot.id as i32, 5, "OracleCraft");
         assert_eq!(pkt[0], 0xdb, "type-5 craft shop must encode RecipeShopMsg (0xdb)");
 
@@ -8314,11 +7911,11 @@ pub(in crate::game_server) mod tests {
         );
         assert_eq!(bot_store_state(&bot), None);
         assert_eq!(store_type_for_bot(&bot), 0);
-        assert!(bot_wants_move(&bot));
+        assert!(bot_wants_move(&bot, false));
         bot.move_ends_ms = 0;
-        assert!(!bot_wants_move(&bot), "unapproved leg (move_ends_ms == move_started_ms) must not broadcast");
+        assert!(!bot_wants_move(&bot, false), "unapproved leg (move_ends_ms == move_started_ms) must not broadcast");
         bot.activity = "party_companion".to_string();
-        assert!(bot_wants_move(&bot), "party_companion stays eligible even without move_ends_ms > move_started_ms");
+        assert!(bot_wants_move(&bot, false), "party_companion stays eligible even without move_ends_ms > move_started_ms");
     }
 
     #[test]
@@ -8436,6 +8033,7 @@ pub(in crate::game_server) mod tests {
         state.sim.living.bots[0].activity = "merchant".to_string();
         state.sim.living.bots[0].merchant_title = Some("LiveOpen".to_string());
         state.sim.living.bots[0].afk_shop = Some(super::super::living_world::AfkBotShop {
+            city: None,
             shop_id: 77,
             store_type: 1,
             title: "LiveOpen".to_string(),
@@ -8535,23 +8133,7 @@ pub(in crate::game_server) mod tests {
         let (dir, store) = temp_store("afk-type1-type3");
         let _dir_guard = DropDir(dir.clone());
         let db_path = dir.join("world.sqlite");
-        let _bot_owner_id = {
-            let conn = rusqlite::Connection::open(&db_path).unwrap();
-            conn.execute("INSERT OR IGNORE INTO accounts (username, password) VALUES ('bot_afk_vis_1', 'pw')", []).unwrap();
-            conn.execute(
-                "INSERT INTO characters (id, username, name, level, classId, race, sex, face, hair, hairColor, locX, locY, locZ, hp, maxHp, mp, maxMp, exp, sp)
-                 VALUES (?1, 'bot_afk_vis_1', 'AfkVisBot', 40, 56, 4, 0, 0, 0, 0, 81220, 147900, -3466, 900, 900, 400, 400, 15422851, 0)",
-                [BOT_ID],
-            )
-            .unwrap();
-            conn.execute(
-                "INSERT INTO bot_life_state (characterId, accountName, characterName, level, exp, sp, adena, homeRegion, currentRegion, spotId, activity, phase, locX, locY, locZ, hp, maxHp, mp, maxMp, statsJson, updatedAt)
-                 VALUES (?1, 'bot_afk_vis_1', 'AfkVisBot', 40, 15422851, 0, 0, 'dwarf', 'Giran', 's', 'merchant', 'hot', 81220, 147900, -3466, 900, 900, 400, 400, '{}', 10000000)",
-                [BOT_ID],
-            )
-            .unwrap();
-            BOT_ID
-        };
+        insert_store_owner(&db_path);
         let player_id = {
             let mut guard = store.lock().unwrap();
             guard.set_world_data(Arc::new(LoadedWorldData::minimal_builtin()));
@@ -8641,6 +8223,7 @@ pub(in crate::game_server) mod tests {
             let bot = &mut state.sim.living.bots[0];
             bot.activity = "merchant".to_string();
             bot.afk_shop = Some(super::super::living_world::AfkBotShop {
+                city: None,
                 shop_id: sell_shop_id,
                 store_type: 1,
                 title: "AfkSell".to_string(),
@@ -8838,6 +8421,7 @@ pub(in crate::game_server) mod tests {
             bot.activity = "merchant".to_string();
             bot.adena = 100;
             bot.afk_shop = Some(super::super::living_world::AfkBotShop {
+                city: None,
                 shop_id: buy_shop_id,
                 store_type: 3,
                 title: "AfkBuy".to_string(),
@@ -8949,7 +8533,7 @@ pub(in crate::game_server) mod tests {
                 a.combat.shield_def_angle = shield_def_angle;
             }
             assert!(state.hot_world.set_vitals(PLAYER_ID as u32, 100_000.0, 100_000.0, 200.0, 200.0, 0.0, 0.0));
-            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut Vec::new());
+            simulate_flagged_attack(&mut state, BOT_ID as u32, PLAYER_ID as u32);
             state.sim.living.bot_visibility.retaliation.get_mut(&BOT_ID).unwrap().next_action_ms = 0;
             // Find a seed that hits (no miss), does not crit, and succeeds normal shield block (not perfect).
             let seed = (1u64..100_000)
@@ -9168,2131 +8752,6 @@ pub(in crate::game_server) mod tests {
         assert!(
             offensive_skill_from(&world, 100, 15, Some(&blunt_gear)).is_some(),
             "Stun Attack (100) must be allowed when holding a Blunt"
-        );
-    }
-
-    #[test]
-    fn support_skill_from_routes_hybrids_and_rejects_conditional_or_self_heals() {
-        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
-        let world = &runtime.world_data;
-
-        // Positive controls: standard single-target heal (1011) and buff (1068).
-        let heal = support_skill_from(world, 1011, 1).expect("Heal (1011)");
-        assert_eq!(heal.0, SupportSkillKind::Heal, "Heal (1011) must be routed into heals");
-        let might = support_skill_from(world, 1068, 1).expect("Might (1068)");
-        assert_eq!(might.0, SupportSkillKind::Buff, "Might (1068) must be routed into buffs");
-
-        // Hybrid `healPercent` + `buff` party skill (no reagent) must land in buffs, not heals.
-        let boa = support_skill_from(world, 1311, 1).expect("Body of Avatar (1311)");
-        assert_eq!(
-            boa.0,
-            SupportSkillKind::Buff,
-            "Body of Avatar (1311) must route to buffs, not heals"
-        );
-        // Chant of Victory (1363) consumes 40x Spirit Ore (3031), so bots without
-        // reagent tracking reject it cleanly; confirm its rule itself classifies as buff.
-        assert!(
-            support_skill_from(world, 1363, 1).is_none(),
-            "reagent-gated Chant of Victory (1363, 40x Spirit Ore 3031) must be excluded"
-        );
-        let cov_def = world.skill_def(1363).expect("1363 def");
-        let cov_lv = cov_def.resolve_level_def(1).expect("1363 lv1");
-        let cov_sem = resolve_rule(
-            1363,
-            cov_lv.level,
-            &cov_def.name,
-            cov_lv.power,
-            f64::from(cov_def.buff),
-            cov_def.spell,
-            f64::from(cov_def.distance),
-        );
-        assert!(
-            l2_bot_party_core::support_revival::support_plan_is_support_skill(
-                cov_def.passive,
-                Some(cov_sem.skill_type.as_str()),
-                cov_sem.hp_consume.unwrap_or(0.0),
-                cov_sem.effect_type.as_deref(),
-                cov_sem.effect.as_deref(),
-                Some(cov_sem.target.as_str()),
-                &[],
-            ),
-            "1363 semantic rule must classify as buff ahead of healPercent"
-        );
-
-        // Negative controls: conditional Benediction (1271) and self-only heals (45, 58, 1216).
-        assert!(
-            support_skill_from(world, 1271, 1).is_none(),
-            "conditional Benediction (1271) must be rejected"
-        );
-        for self_heal_id in [45, 58, 1216] {
-            assert!(
-                support_skill_from(world, self_heal_id, 1).is_none(),
-                "self-only heal ({self_heal_id}) must be rejected from party support"
-            );
-        }
-    }
-
-    #[test]
-    fn refresh_bot_clan_view_invalidates_nonzero_and_clears_zero() {
-        let world = LoadedWorldData::minimal_builtin();
-        let mut state = empty_state(&world);
-        add_tracked_bot(&mut state, &world, -71338 + 20, 258271, -3104, None);
-        let bot_id = BOT_ID;
-        state.sim.living.bots[0].clan_id = 200;
-        let cached = {
-            let v = state
-                .sim
-                .living
-                .bot_visibility
-                .views
-                .get_mut(&bot_id)
-                .expect("tracked bot view");
-            v.view.clan_id = 200;
-            v.view.clan_crest_id = 42;
-            v.view.clan_large_crest_id = 43;
-            v.view.clan_ally_id = 77;
-            v.view.clan_ally_crest_id = 88;
-            v.clone()
-        };
-
-        let mut out = Vec::new();
-        // Joining/switching to a non-zero clan invalidates the cached view instead of
-        // patching clan_id while retaining stale crest/ally ids.
-        refresh_bot_clan_view(&mut state, bot_id, 300, &mut out);
-        assert_eq!(state.sim.living.bots[0].clan_id, 300);
-        assert!(
-            !state.sim.living.bot_visibility.views.contains_key(&bot_id),
-            "non-zero clan update must invalidate cached view so sync_visible_bots rebuilds crests"
-        );
-        assert!(
-            out.is_empty(),
-            "must not broadcast stale CharInfo before rebuild"
-        );
-
-        // Clearing to clan_id == 0 wipes all clan/ally crest fields in place.
-        state.sim.living.bot_visibility.views.insert(bot_id, cached);
-        refresh_bot_clan_view(&mut state, bot_id, 0, &mut out);
-        assert_eq!(state.sim.living.bots[0].clan_id, 0);
-        let v = state
-            .sim
-            .living
-            .bot_visibility
-            .views
-            .get(&bot_id)
-            .expect("clan_id=0 keeps cached view");
-        assert_eq!(
-            (
-                v.view.clan_id,
-                v.view.clan_crest_id,
-                v.view.clan_large_crest_id,
-                v.view.clan_ally_id,
-                v.view.clan_ally_crest_id,
-            ),
-            (0, 0, 0, 0, 0)
-        );
-    }
-
-    fn decode_char_info_wire(pkt: &[u8]) -> (i32, i32, i32, i32, i32, i32, f64, u8, u8) {
-        let mut r = PacketReader::new(pkt);
-        let x = r.read_d().expect("ci x");
-        let y = r.read_d().expect("ci y");
-        let z = r.read_d().expect("ci z");
-        let _boat = r.read_d().expect("ci boat");
-        let actor_id = r.read_d().expect("ci actor_id");
-        let _name = r.read_s().expect("ci name");
-        let _race = r.read_d().expect("ci race");
-        let _sex = r.read_d().expect("ci sex");
-        let _class_id = r.read_d().expect("ci class_id");
-        for _ in 0..17 {
-            let _ = r.read_d().expect("ci paperdoll/stats");
-        }
-        let base_run = r.read_d().expect("ci run");
-        let base_walk = r.read_d().expect("ci walk");
-        for _ in 0..6 {
-            let _ = r.read_d().expect("ci extra speeds");
-        }
-        let move_mult = r.read_f().expect("ci move_mult");
-        for _ in 0..3 {
-            let _ = r.read_f().expect("ci floats");
-        }
-        for _ in 0..3 {
-            let _ = r.read_d().expect("ci appearance");
-        }
-        let _title = r.read_s().expect("ci title");
-        for _ in 0..5 {
-            let _ = r.read_d().expect("ci clan/pad");
-        }
-        let standing = r.read_c().expect("ci standing");
-        let running = r.read_c().expect("ci running");
-        (actor_id, x, y, z, base_run, base_walk, move_mult, standing, running)
-    }
-
-    fn decode_move_wire(pkt: &[u8]) -> (i32, (i32, i32, i32), (i32, i32, i32)) {
-        assert!(pkt.len() >= 29, "MoveToLocation (0x01) must carry at least 29 bytes, got {}", pkt.len());
-        assert_eq!(pkt[0], 0x01);
-        let obj_id = i32::from_le_bytes(pkt[1..5].try_into().unwrap());
-        let dst_x = i32::from_le_bytes(pkt[5..9].try_into().unwrap());
-        let dst_y = i32::from_le_bytes(pkt[9..13].try_into().unwrap());
-        let dst_z = i32::from_le_bytes(pkt[13..17].try_into().unwrap());
-        let orig_x = i32::from_le_bytes(pkt[17..21].try_into().unwrap());
-        let orig_y = i32::from_le_bytes(pkt[21..25].try_into().unwrap());
-        let orig_z = i32::from_le_bytes(pkt[25..29].try_into().unwrap());
-        (obj_id, (dst_x, dst_y, dst_z), (orig_x, orig_y, orig_z))
-    }
-
-    #[derive(Clone, Copy)]
-    struct ClientBotModel {
-        x: f64,
-        y: f64,
-        z: f64,
-        dst: Option<(f64, f64, f64)>,
-        eff_speed: f64,
-        last_ms: u64,
-    }
-
-    impl ClientBotModel {
-        fn advance_to(&mut self, now_ms: u64) {
-            if now_ms <= self.last_ms {
-                return;
-            }
-            let dt = (now_ms - self.last_ms) as f64 / 1_000.0;
-            self.last_ms = now_ms;
-            if let Some((tx, ty, tz)) = self.dst {
-                let dx = tx - self.x;
-                let dy = ty - self.y;
-                let dist = dx.hypot(dy);
-                let step = self.eff_speed * dt;
-                if dist <= step || dist < 1e-6 {
-                    self.x = tx;
-                    self.y = ty;
-                    self.z = tz;
-                    self.dst = None;
-                } else {
-                    let t = step / dist;
-                    self.x += dx * t;
-                    self.y += dy * t;
-                    self.z += (tz - self.z) * t;
-                }
-            }
-        }
-    }
-
-    fn run_bot_movement_trace_common(
-        world: &LoadedWorldData,
-        store: &Arc<Mutex<WorldStore>>,
-        class_id: u32,
-        race: i32,
-        bx: i32,
-        by: i32,
-        bz: i32,
-        activity: &str,
-    ) -> (WorldState, ClientBotModel) {
-        let mut state = empty_state(world);
-        state.sim.manual_now_ms = Some(1_000);
-        state.sim.epoch_origin_ms = 1_000_000;
-        let _ = state
-            .hot_world
-            .set_position(PLAYER_ID as u32, bx as f32, (by + 120) as f32, bz as f32);
-        state.aoi_grid.upsert(PLAYER_ID as u32, f64::from(bx), f64::from(by + 120));
-        let mut bot = make_test_bot(world, class_id, bx, by, bz);
-        bot.race = race;
-        bot.activity = activity.to_string();
-        bot.phase = "hot".to_string();
-        bot.next_resolve_ms = i64::MAX;
-        bot.next_ambient_move_ms = i64::MAX;
-        state.sim.living.initialized = true;
-        state.sim.living.next_wave_ms = i64::MAX;
-        state.sim.living.next_persist_ms = i64::MAX;
-        state.sim.living.next_party_ms = i64::MAX;
-        state.sim.living.next_clan_review_ms = i64::MAX;
-        state.sim.living.next_raid_review_ms = i64::MAX;
-        state.sim.living.next_siege_tick_ms = i64::MAX;
-        state.sim.living.next_market_ms = i64::MAX;
-        state.sim.living.bots.push(bot);
-        state.sim.living.by_id.insert(BOT_ID, 0);
-
-        let mut init_out = Vec::new();
-        let init_epoch = state.epoch_now_ms() as u64;
-        sync_visible_bots(world, store, &mut state, init_epoch, 3200.0, &mut init_out);
-        crate::game_server::aoi::refresh_all_aoi(&mut state, 3200.0, true, &mut init_out);
-        let init_pkts = packets(&init_out);
-        let ci_pkts: Vec<&Vec<u8>> = init_pkts
-            .iter()
-            .filter(|p| p.first().copied() == Some(0x03))
-            .collect();
-        assert_eq!(ci_pkts.len(), 1, "expected exactly 1 CharInfo on arrival");
-        let (actor_id, cx, cy, cz, base_run, base_walk, move_mult, standing, running) =
-            decode_char_info_wire(ci_pkts[0]);
-        assert_eq!(actor_id, BOT_ID as i32);
-        assert_eq!((cx, cy, cz), (bx, by, bz));
-        assert_eq!(standing, 1);
-        assert_eq!(running, 1);
-        let eff_speed = f64::from(base_run) * move_mult;
-        println!(
-            "[DIAG] arrival CharInfo class={class_id} pos=({cx},{cy},{cz}) base_run={base_run} base_walk={base_walk} move_mult={move_mult:.4} eff_speed={eff_speed:.2} running={running}"
-        );
-        let client = ClientBotModel {
-            x: f64::from(cx),
-            y: f64::from(cy),
-            z: f64::from(cz),
-            dst: None,
-            eff_speed,
-            last_ms: state.now_ms(),
-        };
-        (state, client)
-    }
-
-    struct RemoveDirOnDrop(std::path::PathBuf);
-
-    impl Drop for RemoveDirOnDrop {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    #[test]
-    fn bot_movement_snapping_packet_trace_diag() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave14_move_diag");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let mut failures: Vec<String> = Vec::new();
-
-        // Scenario A: Hot PvE bot (Elven Fighter, class 18, base_run=125) approaching a mob
-        // 700u east in a non-peace zone while the mob drifts slightly east (+8u every 200ms after t=1200ms).
-        {
-            let (bx, by, bz) = (120_000, 120_000, -3_000);
-            assert!(
-                !world.zones.is_in_peace_zone(f64::from(bx), f64::from(by), Some(bz)),
-                "Scenario A must be outside peace zone"
-            );
-            let (mut state, mut client) =
-                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-            let monster_tmpl = world
-                .npc_templates
-                .values()
-                .find(|t| {
-                    t.kind == "Monster"
-                        && t.level >= 1
-                        && t.level <= 8
-                        && t.is_attackable()
-                        && t.is_killable()
-                        && !t.raid_boss
-                        && !l2_hot_world_core::aggro_rules::is_town_guard(&t.kind, &t.name, None)
-                })
-                .cloned()
-                .expect("real Lv1-8 monster template");
-            println!(
-                "[DIAG][A] spawned mob={} lv={} at ({},{},{})",
-                monster_tmpl.name, monster_tmpl.level, bx + 700, by, bz
-            );
-            let mob_id = 1_000_991u32;
-            let initial_mob_x = (bx + 700) as f32;
-            let mut mob_x = initial_mob_x;
-            state.npc_world.npcs.insert(
-                mob_id,
-                crate::game_server::npc_world::NpcInstance {
-                    id: mob_id,
-                    template: monster_tmpl,
-                    blueprint: None,
-                    head: 0,
-                    dead: false,
-                    state_run: false,
-                    state_attack: false,
-                    show_summon_animation: false,
-                    combat: None,
-                    spoil: None,
-                    sown: None,
-                    home_x: mob_x as i32,
-                    home_y: by,
-                    home_z: bz,
-                },
-            );
-            let _ = state.hot_world.upsert_entity(EntitySpec {
-                entity_id: mob_id,
-                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
-                hp: 5000.0,
-                max_hp: 5000.0,
-                mp: 50.0,
-                max_mp: 50.0,
-                cp: 0.0,
-                max_cp: 0.0,
-                hp_regen: 0.0,
-                mp_regen: 0.0,
-                cp_regen: 0.0,
-                x: mob_x,
-                y: by as f32,
-                z: bz as f32,
-                move_speed: 120.0,
-                aggro_radius: 0.0,
-                aggro_eligible_at_ms: 0,
-                lod_tier: 0,
-            });
-            state.aoi_grid.upsert(mob_id, f64::from(mob_x), f64::from(by));
-
-            let mut char_info_resends = 0usize;
-            let mut move_count = 0usize;
-            let mut mid_stride_stops = 0usize;
-            let mut max_snap = 0.0f64;
-            let mut last_sync_ms = state.now_ms();
-            // Run Scenario A for 6s so we capture the initial approach, 1 Hz sync StopMove,
-            // and subsequent snap/spam when the mob shifts slightly.
-            for step in 1..=120u64 {
-                let now = 1_000 + step * 50;
-                state.sim.manual_now_ms = Some(now);
-                if now >= 2_200 && now % 200 == 0 {
-                    mob_x += 8.0;
-                    let _ = state.hot_world.set_position(mob_id, mob_x, by as f32, bz as f32);
-                    state.aoi_grid.upsert(mob_id, f64::from(mob_x), f64::from(by));
-                }
-                let mut out = Vec::new();
-                tick_bot_combat_with_stats(&world, &store, &mut state, &mut out);
-                if now - last_sync_ms >= 1_000 {
-                    last_sync_ms = now;
-                    let sync_epoch = state.epoch_now_ms() as u64;
-                    sync_visible_bots(
-                        &world,
-                        &store,
-                        &mut state,
-                        sync_epoch,
-                        3200.0,
-                        &mut out,
-                    );
-                }
-                client.advance_to(now);
-                let srv = (state.sim.living.bots[0].loc_x, state.sim.living.bots[0].loc_y);
-                for pkt in packets(&out) {
-                    match pkt.first().copied() {
-                        Some(0x03) => {
-                            let (id, ..) = decode_char_info_wire(&pkt);
-                            if id == BOT_ID as i32 {
-                                char_info_resends += 1;
-                            }
-                        }
-                        Some(0x01) => {
-                            let (id, dst, orig) = decode_move_wire(&pkt);
-                            if id != BOT_ID as i32 {
-                                continue;
-                            }
-                            move_count += 1;
-                            let snap = (f64::from(orig.0) - client.x).hypot(f64::from(orig.1) - client.y);
-                            max_snap = max_snap.max(snap);
-                            println!(
-                                "[DIAG][A] t={now}ms MoveToLocation orig={orig:?} dst={dst:?} client=({:.1},{:.1}) srv={srv:?} snap={snap:.1}",
-                                client.x, client.y
-                            );
-                            client.x = f64::from(orig.0);
-                            client.y = f64::from(orig.1);
-                            client.z = f64::from(orig.2);
-                            client.dst = Some((f64::from(dst.0), f64::from(dst.1), f64::from(dst.2)));
-                        }
-                        Some(0x47) => {
-                            let mut r = PacketReader::new(&pkt);
-                            let id = r.read_d().unwrap();
-                            if id != BOT_ID as i32 {
-                                continue;
-                            }
-                            let sx = r.read_d().unwrap();
-                            let sy = r.read_d().unwrap();
-                            let sz = r.read_d().unwrap();
-                            let rem_to_mob = (f64::from(mob_x) - f64::from(sx)).hypot(f64::from(by - sy));
-                            let snap = (f64::from(sx) - client.x).hypot(f64::from(sy) - client.y);
-                            max_snap = max_snap.max(snap);
-                            if rem_to_mob > 120.0 {
-                                mid_stride_stops += 1;
-                            }
-                            println!(
-                                "[DIAG][A] t={now}ms StopMove ({sx},{sy},{sz}) rem_to_mob={rem_to_mob:.1} client=({:.1},{:.1}) srv={srv:?} snap={snap:.1}",
-                                client.x, client.y
-                            );
-                            client.x = f64::from(sx);
-                            client.y = f64::from(sy);
-                            client.z = f64::from(sz);
-                            client.dst = None;
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            let start_dist = (f64::from(initial_mob_x) - f64::from(bx)).hypot(0.0);
-            let end_bot_x = state.sim.living.bots[0].loc_x;
-            let end_bot_y = state.sim.living.bots[0].loc_y;
-            let end_dist = (f64::from(mob_x) - f64::from(end_bot_x)).hypot(f64::from(by - end_bot_y));
-            println!(
-                "[DIAG][A] SUMMARY char_info_resends={char_info_resends} move_count={move_count} mid_stride_stops={mid_stride_stops} max_snap={max_snap:.1} start_dist={start_dist:.1} end_dist={end_dist:.1} bot_dx={}",
-                end_bot_x - bx
-            );
-            if char_info_resends > 0 {
-                failures.push(format!("A: CharInfo resent {char_info_resends} times"));
-            }
-            if mid_stride_stops > 0 {
-                failures.push(format!("A: {mid_stride_stops} bogus mid-stride StopMove packets"));
-            }
-            if max_snap > 10.0 {
-                failures.push(format!("A: max_snap={max_snap:.1} > 10u"));
-            }
-            // Over 6s the mob shifts +200u east; with a 32u retarget threshold that is
-            // 1 initial MoveToLocation + ~6 retargets (prove both initial movement and
-            // mid-stride retargeting happened while capping spam at <= 8).
-            if !(2..=8).contains(&move_count) {
-                failures.push(format!(
-                    "A: expected 2 <= move_count <= 8 (initial + retargets), got {move_count}"
-                ));
-            }
-            if end_bot_x <= bx + 400 || end_dist >= start_dist - 300.0 {
-                failures.push(format!(
-                    "A: bot did not close distance to drifting mob (bot_dx={}, start_dist={start_dist:.1}, end_dist={end_dist:.1})",
-                    end_bot_x - bx
-                ));
-            }
-        }
-
-        // Scenario B: Party companion (Elven Fighter, class 18, base_run=125) following a moving player.
-        {
-            let (bx, by, bz) = (120_000, 120_000, -3_000);
-            let (mut state, mut client) =
-                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-            state.sessions.get_mut(&1).unwrap().known_bots.insert(BOT_ID);
-            let epoch_now = state.epoch_now_ms();
-            crate::game_server::bots::activate_party_companion(&mut state.sim.living, BOT_ID, epoch_now);
-            let pid = state
-                .sim
-                .parties
-                .insert_test_party(PLAYER_ID, 0, &[(PLAYER_ID, "Tester"), (BOT_ID, "TestBot")]);
-            state.sim.living.bots[0].party_id = Some(pid.to_string());
-            let mut px = (bx + 260) as f32;
-            let _ = state.hot_world.set_position(PLAYER_ID as u32, px, by as f32, bz as f32);
-            state.aoi_grid.upsert(PLAYER_ID as u32, f64::from(px), f64::from(by));
-
-            let mut first_move_delay_ms: Option<u64> = None;
-            let mut max_snap = 0.0f64;
-            let mut move_count = 0usize;
-            let mut last_sync_ms = state.now_ms();
-            let t0 = state.now_ms();
-            for step in 1..=50u64 {
-                let now = t0 + step * 50;
-                state.sim.manual_now_ms = Some(now);
-                px += 6.25; // 125 u/s
-                let _ = state.hot_world.set_position(PLAYER_ID as u32, px, by as f32, bz as f32);
-                state.aoi_grid.upsert(PLAYER_ID as u32, f64::from(px), f64::from(by));
-                let mut out = Vec::new();
-                crate::game_server::party::tick_party(&mut state, now, &mut out);
-                if now - last_sync_ms >= 1_000 {
-                    last_sync_ms = now;
-                    let sync_epoch = state.epoch_now_ms() as u64;
-                    sync_visible_bots(
-                        &world,
-                        &store,
-                        &mut state,
-                        sync_epoch,
-                        3200.0,
-                        &mut out,
-                    );
-                }
-                client.advance_to(now);
-                let srv = (state.sim.living.bots[0].loc_x, state.sim.living.bots[0].loc_y);
-                for pkt in packets(&out) {
-                    match pkt.first().copied() {
-                        Some(0x01) => {
-                            let (id, dst, orig) = decode_move_wire(&pkt);
-                            if id != BOT_ID as i32 {
-                                continue;
-                            }
-                            if first_move_delay_ms.is_none() {
-                                first_move_delay_ms = Some(now - t0);
-                            }
-                            move_count += 1;
-                            let snap = (f64::from(orig.0) - client.x).hypot(f64::from(orig.1) - client.y);
-                            max_snap = max_snap.max(snap);
-                            println!(
-                                "[DIAG][B] t={now}ms MoveToLocation orig={orig:?} dst={dst:?} player=({px:.0},{by}) client=({:.1},{:.1}) srv={srv:?} snap={snap:.1}",
-                                client.x, client.y
-                            );
-                            client.x = f64::from(orig.0);
-                            client.y = f64::from(orig.1);
-                            client.z = f64::from(orig.2);
-                            client.dst = Some((f64::from(dst.0), f64::from(dst.1), f64::from(dst.2)));
-                        }
-                        Some(0x47) => {
-                            let mut r = PacketReader::new(&pkt);
-                            if r.read_d().unwrap() != BOT_ID as i32 {
-                                continue;
-                            }
-                            let sx = r.read_d().unwrap();
-                            let sy = r.read_d().unwrap();
-                            let sz = r.read_d().unwrap();
-                            let snap = (f64::from(sx) - client.x).hypot(f64::from(sy) - client.y);
-                            max_snap = max_snap.max(snap);
-                            println!(
-                                "[DIAG][B] t={now}ms StopMove ({sx},{sy},{sz}) client=({:.1},{:.1}) srv={srv:?} snap={snap:.1}",
-                                client.x, client.y
-                            );
-                            client.x = f64::from(sx);
-                            client.y = f64::from(sy);
-                            client.z = f64::from(sz);
-                            client.dst = None;
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            println!(
-                "[DIAG][B] SUMMARY first_move_delay_ms={first_move_delay_ms:?} move_count={move_count} max_snap={max_snap:.1}"
-            );
-            if first_move_delay_ms.unwrap_or(u64::MAX) > 150 {
-                failures.push(format!("B: first MoveToLocation delayed {first_move_delay_ms:?}ms > 150ms"));
-            }
-            if max_snap > 10.0 {
-                failures.push(format!("B: max_snap={max_snap:.1} > 10u"));
-            }
-        }
-
-        // Scenario C: Hot living-world road bot speed parity (Elven Fighter run_speed=125,
-        // plus short 80u leg and buffed 160 u/s leg).
-        for (label, class_id, race, dist_x) in [
-            ("ef_600", 18u32, 1i32, 600i32),
-            ("hf_600", 0u32, 0i32, 600i32),
-            ("ef_80_short", 18u32, 1i32, 80i32),
-        ] {
-            let (bx, by, bz) = (120_000, 120_000, -3_000);
-            let (mut state, mut client) =
-                run_bot_movement_trace_common(&world, &store, class_id, race, bx, by, bz, "idle");
-            {
-                let bot = &mut state.sim.living.bots[0];
-                bot.target_x = bx + dist_x;
-                bot.target_y = by;
-                bot.target_z = bz;
-            }
-            let cfg = state.sim.config.clone();
-            let t0 = state.epoch_now_ms();
-            let players = vec![(PLAYER_ID, f64::from(bx), f64::from(by + 120))];
-            let mut empty_sieges = Vec::new();
-            let mut empty_cleared = Vec::new();
-            let mut empty_wars = std::collections::HashSet::new();
-            state.sim.living.tick_with_sieges(
-                &world,
-                &cfg,
-                &store,
-                t0,
-                &players,
-                &mut empty_sieges,
-                &mut empty_cleared,
-                &[],
-                &mut empty_wars,
-            );
-            let leg_ms = state.sim.living.bots[0].move_ends_ms - state.sim.living.bots[0].move_started_ms;
-            let srv_speed = f64::from(dist_x) / (leg_ms.max(1) as f64 / 1_000.0);
-            let ratio = srv_speed / client.eff_speed;
-            let expected_ms = f64::from(dist_x) / client.eff_speed * 1_000.0;
-            let drift_at_end = (client.eff_speed - srv_speed).abs() * (expected_ms / 1_000.0);
-            let mut out = Vec::new();
-            sync_visible_bots(&world, &store, &mut state, t0 as u64, 3200.0, &mut out);
-            client.dst = Some((f64::from(bx + dist_x), f64::from(by), f64::from(bz)));
-            println!(
-                "[DIAG][C:{label}] dist={dist_x} leg_ms={leg_ms} expected_ms={expected_ms:.0} srv_speed={srv_speed:.2} client_eff_speed={:.2} ratio={ratio:.3} end_drift={drift_at_end:.1}u",
-                client.eff_speed
-            );
-            if (ratio - 1.0).abs() > 0.03 {
-                failures.push(format!("C:{label}: speed mismatch srv={srv_speed:.2} client={:.2} ratio={ratio:.3}", client.eff_speed));
-            }
-        }
-
-        // Scenario D: Late needs_geo_snap while bot is already tracked must emit
-        // TeleportToLocation (0x28) and clear any active PvE last_move_target.
-        {
-            let (bx, by, bz) = (120_000, 120_000, -3_000);
-            let (mut state, _) =
-                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-            {
-                let mut pve = super::super::hot_bot_combat::BotPveState::default();
-                pve.target_npc_id = Some(1_000_991);
-                pve.set_test_last_move_target(Some((bx + 300, by, bz)));
-                pve.set_test_route(vec![(bx + 150, by, bz), (bx + 300, by, bz)], 1);
-                state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
-                state.sim.living.bot_visibility.set_tracked_pos_and_target(
-                    BOT_ID,
-                    (bx, by, bz),
-                    Some((bx + 300, by, bz)),
-                    0,
-                );
-                let bot = &mut state.sim.living.bots[0];
-                bot.loc_x = bx + 160;
-                bot.loc_y = by;
-                bot.loc_z = bz + 24;
-                bot.target_x = bx + 160;
-                bot.target_y = by;
-                bot.target_z = bz + 24;
-                bot.geo_snap_epoch = bot.geo_snap_epoch.wrapping_add(1);
-            }
-            let mut out = Vec::new();
-            let snap_epoch = state.epoch_now_ms() as u64;
-            sync_visible_bots(
-                &world,
-                &store,
-                &mut state,
-                snap_epoch,
-                3200.0,
-                &mut out,
-            );
-            let out_pkts = packets(&out);
-            let tp_pkts: Vec<&Vec<u8>> = out_pkts
-                .iter()
-                .filter(|p| p.first().copied() == Some(0x28))
-                .collect();
-            let expected_tp = (BOT_ID as i32, bx + 160, by, bz + 24, 0);
-            let tp_decoded = if tp_pkts.len() == 1 {
-                let mut r = PacketReader::new(tp_pkts[0]);
-                let fields = (
-                    r.read_d().unwrap(),
-                    r.read_d().unwrap(),
-                    r.read_d().unwrap(),
-                    r.read_d().unwrap(),
-                    r.read_d().unwrap(),
-                );
-                let wire_ok = tp_pkts[0].len() == 32
-                    && r.remaining() == 11
-                    && r.read_b(11).unwrap().iter().all(|&b| b == 0);
-                Some((fields, wire_ok))
-            } else {
-                None
-            };
-            let track_target_cleared = state
-                .sim
-                .living
-                .bot_visibility
-                .tracked
-                .get(&BOT_ID)
-                .is_some_and(|t| t.last_target.is_none());
-            let pve_target_cleared = state
-                .sim
-                .living
-                .bot_visibility
-                .pve
-                .get(&BOT_ID)
-                .is_some_and(|p| p.test_last_move_target().is_none());
-            let pve_route_cleared = state
-                .sim
-                .living
-                .bot_visibility
-                .pve
-                .get(&BOT_ID)
-                .is_some_and(|p| p.test_route_empty());
-            println!(
-                "[DIAG][D] late geo_snap_epoch bump tp_count={} decoded={tp_decoded:?} track_target_cleared={track_target_cleared} pve_target_cleared={pve_target_cleared} pve_route_cleared={pve_route_cleared}",
-                tp_pkts.len()
-            );
-            if tp_decoded != Some((expected_tp, true))
-                || !track_target_cleared
-                || !pve_target_cleared
-                || !pve_route_cleared
-            {
-                failures.push(format!(
-                    "D: expected TeleportToLocation(0x28)={expected_tp:?} (32B, zero pad), track_target_cleared=true, pve_target_cleared=true, pve_route_cleared=true; got count={} decoded={tp_decoded:?} track_cleared={track_target_cleared} pve_cleared={pve_target_cleared} pve_route_cleared={pve_route_cleared}",
-                    tp_pkts.len()
-                ));
-            }
-        }
-
-        // Scenario E: Regression — melee bot chasing a mob that shifts +20u (< 32u threshold)
-        // away and stops must retarget on arrival at `prev` and close into engage range
-        // without stalling or blacklisting.
-        {
-            let (bx, by, bz) = (120_000, 120_000, -3_000);
-            let (mut state, _) =
-                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-            let monster_tmpl = world
-                .npc_templates
-                .values()
-                .find(|t| {
-                    t.kind == "Monster"
-                        && t.level >= 1
-                        && t.level <= 8
-                        && t.is_attackable()
-                        && t.is_killable()
-                        && !t.raid_boss
-                        && !l2_hot_world_core::aggro_rules::is_town_guard(&t.kind, &t.name, None)
-                })
-                .cloned()
-                .expect("real Lv1-8 monster template");
-            let mob_id = 1_000_992u32;
-            let mut mob_x = (bx + 250) as f32;
-            state.npc_world.npcs.insert(
-                mob_id,
-                crate::game_server::npc_world::NpcInstance {
-                    id: mob_id,
-                    template: monster_tmpl,
-                    blueprint: None,
-                    head: 0,
-                    dead: false,
-                    state_run: false,
-                    state_attack: false,
-                    show_summon_animation: false,
-                    combat: None,
-                    spoil: None,
-                    sown: None,
-                    home_x: mob_x as i32,
-                    home_y: by,
-                    home_z: bz,
-                },
-            );
-            let _ = state.hot_world.upsert_entity(EntitySpec {
-                entity_id: mob_id,
-                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
-                hp: 5000.0,
-                max_hp: 5000.0,
-                mp: 50.0,
-                max_mp: 50.0,
-                cp: 0.0,
-                max_cp: 0.0,
-                hp_regen: 0.0,
-                mp_regen: 0.0,
-                cp_regen: 0.0,
-                x: mob_x,
-                y: by as f32,
-                z: bz as f32,
-                move_speed: 120.0,
-                aggro_radius: 0.0,
-                aggro_eligible_at_ms: 0,
-                lod_tier: 0,
-            });
-            state.aoi_grid.upsert(mob_id, f64::from(mob_x), f64::from(by));
-            let mut engaged = false;
-            for step in 1..=80u64 {
-                let now = 1_000 + step * 50;
-                state.sim.manual_now_ms = Some(now);
-                // Shift mob +20u (< 32u retarget threshold) once and stop.
-                if step == 6 {
-                    mob_x += 20.0;
-                    let _ = state.hot_world.set_position(mob_id, mob_x, by as f32, bz as f32);
-                    state.aoi_grid.upsert(mob_id, f64::from(mob_x), f64::from(by));
-                }
-                let mut out = Vec::new();
-                tick_bot_combat_with_stats(&world, &store, &mut state, &mut out);
-                if packets(&out)
-                    .iter()
-                    .any(|p| p.first().copied() == Some(0x05))
-                {
-                    engaged = true;
-                    break;
-                }
-            }
-            let bot_x = state.sim.living.bots[0].loc_x;
-            println!(
-                "[DIAG][E] +20u mob shift engaged={engaged} bot_x={bot_x} mob_x={mob_x:.0}"
-            );
-            if !engaged {
-                failures.push(format!(
-                    "E: melee bot stalled on +20u mob shift (bot_x={bot_x}, mob_x={mob_x:.0})"
-                ));
-            }
-        }
-
-        // Scenario F: Dead companion returns None (no StopMove on dead bot), and
-        // companion < 24u leader shift catches up smoothly without a large StopMove snap.
-        {
-            let (bx, by, bz) = (120_000, 120_000, -3_000);
-            let (mut state, _) =
-                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-            state.sessions.get_mut(&1).unwrap().known_bots.insert(BOT_ID);
-            let epoch_now = state.epoch_now_ms();
-            crate::game_server::bots::activate_party_companion(&mut state.sim.living, BOT_ID, epoch_now);
-            let pid = state
-                .sim
-                .parties
-                .insert_test_party(PLAYER_ID, 0, &[(PLAYER_ID, "Tester"), (BOT_ID, "TestBot")]);
-            state.sim.living.bots[0].party_id = Some(pid.to_string());
-            state.sim.living.bots[0].dead = true;
-            state
-                .sim
-                .living
-                .bot_visibility
-                .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some((bx + 200, by, bz)), 0);
-            let mut out = Vec::new();
-            let f_now = state.now_ms() + 50;
-            crate::game_server::party::tick_party(&mut state, f_now, &mut out);
-            let dead_stop = packets(&out)
-                .iter()
-                .filter(|p| p.first().copied() == Some(0x47))
-                .count();
-            let dead_target_left = state.sim.living.bot_visibility.tracked[&BOT_ID]
-                .last_target
-                .is_some();
-            println!(
-                "[DIAG][F] dead companion StopMove={dead_stop} target_left={dead_target_left}"
-            );
-            if dead_stop != 0 || dead_target_left {
-                failures.push(format!(
-                    "F: dead companion emitted StopMove={dead_stop} target_left={dead_target_left}"
-                ));
-            }
-            // Sub-case F2: when a companion reaches `prev` while the target shifted
-            // < 24u (e.g. short waypoint or tight stop radius), `sync_companion_move_event`
-            // emits the catch-up MoveToLocation starting from `from` instead of waiting
-            // for a large StopMove snap.
-            state.sim.living.bots[0].dead = false;
-            state
-                .sim
-                .living
-                .bot_visibility
-                .set_tracked_pos_and_target(BOT_ID, (bx + 150, by, bz), Some((bx + 150, by, bz)), 0);
-            let mut out2 = Vec::new();
-            sync_companion_move_event(
-                &mut state,
-                BOT_ID,
-                super::super::CompanionMoveEvent::Move {
-                    from: (bx + 150, by, bz),
-                    target: (bx + 168, by, bz),
-                    pos: (bx + 157, by, bz),
-                    head: 0,
-                },
-                &mut out2,
-            );
-            let f2_moves = packets(&out2)
-                .iter()
-                .filter(|p| p.first().copied() == Some(0x01))
-                .map(|p| decode_move_wire(p))
-                .collect::<Vec<_>>();
-            println!("[DIAG][F2] <24u shift catch-up moves={f2_moves:?}");
-            if f2_moves.len() != 1
-                || f2_moves[0].1 != (bx + 168, by, bz)
-                || f2_moves[0].2 != (bx + 150, by, bz)
-            {
-                failures.push(format!(
-                    "F2: expected 1 catch-up MoveToLocation orig=({}, {by}, {bz}) dst=({}, {by}, {bz}), got {f2_moves:?}",
-                    bx + 150,
-                    bx + 168
-                ));
-            }
-        }
-
-        assert!(
-            failures.is_empty(),
-            "bot movement snapping defects detected:\n- {}",
-            failures.join("\n- ")
-        );
-    }
-
-    #[test]
-    fn notify_bot_attacked_stops_pve_leg_and_prevents_living_world_drift() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave14_retaliate_stop");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let (bx, by, bz) = (120_000, 120_000, -3_000);
-        let (mut state, _) =
-            run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-        let monster_tmpl = world
-            .npc_templates
-            .values()
-            .find(|t| {
-                t.kind == "Monster"
-                    && t.level >= 1
-                    && t.level <= 8
-                    && t.is_attackable()
-                    && t.is_killable()
-                    && !t.raid_boss
-                    && !l2_hot_world_core::aggro_rules::is_town_guard(&t.kind, &t.name, None)
-            })
-            .cloned()
-            .expect("real Lv1-8 monster template");
-        let mob_id = 1_000_993u32;
-        let mob_x = (bx + 700) as f32;
-        state.npc_world.npcs.insert(
-            mob_id,
-            crate::game_server::npc_world::NpcInstance {
-                id: mob_id,
-                template: monster_tmpl,
-                blueprint: None,
-                head: 0,
-                dead: false,
-                state_run: false,
-                state_attack: false,
-                show_summon_animation: false,
-                combat: None,
-                spoil: None,
-                sown: None,
-                home_x: mob_x as i32,
-                home_y: by,
-                home_z: bz,
-            },
-        );
-        let _ = state.hot_world.upsert_entity(EntitySpec {
-            entity_id: mob_id,
-            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
-            hp: 5000.0,
-            max_hp: 5000.0,
-            mp: 50.0,
-            max_mp: 50.0,
-            cp: 0.0,
-            max_cp: 0.0,
-            hp_regen: 0.0,
-            mp_regen: 0.0,
-            cp_regen: 0.0,
-            x: mob_x,
-            y: by as f32,
-            z: bz as f32,
-            move_speed: 120.0,
-            aggro_radius: 0.0,
-            aggro_eligible_at_ms: 0,
-            lod_tier: 0,
-        });
-        state.aoi_grid.upsert(mob_id, f64::from(mob_x), f64::from(by));
-
-        // Let the hot PvE bot start running toward the distant mob (sets multi-second move_ends_ms).
-        let mut pve_out = Vec::new();
-        for step in 1..=3u64 {
-            let now = 1_000 + step * 50;
-            state.sim.manual_now_ms = Some(now);
-            tick_bot_combat_with_stats(&world, &store, &mut state, &mut pve_out);
-        }
-        let pos_before_hit = (
-            state.sim.living.bots[0].loc_x,
-            state.sim.living.bots[0].loc_y,
-            state.sim.living.bots[0].loc_z,
-        );
-        assert!(
-            state.sim.living.bots[0].move_ends_ms > state.sim.living.bots[0].move_started_ms,
-            "precondition: PvE step must arm multi-second move_ends_ms"
-        );
-        assert!(
-            state.sim.living.bot_visibility.tracked[&BOT_ID]
-                .last_target
-                .is_some(),
-            "precondition: tracked bot must have an active MoveToLocation target"
-        );
-
-        // Real player hits the moving bot.
-        let mut hit_out = Vec::new();
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut hit_out);
-        let stop_pkts: Vec<(i32, i32, i32, i32)> = packets(&hit_out)
-            .into_iter()
-            .filter(|p| p.first().copied() == Some(0x47))
-            .map(|p| {
-                let mut r = PacketReader::new(&p);
-                (
-                    r.read_d().unwrap(),
-                    r.read_d().unwrap(),
-                    r.read_d().unwrap(),
-                    r.read_d().unwrap(),
-                )
-            })
-            .collect();
-        assert_eq!(
-            stop_pkts,
-            vec![(BOT_ID as i32, pos_before_hit.0, pos_before_hit.1, pos_before_hit.2)],
-            "notify_bot_attacked must emit StopMove at current bot position"
-        );
-        {
-            let bot = &state.sim.living.bots[0];
-            assert!(
-                bot.move_ends_ms <= bot.move_started_ms,
-                "move_ends_ms must be cleared (started={}, ends={})",
-                bot.move_started_ms,
-                bot.move_ends_ms
-            );
-            assert_eq!((bot.target_x, bot.target_y, bot.target_z), pos_before_hit);
-            assert!(bot.route.is_empty());
-        }
-        assert!(state.sim.living.bot_visibility.tracked[&BOT_ID]
-            .last_target
-            .is_none());
-        assert!(!state.sim.living.bot_visibility.pve.contains_key(&BOT_ID));
-        assert!(state.sim.living.bot_visibility.is_retaliating(BOT_ID));
-
-        // Even if a stale leg were re-stamped while retaliating, LivingWorld must skip
-        // retaliating bots and must not walk the bot toward the abandoned mob.
-        let t_ret = state.epoch_now_ms();
-        {
-            let bot = &mut state.sim.living.bots[0];
-            bot.target_x = bx + 700;
-            bot.target_y = by;
-            bot.target_z = bz;
-            bot.move_from = pos_before_hit;
-            bot.move_started_ms = t_ret;
-            bot.move_ends_ms = t_ret + 5_000;
-        }
-        let cfg = state.sim.config.clone();
-        let players = vec![(PLAYER_ID, f64::from(bx), f64::from(by + 120))];
-        let mut empty_sieges = Vec::new();
-        let mut empty_cleared = Vec::new();
-        let mut empty_wars = std::collections::HashSet::new();
-        state.sim.living.tick_with_sieges(
-            &world,
-            &cfg,
-            &store,
-            t_ret + 2_000,
-            &players,
-            &mut empty_sieges,
-            &mut empty_cleared,
-            &[],
-            &mut empty_wars,
-        );
-        assert_eq!(
-            (
-                state.sim.living.bots[0].loc_x,
-                state.sim.living.bots[0].loc_y,
-                state.sim.living.bots[0].loc_z
-            ),
-            pos_before_hit,
-            "LivingWorld must not walk a retaliating bot toward an abandoned mob"
-        );
-        // After retaliation clears with the cleared leg, LivingWorld still stays put.
-        drop_retaliation(&mut state, BOT_ID);
-        {
-            let bot = &mut state.sim.living.bots[0];
-            bot.target_x = pos_before_hit.0;
-            bot.target_y = pos_before_hit.1;
-            bot.target_z = pos_before_hit.2;
-            bot.move_from = pos_before_hit;
-            bot.move_started_ms = t_ret;
-            bot.move_ends_ms = t_ret;
-        }
-        state.sim.living.tick_with_sieges(
-            &world,
-            &cfg,
-            &store,
-            t_ret + 4_000,
-            &players,
-            &mut empty_sieges,
-            &mut empty_cleared,
-            &[],
-            &mut empty_wars,
-        );
-        assert_eq!(
-            (
-                state.sim.living.bots[0].loc_x,
-                state.sim.living.bots[0].loc_y,
-                state.sim.living.bots[0].loc_z
-            ),
-            pos_before_hit,
-            "LivingWorld must stay at the interrupted position after retaliation ends"
-        );
-        // Also verify tick_single_bot_pve exits (!is_eligible alive vs FLAG_ALIVE == 0 dead).
-        {
-            let mut pve = super::super::hot_bot_combat::BotPveState::default();
-            pve.target_npc_id = Some(mob_id);
-            pve.set_test_last_move_target(Some((bx + 700, by, bz)));
-            state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
-            state
-                .sim
-                .living
-                .bot_visibility
-                .set_tracked_pos_and_target(BOT_ID, pos_before_hit, Some((bx + 700, by, bz)), 0);
-            let bot = &mut state.sim.living.bots[0];
-            bot.activity = "idle".to_string();
-            bot.target_x = bx + 700;
-            bot.target_y = by;
-            bot.target_z = bz;
-            bot.move_from = pos_before_hit;
-            bot.move_started_ms = t_ret;
-            bot.move_ends_ms = t_ret + 5_000;
-        }
-        let mut inelig_out = Vec::new();
-        tick_bot_combat_with_stats(&world, &store, &mut state, &mut inelig_out);
-        assert!(
-            packets(&inelig_out)
-                .iter()
-                .any(|p| p.first().copied() == Some(0x47)),
-            "alive !is_eligible pve.remove exit must emit StopMove"
-        );
-        assert!(state.sim.living.bots[0].move_ends_ms <= state.sim.living.bots[0].move_started_ms);
-        assert!(state.sim.living.bot_visibility.tracked[&BOT_ID]
-            .last_target
-            .is_none());
-        assert!(!state.sim.living.bot_visibility.pve.contains_key(&BOT_ID));
-
-        {
-            let mut pve = super::super::hot_bot_combat::BotPveState::default();
-            pve.target_npc_id = Some(mob_id);
-            pve.set_test_last_move_target(Some((bx + 700, by, bz)));
-            state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
-            state
-                .sim
-                .living
-                .bot_visibility
-                .set_tracked_pos_and_target(BOT_ID, pos_before_hit, Some((bx + 700, by, bz)), 0);
-            let bot = &mut state.sim.living.bots[0];
-            bot.activity = "hunting".to_string();
-            bot.target_x = bx + 700;
-            bot.target_y = by;
-            bot.target_z = bz;
-            bot.move_from = pos_before_hit;
-            bot.move_started_ms = t_ret;
-            bot.move_ends_ms = t_ret + 5_000;
-            let _ = state.hot_world.set_flags(BOT_ID as u32, 0);
-        }
-        let mut dead_out = Vec::new();
-        tick_bot_combat_with_stats(&world, &store, &mut state, &mut dead_out);
-        assert!(
-            !packets(&dead_out)
-                .iter()
-                .any(|p| p.first().copied() == Some(0x47)),
-            "dead FLAG_ALIVE==0 pve.remove exit must not emit StopMove"
-        );
-        assert!(state.sim.living.bots[0].move_ends_ms <= state.sim.living.bots[0].move_started_ms);
-        assert!(state.sim.living.bot_visibility.tracked[&BOT_ID]
-            .last_target
-            .is_none());
-        assert!(!state.sim.living.bot_visibility.pve.contains_key(&BOT_ID));
-    }
-
-    fn run_real_tick_order(
-        world: &LoadedWorldData,
-        store: &Arc<Mutex<WorldStore>>,
-        state: &mut WorldState,
-        now_ms: u64,
-        players: &[(i64, f64, f64)],
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        state.sim.manual_now_ms = Some(now_ms);
-        tick_bot_combat_with_stats(world, store, state, outbound);
-        crate::game_server::party::tick_party(state, now_ms, outbound);
-        let epoch_now = state.epoch_now_ms();
-        crate::game_server::bots::tick_living_world(
-            world,
-            store,
-            &mut state.sim,
-            epoch_now,
-            players,
-            &[],
-        );
-        sync_visible_bots(
-            world,
-            store,
-            state,
-            epoch_now.max(0) as u64,
-            3200.0,
-            outbound,
-        );
-    }
-
-    #[test]
-    fn hot_living_world_non_pve_bot_keeps_leg_across_tick_order() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave14_r2_non_pve_leg");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let (bx, by, bz) = (120_000, 120_000, -3_000);
-        let players = vec![(PLAYER_ID, f64::from(bx), f64::from(by + 120))];
-
-        for activity in ["idle", "siege"] {
-            let (mut state, _) =
-                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, activity);
-            let target = (bx + 900, by, bz);
-            let route = vec![(bx + 1_500, by, bz)];
-            let t0 = state.epoch_now_ms();
-            {
-                let bot = &mut state.sim.living.bots[0];
-                bot.target_x = target.0;
-                bot.target_y = target.1;
-                bot.target_z = target.2;
-                bot.route = route.clone();
-                bot.move_from = (bx, by, bz);
-                bot.move_started_ms = t0;
-                bot.move_ends_ms = t0.saturating_add(10_000);
-            }
-            state
-                .sim
-                .living
-                .bot_visibility
-                .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some(target), 0);
-            assert!(!state.sim.living.bot_visibility.pve.contains_key(&BOT_ID));
-
-            let mut out = Vec::new();
-            for step in 1..=3u64 {
-                run_real_tick_order(
-                    &world,
-                    &store,
-                    &mut state,
-                    1_000 + step * 250,
-                    &players,
-                    &mut out,
-                );
-            }
-            let stop_count = packets(&out)
-                .iter()
-                .filter(|p| p.first().copied() == Some(0x47))
-                .count();
-            let bot = &state.sim.living.bots[0];
-            assert_eq!(
-                stop_count, 0,
-                "activity={activity} with pve==None must not emit spurious StopMove (0x47)"
-            );
-            assert_eq!((bot.target_x, bot.target_y, bot.target_z), target);
-            assert_eq!(bot.route, route);
-            assert!(bot.move_ends_ms > bot.move_started_ms);
-            assert!(
-                bot.loc_x > bx,
-                "activity={activity} must keep walking along its LivingWorld leg (loc_x={}, bx={bx})",
-                bot.loc_x
-            );
-            assert_eq!(
-                state.sim.living.bot_visibility.tracked[&BOT_ID].last_target,
-                Some(target)
-            );
-        }
-    }
-
-    #[test]
-    fn peace_zone_companion_and_temple_hunter_keep_legs_across_tick_order() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave14_r2_peace_zone");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let (bx, by, bz) = (83_400, 147_900, -3_400);
-        assert!(
-            world.zones.is_in_peace_zone(f64::from(bx), f64::from(by), Some(bz)),
-            "precondition: ({bx},{by},{bz}) must lie in a real peace zone"
-        );
-
-        // Sub-case A: party_companion moving inside a peace zone must not ping-pong 0x01/0x47.
-        {
-            let (mut state, _) =
-                run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-            state.sessions.get_mut(&1).unwrap().known_bots.insert(BOT_ID);
-            let epoch_now = state.epoch_now_ms();
-            crate::game_server::bots::activate_party_companion(
-                &mut state.sim.living,
-                BOT_ID,
-                epoch_now,
-            );
-            let pid = state
-                .sim
-                .parties
-                .insert_test_party(PLAYER_ID, 0, &[(PLAYER_ID, "Tester"), (BOT_ID, "TestBot")]);
-            state.sim.living.bots[0].party_id = Some(pid.to_string());
-            let mut px = (bx + 260) as f32;
-            let mut out = Vec::new();
-            for step in 1..=10u64 {
-                px += 6.25;
-                let _ = state
-                    .hot_world
-                    .set_position(PLAYER_ID as u32, px, by as f32, bz as f32);
-                state
-                    .aoi_grid
-                    .upsert(PLAYER_ID as u32, f64::from(px), f64::from(by));
-                let players = vec![(PLAYER_ID, f64::from(px), f64::from(by))];
-                run_real_tick_order(
-                    &world,
-                    &store,
-                    &mut state,
-                    1_000 + step * 50,
-                    &players,
-                    &mut out,
-                );
-            }
-            assert!(
-                world.zones.is_in_peace_zone(f64::from(px), f64::from(by), Some(bz)),
-                "leader must remain inside peace zone throughout sub-case A"
-            );
-            let pkts = packets(&out);
-            let move_count = pkts.iter().filter(|p| p.first().copied() == Some(0x01)).count();
-            let stop_count = pkts.iter().filter(|p| p.first().copied() == Some(0x47)).count();
-            assert!(
-                move_count >= 1,
-                "precondition: companion must emit at least one MoveToLocation toward moving leader"
-            );
-            assert_eq!(
-                stop_count, 0,
-                "peace-zone companion must not ping-pong StopMove (moves={move_count}, stops={stop_count})"
-            );
-        }
-
-        // Sub-case B: Lv1 temple hunter leaving a peace zone keeps its LivingWorld target/route.
-        {
-            let (mut state, _) =
-                run_bot_movement_trace_common(&world, &store, 0, 0, bx, by, bz, "hunting");
-            let target = (bx + 1_200, by, bz);
-            let route = vec![(bx + 1_800, by, bz)];
-            let t0 = state.epoch_now_ms();
-            {
-                let bot = &mut state.sim.living.bots[0];
-                bot.level = 1;
-                bot.target_x = target.0;
-                bot.target_y = target.1;
-                bot.target_z = target.2;
-                bot.route = route.clone();
-                bot.move_from = (bx, by, bz);
-                bot.move_started_ms = t0;
-                bot.move_ends_ms = t0.saturating_add(12_000);
-            }
-            state
-                .sim
-                .living
-                .bot_visibility
-                .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some(target), 0);
-            let players = vec![(PLAYER_ID, f64::from(bx), f64::from(by + 120))];
-            let mut out = Vec::new();
-            for step in 1..=3u64 {
-                run_real_tick_order(
-                    &world,
-                    &store,
-                    &mut state,
-                    1_000 + step * 250,
-                    &players,
-                    &mut out,
-                );
-            }
-            let stop_count = packets(&out)
-                .iter()
-                .filter(|p| p.first().copied() == Some(0x47))
-                .count();
-            let bot = &state.sim.living.bots[0];
-            assert_eq!(stop_count, 0, "Lv1 temple hunter must not receive StopMove in peace zone");
-            assert_eq!((bot.target_x, bot.target_y, bot.target_z), target);
-            assert_eq!(bot.route, route);
-            assert!(bot.move_ends_ms > bot.move_started_ms);
-            assert!(bot.loc_x > bx, "Lv1 temple hunter must keep advancing out of town");
-        }
-    }
-
-    #[test]
-    fn watched_road_hunting_bot_keeps_leg_when_no_mobs_in_scan_range() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave14_r2_road_no_mobs");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let (bx, by, bz) = (120_000, 120_000, -3_000);
-        assert!(
-            !world.zones.is_in_peace_zone(f64::from(bx), f64::from(by), Some(bz)),
-            "precondition: road coord must be outside peace zone"
-        );
-        let (mut state, _) =
-            run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-        assert!(state.npc_world.npcs.is_empty(), "precondition: zero mobs in scan range");
-        let target = (bx + 1_200, by, bz);
-        let route = vec![(bx + 1_800, by, bz)];
-        let t0 = state.epoch_now_ms();
-        {
-            let bot = &mut state.sim.living.bots[0];
-            bot.target_x = target.0;
-            bot.target_y = target.1;
-            bot.target_z = target.2;
-            bot.route = route.clone();
-            bot.move_from = (bx, by, bz);
-            bot.move_started_ms = t0;
-            bot.move_ends_ms = t0.saturating_add(12_000);
-        }
-        state
-            .sim
-            .living
-            .bot_visibility
-            .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some(target), 0);
-        let players = vec![(PLAYER_ID, f64::from(bx), f64::from(by + 120))];
-        let mut out = Vec::new();
-        for step in 1..=3u64 {
-            run_real_tick_order(
-                &world,
-                &store,
-                &mut state,
-                1_000 + step * 250,
-                &players,
-                &mut out,
-            );
-        }
-        let stop_count = packets(&out)
-            .iter()
-            .filter(|p| p.first().copied() == Some(0x47))
-            .count();
-        let bot = &state.sim.living.bots[0];
-        assert!(
-            state
-                .sim
-                .living
-                .bot_visibility
-                .pve
-                .contains_key(&BOT_ID),
-            "precondition: tick_single_bot_pve must have scanned and entered picked==None branch"
-        );
-        assert_eq!(stop_count, 0, "road walker with zero mobs must not emit StopMove (0x47)");
-        assert_eq!((bot.target_x, bot.target_y, bot.target_z), target);
-        assert_eq!(bot.route, route);
-        assert!(bot.move_ends_ms > bot.move_started_ms);
-        assert!(bot.loc_x > bx, "road walker must continue advancing along its leg");
-        assert_eq!(
-            state.sim.living.bot_visibility.tracked[&BOT_ID].last_target,
-            Some(target)
-        );
-    }
-
-    #[test]
-    fn retaliating_party_companion_does_not_ping_pong_when_leader_moves() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave14_r2_retaliate_companion");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let (bx, by, bz) = (120_000, 120_000, -3_000);
-        let (mut state, _) =
-            run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-        state.sessions.get_mut(&1).unwrap().known_bots.insert(BOT_ID);
-        let epoch_now = state.epoch_now_ms();
-        crate::game_server::bots::activate_party_companion(
-            &mut state.sim.living,
-            BOT_ID,
-            epoch_now,
-        );
-        let pid = state
-            .sim
-            .parties
-            .insert_test_party(PLAYER_ID, 0, &[(PLAYER_ID, "Tester"), (BOT_ID, "TestBot")]);
-        state.sim.living.bots[0].party_id = Some(pid.to_string());
-        let mut px = (bx + 260) as f32;
-        let _ = state
-            .hot_world
-            .set_position(PLAYER_ID as u32, px, by as f32, bz as f32);
-        state
-            .aoi_grid
-            .upsert(PLAYER_ID as u32, f64::from(px), f64::from(by));
-
-        // Real production attack path enters retaliation (within BOT_RETALIATE_IDLE_MS).
-        let mut hit_out = Vec::new();
-        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32, &mut hit_out);
-        assert!(state.sim.living.bot_visibility.is_retaliating(BOT_ID));
-
-        let mut out = Vec::new();
-        for step in 1..=10u64 {
-            px += 6.25;
-            let _ = state
-                .hot_world
-                .set_position(PLAYER_ID as u32, px, by as f32, bz as f32);
-            state
-                .aoi_grid
-                .upsert(PLAYER_ID as u32, f64::from(px), f64::from(by));
-            let players = vec![(PLAYER_ID, f64::from(px), f64::from(by))];
-            run_real_tick_order(
-                &world,
-                &store,
-                &mut state,
-                1_000 + step * 50,
-                &players,
-                &mut out,
-            );
-        }
-        assert!(
-            state.sim.living.bot_visibility.is_retaliating(BOT_ID),
-            "companion must remain within BOT_RETALIATE_IDLE_MS during test"
-        );
-        let pkts = packets(&out);
-        let move_count = pkts.iter().filter(|p| p.first().copied() == Some(0x01)).count();
-        let stop_count = pkts.iter().filter(|p| p.first().copied() == Some(0x47)).count();
-        assert_eq!(
-            move_count, 0,
-            "retaliating companion must hold for combat instead of emitting MoveToLocation (moves={move_count}, stops={stop_count})"
-        );
-        assert_eq!(
-            stop_count, 0,
-            "retaliating companion must not ping-pong StopMove (moves={move_count}, stops={stop_count})"
-        );
-    }
-
-    #[test]
-    fn pve_owned_leg_stops_cleanly_on_all_exit_transitions() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave14_r2_pve_owned_stops");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let peace_pos = (83_400, 147_900, -3_400);
-        let field_pos = (120_000, 120_000, -3_000);
-        assert!(world
-            .zones
-            .is_in_peace_zone(f64::from(peace_pos.0), f64::from(peace_pos.1), Some(peace_pos.2)));
-        assert!(!world
-            .zones
-            .is_in_peace_zone(f64::from(field_pos.0), f64::from(field_pos.1), Some(field_pos.2)));
-
-        for (label, pos, activity, set_retaliating, expect_pve_removed) in [
-            ("retaliating", field_pos, "hunting", true, true),
-            ("ineligible", field_pos, "idle", false, true),
-            ("peace_zone", peace_pos, "hunting", false, false),
-            ("picked_none", field_pos, "hunting", false, false),
-        ] {
-            let (mut state, _) =
-                run_bot_movement_trace_common(&world, &store, 18, 1, pos.0, pos.1, pos.2, activity);
-            let target = (pos.0 + 700, pos.1, pos.2);
-            let t0 = state.epoch_now_ms();
-            {
-                let bot = &mut state.sim.living.bots[0];
-                bot.target_x = target.0;
-                bot.target_y = target.1;
-                bot.target_z = target.2;
-                bot.route = vec![(pos.0 + 1_000, pos.1, pos.2)];
-                bot.move_from = pos;
-                bot.move_started_ms = t0;
-                bot.move_ends_ms = t0.saturating_add(5_000);
-            }
-            let mut pve = super::super::hot_bot_combat::BotPveState::default();
-            pve.target_npc_id = Some(1_000_999);
-            pve.set_test_last_move_target(Some(target));
-            state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
-            state
-                .sim
-                .living
-                .bot_visibility
-                .set_tracked_pos_and_target(BOT_ID, pos, Some(target), 0);
-            if set_retaliating {
-                let ep = t0.max(0) as u64;
-                state.sim.living.bot_visibility.insert_test_retaliation(
-                    BOT_ID,
-                    PLAYER_ID,
-                    ep.saturating_add(10_000),
-                    ep.saturating_add(12_000),
-                );
-            }
-
-            let players = vec![(PLAYER_ID, f64::from(pos.0), f64::from(pos.1 + 120))];
-            let mut out = Vec::new();
-            run_real_tick_order(&world, &store, &mut state, 1_050, &players, &mut out);
-            let stop_count = packets(&out)
-                .iter()
-                .filter(|p| p.first().copied() == Some(0x47))
-                .count();
-            assert_eq!(
-                stop_count, 1,
-                "case={label}: PvE-owned leg must emit exactly 1 StopMove (0x47)"
-            );
-            let bot = &state.sim.living.bots[0];
-            assert_eq!((bot.target_x, bot.target_y, bot.target_z), pos, "case={label}");
-            assert!(bot.route.is_empty(), "case={label}");
-            assert!(bot.move_ends_ms <= bot.move_started_ms, "case={label}");
-            assert!(
-                state.sim.living.bot_visibility.tracked[&BOT_ID]
-                    .last_target
-                    .is_none(),
-                "case={label}"
-            );
-            if expect_pve_removed {
-                assert!(
-                    !state.sim.living.bot_visibility.pve.contains_key(&BOT_ID),
-                    "case={label}: pve must be removed"
-                );
-            } else {
-                let pve = state
-                    .sim
-                    .living
-                    .bot_visibility
-                    .pve
-                    .get(&BOT_ID)
-                    .expect("pve retained for non-removal exit");
-                assert!(pve.target_npc_id.is_none(), "case={label}");
-                assert!(pve.test_last_move_target().is_none(), "case={label}");
-            }
-        }
-    }
-
-    #[test]
-    fn geo_snap_of_chasing_pve_bot_resets_target_and_does_not_walk_back() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave14_r3_geo_snap_pve");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let peace_pos = (83_400, 147_900, -3_400);
-        let field_pos = (120_000, 120_000, -3_000);
-        assert!(world
-            .zones
-            .is_in_peace_zone(f64::from(peace_pos.0), f64::from(peace_pos.1), Some(peace_pos.2)));
-        assert!(!world
-            .zones
-            .is_in_peace_zone(f64::from(field_pos.0), f64::from(field_pos.1), Some(field_pos.2)));
-
-        for (label, pos) in [("peace_zone", peace_pos), ("picked_none", field_pos)] {
-            let (mut state, _) =
-                run_bot_movement_trace_common(&world, &store, 18, 1, pos.0, pos.1, pos.2, "hunting");
-            let rx = l2_geodata_core::region_x_of(pos.0);
-            let ry = l2_geodata_core::region_y_of(pos.1);
-            let (idx, bytes) =
-                crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(
-                    pos.2 as i16,
-                    (pos.2 + 400) as i16,
-                    pos.0,
-                    pos.1,
-                );
-            let region =
-                std::sync::Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
-            let mut gw = l2_geodata_core::GeodataWorld::new();
-            crate::game_server::geodata::register_default_virtual_obstacles(&mut gw);
-            gw.register_shared_region(rx, ry, region).unwrap();
-            assert_eq!(
-                gw.stand_point_walkable(pos.0, pos.1, pos.2, 128),
-                Some(false),
-                "case={label}: precondition bot starts inside wall block"
-            );
-            state.sim.living.set_test_geo_world(gw, (rx, ry));
-
-            let stale_mob_target = (pos.0 + 700, pos.1, pos.2);
-            let t0 = state.epoch_now_ms();
-            {
-                let bot = &mut state.sim.living.bots[0];
-                bot.needs_geo_snap = true;
-                bot.target_x = stale_mob_target.0;
-                bot.target_y = stale_mob_target.1;
-                bot.target_z = stale_mob_target.2;
-                bot.route = vec![(pos.0 + 1_000, pos.1, pos.2)];
-                bot.move_from = pos;
-                bot.move_started_ms = t0;
-                bot.move_ends_ms = t0.saturating_add(5_000);
-            }
-            let mut pve = super::super::hot_bot_combat::BotPveState::default();
-            pve.target_npc_id = Some(1_000_999);
-            pve.set_test_last_move_target(Some(stale_mob_target));
-            pve.set_test_route(vec![(pos.0 + 350, pos.1, pos.2)], 0);
-            pve.set_test_straight_cache(5_000, stale_mob_target, true);
-            state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
-            state.sim.living.bot_visibility.set_tracked_pos_and_target(
-                BOT_ID,
-                pos,
-                Some(stale_mob_target),
-                0,
-            );
-
-            // Tick T: LivingWorld snaps bot off the wall block, then sync_visible_bots emits 0x28.
-            let players = vec![(PLAYER_ID, f64::from(pos.0), f64::from(pos.1 + 120))];
-            let mut out_snap = Vec::new();
-            state.sim.manual_now_ms = Some(1_050);
-            let epoch_snap = state.epoch_now_ms();
-            crate::game_server::bots::tick_living_world(
-                &world,
-                &store,
-                &mut state.sim,
-                epoch_snap,
-                &players,
-                &[],
-            );
-            sync_visible_bots(
-                &world,
-                &store,
-                &mut state,
-                epoch_snap.max(0) as u64,
-                3200.0,
-                &mut out_snap,
-            );
-            let tp_count = packets(&out_snap)
-                .iter()
-                .filter(|p| p.first().copied() == Some(0x28))
-                .count();
-            assert_eq!(tp_count, 1, "case={label}: geo-snap must emit TeleportToLocation (0x28)");
-            let snapped = {
-                let bot = &state.sim.living.bots[0];
-                (bot.loc_x, bot.loc_y, bot.loc_z)
-            };
-            assert_ne!((snapped.0, snapped.1), (pos.0, pos.1), "case={label}: bot must snap off wall");
-            {
-                let bot = &state.sim.living.bots[0];
-                assert_eq!(
-                    (bot.target_x, bot.target_y, bot.target_z),
-                    snapped,
-                    "case={label}: geo-snap must clear chasing PvE bot.target to snapped loc"
-                );
-                assert!(bot.route.is_empty(), "case={label}: geo-snap must clear chasing PvE bot.route");
-            }
-            {
-                let pve = &state.sim.living.bot_visibility.pve[&BOT_ID];
-                assert!(pve.test_last_move_target().is_none(), "case={label}");
-                assert!(pve.test_route_empty(), "case={label}");
-                assert!(
-                    pve.test_straight_cache_cleared(),
-                    "case={label}: geo-snap must clear straight-line cache"
-                );
-            }
-            assert!(
-                state.sim.living.bot_visibility.tracked[&BOT_ID]
-                    .last_target
-                    .is_none(),
-                "case={label}"
-            );
-
-            // Ticks T+1..T+2: real tick order hits peace_zone / picked==None exit, then LivingWorld runs.
-            let mut out_after = Vec::new();
-            for t in [1_200u64, 1_500] {
-                run_real_tick_order(&world, &store, &mut state, t, &players, &mut out_after);
-            }
-            let move_after = packets(&out_after)
-                .iter()
-                .filter(|p| p.first().copied() == Some(0x01))
-                .count();
-            let bot = &state.sim.living.bots[0];
-            assert_eq!(
-                move_after, 0,
-                "case={label}: exited bot must not emit MoveToLocation back toward stale mob"
-            );
-            assert_eq!(
-                (bot.loc_x, bot.loc_y, bot.loc_z),
-                snapped,
-                "case={label}: LivingWorld must not walk exited bot back toward stale mob"
-            );
-            assert_eq!(
-                (bot.target_x, bot.target_y, bot.target_z),
-                snapped,
-                "case={label}: bot.target must stay at snapped loc after exit"
-            );
-            assert!(
-                state.sim.living.bot_visibility.pve[&BOT_ID]
-                    .target_npc_id
-                    .is_none(),
-                "case={label}: PvE target must be cleared on exit"
-            );
-            assert!(
-                state.sim.living.bot_visibility.tracked[&BOT_ID]
-                    .last_target
-                    .is_none(),
-                "case={label}"
-            );
-        }
-    }
-
-    #[test]
-    fn bot_only_party_atomic_aoi_copromotion_excludes_town_dead_and_detached() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave19_party_aoi_copromote");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let mut state = empty_state(&world);
-        let (sx, sy, sz) = (120_000, 120_000, -3_000);
-        let _ = state
-            .hot_world
-            .set_position(PLAYER_ID as u32, sx as f32, sy as f32, sz as f32);
-        state
-            .aoi_grid
-            .upsert(PLAYER_ID as u32, f64::from(sx), f64::from(sy));
-
-        let pid = "native_party_1";
-        let leader_id = BOT_ID;
-        let mate_outside_aoi = BOT_ID + 1;
-        let mate_inside_aoi = BOT_ID + 2;
-        let mate_town_errand = BOT_ID + 3;
-        let mate_dead = BOT_ID + 4;
-        let mate_detached = BOT_ID + 5;
-        let mate_far = BOT_ID + 6;
-        let specs = [
-            (leader_id, sx + 1_900, sy, "hunting", false, Some(pid)),
-            (mate_outside_aoi, sx + 2_250, sy, "hunting", false, Some(pid)),
-            (mate_inside_aoi, sx + 1_800, sy + 100, "hunting", false, Some(pid)),
-            (mate_town_errand, sx + 2_200, sy, "shopping", false, Some(pid)),
-            (mate_dead, sx + 2_150, sy, "hunting", true, Some(pid)),
-            (mate_detached, sx + 2_100, sy, "hunting", false, None),
-            (mate_far, sx + 3_500, sy, "hunting", false, Some(pid)),
-        ];
-        for (idx, &(id, x, y, activity, dead, party_id)) in specs.iter().enumerate() {
-            let mut bot = make_test_bot(&world, 0, x, y, sz);
-            bot.id = id;
-            bot.name = format!("PartyBot{idx}");
-            bot.activity = activity.to_string();
-            bot.phase = "cold".to_string();
-            bot.dead = dead;
-            bot.party_id = party_id.map(str::to_string);
-            state.sim.living.bots.push(bot);
-            state.sim.living.by_id.insert(id, idx);
-        }
-        state
-            .sim
-            .living
-            .parties
-            .push(super::super::living_world::SimParty {
-                id: pid.to_string(),
-                members: specs.iter().map(|&(id, ..)| id).collect(),
-            });
-        state.sim.living.rebuild_party_indexes();
-
-        let mut out = Vec::new();
-        sync_visible_bots(&world, &store, &mut state, 1_000, 2_000.0, &mut out);
-        crate::game_server::aoi::refresh_all_aoi(&mut state, 2_000.0, true, &mut out);
-
-        for id in [leader_id, mate_inside_aoi, mate_outside_aoi] {
-            assert!(
-                state.sim.living.bot_visibility.is_tracked(id),
-                "eligible hunting mate {id} must be co-promoted together"
-            );
-            assert!(
-                state.hot_world.get_entity(id as u32).is_some(),
-                "eligible hunting mate {id} must enter hot_world"
-            );
-        }
-        for id in [mate_town_errand, mate_dead, mate_detached, mate_far] {
-            assert!(
-                !state.sim.living.bot_visibility.is_tracked(id),
-                "ineligible mate {id} must NOT be co-promoted"
-            );
-            assert!(
-                state.hot_world.get_entity(id as u32).is_none(),
-                "ineligible mate {id} must NOT enter hot_world"
-            );
-        }
-        let char_info_ids: Vec<i32> = packets(&out)
-            .into_iter()
-            .filter(|p| p.first().copied() == Some(0x03))
-            .map(|p| decode_char_info_wire(&p).0)
-            .collect();
-        assert!(char_info_ids.contains(&(leader_id as i32)));
-        assert!(char_info_ids.contains(&(mate_inside_aoi as i32)));
-        assert!(
-            !char_info_ids.contains(&(mate_outside_aoi as i32)),
-            "spectator CharInfo (0x03) stays gated by C4 aoi_radius (2000u)"
-        );
-
-        // Reverse check: a town-errand bot near a spectator must NOT co-promote hunting mates.
-        let (tx, ty, tz) = (83_400, 147_900, -3_400);
-        let _ = state
-            .hot_world
-            .set_position(PLAYER_ID as u32, (tx - 800) as f32, ty as f32, tz as f32);
-        state
-            .aoi_grid
-            .upsert(PLAYER_ID as u32, f64::from(tx - 800), f64::from(ty));
-        for bot in &mut state.sim.living.bots {
-            bot.phase = "cold".to_string();
-            if bot.id == mate_town_errand {
-                bot.loc_x = tx;
-                bot.loc_y = ty;
-                bot.loc_z = tz;
-            } else {
-                bot.loc_x = tx + 1_300;
-                bot.loc_y = ty;
-                bot.loc_z = tz;
-            }
-        }
-        let mut town_out = Vec::new();
-        sync_visible_bots(&world, &store, &mut state, 2_000, 2_000.0, &mut town_out);
-        assert!(state.sim.living.bot_visibility.is_tracked(mate_town_errand));
-        assert!(!state.sim.living.bot_visibility.is_tracked(leader_id));
-        assert!(!state.sim.living.bot_visibility.is_tracked(mate_inside_aoi));
-        assert!(!state.sim.living.bot_visibility.is_tracked(mate_outside_aoi));
-
-        // Clean demotion when spectator leaves range.
-        let _ = state
-            .hot_world
-            .set_position(PLAYER_ID as u32, 0.0, 0.0, 0.0);
-        state.aoi_grid.upsert(PLAYER_ID as u32, 0.0, 0.0);
-        let mut demote_out = Vec::new();
-        sync_visible_bots(&world, &store, &mut state, 3_000, 2_000.0, &mut demote_out);
-        assert!(state.sim.living.bot_visibility.tracked_is_empty());
-    }
-
-    #[test]
-    fn sync_visible_bots_leaves_active_party_follow_leg_untouched() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave19_party_follow_no_override");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let (bx, by, bz) = (120_000, 120_000, -3_000);
-        let (mut state, _) =
-            run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-        let old_target = (bx + 200, by, bz);
-        let follow_target = (bx + 600, by, bz);
-        {
-            let bot = &mut state.sim.living.bots[0];
-            bot.target_x = follow_target.0;
-            bot.target_y = follow_target.1;
-            bot.target_z = follow_target.2;
-            bot.move_from = (bx, by, bz);
-            bot.move_started_ms = 1_000;
-            bot.move_ends_ms = 5_000;
-        }
-        state
-            .sim
-            .living
-            .bot_visibility
-            .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some(old_target), 0);
-        state
-            .sim
-            .living
-            .bot_visibility
-            .set_party_follow_active(BOT_ID, true);
-        assert!(state.sim.living.bot_visibility.is_party_follow_active(BOT_ID));
-        assert!(state.sim.living.bot_visibility.is_hot_movement_owned(BOT_ID));
-
-        let mut out = Vec::new();
-        for t in [2_000u64, 3_000] {
-            sync_visible_bots(&world, &store, &mut state, t, 3_200.0, &mut out);
-        }
-        assert_eq!(
-            packets(&out)
-                .iter()
-                .filter(|p| matches!(p.first().copied(), Some(0x01 | 0x47)))
-                .count(),
-            0,
-            "sync_visible_bots must not emit MoveToLocation/StopMove for active party_follow leg"
-        );
-        assert_eq!(
-            state.sim.living.bot_visibility.tracked_last_target(BOT_ID),
-            Some(old_target)
-        );
-
-        assert!(state.sim.living.bot_visibility.clear_party_follow_active(BOT_ID));
-        assert!(!state.sim.living.bot_visibility.clear_party_follow_active(BOT_ID));
-        assert!(!state.sim.living.bot_visibility.is_hot_movement_owned(BOT_ID));
-
-        // Death clears party_follow ownership immediately on lethal hit (before 1 Hz sync),
-        // and mark_bot_revived prevents duplicate Revive (0x07) / SocialAction (0x2d).
-        state
-            .sim
-            .living
-            .bot_visibility
-            .set_party_follow_active(BOT_ID, true);
-        let mut kill_out = Vec::new();
-        apply_damage_to_bot(
-            &mut state,
-            PLAYER_ID as u32,
-            BOT_ID as u32,
-            100_000,
-            3_500,
-            &mut kill_out,
-            None,
-            None,
-        );
-        assert!(state.sim.living.bots[0].dead);
-        assert!(!state.sim.living.bot_visibility.is_party_follow_active(BOT_ID));
-        assert!(state.sim.living.bot_visibility.tracked[&BOT_ID].was_dead);
-
-        // Simulate hot resurrection clearing was_dead before sync_visible_bots runs.
-        state.sim.living.bots[0].dead = false;
-        state.sim.living.bots[0].hp = state.sim.living.bots[0].max_hp;
-        state.sim.living.bot_visibility.set_tracked_pos_and_target(
-            BOT_ID,
-            (bx, by, bz),
-            Some(old_target),
-            0,
-        );
-        state.sim.living.bot_visibility.mark_bot_revived(BOT_ID);
-        assert!(!state.sim.living.bot_visibility.tracked[&BOT_ID].was_dead);
-        assert!(state
-            .sim
-            .living
-            .bot_visibility
-            .tracked_last_target(BOT_ID)
-            .is_none());
-        let (cp, max_cp) = state.sim.living.bot_visibility.tracked_cp(BOT_ID).unwrap();
-        assert!((cp - max_cp).abs() <= f64::EPSILON);
-
-        let mut revive_sync_out = Vec::new();
-        sync_visible_bots(
-            &world,
-            &store,
-            &mut state,
-            4_000,
-            3_200.0,
-            &mut revive_sync_out,
-        );
-        assert_eq!(
-            packets(&revive_sync_out)
-                .iter()
-                .filter(|p| matches!(p.first().copied(), Some(0x07 | 0x2d)))
-                .count(),
-            0,
-            "mark_bot_revived must suppress duplicate Revive (0x07) / SocialAction (0x2d) on 1 Hz sync"
-        );
-    }
-
-    #[test]
-    fn geo_snap_epoch_clears_party_follow_leg_and_emits_teleport() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let (dir, store) = temp_store("wave19_party_follow_geo_snap");
-        let _dir_guard = RemoveDirOnDrop(dir);
-        let (bx, by, bz) = (120_000, 120_000, -3_000);
-        let (mut state, _) =
-            run_bot_movement_trace_common(&world, &store, 18, 1, bx, by, bz, "hunting");
-        let stale_target = (bx + 700, by, bz);
-        let snapped = (bx + 120, by + 40, bz + 16);
-        {
-            let bot = &mut state.sim.living.bots[0];
-            bot.loc_x = snapped.0;
-            bot.loc_y = snapped.1;
-            bot.loc_z = snapped.2;
-            bot.target_x = stale_target.0;
-            bot.target_y = stale_target.1;
-            bot.target_z = stale_target.2;
-            bot.route = vec![(bx + 900, by, bz)];
-            bot.move_from = (bx, by, bz);
-            bot.move_started_ms = 1_000;
-            bot.move_ends_ms = 6_000;
-            bot.geo_snap_epoch = bot.geo_snap_epoch.wrapping_add(1);
-        }
-        let mut pve = super::super::hot_bot_combat::BotPveState::default();
-        pve.set_test_last_move_target(Some(stale_target));
-        pve.set_test_route(vec![(bx + 350, by, bz)], 0);
-        pve.set_test_straight_cache(5_000, stale_target, true);
-        state.sim.living.bot_visibility.pve.insert(BOT_ID, pve);
-        state
-            .sim
-            .living
-            .bot_visibility
-            .companion_next_path_ms
-            .insert(BOT_ID, 9_999);
-        state
-            .sim
-            .living
-            .bot_visibility
-            .set_tracked_pos_and_target(BOT_ID, (bx, by, bz), Some(stale_target), 0);
-        state
-            .sim
-            .living
-            .bot_visibility
-            .set_party_follow_active(BOT_ID, true);
-
-        let mut out = Vec::new();
-        sync_visible_bots(&world, &store, &mut state, 2_000, 3_200.0, &mut out);
-        sync_visible_bots(&world, &store, &mut state, 3_000, 3_200.0, &mut out);
-
-        let pkts = packets(&out);
-        let tp_pkts: Vec<&Vec<u8>> = pkts
-            .iter()
-            .filter(|p| p.first().copied() == Some(0x28))
-            .collect();
-        assert_eq!(tp_pkts.len(), 1, "geo_snap_epoch must emit TeleportToLocation (0x28)");
-        let mut r = PacketReader::new(tp_pkts[0]);
-        assert_eq!(
-            (
-                r.read_d().unwrap(),
-                r.read_d().unwrap(),
-                r.read_d().unwrap(),
-                r.read_d().unwrap(),
-                r.read_d().unwrap()
-            ),
-            (BOT_ID as i32, snapped.0, snapped.1, snapped.2, 0)
-        );
-        assert_eq!(
-            pkts.iter()
-                .filter(|p| matches!(p.first().copied(), Some(0x01 | 0x47)))
-                .count(),
-            0,
-            "cleared party_follow leg must not emit MoveToLocation or StopMove after geo-snap"
-        );
-        assert!(!state.sim.living.bot_visibility.is_party_follow_active(BOT_ID));
-        assert!(state
-            .sim
-            .living
-            .bot_visibility
-            .tracked_last_target(BOT_ID)
-            .is_none());
-        assert!(!state
-            .sim
-            .living
-            .bot_visibility
-            .companion_next_path_ms
-            .contains_key(&BOT_ID));
-        let pve = &state.sim.living.bot_visibility.pve[&BOT_ID];
-        assert!(pve.test_last_move_target().is_none());
-        assert!(pve.test_route_empty());
-        assert!(pve.test_straight_cache_cleared());
-        let bot = &state.sim.living.bots[0];
-        assert_eq!((bot.target_x, bot.target_y, bot.target_z), snapped);
-        assert!(bot.route.is_empty());
-        assert!(bot.move_ends_ms <= bot.move_started_ms);
-    }
-
-    #[test]
-    fn build_bot_support_skills_includes_resurrection_without_scrolls() {
-        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data");
-        let mut bishop = make_test_bot(&world, 16, 120_000, 120_000, -3_000);
-        bishop.level = 40;
-        let extra_skills = vec![(1016, 1, false), (2014, 1, false)];
-        let support = build_bot_support_skills(&world, &extra_skills, &bishop);
-        assert!(
-            support.resurrects.iter().any(|s| s.skill_id == 1016),
-            "bishop support skills must include Resurrection (1016)"
-        );
-        assert!(
-            support.resurrects.iter().all(|s| s.skill_id != 2014),
-            "scroll resurrection (2014) consumes an item and must be excluded"
         );
     }
 }

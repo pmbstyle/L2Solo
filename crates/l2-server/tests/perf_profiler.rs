@@ -319,6 +319,11 @@ fn isolated_server_exposes_live_perf_metrics_and_zero_bots() {
         subs["packets"]["count"].as_u64().unwrap_or(0) > 0,
         "expected packets.count > 0, got {subs}"
     );
+    assert_eq!(
+        subs["packet_wait"]["count"], subs["packets"]["count"],
+        "every game request should include its world lock wait"
+    );
+    assert!(subs["packet_wait"]["max_ms"].as_f64().is_some_and(|ms| ms >= 0.));
     assert!(
         subs["sqlite_writes"]["count"].as_u64().unwrap_or(0) > 0,
         "expected sqlite_writes.count > 0, got {subs}"

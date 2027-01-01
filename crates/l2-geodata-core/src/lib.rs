@@ -15,8 +15,9 @@ use std::sync::Arc;
 
 use l2_geodata_verified::{
     block_index_in_region, cell_in_block, cell_step_allowed, decode_cell_nswe, decode_cell_z,
-    see_over_clear, vertical_heuristic_units, MAX_LAYER_STEP,
+    see_over_clear, vertical_heuristic_units,
 };
+pub use l2_geodata_verified::MAX_LAYER_STEP;
 
 pub const REGION_OFFSET_X: i32 = 20;
 pub const REGION_OFFSET_Y: i32 = 18;
@@ -911,6 +912,10 @@ impl StaticWaterBox {
     }
 }
 
+/// Optional extra restriction on a ground step (world X/Y, source Z, destination Z).
+/// Both A* and its straight-line shortcut pass use the same predicate.
+pub type GroundStepFilter = Arc<dyn Fn(i32, i32, f64, f64) -> bool + Send + Sync>;
+
 /// Data-owning geodata & barrier world with reusable A* scratch buffers.
 pub struct GeodataWorld {
     region_slots: Vec<Arc<RegionData>>,
@@ -926,6 +931,7 @@ pub struct GeodataWorld {
     goe_bounds: [f64; 6],
     goe_doors: Vec<[f64; 6]>,
     fail_closed_missing_regions: bool,
+    ground_step_filter: Option<GroundStepFilter>,
     static_fields: FxHashMap<(i32, i32), u8>,
     static_water_by_region: FxHashMap<u64, Vec<StaticWaterBox>>,
     // Reusable A* scratch arena (avoids per-call allocations).
@@ -954,6 +960,7 @@ impl GeodataWorld {
             goe_bounds: [0.0; 6],
             goe_doors: Vec::new(),
             fail_closed_missing_regions: false,
+            ground_step_filter: None,
             static_fields: FxHashMap::default(),
             static_water_by_region: FxHashMap::default(),
             nodes: Vec::with_capacity(4096),
@@ -961,6 +968,17 @@ impl GeodataWorld {
             open: BinaryHeap::with_capacity(4096),
             active_search: None,
         }
+    }
+
+    pub fn replace_ground_step_filter(
+        &mut self, filter: Option<GroundStepFilter>,
+    ) -> Option<GroundStepFilter> {
+        std::mem::replace(&mut self.ground_step_filter, filter)
+    }
+
+    #[inline]
+    fn accepts_ground_step(&self, x: i32, y: i32, from_z: f64, to_z: f64) -> bool {
+        self.ground_step_filter.as_ref().is_none_or(|f| f(x, y, from_z, to_z))
     }
 
     /// Configures whether registered empty/missing regions and missing layers
@@ -1162,7 +1180,8 @@ impl GeodataWorld {
         if slot.z[layer].abs_diff(z) > max_z_diff {
             return Some(false);
         }
-        Some(slot.nswe[layer] != 0)
+        let floor = f64::from(slot.z[layer]);
+        Some(slot.nswe[layer] != 0 && self.accepts_ground_step(x, y, floor, floor))
     }
 
     pub fn clear_obstacles(&mut self) {
@@ -1634,7 +1653,9 @@ impl GeodataWorld {
         }
         let (to_z, to_nswe) =
             self.get_cell_data_f64((cell_x << 4) + 8, (cell_y << 4) + 8, from_z, memo, slot_buf)?;
-        if Self::step_allowed_f64(from_nswe, exit, to_nswe, from_z, to_z) {
+        if Self::step_allowed_f64(from_nswe, exit, to_nswe, from_z, to_z)
+            && self.accepts_ground_step((cell_x << 4) + 8, (cell_y << 4) + 8, from_z, to_z)
+        {
             Ok(Some((to_z, to_nswe)))
         } else {
             Ok(None)
@@ -3312,7 +3333,7 @@ impl GeodataWorld {
                         n_cell_nswe,
                         cur_cell_z,
                         n_cell_z,
-                    ) {
+                    ) && self.accepts_ground_step(n_wx, n_wy, cur_cell_z, n_cell_z) {
                         resolved_neighbors[ni] = Some((n_cx, n_cy, n_wx, n_wy, n_cell_z));
                     }
                 }
@@ -3728,6 +3749,41 @@ mod tests {
         let zb = z.to_le_bytes();
         let bytes = vec![0u8, zb[0], zb[1]];
         (index, bytes)
+    }
+
+    #[test]
+    fn ground_filter_applies_to_direct_walk_astar_and_shortcuts_only_when_enabled() {
+        let mut world = GeodataWorld::new();
+        let (idx, bytes) = flat_region(-3000);
+        world.register_region(20, 18, idx, bytes).unwrap();
+        let barriers = DynamicBarriers {
+            garden_closed: false, siege_masks: &[], clan_hall_closed_mask: 0,
+        };
+        let opts = FindPathOptions {
+            max_nodes: 2000, goal_radius: 0., goal_z_tolerance: 0.,
+            heuristic_weight: 1., preserve_turns: false,
+        };
+        let clear = |w: &GeodataWorld| matches!(
+            w.walk_straight(1000., 1000., -3000., 1160., 1000., -3000., barriers),
+            WalkStraightOutcome::Result { reached: true, .. }
+        );
+        assert!(clear(&world));
+        let previous = world.replace_ground_step_filter(Some(Arc::new(|x, y, _, z| {
+            x != 1080 || !(920..=1080).contains(&y) || z > -3000.
+        })));
+        assert!(!clear(&world));
+        assert_eq!(world.stand_point_walkable(1080, 1000, -3000, 64), Some(false));
+        let FindPathOutcome::Found { points, .. } =
+            world.find_path(1000., 1000., -3000., 1160., 1000., -3000., opts, barriers)
+        else { panic!("dry detour expected") };
+        assert!(points.len() > 2);
+        for pair in points.windows(2) {
+            let [a, b] = [pair[0], pair[1]];
+            assert!(matches!(world.walk_straight(a.0, a.1, a.2, b.0, b.1, b.2, barriers),
+                WalkStraightOutcome::Result { reached: true, .. }));
+        }
+        world.replace_ground_step_filter(previous);
+        assert!(clear(&world));
     }
 
     #[test]

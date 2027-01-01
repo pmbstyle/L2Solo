@@ -3187,7 +3187,7 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
     use crate::persistence::BotLifeRow;
     use l2_world_data::zones::{TownZone, ZoneIndex, ZonePoint};
 
-    let run_case = |tag: &str, peace: bool| -> (TestEnv, i64, i64, RawClient, bool, bool, Vec<(i32, i32, i32, i32, i32)>) {
+    let run_case = |tag: &str, peace: bool, retaliates: bool| -> (TestEnv, i64, i64, RawClient, bool, bool, Vec<(i32, i32, i32, i32, i32)>) {
         let mut wd = LoadedWorldData::minimal_builtin();
         if peace {
             let (x, y, half) = (-71338, 258271, 500);
@@ -3308,7 +3308,9 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                 home_region: Some("human".to_string()),
                 current_region: Some("Talking Island".to_string()),
                 spot_id: None,
-                activity: "hunting".to_string(),
+                // A hunter will flag itself when it returns fire. A passive
+                // merchant stays neutral even if the first swing misses.
+                activity: if retaliates { "hunting" } else { "merchant" }.into(),
                 phase: "hot".to_string(),
                 loc_x: -71318,
                 loc_y: 258271,
@@ -3318,7 +3320,10 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                 mp: 30.0,
                 max_mp: 30.0,
                 party_id: None,
-                stats_json: r#"{"native":true}"#.to_string(),
+                stats_json: serde_json::json!({
+                    "native": true,
+                    "nativeCp": if retaliates { 24 } else { 0 },
+                }).to_string(),
                 activity_started_at: None,
                 next_resolve_at: None,
                 last_resolved_at: None,
@@ -3367,7 +3372,10 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
         };
         // Enter observer first so attacker's CharInfo (0x03) arrives live (not drained by EnterWorld).
         let mut obs = login_and_enter(env.port, "headless_2", 0);
-        let mut c = login_and_enter(env.port, "headless_1", 0);
+        // Already-hot actors arrive in the EnterWorld environment block. Keep
+        // that stream intact until we have seen both the bot and the welcome.
+        let mut c = connect_and_select(env.port, "headless_1", 0);
+        send_enter_world(&mut c);
         // Drain observer's initial packets until it knows the attacker.
         let mut obs_saw_player = false;
         let obs_deadline = std::time::Instant::now() + Duration::from_secs(2);
@@ -3384,7 +3392,8 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
             }
         }
         assert!(obs_saw_player, "observer must receive attacker CharInfo (0x03) over TCP");
-        // Wait for live hot bot CharInfo (0x03) over TCP.
+        // A cold actor activated later may also arrive after the welcome.
+        let mut saw_welcome = false;
         let mut saw_bot = false;
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
         while std::time::Instant::now() < deadline {
@@ -3392,15 +3401,22 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                 if pkt.first().copied() == Some(0x03) {
                     let mut r = PacketReader::new(&pkt);
                     let _ = (r.read_d(), r.read_d(), r.read_d(), r.read_d());
-                    if r.read_d().ok() == Some(bot_id as i32) {
-                        saw_bot = true;
-                        break;
-                    }
+                    saw_bot |= r.read_d().ok() == Some(bot_id as i32);
+                }
+                saw_welcome |= pkt.first().copied() == Some(0x64);
+                if saw_bot && saw_welcome {
+                    break;
                 }
             }
         }
+        assert!(saw_welcome, "missing EnterWorld welcome");
         assert!(saw_bot, "expected live hot bot CharInfo (0x03) over TCP");
 
+        if retaliates {
+            // The TCP case needs a counterattack. Ordinary low-HP hunters
+            // can also flee, which is exercised by the encounter tests.
+            env.server.runtime.state.lock().unwrap().sim.living.bot_visibility.stand_ground = Some(bot_id);
+        }
         // Send AttackRequest (0x0a) with ctrl/force=1 against the bot.
         let mut atk = vec![0x0a];
         push_d(&mut atk, bot_id as i32);
@@ -3413,11 +3429,19 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
         let mut saw_peace_speak = false;
         let mut peace_settle_until: Option<std::time::Instant> = None;
         let mut relations = Vec::new();
+        let mut saw_counter = false;
         let mut saw_die = false;
         let collect_until = std::time::Instant::now() + Duration::from_secs(15);
         while std::time::Instant::now() < collect_until {
             if let Some(pkt) = c.try_recv_packet(Duration::from_millis(200)) {
                 match pkt.first().copied() {
+                    Some(0x05) => {
+                        let mut r = PacketReader::new(&pkt);
+                        if r.read_d().ok() == Some(bot_id as i32) {
+                            assert_eq!(r.read_d().ok(), Some(player_id as i32));
+                            saw_counter = true;
+                        }
+                    }
                     Some(0x06) => {
                         let mut r = PacketReader::new(&pkt);
                         if r.read_d().ok() == Some(bot_id as i32) {
@@ -3458,7 +3482,12 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                 let saw_hostile_rel = relations.iter().any(|&(obj, _rel, _auto, karma, pvp)| {
                     obj == player_id as i32 && (pvp != 0 || karma > 0)
                 });
-                if ch.pk >= 1 && ch.karma > 0 && saw_hostile_rel {
+                let settled = if retaliates {
+                    ch.pvp == 1 && saw_counter
+                } else {
+                    ch.pk == 1 && ch.karma > 0
+                };
+                if settled && saw_hostile_rel {
                     break;
                 }
             }
@@ -3466,6 +3495,7 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
         if !peace {
             assert!(saw_die, "expected bot Die (0x06) packet over TCP (rels={relations:?})");
         }
+        assert_eq!(saw_counter, retaliates, "unexpected retaliation in {tag}");
         send_logout(&mut obs);
         let _ = obs.recv_until_opcode(0x7e);
         (env, player_id, bot_id, c, saw_peace_speak, saw_die, relations)
@@ -3473,7 +3503,7 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
 
     // 1. Negative control: peace zone refuses attack with C4 Speak, no die, no hostile RelationChanged, 0 karma, 0 PK.
     let (env_p, pid_p, _bid_p, mut c_p, saw_speak, saw_die_p, rels_p) =
-        run_case("live-bot-peace", true);
+        run_case("live-bot-peace", true, false);
     assert!(saw_speak, "peace zone must send C4 Speak refusal over TCP");
     assert!(!saw_die_p, "peace zone must not kill the bot");
     assert!(
@@ -3489,7 +3519,7 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
     // 2. Positive control: outside peace zone, force-attack flags player (RelationChanged)
     //    and killing the neutral hot bot persists karma > 0 and pk >= 1 in SQLite.
     let (env_o, pid_o, _bid_o, mut c_o, saw_speak_o, _saw_die_o, rels_o) =
-        run_case("live-bot-pvp", false);
+        run_case("live-bot-pk", false, false);
     assert!(!saw_speak_o, "non-peace zone must not send peace refusal");
     assert!(
         rels_o.iter().any(|&(obj, _rel, _auto, karma, pvp)| obj == pid_o as i32 && (pvp != 0 || karma > 0)),
@@ -3499,5 +3529,18 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
     assert!(ch_o.pk >= 1, "killing neutral hot bot must persist pk >= 1, got {}", ch_o.pk);
     assert!(ch_o.karma > 0, "killing neutral hot bot must persist karma > 0, got {}", ch_o.karma);
     send_logout(&mut c_o);
+    assert_eq!((ch_o.pk, ch_o.pvp), (1, 0));
     let _ = c_o.recv_until_opcode(0x7e);
+
+    // 3. Same attack, but a surviving hunter fights back before being killed.
+    // Its own flag makes this a PvP kill, with no PK or karma for the attacker.
+    let (env_r, pid_r, _, mut c_r, refused, _, rels_r) =
+        run_case("live-bot-pvp", false, true);
+    assert!(!refused);
+    assert!(rels_r.iter().any(|&(id, _, _, karma, pvp)|
+        id == pid_r as i32 && karma == 0 && pvp != 0));
+    let ch_r = env_r.store.lock().unwrap().character_by_id(pid_r).unwrap();
+    assert_eq!((ch_r.pvp, ch_r.pk, ch_r.karma), (1, 0, 0));
+    send_logout(&mut c_r);
+    let _ = c_r.recv_until_opcode(0x7e);
 }

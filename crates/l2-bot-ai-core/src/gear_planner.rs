@@ -2111,36 +2111,36 @@ pub fn direct_plan_failure(
     let target_kills = (current_counter.target_kills - baseline.target_kills).max(0.0);
     let started = plan.started_at.unwrap_or(timestamp);
     let age_ms = (timestamp - started).max(0.0);
+    let reason = direct_progress_failure(resolves, target_kills, plan.expected_kills)?;
+    Some(PlanFailure {
+        reason: reason.into(),
+        target_id,
+        npc_id: Some(npc_id),
+        item_id: None,
+        resolves,
+        target_kills,
+        attempts: None,
+        age_ms: Some(age_ms),
+    })
+}
+
+/// Streaming combat already has the increments since the route started.
+/// It need not rebuild a complete plan to check one more resolve.
+pub fn direct_progress_failure(
+    resolves: f64,
+    target_kills: f64,
+    expected_kills: f64,
+) -> Option<&'static str> {
     if resolves < f64::from(DIRECT_FAILURE_RESOLVE_LIMIT) {
         return None;
     }
     if target_kills == 0.0 {
-        return Some(PlanFailure {
-            reason: "combat_unviable".to_string(),
-            target_id,
-            npc_id: Some(npc_id),
-            item_id: None,
-            resolves,
-            target_kills,
-            attempts: None,
-            age_ms: Some(age_ms),
-        });
+        return Some("combat_unviable");
     }
-    let expected = plan.expected_kills.max(1.0);
-    let exhaustion = (expected * DIRECT_DROP_EXHAUSTION_MULTIPLIER).ceil().max(12.0);
-    if target_kills >= exhaustion {
-        return Some(PlanFailure {
-            reason: "drop_exhausted".to_string(),
-            target_id,
-            npc_id: Some(npc_id),
-            item_id: None,
-            resolves,
-            target_kills,
-            attempts: None,
-            age_ms: Some(age_ms),
-        });
-    }
-    None
+    let exhaustion = (expected_kills.max(1.0) * DIRECT_DROP_EXHAUSTION_MULTIPLIER)
+        .ceil()
+        .max(12.0);
+    (target_kills >= exhaustion).then_some("drop_exhausted")
 }
 
 pub fn party_route_failure(

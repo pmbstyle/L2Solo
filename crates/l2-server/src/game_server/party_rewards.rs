@@ -27,7 +27,7 @@ use l2_hot_world_core::FLAG_ALIVE;
 use l2_c4_rules_core::{
     evaluate_kill_reward_eligibility, KillRewardCandidate, KILL_REWARD_3D_RANGE_SQ,
 };
-#[cfg(feature = "bots")]
+#[cfg(all(test, feature = "bots"))]
 use l2_party_core::{allocate_party_loot, split_party_adena};
 use l2_party_core::{
     shares_for_levels_with_rate_and_rng, PartyShare, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE,
@@ -176,9 +176,11 @@ fn compute_member_gapped_share(
     (overhit_exp, gapped_sp)
 }
 
+// Keep the upstream calculation as a test oracle. Live bot fights own
+// their actual loot rolls, spoil and per-member settlement in bots/loot.
 /// Per-member reward share for a bot-only party kill computed by
 /// [`compute_bot_party_kill_rewards`].
-#[cfg(feature = "bots")]
+#[cfg(all(test, feature = "bots"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct BotPartyMemberReward {
     pub bot_id: i64,
@@ -189,7 +191,7 @@ pub(super) struct BotPartyMemberReward {
 }
 
 /// Structured reward outcome for a bot-only party kill.
-#[cfg(feature = "bots")]
+#[cfg(all(test, feature = "bots"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct BotPartyKillRewards {
     /// `true` when 2+ eligible hunting members shared the kill (C4 party bonus applied);
@@ -212,7 +214,7 @@ pub(super) struct BotPartyKillRewards {
 /// shop/merchant (`afk_shop` / `merchant_title`), and non-hunting town-errand
 /// (`is_non_hunting_town_activity`) candidates. Returns `None` when the killer
 /// is missing or ineligible.
-#[cfg(feature = "bots")]
+#[cfg(all(test, feature = "bots"))]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn compute_bot_party_kill_rewards(
     state: &mut WorldState,
@@ -376,6 +378,17 @@ enum RewardParticipantKind {
     BotCompanion,
 }
 
+fn companion_level(state: &WorldState, member: i64) -> Option<i32> {
+    #[cfg(feature = "bots")]
+    {
+        let living = &state.sim.living;
+        let bot = living.bots.get(*living.by_id.get(&member)?)?;
+        (bot.activity == "party_companion" && !bot.dead && bot.hp > 0.).then_some(bot.level.max(1))
+    }
+    #[cfg(not(feature = "bots"))]
+    { let _ = (state, member); None }
+}
+
 fn reward_participants(
     state: &WorldState,
     killer_char: i64,
@@ -410,7 +423,7 @@ fn reward_participants(
                 continue;
             }
             (RewardParticipantKind::Human(conn_id), actor.level.max(1))
-        } else if let Some(bot_level) = super::bots::party_companion_reward_level(state, member) {
+        } else if let Some(bot_level) = companion_level(state, member) {
             (RewardParticipantKind::BotCompanion, bot_level)
         } else {
             continue;
@@ -632,6 +645,8 @@ pub(super) fn grant_party_kill_experience(
     let cap = state.sim.config.effective_max_level().max(1);
     let thresholds = &world_data.static_world.experience().levels;
 
+    #[cfg(feature = "bots")]
+    let mut paid = super::bots::shared_hunt::Paid::default();
     for share in shares {
         let Some(&(member_kind, member_char, member_level)) = participants.get(share.index) else {
             continue;
@@ -648,7 +663,10 @@ pub(super) fn grant_party_kill_experience(
             RewardParticipantKind::BotCompanion => {
                 let (granted_exp, granted_sp) =
                     c4_scale_kill_reward_trunc(overhit_exp, gapped_sp, exp_rate, sp_rate, 1.0);
-                super::bots::award_party_companion_share(
+                #[cfg(feature = "bots")]
+                paid.award(member_char, granted_exp, granted_sp);
+                #[cfg(feature = "bots")]
+                super::bots::award_bot_share(
                     world_data,
                     state,
                     member_char,
@@ -718,6 +736,8 @@ pub(super) fn grant_party_kill_experience(
             }
         }
         let accepted_exp = total_exp.saturating_sub(ch_before.exp.max(0));
+        #[cfg(feature = "bots")]
+        paid.award(member_char, accepted_exp, granted_sp);
         let earned_pkt = encode_console_text(
             CONSOLE_EARNED_EXP_AND_SP,
             &[
@@ -769,6 +789,8 @@ pub(super) fn grant_party_kill_experience(
             outbound,
         );
     }
+    #[cfg(feature = "bots")]
+    paid.settle(state, npc_id);
 }
 
 #[cfg(test)]
@@ -1160,6 +1182,42 @@ mod tests {
             expires_at_ms: None,
             sequence: 1,
         });
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn companion_final_blow_dispatches_one_mixed_party_reward() {
+        let mut f = fixture(&[1, 1], &[0, 0], crate::config::C4_MAX_LEVEL);
+        let id = f.chars[1];
+        f.state.sessions.remove(&2);
+        f.state.char_to_conn.remove(&id);
+        f.state.hot_world.set_flags(id as u32, FLAG_ALIVE);
+        let mut bot = bots::living_world::make_bot(
+            &f.world_data, &[], &f.store, 82, "human", 82, Some(1), 0, 78,
+        ).unwrap();
+        bot.id = id;
+        bot.phase = "hot".into();
+        bot.activity = "party_companion".into();
+        bot.hp = 100.;
+        bot.dead = false;
+        bot.exp = 0;
+        bot.sp = 0;
+        let cash = bot.adena;
+        f.state.sim.living.add_bot(bot);
+        f.state.sim.living.bot_visibility.insert_test_tracked(id);
+        let now = f.state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        assert!(bots::test_hit(&f.world_data, &f.store, &mut f.state, id, f.mob_id,
+            500, false, 1000, now, &mut out));
+        assert!(!bots::test_hit(&f.world_data, &f.store, &mut f.state, id, f.mob_id,
+            500, false, 1001, now, &mut out));
+        let bot = &f.state.sim.living.bots[f.state.sim.living.by_id[&id]];
+        assert_eq!((bot.exp, bot.sp, bot.kills, bot.adena), (18, 1, 1, cash));
+        assert_eq!(bot.last_interaction(f.chars[0]).unwrap().0,
+            bots::living_world::Interaction::HuntedTogether);
+        assert_eq!(exp_state(&f.store, f.chars[0]), (1, 18, 1));
+        assert_eq!(earned_messages(&out).len(), 1);
+        assert_eq!(exp_state(&f.store, id), (1, 0, 0), "bot uses its normal checkpoint");
     }
 
     #[test]
@@ -2129,6 +2187,7 @@ mod tests {
             let shop_idx = f.state.sim.living.by_id[&shop_mate];
             f.state.sim.living.bots[shop_idx].afk_shop =
                 Some(super::super::bots::living_world::AfkBotShop {
+                    city: None,
                     shop_id: 1,
                     store_type: 1,
                     title: "Shop".to_string(),

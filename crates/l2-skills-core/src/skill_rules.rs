@@ -627,6 +627,24 @@ pub fn shot_boosts_heal(skill_type: &str) -> bool {
     matches!(skill_type, "heal" | "healHot" | "healCleanse")
 }
 
+/// HitRules.rollsMagicLevel, shared by players, bots and monsters.
+/// Effects with their own land rate must not take a second failure roll.
+pub fn rolls_magic_level(semantic: &SkillSemantic, magic: bool) -> bool {
+    let offensive = semantic.target != "self" && semantic.effect_type.as_deref() != Some("buff");
+    magic
+        && offensive
+        && semantic.skill_type != "blow"
+        && !matches!(
+            semantic.skill_type.as_str(),
+            "effect"
+                | "damageEffect"
+                | "cancel"
+                | "bane"
+                | "aggroRemove"
+                | "aggroReduceChar"
+        )
+}
+
 pub fn hits_area(source_target: Option<&str>) -> bool {
     matches!(source_target, Some("area" | "front_area" | "aura"))
 }

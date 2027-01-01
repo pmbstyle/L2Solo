@@ -1580,75 +1580,110 @@ pub fn agree_select_recipient<E>(
     need_scores_fn: &mut dyn FnMut(&[usize]) -> Result<Vec<f64>, E>,
     rng_fn: &mut dyn FnMut() -> Result<f64, E>,
 ) -> Result<RecipientSelection, E> {
-    if copies_len == 0 {
-        return Ok(RecipientSelection {
-            recipient_idx: None,
-            next_cursor: cursor_in,
-            refused: true,
-        });
-    }
-    let fitting_indices: Vec<usize> = (0..copies_len)
-        .filter(|&i| fitting.get(i).copied().unwrap_or(false))
-        .collect();
-    let mut cursor = cursor_in;
-    let mut recipient: Option<usize> = source_idx.filter(|&i| i < copies_len);
+    agree_select_recipient_by(
+        mode,
+        spoil,
+        has_material_needs,
+        party_spoil,
+        copies_len,
+        source_idx,
+        help_owner_idx,
+        |i| fitting.get(i).copied().unwrap_or(false),
+        cursor_in,
+        need_scores_fn,
+        rng_fn,
+    )
+}
 
+/// Capacity may require projecting the bag plus this fight's pending
+/// drops. Visit only potential recipients and evaluate each at most once.
+#[allow(clippy::too_many_arguments)]
+pub fn agree_select_recipient_by<E>(
+    mode: &str,
+    spoil: Option<&str>,
+    has_material_needs: bool,
+    party_spoil: bool,
+    copies_len: usize,
+    source_idx: Option<usize>,
+    help_owner_idx: Option<usize>,
+    mut fits: impl FnMut(usize) -> bool,
+    cursor_in: u32,
+    need_scores_fn: &mut dyn FnMut(&[usize]) -> Result<Vec<f64>, E>,
+    rng_fn: &mut dyn FnMut() -> Result<f64, E>,
+) -> Result<RecipientSelection, E> {
+    let accepted = |idx: Option<usize>, next_cursor| RecipientSelection {
+        recipient_idx: idx.map(|i| i as u32),
+        next_cursor,
+        refused: idx.is_none(),
+    };
+    if copies_len == 0 {
+        return Ok(accepted(None, cursor_in));
+    }
+    let source = source_idx.filter(|&i| i < copies_len);
     if let Some(owner) = help_owner_idx.filter(|&i| i < copies_len) {
-        recipient = Some(owner);
-    } else if party_spoil && (spoil == Some("spoiler") || has_material_needs) {
-        // The original spoiler keeps unreserved spoil.
-    } else if has_material_needs || mode == "turn" {
-        recipient = None;
+        return Ok(accepted(fits(owner).then_some(owner), cursor_in));
+    }
+    if party_spoil && (spoil == Some("spoiler") || has_material_needs) {
+        return Ok(accepted(source.filter(|&i| fits(i)), cursor_in));
+    }
+    if has_material_needs || mode == "turn" {
+        let mut cursor = cursor_in;
         for _ in 0..copies_len {
-            if recipient.is_some() {
-                break;
-            }
             let idx = (cursor as usize) % copies_len;
             cursor = cursor.wrapping_add(1);
-            if fitting.get(idx).copied().unwrap_or(false) {
-                recipient = Some(idx);
+            if fits(idx) {
+                return Ok(accepted(Some(idx), cursor));
             }
         }
-    } else if mode == "random" {
-        recipient = if fitting_indices.is_empty() {
-            None
-        } else {
-            Some(pick_from_slice(&fitting_indices, rng_fn)?)
-        };
-    } else {
-        let scores = need_scores_fn(&fitting_indices)?;
-        let mut best = f64::NEG_INFINITY;
-        for &s in &scores {
-            best = crate::js_max(best, s);
-        }
-        let tied: Vec<usize> = fitting_indices
-            .iter()
-            .zip(scores.iter())
-            .filter_map(|(&idx, &s)| {
-                if s.is_finite() && s == best {
-                    Some(idx)
-                } else {
-                    None
-                }
-            })
-            .collect();
-        if !tied.is_empty() {
-            recipient = Some(pick_from_slice(&tied, rng_fn)?);
-        } else if !recipient.is_some_and(|r| fitting.get(r).copied().unwrap_or(false)) {
-            recipient = if fitting_indices.is_empty() {
-                None
-            } else {
-                Some(pick_from_slice(&fitting_indices, rng_fn)?)
-            };
-        }
+        return Ok(accepted(None, cursor));
     }
 
-    let accepted = recipient.filter(|&r| fitting.get(r).copied().unwrap_or(false));
-    Ok(RecipientSelection {
-        recipient_idx: accepted.map(|i| i as u32),
-        next_cursor: cursor,
-        refused: accepted.is_none(),
-    })
+    // C4 teams have at most nine members. The general policy also serves
+    // larger inputs from offline tools, so keep the unlimited fallback.
+    let mut inline = [0usize; 9];
+    let mut large = Vec::new();
+    let mut count = 0;
+    for i in 0..copies_len {
+        if fits(i) {
+            if copies_len <= inline.len() {
+                inline[count] = i;
+            } else {
+                large.push(i);
+            }
+            count += 1;
+        }
+    }
+    let fitting = if copies_len <= inline.len() {
+        &mut inline[..count]
+    } else {
+        large.as_mut_slice()
+    };
+    let mut choices = count;
+    if mode != "random" {
+        let scores = need_scores_fn(fitting)?;
+        let best = scores
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, crate::js_max);
+        let mut tied = 0;
+        for (i, &score) in scores.iter().take(count).enumerate() {
+            if score.is_finite() && score == best {
+                fitting[tied] = fitting[i];
+                tied += 1;
+            }
+        }
+        if tied > 0 {
+            choices = tied;
+        } else if source.is_some_and(|id| fitting.contains(&id)) {
+            return Ok(accepted(source, cursor_in));
+        }
+    }
+    let idx = if choices == 0 {
+        None
+    } else {
+        Some(pick_from_slice(&fitting[..choices], rng_fn)?)
+    };
+    Ok(accepted(idx, cursor_in))
 }
 
 /// Exact ECMAScript `(fee / 1000000).toFixed(1).replace(/\.0$/, '') + 'kk'`
@@ -2131,6 +2166,38 @@ mod tests {
             agree_describe(Some("Karik Horn"), None, None, true, 30_000.0, Some("need")),
             "need help farming Karik Horn, paying 30k, loot by need"
         );
+    }
+
+    #[test]
+    fn recipient_checks_stop_as_soon_as_the_rules_allow() {
+        for (mode, n, owner, spoil, trials, picked) in [
+            ("turn", 9, None, false, 2, 1),
+            ("need", 9, Some(7), false, 1, 7),
+            ("random", 9, None, true, 1, 4),
+            ("random", 9, None, false, 9, 5),
+            ("need", 14, None, false, 14, 7),
+        ] {
+            let mut visited = Vec::new();
+            let r = agree_select_recipient_by::<()>(
+                mode,
+                Some("spoiler"),
+                false,
+                spoil,
+                n,
+                Some(4),
+                owner,
+                |i| {
+                    assert!(!visited.contains(&i));
+                    visited.push(i);
+                    i != 0
+                },
+                0,
+                &mut |rows| Ok(vec![1.; rows.len()]),
+                &mut || Ok(0.5),
+            )
+            .unwrap();
+            assert_eq!((visited.len(), r.recipient_idx), (trials, Some(picked)));
+        }
     }
 
     #[test]

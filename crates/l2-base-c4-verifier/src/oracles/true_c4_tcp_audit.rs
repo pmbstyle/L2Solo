@@ -871,11 +871,10 @@ fn bot_realism_ini_content() -> &'static str {
      backgroundResolverEnabled = true\n\
      backgroundPartyEnabled = false\n\
      opportunisticRaidsEnabled = false\n\
-     starterBotsPerRace = 10\n\
+     starterBotsPerRace = 24\n\
      maxPlayingPopulation = 120\n\
      maxBots = 120\n\
      generatedColdBatchSize = 40\n\
-     generatedColdSeedDelayMs = 2000\n\
      \n\
      [ClanSimulation]\n\
      enabled = false\n\

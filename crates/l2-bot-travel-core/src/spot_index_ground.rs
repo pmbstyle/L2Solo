@@ -575,15 +575,12 @@ pub fn grade_for_level(level: f64) -> &'static str {
 }
 
 pub fn grade_rank(grade: Option<&str>) -> u32 {
-    let raw = grade.unwrap_or("none");
-    let normalized = if raw.is_empty() { "none" } else { raw };
-    match normalized.trim().to_ascii_lowercase().as_str() {
-        "none" => 0,
-        "d" => 1,
-        "c" => 2,
-        "b" => 3,
-        "a" => 4,
-        "s" => 5,
+    match grade.unwrap_or_default().trim().as_bytes() {
+        [b'd' | b'D'] => 1,
+        [b'c' | b'C'] => 2,
+        [b'b' | b'B'] => 3,
+        [b'a' | b'A'] => 4,
+        [b's' | b'S'] => 5,
         _ => 0,
     }
 }
@@ -717,6 +714,45 @@ fn finite_or(val: Option<f64>, fallback: f64) -> f64 {
     }
 }
 
+/// Grade shared by the JS wire projection and the native equipped-kit cache.
+/// None means that no quality of gear can admit this solo hunter yet.
+pub fn exceptional_solo_grade(
+    spot_min_level: Option<f64>,
+    spot_avg_level: Option<f64>,
+    spot_max_level: Option<f64>,
+    level_in: Option<f64>,
+    deep_party: bool,
+    configured_grade: Option<u32>,
+) -> Option<u32> {
+    let level = js_max(1.0, finite_or(level_in, 1.0));
+    let max_level = js_max(
+        1.0,
+        finite_or(spot_max_level.or(spot_avg_level).or(spot_min_level), level),
+    );
+    let equipment_grade = if let Some(cfg_grade) = configured_grade {
+        let minimum_level = js_max(1.0, finite_or(spot_min_level.or(spot_avg_level), level));
+        if level < minimum_level {
+            return None;
+        }
+        cfg_grade
+    } else {
+        if level < max_level + 6.0 {
+            return None;
+        }
+        let minimum_grade = if deep_party {
+            grade_rank(Some("s"))
+        } else {
+            expected_grade_rank(max_level) + 1
+        };
+        let eq_grade = expected_grade_rank(level);
+        if eq_grade < minimum_grade || eq_grade <= expected_grade_rank(max_level) {
+            return None;
+        }
+        eq_grade
+    };
+    Some(equipment_grade)
+}
+
 pub fn has_exceptional_solo_readiness_with_facts(
     spot_min_level: Option<f64>,
     spot_avg_level: Option<f64>,
@@ -726,33 +762,11 @@ pub fn has_exceptional_solo_readiness_with_facts(
     configured_grade: Option<u32>,
     equipped: &[GroundEquipItem],
 ) -> bool {
-    let level = js_max(1.0, finite_or(level_in, 1.0));
-    let max_level = js_max(
-        1.0,
-        finite_or(spot_max_level.or(spot_avg_level).or(spot_min_level), level),
-    );
-    let equipment_grade = if let Some(cfg_grade) = configured_grade {
-        let minimum_level = js_max(1.0, finite_or(spot_min_level.or(spot_avg_level), level));
-        if level < minimum_level {
-            return false;
-        }
-        cfg_grade
-    } else {
-        if level < max_level + 6.0 {
-            return false;
-        }
-        let minimum_grade = if deep_party {
-            grade_rank(Some("s"))
-        } else {
-            expected_grade_rank(max_level) + 1
-        };
-        let eq_grade = expected_grade_rank(level);
-        if eq_grade < minimum_grade || eq_grade <= expected_grade_rank(max_level) {
-            return false;
-        }
-        eq_grade
+    let Some(equipment_grade) = exceptional_solo_grade(
+        spot_min_level, spot_avg_level, spot_max_level, level_in, deep_party, configured_grade,
+    ) else {
+        return false;
     };
-
     let Some(weapon) = equipped.iter().find(|item| is_ground_weapon(item)) else {
         return false;
     };
@@ -1198,24 +1212,7 @@ pub fn profile_compute(
     let base = base_class_id(class_id);
     let party = mode.starts_with("party");
     let pvp = mode.ends_with("pvp");
-    let support = role == "healer" || role == "buffer";
-    let mana_reserve = if support {
-        if party {
-            if pvp {
-                0.30
-            } else {
-                0.45
-            }
-        } else {
-            0.25
-        }
-    } else if role == "mage" || pvp {
-        0.0
-    } else if role == "tank" && party {
-        0.20
-    } else {
-        0.10
-    };
+    let mana_reserve = mana_reserve(role, party, pvp);
     let is_music = matches!(base, Some(b) if b == 21.0 || b == 34.0);
     let purpose = if is_music {
         "party_music"
@@ -1236,6 +1233,28 @@ pub fn profile_compute(
         supported,
         mana_reserve,
         purpose: purpose.to_string(),
+    }
+}
+
+/// BotClassPolicy.profileFor without constructing strings in the attack loop.
+pub fn mana_reserve(role: &str, party: bool, pvp: bool) -> f64 {
+    let support = role == "healer" || role == "buffer";
+    if support {
+        if party {
+            if pvp {
+                0.30
+            } else {
+                0.45
+            }
+        } else {
+            0.25
+        }
+    } else if role == "mage" || pvp {
+        0.0
+    } else if role == "tank" && party {
+        0.20
+    } else {
+        0.10
     }
 }
 
