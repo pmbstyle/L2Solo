@@ -1420,7 +1420,7 @@ pub fn check_ci_workflows(root: &Path) -> WorkflowCheckReport {
             );
         }
 
-        // pr-checks.yml (3 parallel jobs: ci-lint merged into rust-workspace-tests using native Rust verifier)
+        // pr-checks.yml (4 parallel jobs: workspace-tests incl. native workflow/syntax/table lint + recipe-e2e + base-game + live-smokes)
         let pr = wf("pr-checks.yml");
         if pr.is_empty() {
             errors.push("missing pr-checks.yml".to_string());
@@ -1455,7 +1455,7 @@ pub fn check_ci_workflows(root: &Path) -> WorkflowCheckReport {
                     ));
                 }
             }
-            for job in ["rust-workspace-tests", "rust-base-game", "rust-live-smokes"] {
+            for job in ["rust-workspace-tests", "rust-recipe-e2e", "rust-base-game", "rust-live-smokes"] {
                 if job_block(pr, job).is_empty() {
                     errors.push(format!("pr-checks.yml missing required parallel job: {job}"));
                 }
@@ -1477,6 +1477,8 @@ pub fn check_ci_workflows(root: &Path) -> WorkflowCheckReport {
             for needle in [
                 "rustup component add clippy",
                 "cargo test --workspace --locked",
+                "c4_recipe_quests_a_e2e",
+                "c4_recipe_quests_s_e2e",
                 "cargo test -p l2-server --no-default-features --lib --bins --tests --locked",
                 "cargo tree -p l2-server --no-default-features --locked",
                 "cargo tree -p l2-base-c4-verifier --locked",
@@ -1500,7 +1502,7 @@ pub fn check_ci_workflows(root: &Path) -> WorkflowCheckReport {
                 }
             }
             infos.push(
-                "pr-checks.yml: 3 parallel jobs (workspace-tests incl. native workflow/syntax/table lint + base-game + live-smokes) & Rust static/clippy guards wired"
+                "pr-checks.yml: 4 parallel jobs (workspace-tests incl. native workflow/syntax/table lint + recipe-e2e + base-game + live-smokes) & Rust static/clippy guards wired"
                     .to_string(),
             );
         }
