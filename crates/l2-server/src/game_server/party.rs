@@ -2699,10 +2699,14 @@ impl GameRuntime {
                             clear_session_party_state(state, conn_id);
                         }
                         if added {
-                            let epoch_now = state.epoch_now_ms();
-                            super::bots::activate_party_companion(&mut state.sim.living, bot_id, epoch_now);
                             #[cfg(feature = "bots")]
-                            companions::record(state, bot_id, requester_char, Interaction::PartyFormed);
+                            {
+                                // As with panel recruitment, release personal trips only
+                                // after the roster accepts the bot. Otherwise regroup
+                                // treats the new companion as still away on an errand.
+                                companions::invite::activate(state, bot_id, outbound);
+                                companions::record(state, bot_id, requester_char, Interaction::PartyFormed);
+                            }
                             send_join_packets(state, group_id, bot_id, outbound);
                             let ok_pkt = encode_join_party(1);
                             queue_send(&mut state.sessions, conn_id, &ok_pkt, outbound);

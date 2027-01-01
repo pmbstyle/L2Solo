@@ -1785,6 +1785,32 @@ pub(super) mod tests {
     mod unseal;
     mod saturation;
 
+    #[test]
+    fn direct_invite_releases_a_personal_trip_before_regroup() {
+        use crate::game_server::bots::bot_visibility::tests::{add_tracked_bot, empty_state};
+
+        let (_dir, runtime) = crate::game_server::teleport::tests::setup_runtime();
+        let mut state = empty_state(&runtime.world_data);
+        add_tracked_bot(&mut state, &runtime.world_data, -71_318, 258_271, -3_104, None);
+        let now = state.epoch_now_ms();
+        let bot = &mut state.sim.living.bots[0];
+        march(bot, (-70_000, 258_271, -3_104), now);
+        assert!(bot.errand.is_some());
+        let id = bot.id;
+        let mut out = Vec::new();
+        runtime.on_ask_for_team_up(&mut state, 1, "TestBot", 0, &mut out);
+        assert!(state.sim.parties.group_for_char(id).is_some());
+        assert!(state.sim.living.bots[0].errand.is_none());
+
+        let leader = state.sessions[&1].actor.as_ref().unwrap().char_id;
+        assert!(state.hot_world.set_position(leader as u32, 90_000., 147_900., -3_888.));
+        runtime.on_html_link(&mut state, 1, "companion-control regroup", &mut out);
+        let bot = &state.sim.living.bots[0];
+        assert!(bot.loc_x.abs_diff(90_000) <= 60 && bot.loc_y.abs_diff(147_900) <= 60);
+        let actor = state.hot_world.get_entity(id as u32).unwrap();
+        assert_eq!((actor.x as i32, actor.y as i32), (bot.loc_x, bot.loc_y));
+    }
+
     pub(in crate::game_server::bots::living_world::economy) fn data() -> &'static Arc<LoadedWorldData> {
         static DATA: OnceLock<Arc<LoadedWorldData>> = OnceLock::new();
         DATA.get_or_init(|| {

@@ -1441,14 +1441,6 @@ mod imp {
     pub(in crate::game_server) fn release_party_companion(_living: &mut BotsRuntime, _char_id: i64, _now_ms: i64) {}
 
     #[inline]
-    pub(in crate::game_server) fn activate_party_companion(
-        _living: &mut BotsRuntime,
-        _bot_id: i64,
-        _epoch_now: i64,
-    ) {
-    }
-
-    #[inline]
     #[allow(clippy::too_many_arguments)]
     pub(in crate::game_server) fn tick_party_companion_follow(
         _living: &mut BotsRuntime,
