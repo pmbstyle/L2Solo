@@ -774,6 +774,99 @@ pub const fn castle_function_spec(func_type: i32, level: i32) -> Option<(i64, i6
     }
 }
 
+/// Daily lease duration (ms) for castle support and recovery functions.
+pub const CASTLE_FUNC_DAILY_LEASE_MS: i64 = 86_400 * 1_000;
+/// Weekly lease duration (ms) for castle teleport functions.
+pub const CASTLE_FUNC_WEEKLY_LEASE_MS: i64 = 7 * 86_400 * 1_000;
+/// Canonical C4 Lord's Crown item ID (equip/claim restricted to the castle lord).
+pub const CASTLE_LORDS_CROWN_ITEM_ID: u32 = 6841;
+
+/// Lease duration (ms) for a canonical C4 castle function type.
+#[inline]
+pub const fn castle_function_lease_ms(func_type: i32) -> i64 {
+    if func_type == CASTLE_FUNC_TELEPORT {
+        CASTLE_FUNC_WEEKLY_LEASE_MS
+    } else {
+        CASTLE_FUNC_DAILY_LEASE_MS
+    }
+}
+
+/// Canonical C4 recovery scope for a castle recovery function (`"hp"`, `"mp"`, `"exp"`).
+#[inline]
+pub fn castle_function_recovery_scope(kind: &str) -> Option<&'static str> {
+    match kind {
+        "hp" | "mp" => Some("castleGrounds"),
+        "exp" => Some("territory"),
+        _ => None,
+    }
+}
+
+/// Outcome of evaluating automatic castle-function lease renewal.
+/// Unlike clan halls, castles reserve no weekly rent (`weekly_rent_reserve == 0`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CastleFunctionRenewalOutcome {
+    pub auto_renew: bool,
+    pub due_total: i64,
+    pub disable: bool,
+    pub deleted: bool,
+    pub pay_periods: i64,
+    pub weekly_rent_reserve: i64,
+}
+
+/// Evaluates canonical C4 castle-function auto-renewal across `missed_periods` (clamped >= 1).
+#[inline]
+pub fn evaluate_castle_function_renewal(
+    spendable: i64,
+    due_per_period: i64,
+    missed_periods: i64,
+) -> CastleFunctionRenewalOutcome {
+    let periods = missed_periods.max(1);
+    let unit = due_per_period.max(0);
+    let due_total_i128 = (unit as i128) * (periods as i128);
+    let covered = spendable >= 0 && (spendable as i128) >= due_total_i128;
+    let due_total = due_total_i128.min(i64::MAX as i128) as i64;
+    if covered {
+        CastleFunctionRenewalOutcome {
+            auto_renew: true,
+            due_total,
+            disable: false,
+            deleted: false,
+            pay_periods: periods,
+            weekly_rent_reserve: 0,
+        }
+    } else {
+        CastleFunctionRenewalOutcome {
+            auto_renew: false,
+            due_total,
+            disable: true,
+            deleted: true,
+            pay_periods: 0,
+            weekly_rent_reserve: 0,
+        }
+    }
+}
+
+/// Evaluates whether an actor may equip/claim castle regalia (`"goods"` or `"crown"`).
+#[inline]
+pub fn can_equip_castle_regalia(regalia: &str, owner_member: bool, lord: bool) -> bool {
+    match regalia {
+        "goods" => owner_member,
+        "crown" => owner_member && lord,
+        _ => false,
+    }
+}
+
+/// Evaluates canonical C4 castle mercenary ticket placement preconditions.
+#[inline]
+pub const fn can_place_castle_mercenary(
+    lord: bool,
+    in_zone: bool,
+    within_60: bool,
+    siege_active: bool,
+) -> bool {
+    lord && in_zone && within_60 && !siege_active
+}
+
 /// Evaluates `(cost_adena, regen_multiplier, bonus_pct)` for a castle HP/MP regen
 /// function level (`1..=5`), returning `(None, 1.0, 0)` for inactive/unknown levels.
 #[inline]
@@ -945,6 +1038,44 @@ mod tests {
         assert_eq!(evaluate_castle_regen("hp", 5), (Some(5_166), 4.0, 300));
         assert_eq!(evaluate_castle_regen("mp", 3), (Some(13_750), 1.3, 30));
         assert_eq!(evaluate_castle_regen("hp", 0), (None, 1.0, 0));
+        assert_eq!(castle_function_lease_ms(CASTLE_FUNC_TELEPORT), CASTLE_FUNC_WEEKLY_LEASE_MS);
+        assert_eq!(castle_function_lease_ms(CASTLE_FUNC_HP_REGEN), CASTLE_FUNC_DAILY_LEASE_MS);
+        assert_eq!(castle_function_recovery_scope("hp"), Some("castleGrounds"));
+        assert_eq!(castle_function_recovery_scope("mp"), Some("castleGrounds"));
+        assert_eq!(castle_function_recovery_scope("exp"), Some("territory"));
+        assert_eq!(castle_function_recovery_scope("unknown"), None);
+        assert_eq!(
+            evaluate_castle_function_renewal(50_000, 50_000, 1),
+            CastleFunctionRenewalOutcome {
+                auto_renew: true,
+                due_total: 50_000,
+                disable: false,
+                deleted: false,
+                pay_periods: 1,
+                weekly_rent_reserve: 0,
+            }
+        );
+        assert_eq!(
+            evaluate_castle_function_renewal(149_999, 50_000, 3),
+            CastleFunctionRenewalOutcome {
+                auto_renew: false,
+                due_total: 150_000,
+                disable: true,
+                deleted: true,
+                pay_periods: 0,
+                weekly_rent_reserve: 0,
+            }
+        );
+        assert!(can_equip_castle_regalia("goods", true, false));
+        assert!(!can_equip_castle_regalia("goods", false, true));
+        assert!(can_equip_castle_regalia("crown", true, true));
+        assert!(!can_equip_castle_regalia("crown", true, false));
+        assert!(!can_equip_castle_regalia("unknown", true, true));
+        assert!(can_place_castle_mercenary(true, true, true, false));
+        assert!(!can_place_castle_mercenary(false, true, true, false));
+        assert!(!can_place_castle_mercenary(true, false, true, false));
+        assert!(!can_place_castle_mercenary(true, true, false, false));
+        assert!(!can_place_castle_mercenary(true, true, true, true));
 
         assert_eq!(castle_door_upgrade_spec(2), Some((2, 3_000_000)));
         assert_eq!(castle_door_upgrade_spec(3), Some((3, 4_000_000)));

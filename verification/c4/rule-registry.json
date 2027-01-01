@@ -67538,7 +67538,7 @@
       ]
     },
     "oracle-vectors/hit-crit.json": {
-      "sha256": "5c09e9162aad69f04cbd9c70959bbb8b5b2b2c75e82e014f6ac8f71bca08ec58",
+      "sha256": "89a57c917ae44bbd0271672e0a836ade0bb730fa41187e99510a764a295cce2f",
       "rules": [
         "crit.magic",
         "crit.physical",

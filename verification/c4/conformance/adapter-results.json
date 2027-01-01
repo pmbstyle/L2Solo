@@ -2563,12 +2563,12 @@
       "vectors": 16
     },
     {
-      "executed": 0,
+      "executed": 17,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 17,
       "ruleId": "siege.castle_services_and_recovery",
-      "supported": 0,
+      "supported": 17,
       "unsupported": 0,
       "vectors": 17
     },
@@ -2933,12 +2933,12 @@
       "vectors": 14
     },
     {
-      "executed": 0,
+      "executed": 8,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 8,
       "ruleId": "stats.effect_stat_keys",
-      "supported": 0,
+      "supported": 8,
       "unsupported": 0,
       "vectors": 8
     },
@@ -3166,13 +3166,13 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7459,
+    "executed": 7484,
     "fail": 0,
-    "pass": 7459,
+    "pass": 7484,
     "rules": 316,
-    "rulesWithAdapter": 313,
-    "rulesWithAdapterExecution": 313,
-    "supported": 7459,
+    "rulesWithAdapter": 315,
+    "rulesWithAdapterExecution": 315,
+    "supported": 7484,
     "unsupported": 0,
     "vectors": 7532
   },

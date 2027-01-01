@@ -1992,23 +1992,12 @@ const SIEGE_HQ_COLLISION_RADIUS: f64 = 10.0;
 const SIEGE_HQ_COLLISION_HEIGHT: f64 = 80.0;
 const CONTROL_TOWER_COLLISION_RADIUS: f64 = 7.0;
 const CONTROL_TOWER_COLLISION_HEIGHT: f64 = 35.0;
-const CASTLE_FUNC_DAILY_LEASE_MS: i64 = 86_400 * 1_000;
-const CASTLE_FUNC_WEEKLY_LEASE_MS: i64 = 7 * 86_400 * 1_000;
-
-#[inline]
-const fn castle_function_lease_ms(func_type: i32) -> i64 {
-    if func_type == CASTLE_FUNC_TELEPORT {
-        CASTLE_FUNC_WEEKLY_LEASE_MS
-    } else {
-        CASTLE_FUNC_DAILY_LEASE_MS
-    }
-}
 const SIEGE_STRUCTURE_TICK_INTERVAL_MS: u64 = 1_000;
 
 pub(super) use l2_siege_core::rules::{
     CASTLE_FUNC_HP_REGEN, CASTLE_FUNC_MP_REGEN, CASTLE_FUNC_SUPPORT, CASTLE_FUNC_TELEPORT,
 };
-use l2_siege_core::rules::CASTLE_FUNC_EXP_RESTORE;
+use l2_siege_core::rules::{castle_function_lease_ms, CASTLE_FUNC_EXP_RESTORE};
 
 /// Runtime state for a single attackable castle door.
 #[derive(Clone, Debug)]
