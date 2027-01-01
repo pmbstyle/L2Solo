@@ -930,7 +930,7 @@ pub(super) fn apply_damage_to_npc(
                 .map(|summon| summon.owner_char_id),
         )
     };
-    if is_dead {
+    if is_dead || !super::siege::is_npc_attackable_by_actor(state, npc_id, attacker_id, true) {
         return 0;
     }
     if !l2_hot_combat_core::can_take_damage(&super::effects::npc_impairments(state, npc_id, now_ms)) {
@@ -2515,6 +2515,11 @@ impl GameRuntime {
                     return None;
                 }
                 let npc = state.npc_world.npcs.get(&target_u32)?;
+                if super::siege::siege_hq_attackable_by_clan(state, target_u32, viewer_clan)
+                    == Some(false)
+                {
+                    return None;
+                }
                 let tsnap = state.hot_world.get_entity(target_u32)?;
                 Some((
                     npc.template.is_attackable(),
@@ -3311,6 +3316,9 @@ pub(super) fn start_player_melee_swing(
             },
         )
     } else if let Some(npc) = state.npc_world.npcs.get(&target_id) {
+        if super::siege::siege_hq_attackable_by_clan(state, target_id, viewer_clan) == Some(false) {
+            return;
+        }
         (
             npc.dead,
             npc.head,
@@ -3625,7 +3633,14 @@ pub(super) fn start_player_melee_swing(
                     }
                     ta.radius
                 } else if let Some(npc) = state.npc_world.npcs.get(&cand_id) {
-                    if npc.dead || !npc.template.is_attackable() {
+                    if npc.dead
+                        || !super::siege::is_npc_attackable_by_clan(
+                            state,
+                            cand_id,
+                            viewer_clan,
+                            npc.template.is_attackable(),
+                        )
+                    {
                         continue;
                     }
                     npc.template.radius
@@ -4511,11 +4526,15 @@ fn tick_player_combat(
                 .or_else(|| s.player_approach.filter(|a| !a.talk).map(|a| a.target_id))
         });
         let targeting_non_npc = cur_target.is_some_and(|tid| {
-            !state
-                .npc_world
-                .npcs
-                .get(&tid)
-                .is_some_and(|n| !n.dead && n.template.is_attackable())
+            !state.npc_world.npcs.get(&tid).is_some_and(|n| {
+                !n.dead
+                    && super::siege::is_npc_attackable_by_actor(
+                        state,
+                        tid,
+                        player_id,
+                        n.template.is_attackable(),
+                    )
+            })
         });
         if targeting_non_npc {
             let new_tid = pick_random_nearby_npc_3d(
@@ -4634,10 +4653,20 @@ fn tick_player_combat(
                 })
                 .or_else(|| super::bots::approach_target_info(state, approach.target_id))
                 .or_else(|| {
+                    let viewer_clan = state
+                        .sessions
+                        .get(&conn_id)
+                        .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+                        .unwrap_or(0);
                     state.npc_world.npcs.get(&approach.target_id).and_then(|n| {
+                        let hq_blocked = super::siege::siege_hq_attackable_by_clan(
+                            state,
+                            approach.target_id,
+                            viewer_clan,
+                        ) == Some(false);
                         Some((
                             state.hot_world.get_entity(approach.target_id)?,
-                            n.dead,
+                            n.dead || hq_blocked,
                             n.template.radius,
                         ))
                     })
@@ -4827,7 +4856,15 @@ fn tick_player_combat(
                                         (f64::from(ts.x), f64::from(ts.y), f64::from(ts.z)),
                                     )
                             } else {
-                                state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
+                                state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| {
+                                    !n.dead
+                                        && super::siege::is_npc_attackable_by_actor(
+                                            state,
+                                            hit.target_id,
+                                            player_id,
+                                            true,
+                                        )
+                                })
                             }
                     })
                 };
@@ -5158,12 +5195,15 @@ fn tick_player_combat(
                 } else if target_is_bot_hit {
                     // A missed/0-dmg swing still pulls the bot into retaliation.
                     super::bots::notify_bot_attacked(state, hit.target_id, player_id, outbound);
-                } else if state
-                    .npc_world
-                    .npcs
-                    .get(&hit.target_id)
-                    .is_some_and(|n| !n.dead && n.template.is_attackable())
-                {
+                } else if state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| {
+                    !n.dead
+                        && super::siege::is_npc_attackable_by_actor(
+                            state,
+                            hit.target_id,
+                            player_id,
+                            n.template.is_attackable(),
+                        )
+                }) {
                     // Even a 0-dmg/miss triggers NPC aggression (`NpcAttacked`).
                     enter_npc_combat(state, hit.target_id, player_id, now_ms, outbound);
                     notify_social_aggro(state, hit.target_id, player_id, now_ms, outbound);
@@ -5268,7 +5308,18 @@ fn tick_player_combat(
                 } else {
                     state.npc_world.npcs.get(&next_target_id).and_then(|n| {
                         let s = state.hot_world.get_entity(next_target_id)?;
-                        Some((f64::from(s.x), f64::from(s.y), n.dead, n.template.radius))
+                        let hq_blocked = !super::siege::is_npc_attackable_by_actor(
+                            state,
+                            next_target_id,
+                            player_id,
+                            true,
+                        );
+                        Some((
+                            f64::from(s.x),
+                            f64::from(s.y),
+                            n.dead || hq_blocked,
+                            n.template.radius,
+                        ))
                     })
                 };
                 if let Some((tx, ty, false, t_radius)) = next_target_info {

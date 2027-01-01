@@ -3706,14 +3706,24 @@ pub(super) fn on_action_use_with_store(
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
+            let owner_clan_id = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+                .unwrap_or(0);
             let is_summon_target = state.npc_world.summons.contains_key(&target_u32);
             if !target_is_door
                 && !is_summon_target
-                && state
-                    .npc_world
-                    .npcs
-                    .get(&target_u32)
-                    .is_some_and(|t| !t.template.is_attackable())
+                && !super::siege::is_npc_attackable_by_clan(
+                    state,
+                    target_u32,
+                    owner_clan_id,
+                    state
+                        .npc_world
+                        .npcs
+                        .get(&target_u32)
+                        .is_none_or(|t| t.template.is_attackable()),
+                )
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -4839,15 +4849,25 @@ fn handle_servitor_offensive_skill(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
+    let owner_clan_id = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+        .unwrap_or(0);
     let is_summon_target = state.npc_world.summons.contains_key(&target_u32);
     let target_is_door = super::siege::is_castle_door_id(state, target_u32);
     if (!is_summon_target
         && !target_is_door
-        && state
-            .npc_world
-            .npcs
-            .get(&target_u32)
-            .is_some_and(|t| !t.template.is_attackable()))
+        && !super::siege::is_npc_attackable_by_clan(
+            state,
+            target_u32,
+            owner_clan_id,
+            state
+                .npc_world
+                .npcs
+                .get(&target_u32)
+                .is_none_or(|t| t.template.is_attackable()),
+        ))
         || (target_is_door
             && !super::siege::is_registered_siege_golem_for_door(state, npc_id, target_u32))
     {
@@ -5579,9 +5599,38 @@ pub(super) fn tick_summons(
                     .get_entity(target_id)
                     .is_some_and(|e| (e.flags & FLAG_ALIVE) != 0 && e.hp > 0.0)
             };
-            if !target_alive {
+            let hq_blocked = !target_is_door
+                && !super::siege::is_npc_attackable_by_actor(state, target_id, npc_id, true);
+            if !target_alive || hq_blocked {
                 if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
                     n.state_attack = false;
+                }
+                if hq_blocked
+                    && state
+                        .hot_world
+                        .get_entity(npc_id)
+                        .is_some_and(|e| (e.flags & FLAG_MOVING) != 0)
+                {
+                    let _ = state.hot_world.stop_movement(npc_id);
+                    if let (Some(npc), Some(snap)) = (
+                        state.npc_world.npcs.get(&npc_id),
+                        state.hot_world.get_entity(npc_id),
+                    ) {
+                        let stop_pkt = encode_stop_move(
+                            npc_id as i32,
+                            f64_to_i32(f64::from(snap.x)),
+                            f64_to_i32(f64::from(snap.y)),
+                            f64_to_i32(f64::from(snap.z)),
+                            npc.head,
+                        );
+                        broadcast_to_npc_viewers(
+                            state,
+                            npc_id,
+                            Some(owner_char_id as u32),
+                            &stop_pkt,
+                            outbound,
+                        );
+                    }
                 }
                 start_follow_owner(state, npc_id, now_ms, outbound);
                 continue;
@@ -12427,5 +12476,319 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn summon_hq_guards_block_unattackable_without_chase_or_shot_debit() {
+        let (world_data, _old_store, mut state, owner_u32) = pet_test_world();
+        let db_path = temp_pet_db_path("summon_hq_guards");
+        let (raw_store, _) = WorldStore::open(&db_path).unwrap();
+        let store = Arc::new(Mutex::new(raw_store));
+        let (p1_id, hq_owner_clan, rival_clan) = {
+            let mut st = store.lock().unwrap();
+            let mk_char = |st: &mut WorldStore, user: &str, name: &str| -> i64 {
+                st.ensure_account(user, "pw").unwrap();
+                st.create_character(crate::persistence::NewCharacterSpec {
+                    username: user.to_string(),
+                    name: name.to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 40,
+                    hp: 1000.0,
+                    max_hp: 1000.0,
+                    mp: 500.0,
+                    max_mp: 500.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    loc_x: 10_000,
+                    loc_y: 10_000,
+                    loc_z: -3000,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap()
+                .id
+            };
+            let p1_id = mk_char(&mut st, "headless_hq1", "HeadlessHq1");
+            let owner_lead = mk_char(&mut st, "headless_hqo", "HeadlessHqOwn");
+            let rival_lead = mk_char(&mut st, "headless_hqr", "HeadlessHqRiv");
+            let owner_clan = st.create_clan("HeadlessHqOwn", owner_lead).unwrap().id;
+            let rival_clan = st.create_clan("HeadlessHqRiv", rival_lead).unwrap().id;
+            (p1_id, owner_clan, rival_clan)
+        };
+        if let Some(s) = state.sessions.get_mut(&1) {
+            if let Some(a) = s.actor.as_mut() {
+                a.char_id = p1_id;
+                a.clan_id = 0;
+            }
+            s.auto_soulshots.insert(6645);
+        }
+        state.char_to_conn.remove(&i64::from(owner_u32));
+        state.char_to_conn.insert(p1_id, 1);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: p1_id as u32,
+            flags: FLAG_ALIVE,
+            hp: 1000.0,
+            max_hp: 1000.0,
+            mp: 500.0,
+            max_mp: 500.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 10_000.0,
+            y: 10_000.0,
+            z: -3000.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let set_owner_clan = |st: &Arc<Mutex<WorldStore>>, state: &mut WorldState, clan_id: i64| {
+            {
+                let mut db = st.lock().unwrap();
+                if clan_id == 0 {
+                    let _ = db.remove_clan_member(p1_id, 0);
+                } else {
+                    let _ = db.remove_clan_member(p1_id, 0);
+                    let _ = db.add_clan_member(p1_id, clan_id, 0);
+                }
+            }
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = clan_id;
+        };
+        give_item(&store, p1_id, 6645, 5);
+        let shot_count = |st: &Arc<Mutex<WorldStore>>| -> i64 {
+            st.lock()
+                .unwrap()
+                .character_by_id(p1_id)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|i| i.self_id == 6645)
+                .map(|i| i.amount)
+                .sum()
+        };
+
+        let cm_oid = 930_001u32;
+        let cm_tmpl = Arc::clone(world_data.npc_templates.get(&13179).unwrap());
+        state.npc_world.npcs.insert(
+            cm_oid,
+            NpcInstance {
+                id: cm_oid,
+                template: cm_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 10_010,
+                home_y: 10_000,
+                home_z: -3000,
+            },
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: cm_oid,
+                flags: FLAG_ALIVE | FLAG_NPC,
+                hp: 2000.0,
+                max_hp: 2000.0,
+                mp: 1500.0,
+                max_mp: 1500.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x: 10_010.0,
+                y: 10_000.0,
+                z: -3000.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.npc_world.summons.insert(
+            cm_oid,
+            SummonState::new_servitor(
+                p1_id,
+                1334,
+                SummonControlMode::Follow,
+                true,
+                1_000_000,
+                1_000_000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ),
+        );
+        state.npc_world.owner_to_summon.insert(p1_id, cm_oid);
+
+        let hq_oid = 930_002u32;
+        let hq_tmpl = Arc::clone(world_data.npc_templates.get(&12024).unwrap());
+        state.npc_world.npcs.insert(
+            hq_oid,
+            NpcInstance {
+                id: hq_oid,
+                template: hq_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 10_300,
+                home_y: 10_000,
+                home_z: -3000,
+            },
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: hq_oid,
+                flags: FLAG_ALIVE | FLAG_NPC,
+                hp: 50_000.0,
+                max_hp: 50_000.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 10_300.0,
+                y: 10_000.0,
+                z: -3000.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.npc_world.siege_runtime.hqs.insert(
+            (1, hq_owner_clan),
+            super::siege::SiegeHqState {
+                x: 10_300.0,
+                y: 10_000.0,
+                z: -3000.0,
+                alive: true,
+                clan_name: "HeadlessAttacker".to_string(),
+            },
+        );
+        state
+            .npc_world
+            .siege_runtime
+            .hq_by_object_id
+            .insert(hq_oid, (1, hq_owner_clan));
+        state.sessions.get_mut(&1).unwrap().target_id = Some(hq_oid as i32);
+
+        let ops = |cmds: &[OutboundCmd]| -> Vec<u8> {
+            packets_of(cmds)
+                .into_iter()
+                .filter_map(|p| p.first().copied())
+                .collect()
+        };
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        // Negative controls: clanless (0) and owning clan cannot chase, cast skill, or debit Beast Shots.
+        for (clan_id, label) in [(0i64, "clanless"), (hq_owner_clan, "owner_clan")] {
+            set_owner_clan(&store, &mut state, clan_id);
+            for (action_id, op_label) in [(0x16i32, "attack_oor"), (1016i32, "skill_oor")] {
+                out.clear();
+                on_action_use_with_store(&world_data, &mut state, 1, action_id, true, Some(&store), &mut out);
+                assert!(ops(&out).contains(&0x25), "{label} {op_label} must emit ActionFailed");
+                assert!(!ops(&out).contains(&0x60), "{label} {op_label} must not emit MoveToPawn");
+                assert_eq!(shot_count(&store), 5, "{label} {op_label} must not debit Beast Soulshot");
+                assert_eq!(
+                    state.npc_world.summons[&cm_oid].control_mode,
+                    SummonControlMode::Follow,
+                    "{label} {op_label} must leave summon in Follow mode"
+                );
+            }
+            // In-range melee tick guard also refuses without debiting shots or damaging HQ.
+            let _ = state.hot_world.set_position(hq_oid, 10_040.0, 10_000.0, -3000.0);
+            if let Some(s) = state.npc_world.summons.get_mut(&cm_oid) {
+                s.control_mode = SummonControlMode::Attack;
+                s.follow_owner = false;
+                s.attack_target_id = Some(hq_oid);
+                s.next_attack_ms = 0;
+            }
+            out.clear();
+            tick_summons(&world_data, &store, &mut state, now_ms, &mut out);
+            assert_eq!(shot_count(&store), 5, "{label} melee tick must not debit Beast Soulshot");
+            assert_eq!(state.hot_world.get_entity(hq_oid).unwrap().hp, 50_000.0);
+            assert_eq!(state.npc_world.summons[&cm_oid].control_mode, SummonControlMode::Follow);
+            assert_eq!(state.npc_world.summons[&cm_oid].attack_target_id, None);
+            // In-range servitor skill refuses even with ctrl=true.
+            out.clear();
+            on_action_use_with_store(&world_data, &mut state, 1, 1016, true, Some(&store), &mut out);
+            assert!(ops(&out).contains(&0x25), "{label} skill_in_range must emit ActionFailed");
+            assert_eq!(shot_count(&store), 5, "{label} skill_in_range must not debit Beast Soulshot");
+            assert_eq!(state.hot_world.get_entity(hq_oid).unwrap().hp, 50_000.0);
+            let _ = state.hot_world.set_position(hq_oid, 10_300.0, 10_000.0, -3000.0);
+        }
+
+        // Positive control (rival clan chases) + mid-chase clan departure halts cleanly without shots.
+        set_owner_clan(&store, &mut state, rival_clan);
+        out.clear();
+        on_action_use_with_store(&world_data, &mut state, 1, 0x16, false, Some(&store), &mut out);
+        assert!(ops(&out).contains(&0x60), "rival clan out-of-range attack must emit MoveToPawn");
+        assert_eq!(state.npc_world.summons[&cm_oid].control_mode, SummonControlMode::Attack);
+        assert!((state.hot_world.get_entity(cm_oid).unwrap().flags & FLAG_MOVING) != 0);
+
+        set_owner_clan(&store, &mut state, 0);
+        out.clear();
+        tick_summons(&world_data, &store, &mut state, now_ms + 100, &mut out);
+        assert!(ops(&out).contains(&0x47), "mid-chase clan departure must emit StopMove");
+        assert!(!ops(&out).contains(&0x60), "mid-chase clan departure must not emit MoveToPawn");
+        assert_eq!(state.npc_world.summons[&cm_oid].control_mode, SummonControlMode::Follow);
+        assert_eq!(state.npc_world.summons[&cm_oid].attack_target_id, None);
+        assert_eq!(state.hot_world.get_entity(cm_oid).unwrap().flags & FLAG_MOVING, 0);
+        assert_eq!(shot_count(&store), 5, "mid-chase departure must not debit Beast Soulshot");
+        assert_eq!(state.hot_world.get_entity(hq_oid).unwrap().hp, 50_000.0);
+
+        // Positive controls: rival clan summon in melee range hits HQ via tick and via skill 1016, debiting shots.
+        set_owner_clan(&store, &mut state, rival_clan);
+        let _ = state.hot_world.set_position(hq_oid, 10_040.0, 10_000.0, -3000.0);
+        if let Some(s) = state.npc_world.summons.get_mut(&cm_oid) {
+            s.control_mode = SummonControlMode::Attack;
+            s.follow_owner = false;
+            s.attack_target_id = Some(hq_oid);
+            s.next_attack_ms = 0;
+        }
+        out.clear();
+        tick_summons(&world_data, &store, &mut state, now_ms + 200, &mut out);
+        assert!(state.hot_world.get_entity(hq_oid).unwrap().hp < 50_000.0, "rival summon melee tick must damage HQ");
+        assert_eq!(shot_count(&store), 4, "rival summon melee tick must debit 1 Beast Soulshot");
+
+        let hp_after_melee = state.hot_world.get_entity(hq_oid).unwrap().hp;
+        if let Some(s) = state.npc_world.summons.get_mut(&cm_oid) {
+            s.soulshot_loaded = false;
+        }
+        out.clear();
+        on_action_use_with_store(&world_data, &mut state, 1, 1016, false, Some(&store), &mut out);
+        assert!(state.hot_world.get_entity(hq_oid).unwrap().hp < hp_after_melee, "rival summon skill 1016 must damage HQ");
+        assert_eq!(shot_count(&store), 3, "rival summon skill 1016 must debit 1 Beast Soulshot");
+
+        let _ = std::fs::remove_file(db_path);
     }
 }

@@ -718,10 +718,11 @@ impl RegionData {
     }
 
     /// Parses a raw `.l2j` region byte buffer into an indexed [`RegionData`].
-    pub fn from_l2j_bytes(bytes: Vec<u8>) -> Result<Self, &'static str> {
+    pub fn from_l2j_bytes(mut bytes: Vec<u8>) -> Result<Self, &'static str> {
         if bytes.len() > MAX_REGION_BYTES {
             return Err("region bytes exceed limit");
         }
+        bytes.shrink_to_fit();
         let index = build_l2j_offset_index(&bytes);
         Self::new(index, bytes)
     }
@@ -878,7 +879,7 @@ struct AstarSession {
     target_idx: Option<u32>,
 }
 
-/// Exact axis-aligned inclusive water volume stamped onto a geodata cell.
+/// Exact axis-aligned inclusive water volume indexed per geodata region.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct StaticWaterBox {
     min_x: i32,
@@ -887,12 +888,21 @@ struct StaticWaterBox {
     max_y: i32,
     min_z: i16,
     max_z: i16,
+    field_bit: u8,
 }
 
 impl StaticWaterBox {
     #[inline]
     const fn contains_xy(&self, x: i32, y: i32) -> bool {
         x >= self.min_x && x <= self.max_x && y >= self.min_y && y <= self.max_y
+    }
+
+    #[inline]
+    const fn contains_cell(&self, cx: i32, cy: i32) -> bool {
+        cx >= (self.min_x >> 4)
+            && cx <= (self.max_x >> 4)
+            && cy >= (self.min_y >> 4)
+            && cy <= (self.max_y >> 4)
     }
 
     #[inline]
@@ -917,7 +927,7 @@ pub struct GeodataWorld {
     goe_doors: Vec<[f64; 6]>,
     fail_closed_missing_regions: bool,
     static_fields: FxHashMap<(i32, i32), u8>,
-    static_water_bounds: FxHashMap<(i32, i32), Vec<StaticWaterBox>>,
+    static_water_by_region: FxHashMap<u64, Vec<StaticWaterBox>>,
     // Reusable A* scratch arena (avoids per-call allocations).
     nodes: Vec<AStarNode>,
     best_costs: FxHashMap<(i32, i32, u64), i32>,
@@ -945,7 +955,7 @@ impl GeodataWorld {
             goe_doors: Vec::new(),
             fail_closed_missing_regions: false,
             static_fields: FxHashMap::default(),
-            static_water_bounds: FxHashMap::default(),
+            static_water_by_region: FxHashMap::default(),
             nodes: Vec::with_capacity(4096),
             best_costs: FxHashMap::default(),
             open: BinaryHeap::with_capacity(4096),
@@ -969,7 +979,7 @@ impl GeodataWorld {
 
     pub fn clear_static_fields(&mut self) {
         self.static_fields.clear();
-        self.static_water_bounds.clear();
+        self.static_water_by_region.clear();
     }
 
     fn shrink_search_buffers(&mut self) {
@@ -2290,9 +2300,215 @@ impl GeodataWorld {
         marked
     }
 
-    /// Stamps exact unpadded water volume bounds onto intersecting cells whose
-    /// floor Z lies within `[min_z, max_z]`. Multiple overlapping water zones
-    /// accumulate per cell instead of overwriting one another.
+    #[inline]
+    fn region_cell_has_layer_in_z(
+        region: &RegionData,
+        local_x: i32,
+        local_y: i32,
+        min_z: i32,
+        max_z: i32,
+    ) -> bool {
+        if region.missing || region.index.len() != 65536 {
+            return false;
+        }
+        let block_id = block_index_in_region(local_x as u32, local_y as u32) as usize;
+        let raw_off = region.index[block_id];
+        if raw_off < 0 {
+            return false;
+        }
+        let block_offset = raw_off as usize;
+        let buf = &region.bytes;
+        if block_offset >= buf.len() {
+            return false;
+        }
+        let btype = buf[block_offset];
+        if btype == 0 {
+            if block_offset + 3 > buf.len() {
+                return false;
+            }
+            let lz = i16::from_le_bytes([buf[block_offset + 1], buf[block_offset + 2]]) as i32;
+            return min_z <= lz && lz <= max_z;
+        }
+        let cell_id = cell_in_block(local_x as u32, local_y as u32) as usize;
+        if btype == 1 {
+            let pos = block_offset + 1 + cell_id * 2;
+            if pos + 2 > buf.len() {
+                return false;
+            }
+            let raw = u16::from_le_bytes([buf[pos], buf[pos + 1]]);
+            let lz = decode_cell_z(raw);
+            return min_z <= lz && lz <= max_z;
+        }
+        if btype != 2 {
+            return false;
+        }
+        let mut offset = block_offset + 1;
+        for _ in 0..cell_id {
+            if offset >= buf.len() {
+                return false;
+            }
+            let cnt = buf[offset] as usize;
+            offset += 1 + cnt * 2;
+        }
+        if offset >= buf.len() {
+            return false;
+        }
+        let layers = buf[offset] as usize;
+        offset += 1;
+        if offset + layers * 2 > buf.len() {
+            return false;
+        }
+        for l in 0..layers {
+            let pos = offset + l * 2;
+            let raw = u16::from_le_bytes([buf[pos], buf[pos + 1]]);
+            let lz = decode_cell_z(raw);
+            if min_z <= lz && lz <= max_z {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[inline]
+    fn normalize_water_box(
+        min_x: i32,
+        min_y: i32,
+        max_x: i32,
+        max_y: i32,
+        min_z: i32,
+        max_z: i32,
+        inclusive_max_xy: bool,
+    ) -> Option<(i32, i32, i32, i32, i32, i32, i16, i16)> {
+        let (min_x, raw_max_x) = (min_x.min(max_x), min_x.max(max_x));
+        let (min_y, raw_max_y) = (min_y.min(max_y), min_y.max(max_y));
+        let (max_x, max_y) = if inclusive_max_xy {
+            (raw_max_x, raw_max_y)
+        } else {
+            if raw_max_x == i32::MIN || raw_max_y == i32::MIN {
+                return None;
+            }
+            (raw_max_x - 1, raw_max_y - 1)
+        };
+        if max_x < min_x || max_y < min_y {
+            return None;
+        }
+        let (min_z, max_z) = (min_z.min(max_z), min_z.max(max_z));
+        if max_z < i32::from(i16::MIN) || min_z > i32::from(i16::MAX) {
+            return None;
+        }
+        let min_zs = min_z.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+        let max_zs = max_z.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+        Some((min_x, max_x, min_y, max_y, min_z, max_z, min_zs, max_zs))
+    }
+
+    #[inline]
+    fn push_region_water_box(
+        boxes: &mut Vec<StaticWaterBox>,
+        entry_box: StaticWaterBox,
+    ) -> bool {
+        if let Some(existing) = boxes.iter_mut().find(|b| {
+            b.min_x == entry_box.min_x
+                && b.max_x == entry_box.max_x
+                && b.min_y == entry_box.min_y
+                && b.max_y == entry_box.max_y
+                && b.min_z == entry_box.min_z
+                && b.max_z == entry_box.max_z
+        }) {
+            let changed = (existing.field_bit | entry_box.field_bit) != existing.field_bit;
+            existing.field_bit |= entry_box.field_bit;
+            changed
+        } else {
+            boxes.push(entry_box);
+            true
+        }
+    }
+
+    /// Registers an exact unpadded water volume per loaded intersecting region
+    /// in O(regions) time and memory without expanding cells into hash maps.
+    /// Individual cell floor-Z membership in `[min_z, max_z]` is checked lazily
+    /// at query time against the live region payload.
+    /// Returns the number of region entries inserted or whose `field_bit` changed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_static_water_box(
+        &mut self,
+        min_x: i32,
+        min_y: i32,
+        max_x: i32,
+        max_y: i32,
+        min_z: i32,
+        max_z: i32,
+        inclusive_max_xy: bool,
+        field_bit: u8,
+    ) -> usize {
+        let Some((min_x, max_x, min_y, max_y, _min_z, _max_z, min_zs, max_zs)) =
+            Self::normalize_water_box(min_x, min_y, max_x, max_y, min_z, max_z, inclusive_max_xy)
+        else {
+            return 0;
+        };
+        if self.region_map.is_empty() {
+            return 0;
+        }
+        let rx_min = region_x_of(min_x);
+        let rx_max = region_x_of(max_x);
+        let ry_min = region_y_of(min_y);
+        let ry_max = region_y_of(max_y);
+        let span_x = i64::from(rx_max) - i64::from(rx_min) + 1;
+        let span_y = i64::from(ry_max) - i64::from(ry_min) + 1;
+        let mut insert_for_region = |key: u64, slot: usize, rx: i32, ry: i32| -> usize {
+            if self.region_slots[slot].missing {
+                return 0;
+            }
+            let r_min_x = (rx - REGION_OFFSET_X) << 15;
+            let r_max_x = r_min_x.saturating_add(32_767);
+            let r_min_y = (ry - REGION_OFFSET_Y) << 15;
+            let r_max_y = r_min_y.saturating_add(32_767);
+            let cx0 = min_x.max(r_min_x);
+            let cx1 = max_x.min(r_max_x);
+            let cy0 = min_y.max(r_min_y);
+            let cy1 = max_y.min(r_max_y);
+            if cx1 < cx0 || cy1 < cy0 {
+                return 0;
+            }
+            let entry_box = StaticWaterBox {
+                min_x: cx0,
+                max_x: cx1,
+                min_y: cy0,
+                max_y: cy1,
+                min_z: min_zs,
+                max_z: max_zs,
+                field_bit,
+            };
+            let boxes = self.static_water_by_region.entry(key).or_default();
+            usize::from(Self::push_region_water_box(boxes, entry_box))
+        };
+        let mut registered = 0usize;
+        if span_x.saturating_mul(span_y) > self.region_map.len() as i64 {
+            for (&key, &slot) in &self.region_map {
+                let rx = (key >> 32) as u32 as i32;
+                let ry = key as u32 as i32;
+                if rx < rx_min || rx > rx_max || ry < ry_min || ry > ry_max {
+                    continue;
+                }
+                registered += insert_for_region(key, slot, rx, ry);
+            }
+        } else {
+            for rx in rx_min..=rx_max {
+                for ry in ry_min..=ry_max {
+                    let key = pack_region_key(rx, ry);
+                    let Some(&slot) = self.region_map.get(&key) else {
+                        continue;
+                    };
+                    registered += insert_for_region(key, slot, rx, ry);
+                }
+            }
+        }
+        registered
+    }
+
+    /// Stamps exact unpadded water volume bounds onto loaded intersecting regions
+    /// and returns the count of matching cells (bounded by `MAX_STATIC_FIELD_CELLS`
+    /// for counting). Multiple overlapping water zones accumulate per region instead
+    /// of allocating per-cell hash map entries.
     #[allow(clippy::too_many_arguments)]
     pub fn set_static_water_box(
         &mut self,
@@ -2305,47 +2521,28 @@ impl GeodataWorld {
         inclusive_max_xy: bool,
         field_bit: u8,
     ) -> usize {
-        let (min_x, raw_max_x) = (min_x.min(max_x), min_x.max(max_x));
-        let (min_y, raw_max_y) = (min_y.min(max_y), min_y.max(max_y));
-        let (max_x, max_y) = if inclusive_max_xy {
-            (raw_max_x, raw_max_y)
-        } else {
-            if raw_max_x == i32::MIN || raw_max_y == i32::MIN {
-                return 0;
-            }
-            (raw_max_x - 1, raw_max_y - 1)
-        };
-        if max_x < min_x || max_y < min_y {
+        let Some((min_x, max_x, min_y, max_y, min_z, max_z, _min_zs, _max_zs)) =
+            Self::normalize_water_box(min_x, min_y, max_x, max_y, min_z, max_z, inclusive_max_xy)
+        else {
             return 0;
-        }
-        let (min_z, max_z) = (min_z.min(max_z), min_z.max(max_z));
-        let min_zs = min_z.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
-        let max_zs = max_z.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
-        let entry_box = StaticWaterBox {
-            min_x,
-            max_x,
-            min_y,
-            max_y,
-            min_z: min_zs,
-            max_z: max_zs,
         };
         let sx = min_x >> 4;
         let ex = max_x >> 4;
         let sy = min_y >> 4;
         let ey = max_y >> 4;
         let mut memo = (u64::MAX, usize::MAX);
-        let mut slot = CellSlot::new();
         let mut marked = 0usize;
         let mut visited = 0usize;
-        for cx in sx..=ex {
+        'scan: for cx in sx..=ex {
+            let wx = (cx << 4) + 8;
+            let rx = region_x_of(wx);
+            let local_x = wx - ((rx - REGION_OFFSET_X) << 15);
             for cy in sy..=ey {
                 if visited >= MAX_STATIC_FIELD_CELLS {
-                    return marked;
+                    break 'scan;
                 }
                 visited += 1;
-                let wx = (cx << 4) + 8;
                 let wy = (cy << 4) + 8;
-                let rx = region_x_of(wx);
                 let ry = region_y_of(wy);
                 let Ok(r_idx) = self.resolve_region(rx, ry, &mut memo) else {
                     continue;
@@ -2354,41 +2551,80 @@ impl GeodataWorld {
                 if region.missing {
                     continue;
                 }
-                let local_x = wx - ((rx - REGION_OFFSET_X) << 15);
                 let local_y = wy - ((ry - REGION_OFFSET_Y) << 15);
-                Self::decode_cell_from_region(region, local_x, local_y, &mut slot);
-                if (0..slot.n).any(|l| {
-                    let lz = slot.z[l];
-                    min_z <= lz && lz <= max_z
-                }) {
-                    *self.static_fields.entry((cx, cy)).or_insert(0) |= field_bit;
-                    let boxes = self.static_water_bounds.entry((cx, cy)).or_default();
-                    if !boxes.contains(&entry_box) {
-                        boxes.push(entry_box);
-                    }
+                if Self::region_cell_has_layer_in_z(region, local_x, local_y, min_z, max_z) {
                     marked += 1;
                 }
             }
+        }
+        if marked > 0 {
+            let _ = self.register_static_water_box(
+                min_x, min_y, max_x, max_y, min_z, max_z, true, field_bit,
+            );
         }
         marked
     }
 
     #[inline]
     pub fn static_field_mask_at(&self, x: i32, y: i32) -> u8 {
-        self.static_fields
-            .get(&(x >> 4, y >> 4))
-            .copied()
-            .unwrap_or(0)
+        let cx = x >> 4;
+        let cy = y >> 4;
+        let mut mask = self.static_fields.get(&(cx, cy)).copied().unwrap_or(0);
+        let rx = region_x_of(x);
+        let ry = region_y_of(y);
+        let key = pack_region_key(rx, ry);
+        if let Some(boxes) = self.static_water_by_region.get(&key)
+            && let Some(&r_idx) = self.region_map.get(&key)
+        {
+            let region = &self.region_slots[r_idx];
+            if !region.missing {
+                let local_x = ((cx << 4) + 8) - ((rx - REGION_OFFSET_X) << 15);
+                let local_y = ((cy << 4) + 8) - ((ry - REGION_OFFSET_Y) << 15);
+                for b in boxes {
+                    if b.contains_cell(cx, cy)
+                        && Self::region_cell_has_layer_in_z(
+                            region,
+                            local_x,
+                            local_y,
+                            i32::from(b.min_z),
+                            i32::from(b.max_z),
+                        )
+                    {
+                        mask |= b.field_bit;
+                    }
+                }
+            }
+        }
+        mask
     }
 
     /// Returns static water Z bounds `(min_z, max_z)` for the exact water box
-    /// covering `(x, y)`, if any (never matches dry pixels outside exact edges).
+    /// covering `(x, y)`, if any (never matches dry pixels outside exact edges
+    /// or cells without a geodata layer inside `[min_z, max_z]`).
     #[inline]
     pub fn static_water_bounds_at(&self, x: i32, y: i32) -> Option<(i16, i16)> {
-        let boxes = self.static_water_bounds.get(&(x >> 4, y >> 4))?;
+        let rx = region_x_of(x);
+        let ry = region_y_of(y);
+        let key = pack_region_key(rx, ry);
+        let boxes = self.static_water_by_region.get(&key)?;
+        let &r_idx = self.region_map.get(&key)?;
+        let region = &self.region_slots[r_idx];
+        if region.missing {
+            return None;
+        }
+        let local_x = (((x >> 4) << 4) + 8) - ((rx - REGION_OFFSET_X) << 15);
+        let local_y = (((y >> 4) << 4) + 8) - ((ry - REGION_OFFSET_Y) << 15);
         let mut out: Option<(i16, i16)> = None;
         for b in boxes {
-            if b.contains_xy(x, y) {
+            if b.contains_xy(x, y)
+                && Self::region_cell_has_layer_in_z(
+                    region,
+                    local_x,
+                    local_y,
+                    i32::from(b.min_z),
+                    i32::from(b.max_z),
+                )
+            {
                 out = Some(match out {
                     None => (b.min_z, b.max_z),
                     Some((lo, hi)) => (lo.min(b.min_z), hi.max(b.max_z)),
@@ -2398,13 +2634,36 @@ impl GeodataWorld {
         out
     }
 
-    /// Returns `true` when `(x, y, z)` lies strictly inside any stamped water
-    /// box on its geodata cell without bridging Z gaps between overlapping zones.
+    /// Returns `true` when `(x, y, z)` lies strictly inside any registered water
+    /// box on its geodata region whose cell contains a floor layer inside that
+    /// box's Z bounds, without bridging Z gaps between overlapping zones.
     #[inline]
     pub fn is_in_static_water(&self, x: i32, y: i32, z: i32) -> bool {
-        self.static_water_bounds
-            .get(&(x >> 4, y >> 4))
-            .is_some_and(|boxes| boxes.iter().any(|b| b.contains(x, y, z)))
+        let rx = region_x_of(x);
+        let ry = region_y_of(y);
+        let key = pack_region_key(rx, ry);
+        let Some(boxes) = self.static_water_by_region.get(&key) else {
+            return false;
+        };
+        let Some(&r_idx) = self.region_map.get(&key) else {
+            return false;
+        };
+        let region = &self.region_slots[r_idx];
+        if region.missing {
+            return false;
+        }
+        let local_x = (((x >> 4) << 4) + 8) - ((rx - REGION_OFFSET_X) << 15);
+        let local_y = (((y >> 4) << 4) + 8) - ((ry - REGION_OFFSET_Y) << 15);
+        boxes.iter().any(|b| {
+            b.contains(x, y, z)
+                && Self::region_cell_has_layer_in_z(
+                    region,
+                    local_x,
+                    local_y,
+                    i32::from(b.min_z),
+                    i32::from(b.max_z),
+                )
+        })
     }
 
     /// Exact mirror of `GeodataEngine.hasLineOfSight`.
@@ -4538,6 +4797,77 @@ mod tests {
         assert!(!world.is_in_static_water(264, 8, -392));
         // Negative control: water box missing both layers marks 0 cells.
         assert_eq!(world.set_static_water_box(260, 4, 270, 12, -380, -300, true, 0x04), 0);
+    }
+
+    #[test]
+    fn register_static_water_box_full_region_negative_coords_and_field_bits() {
+        let mut world = GeodataWorld::new();
+        // Region (19, 17): x in [-32768..-1], y in [-32768..-1], flat floor at -200 except
+        // block (200, 200) raised dry plateau at +50.
+        let mut idx_neg = vec![0i32; 65_536];
+        let mut bytes_neg = vec![0u8];
+        bytes_neg.extend_from_slice(&(-200i16).to_le_bytes());
+        let dry_off = bytes_neg.len() as i32;
+        bytes_neg.push(0u8);
+        bytes_neg.extend_from_slice(&50i16.to_le_bytes());
+        idx_neg[(200 << 8) + 200] = dry_off;
+        world.register_region(19, 17, idx_neg, bytes_neg).unwrap();
+        // Region (20, 17): complex block (0, 0) with closed/open cells at -200.
+        let mut idx_pos = vec![0i32; 65_536];
+        let raw_200 = (((-200i16 / 8) << 4) as u16 & 0xFFF0) | 0x0F;
+        let mut bytes_pos = vec![1u8];
+        for _ in 0..64 {
+            bytes_pos.extend_from_slice(&raw_200.to_le_bytes());
+        }
+        let flat_off = bytes_pos.len() as i32;
+        bytes_pos.push(0u8);
+        bytes_pos.extend_from_slice(&(-200i16).to_le_bytes());
+        for (i, slot) in idx_pos.iter_mut().enumerate() {
+            *slot = if i == 0 { 0 } else { flat_off };
+        }
+        world.register_region(20, 17, idx_pos, bytes_pos).unwrap();
+        world.register_missing_region(21, 17).unwrap();
+
+        // Out-of-i16 Z bounds cannot match any .l2j cell and register 0 entries.
+        assert_eq!(world.register_static_water_box(-1000, -1000, 1000, 1000, -40_000, -35_000, true, 0x01), 0);
+        // Full 2048x2048 region box + boundary crossing into region (20, 17) registers 2 region entries (0 cells allocated!).
+        assert_eq!(world.register_static_water_box(-32_768, -32_768, 100, -1, -300, -100, true, 0x01), 2);
+        // Duplicate registration is idempotent (0 newly inserted); new bit merges cleanly.
+        assert_eq!(world.register_static_water_box(-32_768, -32_768, 100, -1, -300, -100, true, 0x01), 0);
+        assert_eq!(world.register_static_water_box(-32_768, -32_768, 100, -1, -300, -100, true, 0x04), 2);
+        assert_eq!(world.static_fields.len(), 0);
+        assert_eq!(world.static_water_by_region.len(), 2);
+
+        // Past X-column 128 in region (19, 17) (previously dropped by MAX_STATIC_FIELD_CELLS=262,144 truncation!).
+        let wet_x = -32_768 + 200 * 128 + 8;
+        let wet_y = -32_768 + 10 * 128 + 8;
+        assert!(world.is_in_static_water(wet_x, wet_y, -200));
+        assert_eq!(world.static_water_bounds_at(wet_x, wet_y), Some((-300, -100)));
+        assert_eq!(world.static_field_mask_at(wet_x, wet_y), 0x05);
+        // Dry plateau at block (200, 200) inside the same region box must stay dry.
+        let dry_x = -32_768 + 200 * 128 + 8;
+        let dry_y = -32_768 + 200 * 128 + 8;
+        assert!(!world.is_in_static_water(dry_x, dry_y, -200));
+        assert_eq!(world.static_water_bounds_at(dry_x, dry_y), None);
+        assert_eq!(world.static_field_mask_at(dry_x, dry_y), 0);
+        // Boundary coords (-1, -1) and (0, -1) across regions 19 and 20 match; (101, -1) does not.
+        assert!(world.is_in_static_water(-1, -1, -200));
+        assert!(world.is_in_static_water(0, -1, -200));
+        assert!(world.is_in_static_water(100, -1, -200));
+        assert!(!world.is_in_static_water(101, -1, -200));
+        assert_eq!(world.static_water_bounds_at(101, -1), None);
+        // Same 16x16 cell (100..111) still exposes cell bitmask via static_field_mask_at, matching prior semantics.
+        assert_eq!(world.static_field_mask_at(101, -1), 0x05);
+        assert_eq!(world.static_field_mask_at(112, -1), 0);
+        // Missing/unloaded region stays dry.
+        assert!(!world.is_in_static_water(33_000, -1, -200));
+        // Extreme i32::MIN..=i32::MAX box uses region-map iteration safely without overflow/hang.
+        assert_eq!(world.register_static_water_box(i32::MIN, i32::MIN, i32::MAX, i32::MAX, -300, -100, true, 0x08), 2);
+        assert_eq!(world.static_field_mask_at(-1, -1), 0x0d);
+        // Clearing static fields removes both maps.
+        world.clear_static_fields();
+        assert!(!world.is_in_static_water(-1, -1, -200));
+        assert_eq!(world.static_field_mask_at(-1, -1), 0);
     }
 
     #[test]
