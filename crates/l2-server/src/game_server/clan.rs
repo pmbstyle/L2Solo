@@ -446,10 +446,7 @@ pub(super) fn handle_bypass_clan(
         "ally-dismiss" => dismiss_alliance(runtime, state, conn_id, outbound),
         "ally-info" => show_alliance_info(runtime, state, conn_id, outbound),
         "ally-crest" => {
-            let action_or_hex = parts
-                .get(2..)
-                .map(|rest| rest.join(" "))
-                .unwrap_or_else(|| "clear".to_string());
+            let action_or_hex = parts.get(2..).map(|rest| rest.join(" ")).unwrap_or_default();
             set_alliance_crest(runtime, state, conn_id, &action_or_hex, outbound);
         }
         _ => {}

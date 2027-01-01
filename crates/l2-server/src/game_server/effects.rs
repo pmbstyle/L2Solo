@@ -3986,9 +3986,11 @@ pub(super) fn tick_effects(
                 .and_then(|s| state.char_to_conn.get(&s.owner_char_id).copied())
                 .filter(|conn| {
                     state.sessions.get(conn).is_some_and(|sess| {
-                        sess.pending_appear
-                            .as_ref()
-                            .is_some_and(|p| p.moved_summon.is_some())
+                        sess.pending_appear.as_ref().is_some_and(|p| {
+                            p.moved_summon
+                                .as_ref()
+                                .is_some_and(|m| m.npc_id() == npc_id && !m.is_dead())
+                        })
                     })
                 });
             if let Some(owner_conn) = detached_owner_conn {

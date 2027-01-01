@@ -1836,15 +1836,19 @@ pub(super) fn handle_bypass_admin_full_buff(
         if !is_pending_appear {
             return None;
         }
+        let npc_id = *state.npc_world.owner_to_summon.get(&char_id)?;
         let has_moved_summon = state
             .sessions
             .get(&conn_id)
             .and_then(|s| s.pending_appear.as_ref())
-            .is_some_and(|p| p.moved_summon.is_some());
+            .is_some_and(|p| {
+                p.moved_summon
+                    .as_ref()
+                    .is_some_and(|m| m.npc_id() == npc_id && !m.is_dead())
+            });
         if !has_moved_summon {
             return None;
         }
-        let npc_id = *state.npc_world.owner_to_summon.get(&char_id)?;
         let summon = state.npc_world.summons.get(&npc_id)?;
         if summon.owner_char_id != char_id || summon.pet_dead {
             return None;

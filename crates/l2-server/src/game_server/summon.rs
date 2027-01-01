@@ -1843,10 +1843,13 @@ pub(super) struct MovedSummonTravel {
     was_following: bool,
 }
 
-#[cfg(test)]
 impl MovedSummonTravel {
     pub(super) fn npc_id(&self) -> u32 {
         self.npc_id
+    }
+
+    pub(super) fn is_dead(&self) -> bool {
+        self.npc.dead
     }
 }
 
