@@ -1,16 +1,19 @@
 name: Rust & CI checks
 
-# Always-on PR gate (no path filter) split into 3 parallel jobs so total wall-clock
-# time is bounded by the single longest lane (~5-6m instead of ~16m sequential):
+# Always-on PR gate (no path filter) split into 4 parallel jobs so total wall-clock
+# time is bounded by the single longest lane:
 #   1. rust-workspace-tests: native Rust domain static/unused-dep guard (--ci-guard),
 #      CI workflow consistency lint (--check-ci-workflows), JS syntax check (--check-syntax),
-#      bot-table strict validation (--check-tables --strict), full
-#      `cargo test --workspace --locked` (incl. live-WorldStore SQLite EXPLAIN guard),
-#      and diff-scoped `cargo clippy` regression guard (--clippy-diff).
-#   2. rust-base-game: fail-fast 13-bot-crate tree exclusion checks, single-pass
+#      bot-table strict validation (--check-tables --strict),
+#      `cargo test --workspace --locked` (excluding the multi-minute recipe quest E2E
+#      binaries run in rust-recipe-e2e), and diff-scoped `cargo clippy` (--clippy-diff).
+#   2. rust-recipe-e2e: compiles and runs `c4_recipe_quests_a_e2e` and
+#      `c4_recipe_quests_s_e2e` in parallel so slow quest E2E runs never block or force
+#      rerunning the entire workspace suite.
+#   3. rust-base-game: fail-fast 13-bot-crate tree exclusion checks, single-pass
 #      `--no-default-features --lib --bins --tests` base-game verification, and
 #      `l2-base-c4-verifier --selftest`.
-#   3. rust-live-smokes: multi-threaded 16-CGU `--release` build of `l2-server` and
+#   4. rust-live-smokes: multi-threaded 16-CGU `--release` build of `l2-server` and
 #      `l2-base-c4-verifier` for smoke speed (full thin-LTO / 1-CGU remains enforced
 #      in release.yml) + concurrent execution of all 3 isolated ephemeral-port native
 #      Rust `--ci-smoke` suites (`exp`, `party-trade`, `no-bots`).
@@ -63,7 +66,7 @@ jobs:
           ./target/debug/l2-base-c4-verifier --check-tables --strict
 
       - name: Run Rust workspace tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked -- --skip c4_recipe_quests_a_unseeded_live_tcp_e2e --skip c4_recipe_quests_s_and_newbie_guide_live_tcp_e2e
 
       - name: Run diff-scoped Clippy guard
         if: github.event_name == 'pull_request'
@@ -75,6 +78,59 @@ jobs:
             git fetch --no-tags origin -- "refs/heads/${BASE_REF}:${remote_ref}"
           fi
           cargo run --locked -p l2-base-c4-verifier -- --clippy-diff --base "${remote_ref}"
+
+  rust-recipe-e2e:
+    name: Recipe quest live TCP E2E (A & S grade)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
+        with:
+          cache-key: recipe-e2e
+
+      - name: Build and run A-grade and S-grade recipe quest E2E in parallel
+        run: |
+          set -euo pipefail
+          log_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/l2-recipe-e2e.XXXXXX")"
+          pid_a=""
+          pid_s=""
+          cleanup_e2e() {
+            for p in $pid_a $pid_s; do
+              if [ -n "$p" ]; then
+                kill "$p" 2>/dev/null || true
+                wait "$p" 2>/dev/null || true
+              fi
+            done
+            rm -rf "$log_dir"
+          }
+          trap cleanup_e2e EXIT
+
+          cargo build --locked -p l2-server --bin l2-server
+          cargo test -p l2-server --locked --no-run --test c4_recipe_quests_a_e2e --test c4_recipe_quests_s_e2e --message-format=json >"$log_dir/artifacts.jsonl"
+          bin_a="$(python3 -c 'import json,sys; print(next(m["executable"] for m in map(json.loads, sys.stdin) if m.get("reason")=="compiler-artifact" and m.get("executable") and m["target"]["name"]=="c4_recipe_quests_a_e2e"))' <"$log_dir/artifacts.jsonl")"
+          bin_s="$(python3 -c 'import json,sys; print(next(m["executable"] for m in map(json.loads, sys.stdin) if m.get("reason")=="compiler-artifact" and m.get("executable") and m["target"]["name"]=="c4_recipe_quests_s_e2e"))' <"$log_dir/artifacts.jsonl")"
+
+          "$bin_a" --nocapture >"$log_dir/a.log" 2>&1 &
+          pid_a=$!
+          "$bin_s" --nocapture >"$log_dir/s.log" 2>&1 &
+          pid_s=$!
+
+          rc_a=0; wait "$pid_a" || rc_a=$?; pid_a=""
+          rc_s=0; wait "$pid_s" || rc_s=$?; pid_s=""
+
+          echo "=== A-grade recipe quests E2E (exit=$rc_a) ==="
+          cat "$log_dir/a.log"
+          echo "=== S-grade recipe quests E2E (exit=$rc_s) ==="
+          cat "$log_dir/s.log"
+
+          if [ "$rc_a" -ne 0 ] || [ "$rc_s" -ne 0 ]; then
+            echo "ERROR: one or more recipe quest E2E suites failed (a=$rc_a, s=$rc_s)" >&2
+            exit 1
+          fi
 
   rust-base-game:
     name: Base C4 game (no bots) and verifier

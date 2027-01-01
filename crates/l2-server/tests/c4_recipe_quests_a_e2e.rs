@@ -967,12 +967,12 @@ impl LiveClient {
                 loop_iter += 1;
                 self.pump(Duration::from_millis(140));
             }
-            if mob_self_id == 825 {
+            if mob_self_id == 821 {
                 let op_25_fail = self.logged[wave_start_log..]
                     .iter()
                     .filter(|p| p.first().copied() == Some(0x25))
                     .count();
-                eprintln!("[e2e] mob 825 wave done: op_25_fail={op_25_fail} player_mp={last_player_mp:?}");
+                eprintln!("[e2e] mob 821 wave done: op_25_fail={op_25_fail} player_mp={last_player_mp:?}");
             }
             total_killed += wave
                 .iter()
@@ -1088,8 +1088,10 @@ fn c4_recipe_quests_a_unseeded_live_tcp_e2e() {
     // Negative control: turn-in without blueprints refused.
     c.bypass_no_quest_change("quest 372 bp_dc", 372, Some(1));
 
+    // Use Erin Ediunce (821, 40% Red Papyrus drop) instead of Hallate's Inspector (825),
+    // whose authentic C4 Paralysis (4118) lasts 120s and equals wave_deadline.
     let t372 = Instant::now();
-    let killed_372 = c.farm_mob_until(&db_path, 825, hunt_spot, &[5966], 1, 1, 80);
+    let killed_372 = c.farm_mob_until(&db_path, 821, hunt_spot, &[5966], 1, 1, 80);
     eprintln!("[e2e] Q372 dropped Red Papyrus in {killed_372} kills ({:.1}s)", t372.elapsed().as_secs_f64());
     c.wait_quest_cond(372, Some(2), &db_path);
     let red_docs_before = db_item_sum_any(&db_path, &c.char_name, Q372_RED_PAPYRUS_OUTPUTS);
