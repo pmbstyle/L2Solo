@@ -316,6 +316,15 @@ pub fn probe_castle_regalia_use_item(
         route_requested: false,
     };
 
+    let saw_action_failed = |cmds: &[OutboundCmd]| -> bool {
+        cmds.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(cid, frame) if *cid == actor_conn => {
+                unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25))
+            }
+            _ => false,
+        })
+    };
+
     let mut verdict: Option<bool> = None;
     for &self_id in item_ids {
         let target_castle_id = castle_circlet_castle_id(self_id).unwrap_or(1);
@@ -361,13 +370,7 @@ pub fn probe_castle_regalia_use_item(
             .map(|it| it.equipped)
             .ok_or_else(|| format!("item {self_id} ({name}) missing after on_use_item"))?;
         if !equipped {
-            let saw_action_failed = out.iter().any(|cmd| match cmd {
-                OutboundCmd::Send(cid, frame) if *cid == actor_conn => {
-                    unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25))
-                }
-                _ => false,
-            });
-            if !saw_action_failed {
+            if !saw_action_failed(&out) {
                 return Err(format!(
                     "on_use_item denied {self_id} without ActionFailed (0x25)"
                 ));
@@ -408,6 +411,11 @@ pub fn probe_castle_regalia_use_item(
             if wrong_equipped {
                 return Err(format!(
                     "on_use_item allowed circlet {self_id} when owning wrong castle {wrong_cid}"
+                ));
+            }
+            if !saw_action_failed(&out) {
+                return Err(format!(
+                    "on_use_item denied wrong-castle circlet {self_id} (castle {wrong_cid}) without ActionFailed (0x25)"
                 ));
             }
         }

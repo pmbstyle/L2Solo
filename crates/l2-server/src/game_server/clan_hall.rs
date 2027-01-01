@@ -862,75 +862,104 @@ pub fn probe_castle_recovery_runtime_scope(
         let hp_boosted = eff_hp > base_hp + 1e-6;
         let mp_boosted = eff_mp > base_mp + 1e-6;
 
-        // Reset vitals/EXP and run real on_player_died + on_restart_point (To Village, no CH).
-        {
-            let mut st = rt
+        // Reset vitals/EXP and run real on_player_died + on_restart_point (no CH):
+        // first confirm To Village (location=0) gives 0% castle restore, then
+        // measure castle EXP_RESTORE on To Castle (location=2).
+        let mut die_and_restart = |location: i32| -> Result<bool, String> {
+            if !state
+                .hot_world
+                .set_position(char_id as u32, x as f32, y as f32, z as f32)
+            {
+                return Err("set_position failed".to_string());
+            }
+            {
+                let mut st = rt
+                    .store
+                    .lock()
+                    .map_err(|_| "store lock poisoned".to_string())?;
+                st.record_experience(char_id, 10, start_exp, 0, true)
+                    .map_err(|e| format!("reset exp failed: {e}"))?;
+            }
+            let cur_flags = state
+                .hot_world
+                .get_entity(char_id as u32)
+                .ok_or_else(|| "entity missing".to_string())?
+                .flags;
+            let _ = state
+                .hot_world
+                .set_flags(char_id as u32, cur_flags | FLAG_ALIVE);
+            let mut out = Vec::new();
+            let death = super::death::on_player_died(
+                &rt.world_data,
+                &rt.store,
+                &mut state,
+                1,
+                char_id as u32,
+                0,
+                1_010,
+                &mut out,
+            )
+            .ok_or_else(|| "on_player_died returned None".to_string())?;
+            if !death.eligible || death.exp_lost <= 0 {
+                return Err(format!("expected positive raw death loss, got {death:?}"));
+            }
+            let exp_after_death = rt
                 .store
                 .lock()
-                .map_err(|_| "store lock poisoned".to_string())?;
-            st.record_experience(char_id, 10, start_exp, 0, true)
-                .map_err(|e| format!("reset exp failed: {e}"))?;
-        }
-        let cur_flags = state
-            .hot_world
-            .get_entity(char_id as u32)
-            .ok_or_else(|| "entity missing".to_string())?
-            .flags;
-        let _ = state.hot_world.set_flags(char_id as u32, cur_flags | FLAG_ALIVE);
-        let mut out = Vec::new();
-        let death = super::death::on_player_died(
-            &rt.world_data,
-            &rt.store,
-            &mut state,
-            1,
-            char_id as u32,
-            0,
-            1_010,
-            &mut out,
-        )
-        .ok_or_else(|| "on_player_died returned None".to_string())?;
-        if !death.eligible || death.exp_lost <= 0 {
-            return Err(format!("expected positive raw death loss, got {death:?}"));
-        }
-        let exp_after_death = rt
-            .store
-            .lock()
-            .map_err(|_| "store lock poisoned".to_string())?
-            .character_by_id(char_id)
-            .ok_or_else(|| "character missing after death".to_string())?
-            .exp;
-        if exp_after_death != start_exp - death.exp_lost {
-            return Err(format!(
-                "on_player_died must deduct raw loss (got={exp_after_death}, expected={})",
-                start_exp - death.exp_lost
-            ));
-        }
-        let _ = state
-            .hot_world
-            .set_flags(char_id as u32, cur_flags & !FLAG_ALIVE);
-        rt.on_restart_point(&mut state, 1, 0, &mut out);
-        let exp_after_restart = rt
-            .store
-            .lock()
-            .map_err(|_| "store lock poisoned".to_string())?
-            .character_by_id(char_id)
-            .ok_or_else(|| "character missing after restart".to_string())?
-            .exp;
-        let exp_restored = exp_after_restart > exp_after_death;
-        if exp_restored {
-            let expected_total = l2_cold_world_core::resurrect::death_restoration(
-                death.exp_lost,
-                start_exp,
-                exp_after_death,
-                50.0,
-            )
-            .total_exp;
-            if exp_after_restart != expected_total {
+                .map_err(|_| "store lock poisoned".to_string())?
+                .character_by_id(char_id)
+                .ok_or_else(|| "character missing after death".to_string())?
+                .exp;
+            if exp_after_death != start_exp - death.exp_lost {
                 return Err(format!(
-                    "unexpected castle EXP_RESTORE on restart: got={exp_after_restart} expected={expected_total}"
+                    "on_player_died must deduct raw loss (got={exp_after_death}, expected={})",
+                    start_exp - death.exp_lost
                 ));
             }
+            let _ = state
+                .hot_world
+                .set_flags(char_id as u32, cur_flags & !FLAG_ALIVE);
+            rt.on_restart_point(&mut state, 1, location, &mut out);
+            let revived = state
+                .hot_world
+                .get_entity(char_id as u32)
+                .is_some_and(|e| (e.flags & FLAG_ALIVE) != 0);
+            if !revived {
+                return Err(format!(
+                    "on_restart_point(location={location}) did not revive player at ({x}, {y}, {z})"
+                ));
+            }
+            let exp_after_restart = rt
+                .store
+                .lock()
+                .map_err(|_| "store lock poisoned".to_string())?
+                .character_by_id(char_id)
+                .ok_or_else(|| "character missing after restart".to_string())?
+                .exp;
+            let exp_restored = exp_after_restart > exp_after_death;
+            if exp_restored {
+                let expected_total = l2_cold_world_core::resurrect::death_restoration(
+                    death.exp_lost,
+                    start_exp,
+                    exp_after_death,
+                    50.0,
+                )
+                .total_exp;
+                if exp_after_restart != expected_total {
+                    return Err(format!(
+                        "unexpected castle EXP_RESTORE on restart (location={location}): got={exp_after_restart} expected={expected_total}"
+                    ));
+                }
+            }
+            Ok(exp_restored)
+        };
+
+        if die_and_restart(0)? {
+            return Err(format!(
+                "castle EXP_RESTORE unexpectedly applied on To Village (location=0) at ({x}, {y}, {z})"
+            ));
         }
+        let exp_restored = die_and_restart(2)?;
         Ok((exp_restored, hp_boosted, mp_boosted))
     };
 

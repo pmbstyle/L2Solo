@@ -1563,20 +1563,21 @@ impl GameRuntime {
             (destination.loc_x, destination.loc_y, destination.loc_z)
         };
 
-        // Non-resurrection restart applies `max(castleExpRestorePct, chExpRestorePct)`
-        // once (never double-stacking with Clan Hall EXP_RESTORE or Resurrection).
-        // Arena releases never restore EXP. Run restoration only after destination
+        // Non-resurrection restart scopes EXP restoration strictly by destination:
+        // `To Clan Hall` (`location == 1`) applies only `chExpRestorePct`;
+        // `To Castle` (`location == 2`) applies only `castleExpRestorePct` (never
+        // stacking with Clan Hall EXP_RESTORE or Resurrection). `To Village`
+        // (`location == 0`), `To Siege HQ` (`location == 3`), fixed restart, and
+        // arena releases restore 0%. Run restoration only after destination
         // validation, without sending a premature hp=0 UserInfo at death coordinates.
-        let (ch_exp_restore_pct, castle_exp_restore_pct) = if !restart_decision.release_arena {
+        let effective_exp_restore_pct = if !restart_decision.release_arena {
             let now_sec = state.epoch_now_ms() / 1000;
             match self.store.lock() {
-                Ok(st) => {
-                    let ch_pct = if location == 1 && clan_id > 0 {
+                Ok(st) => match location {
+                    1 if clan_id > 0 => {
                         super::clan_hall::clan_hall_exp_restore_pct(&st, clan_id, now_sec)
-                    } else {
-                        0
-                    };
-                    let castle_pct = st
+                    }
+                    2 => st
                         .fetch_character_death_experience(char_id)
                         .ok()
                         .flatten()
@@ -1590,20 +1591,19 @@ impl GameRuntime {
                                 })
                         })
                         .unwrap_or(0)
-                        .clamp(0, 100);
-                    (ch_pct, castle_pct)
-                }
+                        .clamp(0, 100),
+                    _ => 0,
+                },
                 Err(_) => {
                     eprintln!(
                         "l2-server: store lock poisoned while resolving restart EXP restore for char {char_id}"
                     );
-                    (0, 0)
+                    0
                 }
             }
         } else {
-            (0, 0)
+            0
         };
-        let effective_exp_restore_pct = castle_exp_restore_pct.max(ch_exp_restore_pct);
         let restored_exp_outcome = if effective_exp_restore_pct > 0 {
             let resolved_at = state.epoch_now_ms();
             let max_level = state.sim.config.effective_max_level().max(1);
@@ -2398,7 +2398,7 @@ mod tests {
     }
 
     #[test]
-    fn restart_exp_restore_takes_max_of_castle_and_ch_without_stacking() {
+    fn restart_exp_restore_scopes_castle_and_ch_by_location_without_stacking() {
         use l2_siege_core::rules::CASTLE_FUNC_EXP_RESTORE;
         let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("exp_restore_max");
         let mut state = runtime.state.lock().unwrap();
@@ -2518,11 +2518,21 @@ mod tests {
             (ch.exp, row.pending_restoration, row.death_context)
         };
 
-        // (a) Castle 50% + Clan Hall 50% on To Clan Hall (location=1) = 50% total (NOT 75%).
+        let set_ch_exp_level = |exp_level: i64| {
+            let mut st = runtime.store.lock().unwrap();
+            st.upsert_clan_hall(&crate::persistence::ClanHallRow {
+                hall_id,
+                owner_clan_id: clan_id,
+                state: 1,
+                exp_level,
+                service_due_at: epoch_sec + 86_400,
+                ..Default::default()
+            })
+            .unwrap();
+        };
+
         let (gludio_x, gludio_y, gludio_z) = (-18_408, 113_250, -3_000);
         assert_eq!(l2_siege_core::rules::territory_castle_id(gludio_x, gludio_y), Some(1));
-        let (exp_ch, pending_ch, ctx_ch) =
-            kill_and_restart(&mut state, gludio_x, gludio_y, gludio_z, 1);
         let expected_50 = l2_cold_world_core::resurrect::death_restoration(
             raw_loss,
             start_exp,
@@ -2530,33 +2540,64 @@ mod tests {
             50.0,
         )
         .total_exp;
-        assert_eq!(exp_ch, expected_50, "Castle 50% + CH 50% must restore 50%, not 75%");
-        assert!(!pending_ch);
-        assert!(ctx_ch.contains("\"castleExpRestorePct\":50"), "{ctx_ch}");
+        let expected_15 = l2_cold_world_core::resurrect::death_restoration(
+            raw_loss,
+            start_exp,
+            start_exp - raw_loss,
+            15.0,
+        )
+        .total_exp;
 
-        // (b) Death outside owning castle territory + To Village (location=0) = 0% restore.
-        let (exp_out, pending_out, ctx_out) =
-            kill_and_restart(&mut state, -200_000, -200_000, 0, 0);
-        assert_eq!(exp_out, start_exp - raw_loss);
-        assert!(!pending_out);
-        assert!(ctx_out.contains("\"castleExpRestorePct\":0"), "{ctx_out}");
-
-        // (c) Death inside castle territory + To Village (location=0) = 50% once (no double-restore).
-        let (exp_vil, pending_vil, _) =
+        // (a) To Village (location=0) inside owning castle territory with castle 50% + CH 50% -> 0%.
+        let (exp_vil, pending_vil, ctx_vil) =
             kill_and_restart(&mut state, gludio_x, gludio_y, gludio_z, 0);
-        assert_eq!(exp_vil, expected_50);
+        assert_eq!(exp_vil, start_exp - raw_loss, "To Village must not apply castle EXP_RESTORE");
         assert!(!pending_vil);
+        assert!(ctx_vil.contains("\"castleExpRestorePct\":50"), "{ctx_vil}");
+
+        // (b) To Clan Hall (location=1) with CH 0% vs castle 50% -> 0% (CH rate only).
+        set_ch_exp_level(0);
+        let (exp_ch_0, pending_ch_0, ctx_ch_0) =
+            kill_and_restart(&mut state, gludio_x, gludio_y, gludio_z, 1);
+        assert_eq!(exp_ch_0, start_exp - raw_loss, "To Clan Hall with 0% CH must not apply castle EXP_RESTORE");
+        assert!(!pending_ch_0);
+        assert!(ctx_ch_0.contains("\"castleExpRestorePct\":50"), "{ctx_ch_0}");
+
+        // (c) To Clan Hall (location=1) with CH 15% vs castle 50% -> 15% (CH rate only).
+        set_ch_exp_level(15);
+        let (exp_ch_15, pending_ch_15, ctx_ch_15) =
+            kill_and_restart(&mut state, gludio_x, gludio_y, gludio_z, 1);
+        assert_eq!(exp_ch_15, expected_15, "To Clan Hall with 15% CH must restore 15%, never castle 50%");
+        assert!(!pending_ch_15);
+        assert!(ctx_ch_15.contains("\"castleExpRestorePct\":50"), "{ctx_ch_15}");
+
+        // (d) To Castle (location=2) inside owning castle territory with castle 50% + CH 50% -> 50% (NOT 75%).
+        set_ch_exp_level(50);
+        let (exp_castle, pending_castle, ctx_castle) =
+            kill_and_restart(&mut state, gludio_x, gludio_y, gludio_z, 2);
+        assert_eq!(exp_castle, expected_50, "To Castle with castle 50% + CH 50% must restore 50%, not 75%");
+        assert!(!pending_castle);
+        assert!(ctx_castle.contains("\"castleExpRestorePct\":50"), "{ctx_castle}");
+
+        // Repeat restart must not double-restore EXP after pending restoration is cleared.
         let mut out2 = Vec::new();
         let f = state.hot_world.get_entity(char_id as u32).unwrap().flags;
         let _ = state.hot_world.set_flags(char_id as u32, f & !FLAG_ALIVE);
         runtime.on_restart_point(&mut state, 1, 1, &mut out2);
-        let exp_vil_repeat = runtime
+        let exp_castle_repeat = runtime
             .store
             .lock()
             .unwrap()
             .character_by_id(char_id)
             .unwrap()
             .exp;
-        assert_eq!(exp_vil_repeat, expected_50, "repeat restart must not double-restore EXP");
+        assert_eq!(exp_castle_repeat, expected_50, "repeat restart must not double-restore EXP");
+
+        // (e) To Castle (location=2) outside owning castle territory -> 0% castle restore.
+        let (exp_out, pending_out, ctx_out) =
+            kill_and_restart(&mut state, -200_000, -200_000, 0, 2);
+        assert_eq!(exp_out, start_exp - raw_loss, "To Castle outside owning territory must restore 0%");
+        assert!(!pending_out);
+        assert!(ctx_out.contains("\"castleExpRestorePct\":0"), "{ctx_out}");
     }
 }
