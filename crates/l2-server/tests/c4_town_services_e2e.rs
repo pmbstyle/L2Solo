@@ -506,7 +506,7 @@ fn decode_teleport(pkt: &[u8]) -> Option<(i32, i32, i32, i32)> {
     Some((target, x, y, z))
 }
 
-fn decode_purchase_list(pkt: &[u8]) -> Option<(i32, Vec<(i32, i32)>)> {
+fn decode_purchase_list_with_enchants(pkt: &[u8]) -> Option<(i32, Vec<(i32, i16, i32)>)> {
     if pkt.first().copied() != Some(0x11) {
         return None;
     }
@@ -523,13 +523,21 @@ fn decode_purchase_list(pkt: &[u8]) -> Option<(i32, Vec<(i32, i32)>)> {
         let _c2 = r.read_h().ok()?;
         let _z0 = r.read_h().ok()?;
         let _bp = r.read_d().ok()?;
-        let _ench = r.read_h().ok()?;
+        let ench = r.read_h().ok()?;
         let _z1 = r.read_h().ok()?;
         let _z2 = r.read_h().ok()?;
         let price = r.read_d().ok()?;
-        out.push((self_id, price));
+        out.push((self_id, ench, price));
     }
     Some((list_id, out))
+}
+
+fn decode_purchase_list(pkt: &[u8]) -> Option<(i32, Vec<(i32, i32)>)> {
+    let (list_id, rows) = decode_purchase_list_with_enchants(pkt)?;
+    Some((
+        list_id,
+        rows.into_iter().map(|(id, _ench, price)| (id, price)).collect(),
+    ))
 }
 
 fn decode_sell_list(pkt: &[u8]) -> Option<Vec<(i32, i32, i32, i32)>> {
@@ -2555,8 +2563,13 @@ fn admin_shop_categorized_purchase_list_e2e() {
     c.open_admin();
     for (page, expected_fragment) in [
         ("Admin/shop", "Admin/shop-weapons"),
+        ("Admin/shop", "admin-shop-search"),
         ("Admin/shop-weapons", "Admin/shop-weapons-none"),
         ("Admin/shop-weapons-none", "admin-shop weapon-none-magic-1h"),
+        ("Admin/shop-weapons-c", "admin-shop weapon-c-sa-dual"),
+        ("Admin/shop-weapons-b", "admin-shop weapon-b-sa-dual"),
+        ("Admin/shop-weapons-a", "admin-shop weapon-a-sa-dual"),
+        ("Admin/shop-weapons-s", "admin-shop weapon-s-sa-dual"),
         ("Admin/shop-armor", "admin-shop armor-none-heavy"),
         ("Admin/shop-sets", "admin-shop sets-a-heavy"),
         ("Admin/shop-jewelry", "admin-shop armor-none-jewel"),
@@ -2617,6 +2630,53 @@ fn admin_shop_categorized_purchase_list_e2e() {
             "PurchaseList must charge 0 Adena for every item in {key}"
         );
     }
+
+    let expected_a_sa_dual: &[i32] = &[
+        4036, 4036, 4036, 5706, 4036, 4036,
+        4036, 4036, 4036, 4036, 5705, 4036,
+        5233,
+    ];
+    for &(key, expected_ench, expected_prefix) in &[
+        ("weapon-a-sa-dual", 4i16, expected_a_sa_dual),
+        ("weapon-s-sa-dual", 4i16, &[6580i32][..]),
+        ("weapon-a-dual", 0i16, &[5706i32, 5705, 5233][..]),
+        ("weapon-s-dual", 0i16, &[6580i32][..]),
+    ] {
+        let from = c.logged.len();
+        c.send_bypass(&format!("admin-shop {key}"));
+        let pkt = c
+            .wait_opcode_from(from, 0x11, IO_TIMEOUT)
+            .unwrap_or_else(|| panic!("missing PurchaseList 0x11 for {key}"));
+        let (_list_id, rows) = decode_purchase_list_with_enchants(&pkt)
+            .unwrap_or_else(|| panic!("decode PurchaseList with enchants for {key}"));
+        let actual_ids: Vec<i32> = rows.iter().map(|&(id, _, _)| id).collect();
+        assert_eq!(actual_ids.as_slice(), expected_prefix, "dual list mismatch for {key}");
+        assert!(
+            rows.iter().all(|&(id, ench, price)| {
+                let want_ench = if id == 4036 { 0 } else { expected_ench };
+                ench == want_ench && price == 0
+            }),
+            "unexpected enchant or price for items in {key}"
+        );
+    }
+
+    let from = c.logged.len();
+    c.send_bypass("admin-shop-search 6580");
+    let pkt = c
+        .wait_opcode_from(from, 0x11, IO_TIMEOUT)
+        .expect("missing PurchaseList 0x11 for admin-shop-search 6580");
+    let (_list_id, rows) =
+        decode_purchase_list_with_enchants(&pkt).expect("decode search 6580 PurchaseList");
+    assert_eq!(rows, vec![(6580, 0, 0)]);
+
+    let from = c.logged.len();
+    c.send_bypass("admin-shop-search Tallum Blade*Dark");
+    let pkt = c
+        .wait_opcode_from(from, 0x11, IO_TIMEOUT)
+        .expect("missing PurchaseList 0x11 for multi-word admin-shop-search");
+    let (_list_id, rows) =
+        decode_purchase_list_with_enchants(&pkt).expect("decode multi-word search PurchaseList");
+    assert_eq!(rows, vec![(6580, 0, 0)]);
 
     c.logout();
 }
