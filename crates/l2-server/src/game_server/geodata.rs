@@ -1359,7 +1359,7 @@ impl NativeGeodata {
                     if !self.world.has_loaded_region(r_min_x, r_min_y) {
                         continue;
                     }
-                    marked += self.world.set_static_water_box(
+                    marked += self.world.register_static_water_box(
                         min_x.max(r_min_x),
                         min_y.max(r_min_y),
                         max_x.min(r_max_x),
