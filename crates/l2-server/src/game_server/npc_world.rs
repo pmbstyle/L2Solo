@@ -3899,6 +3899,7 @@ pub(super) fn tick_npc_lifecycle_with_store(
                     .push(npc_id);
             }
             if state.npc_world.suppressed_boss_spawns.remove(&boss_id)
+                || (bp.template.raid_boss && minion_leader_opt.is_none())
                 || l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some()
             {
                 state.npc_world.respawned_boss_ids.push(boss_id);

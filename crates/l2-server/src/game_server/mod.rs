@@ -3004,12 +3004,11 @@ impl GameServer {
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0)
             .saturating_add(sim_config.general.epoch_offset_ms);
+        let mut restored_bosses = Vec::new();
         if let Ok(st) = store.lock() {
             if let Ok(dead_bosses) = st.load_raid_boss_respawns() {
                 for (boss_id, respawn_at_ms) in dead_bosses {
                     if respawn_at_ms > boot_epoch_ms {
-                        let delta_ms = u64::try_from(respawn_at_ms.saturating_sub(boot_epoch_ms))
-                            .unwrap_or(0);
                         let bp = world_data
                             .npc_templates
                             .get(&boss_id)
@@ -3063,7 +3062,7 @@ impl GameServer {
                             });
                         if let Some(bp) = bp {
                             npc_world.suppressed_boss_spawns.insert(boss_id);
-                            npc_world.schedule_respawn_at(bp, start_ms.saturating_add(delta_ms));
+                            restored_bosses.push((bp, respawn_at_ms));
                         } else if let Err(err) = st.delete_raid_boss_respawn(boss_id) {
                             eprintln!("l2-server: failed to prune orphan raid_boss_state for {boss_id}: {err}");
                         }
@@ -3143,6 +3142,12 @@ impl GameServer {
 
         effects::set_configured_effect_slot_limits(sim_config.effect_slot_limits);
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
+        // WorldSim anchors the virtual clock after NPC loading. Convert the
+        // persisted epoch only once that origin is known, especially at 100x.
+        for (bp, at) in restored_bosses {
+            let due = at.saturating_sub(sim.epoch_origin_ms).max(0) as u64;
+            npc_world.schedule_respawn_at(bp, due);
+        }
         #[cfg(feature = "bots")]
         if bots_enabled {
             sim.inference = bots::inference::start(&world_data, sim.config.bot_population.inference.as_ref());

@@ -1383,15 +1383,21 @@ pub(super) fn apply_damage_to_npc(
                 .npc_world
                 .schedule_decay(npc_id, death_schedule.decay_at_ms);
         }
-        if let (Some(bp), Some(delay_ms)) = (blueprint, respawn_delay_opt) {
+        if let (Some(bp), Some(_)) = (blueprint, respawn_delay_opt) {
             let boss_id = bp.template.self_id;
             state
                 .npc_world
                 .push_scheduled_respawn(Some(npc_id), bp, death_schedule.respawn_at_ms);
-            if l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some() {
+            // A live raid kill has one deadline, shared by the NPC queue, SQLite
+            // and Observer. Linked guards have no independent world respawn.
+            if (is_raid_boss || l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some())
+                && !state.npc_world.minion_leader_by_npc.contains_key(&npc_id)
+            {
                 if let Some((_, store)) = deps {
                     let epoch_now = state.epoch_now_ms();
-                    let respawn_at_ms = epoch_now.saturating_add(delay_ms.min(i64::MAX as u64) as i64);
+                    let respawn_at_ms = state.sim.epoch_origin_ms.saturating_add(
+                        death_schedule.respawn_at_ms.min(i64::MAX as u64) as i64,
+                    );
                     if let Ok(st) = store.lock() {
                         if let Err(err) = st.save_raid_boss_respawn(boss_id, respawn_at_ms, epoch_now) {
                             eprintln!("l2-server: failed to persist raid_boss_state for {boss_id}: {err}");

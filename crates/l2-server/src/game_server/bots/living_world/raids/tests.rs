@@ -332,11 +332,12 @@ fn party_walks_in_pulls_with_tank_and_finishes_on_live_server_without_viewers() 
     );
     assert_eq!(l.work.raid_pulls, 1);
     assert_eq!(l.work.raid_kills, 1);
-    assert!(
-        s.npc_world
-            .pending_respawns
-            .iter()
-            .any(|r| r.0.blueprint.template.raid_boss)
+    let pending = &s.npc_world.pending_respawns.iter()
+        .find(|r| r.0.blueprint.template.raid_boss).unwrap().0;
+    let due = s.sim.epoch_origin_ms + pending.at_ms as i64;
+    assert_eq!(
+        db.lock().unwrap().load_raid_boss_respawns().unwrap(),
+        vec![(pending.blueprint.template.self_id, due)]
     );
     assert_eq!(l.work.raid_retreats, 0);
     assert_eq!(l.work.hot_npc_kills, 1);

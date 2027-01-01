@@ -78,8 +78,8 @@ impl RaidFight {
     }
 }
 
-fn snapshot(state: &mut WorldState, now: i64) {
-    let wall = state.now_ms();
+fn snapshot(state: &mut WorldState) {
+    let origin = state.sim.epoch_origin_ms;
     let n = &state.npc_world;
     let l = &mut state.sim.living;
     for boss in &mut l.raid_bosses {
@@ -144,8 +144,7 @@ fn snapshot(state: &mut WorldState, now: i64) {
         }
         if let Ok(i) = l.raid_bosses.binary_search_by_key(&t.self_id, |b| b.npc_id) {
             let b = &mut l.raid_bosses[i];
-            let due =
-                now.saturating_add(entry.at_ms.saturating_sub(wall).min(i64::MAX as u64) as i64);
+            let due = origin.saturating_add(entry.at_ms.min(i64::MAX as u64) as i64);
             if !b.alive && (b.respawn_at_ms <= 0 || b.respawn_at_ms > due) {
                 b.respawn_at_ms = due;
             }
@@ -713,7 +712,7 @@ pub(in crate::game_server) fn tick(
         return;
     }
     let due = now >= l.next_raid_review_ms;
-    snapshot(state, now);
+    snapshot(state);
     state.sim.living.raid_catalog_ready = true;
     if !due {
         return;
