@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::SystemTime;
 
 use l2_c4_protocol::economy_responses::{encode_purchase_list, PURCHASE_LIST_F64_STRIDE};
@@ -393,6 +393,15 @@ fn refresh_json_asset<T, F>(
     });
     let unchanged_err = prev_state.is_some_and(|(_, _, err_h)| err_h == Some(hash));
     if unchanged_ok || unchanged_err {
+        if unchanged_ok && prev_sig != Some(new_sig) {
+            let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(entry) = guard.get_mut(data_dir)
+                && entry.content_hash == hash
+                && entry.last_err_hash.is_none()
+            {
+                entry.sig = Some(new_sig);
+            }
+        }
         return;
     }
     let parsed = parse(&raw);
@@ -1118,14 +1127,23 @@ pub(super) fn load_admin_html_live<'a>(
 
 const ADMIN_WATCHER_DEBOUNCE: Duration = Duration::from_millis(100);
 
-enum AdminWatcherMsg {
-    Reload,
-    Rewatch,
-    Shutdown,
+const ADMIN_RELOAD_COOLDOWN: Duration = Duration::from_secs(1);
+
+#[derive(Default)]
+struct AdminWatcherState {
+    shutdown: bool,
+    reload: bool,
+    rewatch: bool,
 }
 
-type WatcherRegistryEntry = (u64, std::sync::mpsc::Sender<AdminWatcherMsg>);
+type AdminWatcherSignal = Arc<(Mutex<AdminWatcherState>, Condvar)>;
+type WatcherRegistryEntry = (u64, AdminWatcherSignal);
 type WatcherRegistryMap = HashMap<PathBuf, Vec<WatcherRegistryEntry>>;
+
+struct AdminReloadSlot {
+    last_request: Instant,
+    in_flight: bool,
+}
 
 fn next_admin_watcher_id() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1136,6 +1154,11 @@ fn next_admin_watcher_id() -> u64 {
 fn admin_watcher_registry() -> &'static Mutex<WatcherRegistryMap> {
     static REG: OnceLock<Mutex<WatcherRegistryMap>> = OnceLock::new();
     REG.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn admin_reload_slots() -> &'static Mutex<HashMap<PathBuf, AdminReloadSlot>> {
+    static SLOTS: OnceLock<Mutex<HashMap<PathBuf, AdminReloadSlot>>> = OnceLock::new();
+    SLOTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 fn unregister_admin_watcher(data_dir: &Path, id: u64) {
@@ -1150,16 +1173,39 @@ fn unregister_admin_watcher(data_dir: &Path, id: u64) {
     }
 }
 
-fn notify_watchers_rewatch(data_dir: &Path) {
-    let mut guard = admin_watcher_registry()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    if let Some(entries) = guard.get_mut(data_dir) {
-        entries.retain(|(_, tx)| tx.send(AdminWatcherMsg::Rewatch).is_ok());
-        if entries.is_empty() {
-            guard.remove(data_dir);
-        }
+fn signal_admin_watcher(signal: &AdminWatcherSignal, reload: bool, rewatch: bool, shutdown: bool) {
+    let (lock, cvar) = &**signal;
+    let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if reload {
+        st.reload = true;
     }
+    if rewatch {
+        st.rewatch = true;
+    }
+    if shutdown {
+        st.shutdown = true;
+    }
+    drop(st);
+    cvar.notify_all();
+}
+
+fn try_signal_watchers_reload_and_rewatch(data_dir: &Path) -> bool {
+    let signals: Vec<AdminWatcherSignal> = {
+        let guard = admin_watcher_registry()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard
+            .get(data_dir)
+            .map(|entries| entries.iter().map(|(_, sig)| Arc::clone(sig)).collect())
+            .unwrap_or_default()
+    };
+    if signals.is_empty() {
+        return false;
+    }
+    for sig in &signals {
+        signal_admin_watcher(sig, true, true, false);
+    }
+    true
 }
 
 fn admin_watched_dirs(data_dir: &Path) -> [PathBuf; 5] {
@@ -1211,16 +1257,23 @@ fn ensure_admin_watches(
     watcher: &mut notify::RecommendedWatcher,
     data_dir: &Path,
     watched: &mut HashSet<PathBuf>,
+    force_rewatch: bool,
 ) -> bool {
     use notify::Watcher;
-    watched.retain(|p| {
-        if p.is_dir() {
-            true
-        } else {
-            let _ = watcher.unwatch(p);
-            false
+    if force_rewatch {
+        for p in watched.drain() {
+            let _ = watcher.unwatch(&p);
         }
-    });
+    } else {
+        watched.retain(|p| {
+            if p.is_dir() {
+                true
+            } else {
+                let _ = watcher.unwatch(p);
+                false
+            }
+        });
+    }
     let mut added_any = false;
     for dir in admin_watched_dirs(data_dir) {
         if watched.contains(&dir) || !dir.is_dir() {
@@ -1244,27 +1297,34 @@ fn ensure_admin_watches(
 pub(super) struct AdminAssetWatcher {
     data_dir: PathBuf,
     registry_id: Option<u64>,
-    stop_tx: std::sync::mpsc::Sender<AdminWatcherMsg>,
+    signal: AdminWatcherSignal,
     thread: Option<thread::JoinHandle<()>>,
 }
 
 impl AdminAssetWatcher {
     pub(super) fn spawn(data_dir: PathBuf) -> io::Result<Self> {
-        let (tx, rx) = std::sync::mpsc::channel::<AdminWatcherMsg>();
+        let signal: AdminWatcherSignal = Arc::new((Mutex::new(AdminWatcherState::default()), Condvar::new()));
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<bool>(1);
-        let event_tx = tx.clone();
+        let event_signal = Arc::clone(&signal);
+        let worker_signal = Arc::clone(&signal);
         let filter_dir = data_dir.clone();
-        let reg_tx = tx.clone();
+        let reg_signal = Arc::clone(&signal);
         let thread_dir = data_dir.clone();
         let thread = thread::Builder::new()
             .name("l2-admin-watch".to_string())
             .spawn(move || {
+                let err_dir = filter_dir.clone();
                 let mut watcher = match notify::recommended_watcher(
-                    move |res: notify::Result<notify::Event>| {
-                        if let Ok(event) = res
-                            && is_relevant_admin_event(&filter_dir, &event)
-                        {
-                            let _ = event_tx.send(AdminWatcherMsg::Reload);
+                    move |res: notify::Result<notify::Event>| match res {
+                        Ok(event) if is_relevant_admin_event(&filter_dir, &event) => {
+                            signal_admin_watcher(&event_signal, true, false, false);
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            eprintln!(
+                                "l2-server: admin watcher error ({}): {err}",
+                                err_dir.display()
+                            );
                         }
                     },
                 ) {
@@ -1279,40 +1339,61 @@ impl AdminAssetWatcher {
                     }
                 };
                 let mut watched = HashSet::new();
-                let _ = ensure_admin_watches(&mut watcher, &thread_dir, &mut watched);
+                let _ = ensure_admin_watches(&mut watcher, &thread_dir, &mut watched, false);
                 // Signal readiness only after OS watches are registered so no write right after
                 // `spawn()` returns can race ahead of `inotify_add_watch`.
                 let _ = ready_tx.send(true);
 
+                let (lock, cvar) = &*worker_signal;
                 loop {
-                    let msg = match rx.recv() {
-                        Ok(m) => m,
-                        Err(_) => break,
+                    let (mut should_reload, mut should_rewatch) = {
+                        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        while !st.shutdown && !st.reload && !st.rewatch {
+                            st = cvar.wait(st).unwrap_or_else(|e| e.into_inner());
+                        }
+                        if st.shutdown {
+                            break;
+                        }
+                        let pair = (st.reload, st.rewatch);
+                        st.reload = false;
+                        st.rewatch = false;
+                        pair
                     };
-                    let mut should_shutdown = matches!(msg, AdminWatcherMsg::Shutdown);
-                    let mut should_reload = matches!(msg, AdminWatcherMsg::Reload);
-                    let mut should_rewatch = matches!(msg, AdminWatcherMsg::Rewatch);
-                    if should_shutdown {
-                        break;
-                    }
-                    // Debounce bursts (e.g. editor write -> rename -> chmod) before reading.
+
+                    // Coalesce event bursts (e.g. editor write -> rename -> chmod) while allowing
+                    // immediate `shutdown` preemption.
                     let deadline = Instant::now() + ADMIN_WATCHER_DEBOUNCE;
-                    while let Some(wait) = deadline.checked_duration_since(Instant::now()) {
-                        match rx.recv_timeout(wait) {
-                            Ok(AdminWatcherMsg::Shutdown) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    let mut should_shutdown = false;
+                    {
+                        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        while !st.shutdown {
+                            let Some(wait) = deadline.checked_duration_since(Instant::now()) else {
+                                break;
+                            };
+                            let (next_st, wait_res) = cvar
+                                .wait_timeout(st, wait)
+                                .unwrap_or_else(|e| e.into_inner());
+                            st = next_st;
+                            if st.shutdown {
                                 should_shutdown = true;
                                 break;
                             }
-                            Ok(AdminWatcherMsg::Reload) => should_reload = true,
-                            Ok(AdminWatcherMsg::Rewatch) => should_rewatch = true,
-                            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
+                            if wait_res.timed_out() {
+                                break;
+                            }
+                        }
+                        if !should_shutdown {
+                            should_reload |= st.reload;
+                            should_rewatch |= st.rewatch;
+                            st.reload = false;
+                            st.rewatch = false;
                         }
                     }
                     if should_shutdown {
                         break;
                     }
                     if (should_reload || should_rewatch)
-                        && ensure_admin_watches(&mut watcher, &thread_dir, &mut watched)
+                        && ensure_admin_watches(&mut watcher, &thread_dir, &mut watched, should_rewatch)
                     {
                         should_reload = true;
                     }
@@ -1322,12 +1403,18 @@ impl AdminAssetWatcher {
                 }
             })?;
 
-        let registry_id = if ready_rx.recv() == Ok(true) {
+        let started_ok = ready_rx.recv().map_err(|_| {
+            io::Error::other("admin watcher thread exited before signaling readiness")
+        })?;
+        let registry_id = if started_ok {
             let id = next_admin_watcher_id();
             let mut guard = admin_watcher_registry()
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            guard.entry(data_dir.clone()).or_default().push((id, reg_tx));
+            guard
+                .entry(data_dir.clone())
+                .or_default()
+                .push((id, reg_signal));
             Some(id)
         } else {
             None
@@ -1336,7 +1423,7 @@ impl AdminAssetWatcher {
         Ok(Self {
             data_dir,
             registry_id,
-            stop_tx: tx,
+            signal,
             thread: Some(thread),
         })
     }
@@ -1345,7 +1432,7 @@ impl AdminAssetWatcher {
         if let Some(id) = self.registry_id.take() {
             unregister_admin_watcher(&self.data_dir, id);
         }
-        let _ = self.stop_tx.send(AdminWatcherMsg::Shutdown);
+        signal_admin_watcher(&self.signal, false, false, true);
         if let Some(jh) = self.thread.take() {
             let _ = jh.join();
         }
@@ -1358,8 +1445,23 @@ impl Drop for AdminAssetWatcher {
     }
 }
 
-/// Handles `bypass -h admin-reload` (forces immediate disk reload and re-registers watches;
-/// useful on network filesystems where kernel watch events are unavailable).
+struct AdminReloadInFlightGuard {
+    data_dir: PathBuf,
+}
+
+impl Drop for AdminReloadInFlightGuard {
+    fn drop(&mut self) {
+        let mut guard = admin_reload_slots()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(slot) = guard.get_mut(&self.data_dir) {
+            slot.in_flight = false;
+        }
+    }
+}
+
+/// Handles `bypass -h admin-reload` by scheduling a coalesced, rate-limited forced disk reload
+/// and watch re-registration outside the `WorldState` lock.
 pub(super) fn handle_bypass_admin_reload(
     _runtime: &GameRuntime,
     state: &mut WorldState,
@@ -1378,13 +1480,77 @@ pub(super) fn handle_bypass_admin_reload(
         return;
     };
     let data_dir = state.sim.config.data_dir.clone();
-    refresh_admin_assets_from_disk_inner(&data_dir, true);
-    notify_watchers_rewatch(&data_dir);
+    let now = Instant::now();
+    let has_watcher = {
+        let guard = admin_watcher_registry()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard.get(&data_dir).is_some_and(|e| !e.is_empty())
+    };
+    let throttled = {
+        let mut guard = admin_reload_slots()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard.retain(|_, slot| {
+            slot.in_flight || now.duration_since(slot.last_request) < Duration::from_secs(60)
+        });
+        if let Some(slot) = guard.get_mut(&data_dir) {
+            if slot.in_flight || now.duration_since(slot.last_request) < ADMIN_RELOAD_COOLDOWN {
+                true
+            } else {
+                slot.last_request = now;
+                slot.in_flight = !has_watcher;
+                false
+            }
+        } else {
+            guard.insert(
+                data_dir.clone(),
+                AdminReloadSlot {
+                    last_request: now,
+                    in_flight: !has_watcher,
+                },
+            );
+            false
+        }
+    };
+    let text = if throttled {
+        "Admin reload already requested."
+    } else if try_signal_watchers_reload_and_rewatch(&data_dir) {
+        let mut guard = admin_reload_slots()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(slot) = guard.get_mut(&data_dir) {
+            slot.in_flight = false;
+        }
+        "Admin reload scheduled."
+    } else {
+        let bg_dir = data_dir.clone();
+        match thread::Builder::new()
+            .name("l2-admin-reload".to_string())
+            .spawn(move || {
+                let _guard = AdminReloadInFlightGuard {
+                    data_dir: bg_dir.clone(),
+                };
+                refresh_admin_assets_from_disk_inner(&bg_dir, true);
+            }) {
+            Ok(_) => "Admin reload scheduled.",
+            Err(err) => {
+                let mut guard = admin_reload_slots()
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if let Some(slot) = guard.get_mut(&data_dir) {
+                    slot.in_flight = false;
+                }
+                eprintln!("l2-server: failed to spawn admin reload thread: {err}");
+                "Admin reload failed to start."
+            }
+        }
+    };
     let msg = encode_speak(
         i32::try_from(char_id).unwrap_or(0),
         10,
         "Admin",
-        "Admin assets reloaded.",
+        text,
     );
     queue_send(&mut state.sessions, conn_id, &msg, outbound);
 }
@@ -2456,6 +2622,7 @@ fn resolve_weapon_fishing(
     rows.into_iter().map(|(_, id)| id).collect()
 }
 
+#[cfg(test)]
 const ADMIN_SHOP_DIVIDER_ID: u32 = 4036;
 
 fn dual_has_plus4_bonus(world_data: &LoadedWorldData, id: u32) -> bool {
@@ -3319,11 +3486,7 @@ fn send_admin_purchase_list(
         rows.push(0.0);
         rows.push(f64::from(wire.class2));
         rows.push(wire_body_part(wire));
-        let item_enchant = if self_id == ADMIN_SHOP_DIVIDER_ID {
-            0
-        } else {
-            default_enchant
-        };
+        let item_enchant = if wire.stackable { 0 } else { default_enchant };
         rows.push(f64::from(item_enchant));
         rows.push(0.0);
     }
@@ -9025,6 +9188,13 @@ pub(super) mod tests {
             Box::new(move || resolve_admin_shop_listing_from(&d5, &wd5, "watch-test") == Some((vec![5233], 5))),
         );
 
+        // Burst writes right before stop() must not delay shutdown behind queued reloads.
+        for i in 0..50 {
+            let _ = std::fs::write(
+                shop_dir.join("shop.json"),
+                format!(r#"{{"watch-test":{{"enchant":5,"items":[5233]}},"seq":{i}}}"#),
+            );
+        }
         // Clean shutdown drops watches and joins thread promptly.
         let stop_start = Instant::now();
         watcher.stop();
@@ -9053,12 +9223,49 @@ pub(super) mod tests {
         assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x25));
         assert_eq!(admin_config_for(&data_dir).saved_locations_page_size, 8);
 
-        // Positive control: reloads synchronously once .admin is open and replies with Speak (0x4a).
+        // Positive control: schedules async reload once .admin is open and replies with Speak (0x4a).
         open_admin_panel(&runtime.world_data, &mut state, 1, &mut out);
+        let decode_speak_text = |pkt: &[u8]| -> String {
+            let mut r = l2_c4_protocol::wire::PacketReader::new(pkt);
+            let _ = r.read_d();
+            let _ = r.read_d();
+            let _ = r.read_s();
+            r.read_s().unwrap_or_default()
+        };
         out.clear();
         runtime.on_html_link(&mut state, 1, "admin-reload", &mut out);
-        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x4a));
-        assert_eq!(admin_config_for(&data_dir).saved_locations_page_size, 4);
+        let first_text = packets_for(&out, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x4a)
+            .map(|p| decode_speak_text(&p))
+            .unwrap_or_default();
+        assert!(
+            first_text.contains("scheduled"),
+            "expected scheduled notice, got {first_text:?}"
+        );
+
+        // Immediate repeat is rate-limited without stalling WorldState.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "admin-reload", &mut out);
+        let repeat_text = packets_for(&out, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x4a)
+            .map(|p| decode_speak_text(&p))
+            .unwrap_or_default();
+        assert!(
+            repeat_text.contains("already requested"),
+            "expected cooldown notice, got {repeat_text:?}"
+        );
+        drop(state);
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while admin_config_for(&data_dir).saved_locations_page_size != 4 {
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for async admin-reload"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[test]

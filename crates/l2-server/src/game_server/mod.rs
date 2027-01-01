@@ -3194,8 +3194,12 @@ impl GameServer {
         };
 
         let admin_watcher = if spawn_tick_thread {
-            match admin::AdminAssetWatcher::spawn(admin_data_dir) {
-                Ok(w) => Some(w),
+            match admin::AdminAssetWatcher::spawn(admin_data_dir.clone()) {
+                Ok(w) => {
+                    // Close the startup race between initial asset load and OS watch registration.
+                    admin::refresh_admin_assets_from_disk(&admin_data_dir);
+                    Some(w)
+                }
                 Err(err) => {
                     eprintln!("l2-server: failed to spawn admin file watcher: {err}; use admin-reload");
                     None
