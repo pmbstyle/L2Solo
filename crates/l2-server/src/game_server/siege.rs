@@ -9566,29 +9566,34 @@ mod tests {
         // queues and flushes dead-state 0x8c (1012315 / 1012343, cur_hp = 0, is_attackable = 0)
         // on the very next tick, survives past the 7s corpseTime without decaying or emitting
         // DeleteObject, and still emits dead-state 0x8c to late-arriving AoI viewers.
-        let killed_towers: Vec<(u32, i32)> = life_tower_oids
+        // Exercise all towers in catalog ID order, including both near and
+        // distant kills. A nearby kill refreshes the player from the store.
+        let mut killed_towers: Vec<_> = tower_oids
             .iter()
-            .take(1)
-            .copied()
-            .map(|oid| (oid, 1_012_315))
-            .chain(
-                flame_tower_oids
-                    .iter()
-                    .take(1)
-                    .copied()
-                    .map(|oid| (oid, 1_012_343)),
-            )
+            .map(|&oid| {
+                let dead_id = if life_tower_oids.contains(&oid) { 1_012_315 } else { 1_012_343 };
+                (oid, dead_id)
+            })
             .collect();
-        // An observer can see a tower but cannot damage it without
-        // an attacking clan registered for this particular siege.
+        assert_eq!(killed_towers.len(), GLUDIO_DEF.towers.len());
+        killed_towers.sort_unstable_by_key(|&(oid, _)| state.npc_world.siege_runtime.towers[&oid].tower_id);
+
+        // Persist the clan as well as updating the live session so a reward
+        // refresh cannot turn the attacker back into a clanless observer.
         assert!(!targets::can_harm(&state, player_near, killed_towers[0].0));
-        let clan_id = 101;
+        let clan_id = store.lock().expect("world store")
+            .create_clan("GludioRaid", i64::from(player_near))
+            .expect("create attacking clan").id;
         state.sessions.get_mut(&conn_near).expect("nearby player")
             .actor.as_mut().expect("player in world").clan_id = clan_id;
+        assert!(!targets::can_harm(&state, player_near, killed_towers[0].0),
+            "an unregistered clan must not damage towers");
         state.sim.sieges.iter_mut().find(|c| c.id == 1).expect("Gludio siege")
             .registrations.push((clan_id, "attacker".into()));
         out.clear();
         for &(oid, _) in &killed_towers {
+            assert!(targets::can_harm(&state, player_near, oid),
+                "registered attacker must remain eligible for tower {oid}");
             let max_hp = state.hot_world.get_entity(oid).unwrap().max_hp.ceil() as i32 + 100;
             let dealt = super::combat::apply_damage_to_npc(
                 &mut state,
