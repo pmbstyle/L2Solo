@@ -220,6 +220,71 @@ struct CachedAdminHtml {
     html: String,
 }
 
+#[derive(Default)]
+struct AdminHtmlDirCache {
+    files: HashMap<String, CachedAdminHtml>,
+    last_dir_err_hash: Option<u64>,
+    last_entry_err_hash: Option<u64>,
+    file_err_hashes: HashMap<String, u64>,
+}
+
+const HOT_RELOAD_RECHECK_WINDOW: Duration = Duration::from_secs(2);
+
+/// Skips full file reads and hashing when `(mtime, len)` matches the cached snapshot and `mtime`
+/// is older than the same-tick/same-length edit window.
+fn should_reread_asset(
+    prev_sig: Option<(Option<SystemTime>, u64)>,
+    new_sig: (Option<SystemTime>, u64),
+    now: SystemTime,
+) -> bool {
+    if prev_sig != Some(new_sig) {
+        return true;
+    }
+    match new_sig.0 {
+        None => true,
+        Some(mtime) => now
+            .duration_since(mtime)
+            .map_or(true, |age| age < HOT_RELOAD_RECHECK_WINDOW),
+    }
+}
+
+fn io_error_hash(stage: &str, err: &std::io::Error) -> u64 {
+    let key = format!("{stage}:{:?}:{err}", err.kind());
+    fnv1a_64(key.as_bytes())
+}
+
+fn record_admin_shop_io_error(data_dir: &Path, shop_path: &Path, stage: &str, err: &std::io::Error) {
+    let err_hash = io_error_hash(stage, err);
+    let embedded = admin_shop_catalog();
+    let mut guard = admin_shop_cache().lock().unwrap_or_else(|e| e.into_inner());
+    let should_log = match guard.get_mut(data_dir) {
+        Some(entry) if entry.last_err_hash == Some(err_hash) => false,
+        Some(entry) => {
+            entry.last_err_hash = Some(err_hash);
+            true
+        }
+        None => {
+            guard.insert(
+                data_dir.to_path_buf(),
+                CachedAdminShop {
+                    sig: None,
+                    content_hash: 0,
+                    last_err_hash: Some(err_hash),
+                    catalog: embedded,
+                },
+            );
+            true
+        }
+    };
+    drop(guard);
+    if should_log {
+        eprintln!(
+            "l2-server: admin shop {stage} failed ({}): {err}; keeping cached catalog",
+            shop_path.display()
+        );
+    }
+}
+
 #[inline]
 fn fnv1a_64(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -243,15 +308,15 @@ fn admin_shop_cache() -> &'static Mutex<HashMap<PathBuf, CachedAdminShop>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn admin_html_cache() -> &'static Mutex<HashMap<PathBuf, HashMap<String, CachedAdminHtml>>> {
-    static CACHE: OnceLock<Mutex<HashMap<PathBuf, HashMap<String, CachedAdminHtml>>>> =
-        OnceLock::new();
+fn admin_html_cache() -> &'static Mutex<HashMap<PathBuf, AdminHtmlDirCache>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, AdminHtmlDirCache>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 fn parse_admin_shop_catalog(
     shop_json_raw: &str,
     fallback_b_grade: Option<&HashSet<u32>>,
+    fallback_tattoo_armor: Option<&HashSet<u32>>,
 ) -> Option<AdminShopCatalog> {
     let JsonValue::Object(map) = parse_json(shop_json_raw).ok()? else {
         return None;
@@ -278,7 +343,7 @@ fn parse_admin_shop_catalog(
     };
     let tattoo_armor_ids = match categories.get("tattoo-armor") {
         Some(AdminShopSource::ExplicitIds(ids)) => ids.iter().copied().collect(),
-        _ => HashSet::new(),
+        _ => fallback_tattoo_armor.cloned().unwrap_or_default(),
     };
     let mut pet_gear_ids = HashSet::new();
     if let Ok(root) = parse_json(PET_GEAR_JSON) {
@@ -301,18 +366,22 @@ fn parse_admin_shop_catalog(
 fn admin_shop_catalog() -> Arc<AdminShopCatalog> {
     static EMBEDDED: OnceLock<Arc<AdminShopCatalog>> = OnceLock::new();
     Arc::clone(EMBEDDED.get_or_init(|| {
-        Arc::new(parse_admin_shop_catalog(ADMIN_SHOP_JSON, None).unwrap_or(AdminShopCatalog {
-            categories: HashMap::new(),
-            pet_gear_ids: HashSet::new(),
-            b_grade_armor_ids: HashSet::new(),
-            tattoo_armor_ids: HashSet::new(),
-        }))
+        Arc::new(
+            parse_admin_shop_catalog(ADMIN_SHOP_JSON, None, None).unwrap_or(AdminShopCatalog {
+                categories: HashMap::new(),
+                pet_gear_ids: HashSet::new(),
+                b_grade_armor_ids: HashSet::new(),
+                tattoo_armor_ids: HashSet::new(),
+            }),
+        )
     }))
 }
 
 /// Refreshes `<data_dir>/Admin/Shop/shop.json` and `<data_dir>/Html/Admin/*.html` caches
 /// outside the `WorldState` lock and without holding any cache mutex during file I/O or parsing.
 pub(super) fn refresh_admin_assets_from_disk(data_dir: &Path) {
+    let now = SystemTime::now();
+
     // 1. Refresh shop.json (per-data_dir cache; never poisons across directories).
     let shop_path = data_dir.join("Admin").join("Shop").join("shop.json");
     match std::fs::metadata(&shop_path) {
@@ -321,10 +390,7 @@ pub(super) fn refresh_admin_assets_from_disk(data_dir: &Path) {
             guard.remove(data_dir);
         }
         Err(err) => {
-            eprintln!(
-                "l2-server: admin shop stat failed ({}): {err}; keeping cached catalog",
-                shop_path.display()
-            );
+            record_admin_shop_io_error(data_dir, &shop_path, "stat", &err);
         }
         Ok(meta) => {
             let new_sig = (meta.modified().ok(), meta.len());
@@ -334,60 +400,73 @@ pub(super) fn refresh_admin_assets_from_disk(data_dir: &Path) {
                     .get(data_dir)
                     .map(|entry| (entry.sig, entry.content_hash, entry.last_err_hash))
             };
-            // Read and hash outside the cache mutex so same-length/same-tick writes are detected
-            // without blocking readers or packet dispatch.
-            match std::fs::read_to_string(&shop_path) {
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                    let mut guard = admin_shop_cache().lock().unwrap_or_else(|e| e.into_inner());
-                    guard.remove(data_dir);
-                }
-                Err(err) => {
-                    eprintln!(
-                        "l2-server: admin shop read failed ({}): {err}; keeping cached catalog",
-                        shop_path.display()
-                    );
-                }
-                Ok(raw) => {
-                    let hash = fnv1a_64(raw.as_bytes());
-                    let unchanged_ok = prev_state
-                        .is_some_and(|(sig, h, err_h)| sig == Some(new_sig) && h == hash && err_h.is_none());
-                    let unchanged_err = prev_state
-                        .is_some_and(|(_, _, err_h)| err_h == Some(hash));
-                    if !unchanged_ok && !unchanged_err {
-                        let embedded = admin_shop_catalog();
-                        let parsed = parse_admin_shop_catalog(&raw, Some(&embedded.b_grade_armor_ids));
+            let prev_sig = prev_state.and_then(|(sig, _, _)| sig);
+            let skip_unchanged = prev_state.is_some_and(|(_, _, err_h)| err_h.is_none())
+                && !should_reread_asset(prev_sig, new_sig, now);
+            if !skip_unchanged {
+                // Read and hash outside the cache mutex; recent mtimes remain inside the
+                // recheck window so same-length/same-tick writes are still detected.
+                match std::fs::read_to_string(&shop_path) {
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                         let mut guard = admin_shop_cache().lock().unwrap_or_else(|e| e.into_inner());
-                        match parsed {
-                            Some(cat) => {
-                                guard.insert(
-                                    data_dir.to_path_buf(),
-                                    CachedAdminShop {
-                                        sig: Some(new_sig),
-                                        content_hash: hash,
-                                        last_err_hash: None,
-                                        catalog: Arc::new(cat),
-                                    },
-                                );
-                            }
-                            None => {
-                                eprintln!(
-                                    "l2-server: admin shop hot-reload parse failed ({}); keeping previous catalog for this data_dir",
-                                    shop_path.display()
-                                );
-                                if let Some(entry) = guard.get_mut(data_dir) {
-                                    entry.sig = Some(new_sig);
-                                    entry.last_err_hash = Some(hash);
-                                } else {
+                        guard.remove(data_dir);
+                    }
+                    Err(err) => {
+                        record_admin_shop_io_error(data_dir, &shop_path, "read", &err);
+                    }
+                    Ok(raw) => {
+                        let hash = fnv1a_64(raw.as_bytes());
+                        let unchanged_ok = prev_state.is_some_and(|(sig, h, err_h)| {
+                            sig == Some(new_sig) && h == hash && err_h.is_none()
+                        });
+                        let unchanged_err =
+                            prev_state.is_some_and(|(_, _, err_h)| err_h == Some(hash));
+                        if !unchanged_ok && !unchanged_err {
+                            let embedded = admin_shop_catalog();
+                            let parsed = parse_admin_shop_catalog(
+                                &raw,
+                                Some(&embedded.b_grade_armor_ids),
+                                Some(&embedded.tattoo_armor_ids),
+                            );
+                            let mut log_parse_err = false;
+                            let mut guard =
+                                admin_shop_cache().lock().unwrap_or_else(|e| e.into_inner());
+                            match parsed {
+                                Some(cat) => {
                                     guard.insert(
                                         data_dir.to_path_buf(),
                                         CachedAdminShop {
                                             sig: Some(new_sig),
-                                            content_hash: 0,
-                                            last_err_hash: Some(hash),
-                                            catalog: embedded,
+                                            content_hash: hash,
+                                            last_err_hash: None,
+                                            catalog: Arc::new(cat),
                                         },
                                     );
                                 }
+                                None => {
+                                    log_parse_err = true;
+                                    if let Some(entry) = guard.get_mut(data_dir) {
+                                        entry.sig = Some(new_sig);
+                                        entry.last_err_hash = Some(hash);
+                                    } else {
+                                        guard.insert(
+                                            data_dir.to_path_buf(),
+                                            CachedAdminShop {
+                                                sig: Some(new_sig),
+                                                content_hash: 0,
+                                                last_err_hash: Some(hash),
+                                                catalog: embedded,
+                                            },
+                                        );
+                                    }
+                                }
+                            }
+                            drop(guard);
+                            if log_parse_err {
+                                eprintln!(
+                                    "l2-server: admin shop hot-reload parse failed ({}); keeping previous catalog for this data_dir",
+                                    shop_path.display()
+                                );
                             }
                         }
                     }
@@ -405,18 +484,59 @@ pub(super) fn refresh_admin_assets_from_disk(data_dir: &Path) {
             guard.remove(data_dir);
             return;
         }
-        Err(_) => return,
+        Err(err) => {
+            let err_hash = io_error_hash("html_dir", &err);
+            let mut guard = admin_html_cache().lock().unwrap_or_else(|e| e.into_inner());
+            let dir_cache = guard.entry(data_dir.to_path_buf()).or_default();
+            let should_log = dir_cache.last_dir_err_hash != Some(err_hash);
+            dir_cache.last_dir_err_hash = Some(err_hash);
+            drop(guard);
+            if should_log {
+                eprintln!(
+                    "l2-server: admin html dir read failed ({}): {err}; keeping cached pages",
+                    html_dir.display()
+                );
+            }
+            return;
+        }
     };
-    let prev_sigs: HashMap<String, ((Option<SystemTime>, u64), u64)> = {
+    let (prev_sigs, prev_file_errs): (
+        HashMap<String, ((Option<SystemTime>, u64), u64)>,
+        HashMap<String, u64>,
+    ) = {
         let guard = admin_html_cache().lock().unwrap_or_else(|e| e.into_inner());
         guard
             .get(data_dir)
-            .map(|m| m.iter().map(|(k, v)| (k.clone(), (v.sig, v.content_hash))).collect())
+            .map(|c| {
+                let sigs = c
+                    .files
+                    .iter()
+                    .map(|(k, v)| (k.clone(), (v.sig, v.content_hash)))
+                    .collect();
+                (sigs, c.file_err_hashes.clone())
+            })
             .unwrap_or_default()
     };
     let mut updates: Vec<(String, CachedAdminHtml)> = Vec::new();
     let mut seen_keys: HashSet<String> = HashSet::new();
-    for entry in entries.flatten() {
+    let mut clear_err_keys: Vec<String> = Vec::new();
+    let mut file_errs: Vec<(String, u64, String)> = Vec::new();
+    let mut first_entry_err: Option<(u64, String)> = None;
+    let mut had_entry_err = false;
+    for entry_res in entries {
+        let entry = match entry_res {
+            Ok(e) => e,
+            Err(err) => {
+                had_entry_err = true;
+                if first_entry_err.is_none() {
+                    first_entry_err = Some((
+                        io_error_hash("html_entry", &err),
+                        format!("{err}"),
+                    ));
+                }
+                continue;
+            }
+        };
         let path = entry.path();
         if path.extension().and_then(|s| s.to_str()) != Some("html") {
             continue;
@@ -428,16 +548,52 @@ pub(super) fn refresh_admin_assets_from_disk(data_dir: &Path) {
         if !super::npc_dialog::is_safe_html_target(&key) {
             continue;
         }
-        seen_keys.insert(key.clone());
-        let Ok(meta) = std::fs::metadata(&path) else {
-            continue;
+        let meta = match std::fs::metadata(&path) {
+            Ok(m) => m,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                clear_err_keys.push(key);
+                continue;
+            }
+            Err(err) => {
+                seen_keys.insert(key.clone());
+                file_errs.push((
+                    key,
+                    io_error_hash("html_stat", &err),
+                    format!("stat failed ({}): {err}", path.display()),
+                ));
+                continue;
+            }
         };
         let sig = (meta.modified().ok(), meta.len());
-        let Ok(raw) = std::fs::read_to_string(&path) else {
+        let prev = prev_sigs.get(&key).copied();
+        if !prev_file_errs.contains_key(&key)
+            && !should_reread_asset(prev.map(|(ps, _)| ps), sig, now)
+        {
+            seen_keys.insert(key);
             continue;
+        }
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                clear_err_keys.push(key);
+                continue;
+            }
+            Err(err) => {
+                seen_keys.insert(key.clone());
+                file_errs.push((
+                    key,
+                    io_error_hash("html_read", &err),
+                    format!("read failed ({}): {err}", path.display()),
+                ));
+                continue;
+            }
         };
+        seen_keys.insert(key.clone());
+        if prev_file_errs.contains_key(&key) {
+            clear_err_keys.push(key.clone());
+        }
         let hash = fnv1a_64(raw.as_bytes());
-        if prev_sigs.get(&key).is_some_and(|&(ps, ph)| ps == sig && ph == hash) {
+        if prev.is_some_and(|(ps, ph)| ps == sig && ph == hash) {
             continue;
         }
         updates.push((
@@ -449,11 +605,46 @@ pub(super) fn refresh_admin_assets_from_disk(data_dir: &Path) {
             },
         ));
     }
+    let mut logs_to_emit: Vec<String> = Vec::new();
     let mut guard = admin_html_cache().lock().unwrap_or_else(|e| e.into_inner());
-    let dir_map = guard.entry(data_dir.to_path_buf()).or_default();
-    dir_map.retain(|k, _| seen_keys.contains(k));
+    let dir_cache = guard.entry(data_dir.to_path_buf()).or_default();
+    dir_cache.last_dir_err_hash = None;
+    match first_entry_err {
+        Some((err_hash, msg)) => {
+            if dir_cache.last_entry_err_hash != Some(err_hash) {
+                dir_cache.last_entry_err_hash = Some(err_hash);
+                logs_to_emit.push(format!(
+                    "l2-server: admin html dir entry failed ({}): {msg}; keeping cached pages",
+                    html_dir.display()
+                ));
+            }
+        }
+        None => {
+            dir_cache.last_entry_err_hash = None;
+        }
+    }
+    if !had_entry_err {
+        dir_cache.files.retain(|k, _| seen_keys.contains(k));
+        dir_cache.file_err_hashes.retain(|k, _| seen_keys.contains(k));
+    }
+    for k in clear_err_keys {
+        dir_cache.file_err_hashes.remove(&k);
+    }
+    for (k, err_hash, msg) in file_errs {
+        if dir_cache.file_err_hashes.get(&k).copied() != Some(err_hash) {
+            dir_cache.file_err_hashes.insert(k, err_hash);
+            logs_to_emit.push(format!(
+                "l2-server: admin html hot-reload {msg}; keeping cached page"
+            ));
+        }
+    }
     for (k, v) in updates {
-        dir_map.insert(k, v);
+        dir_cache.file_err_hashes.remove(&k);
+        dir_cache.files.insert(k, v);
+    }
+    drop(guard);
+    for line in logs_to_emit {
+        eprintln!("{line}");
     }
 }
 
@@ -481,7 +672,7 @@ pub(super) fn load_admin_html_live<'a>(
         let guard = admin_html_cache().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(html) = guard
             .get(data_dir)
-            .and_then(|m| m.get(target))
+            .and_then(|c| c.files.get(target))
             .map(|entry| entry.html.clone())
         {
             return Some(Cow::Owned(html));
@@ -7173,6 +7364,88 @@ pub(super) mod tests {
             None
         );
         assert!(resolve_admin_shop_items_from(&data_a, &runtime.world_data, "weapon-fishing").is_some());
+
+        // Invalid UTF-8 in Html/Admin/*.html keeps the cached page and records deduplicated error state.
+        std::fs::write(&page_path, [0xff, 0xfe, 0xfd]).unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        assert_eq!(
+            load_admin_html_live(&data_a, &runtime.world_data, "Admin/shop-hot").as_deref(),
+            Some("<html><body>v2</body></html>")
+        );
+        {
+            let guard = admin_html_cache().lock().unwrap();
+            assert!(
+                guard
+                    .get(&data_a)
+                    .is_some_and(|c| c.file_err_hashes.contains_key("Admin/shop-hot")),
+                "expected recorded html read error hash"
+            );
+        }
+        // Restoring valid HTML clears the recorded error hash and reloads.
+        std::fs::write(&page_path, "<html><body>v3</body></html>").unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        assert_eq!(
+            load_admin_html_live(&data_a, &runtime.world_data, "Admin/shop-hot").as_deref(),
+            Some("<html><body>v3</body></html>")
+        );
+        {
+            let guard = admin_html_cache().lock().unwrap();
+            assert!(
+                guard
+                    .get(&data_a)
+                    .is_some_and(|c| !c.file_err_hashes.contains_key("Admin/shop-hot")),
+                "expected cleared html read error hash after recovery"
+            );
+        }
+
+        // Invalid UTF-8 in shop.json records a deduplicated last_err_hash and preserves fallback catalog.
+        std::fs::write(&shop_path_a, [0xff, 0xfe, 0xfd]).unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        let first_err_hash = {
+            let guard = admin_shop_cache().lock().unwrap();
+            guard.get(&data_a).and_then(|e| e.last_err_hash)
+        };
+        assert!(first_err_hash.is_some(), "expected recorded shop read error hash");
+        refresh_admin_assets_from_disk(&data_a);
+        let second_err_hash = {
+            let guard = admin_shop_cache().lock().unwrap();
+            guard.get(&data_a).and_then(|e| e.last_err_hash)
+        };
+        assert_eq!(first_err_hash, second_err_hash);
+
+        // Partial custom shop.json omitting "tattoo-armor" keeps embedded tattoo exclusion fallback.
+        std::fs::write(&shop_path_a, r#"{"hot-test":[100]}"#).unwrap();
+        refresh_admin_assets_from_disk(&data_a);
+        {
+            let guard = admin_shop_cache().lock().unwrap();
+            let entry = guard.get(&data_a).expect("cached custom shop");
+            assert!(entry.last_err_hash.is_none());
+            assert!(entry.catalog.tattoo_armor_ids.contains(&488));
+        }
+        let non_player_b =
+            resolve_admin_shop_items_from(&data_a, &runtime.world_data, "nonplayer:armor:b-unused")
+                .unwrap_or_default();
+        assert!(!non_player_b.contains(&488));
+    }
+
+    #[test]
+    fn should_reread_asset_gates_stale_unchanged_signatures() {
+        let now = SystemTime::now();
+        let old = now - Duration::from_secs(10);
+        let fresh = now - Duration::from_secs(1);
+        let future = now + Duration::from_secs(5);
+        assert!(should_reread_asset(None, (Some(old), 100), now));
+        assert!(should_reread_asset(Some((Some(old), 99)), (Some(old), 100), now));
+        assert!(should_reread_asset(Some((Some(old), 100)), (Some(fresh), 100), now));
+        assert!(!should_reread_asset(Some((Some(old), 100)), (Some(old), 100), now));
+        assert!(should_reread_asset(Some((Some(fresh), 100)), (Some(fresh), 100), now));
+        assert!(should_reread_asset(Some((Some(future), 100)), (Some(future), 100), now));
+        assert!(should_reread_asset(Some((None, 100)), (None, 100), now));
+        assert!(!should_reread_asset(
+            Some((Some(now - HOT_RELOAD_RECHECK_WINDOW), 100)),
+            (Some(now - HOT_RELOAD_RECHECK_WINDOW), 100),
+            now
+        ));
     }
 
     #[test]
