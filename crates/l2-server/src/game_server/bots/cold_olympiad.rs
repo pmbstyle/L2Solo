@@ -571,11 +571,23 @@ pub(in crate::game_server) fn prepare_hvb_bot_for_stadium(
     if let Some(&cur_idx) = state.sim.living.by_id.get(&bot_id) {
         state.sim.living.detach_bot_from_party(cur_idx);
     }
-    let unequipped_hero = store
-        .lock()
-        .ok()
-        .and_then(|mut st| st.unequip_hero_weapons_atomic(bot_id).ok())
-        .unwrap_or(false);
+    let unequipped_hero = match store.lock() {
+        Ok(mut st) => match st.unequip_hero_weapons_atomic(bot_id) {
+            Ok(unequipped) => unequipped,
+            Err(err) => {
+                eprintln!(
+                    "[cold-olympiad] failed to unequip hero weapons for bot char_id={bot_id}: {err}"
+                );
+                false
+            }
+        },
+        Err(_) => {
+            eprintln!(
+                "[cold-olympiad] store lock poisoned while unequipping hero weapons for bot char_id={bot_id}"
+            );
+            false
+        }
+    };
     if unequipped_hero {
         state.sim.living.bot_visibility.invalidate_view(bot_id);
     }
@@ -1182,7 +1194,7 @@ pub(in crate::game_server) fn tick_human_vs_bot_matches(
             continue;
         };
         let Some(human_info) = state.sessions.get(&human_conn).and_then(|s| {
-            if s.phase != ConnPhase::InWorld {
+            if s.phase != ConnPhase::InWorld || s.pending_appear.is_some() {
                 return None;
             }
             let a = s.actor.as_ref()?;
@@ -4604,5 +4616,207 @@ mod tests {
                 .contains(&(b1 as u32)),
             "pre-0x30 abort must not leak orphan bot entity in stadium aoi_grid"
         );
+    }
+
+    fn has_join_party_decline(outbound: &[OutboundCmd], conn_id: u64) -> bool {
+        outbound.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(cid, frame) if *cid == conn_id => l2_c4_protocol::unframe_body(frame)
+                .ok()
+                .is_some_and(|b| b.len() >= 5 && b[0] == 0x3a && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 0),
+            _ => false,
+        })
+    }
+
+    #[test]
+    fn check_bot_party_eligible_rejects_olympiad_and_allows_hunting() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_party_eligible");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let town = (83_400, 148_600, -3_400);
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 5;
+        state.sim.config.olympiad.prep_seconds = 5;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_pe", "HumPe", 76, 88, town);
+        let _inviter = seed_human(&runtime, &mut state, 2, "hum_inv", "HumInv", 76, 88, town);
+        let b_oly = seed_bot(&runtime, &mut state, "bot_oly", "BotOly", 76, 88, "fighter", "hot", town);
+        let b_ok = seed_bot(&runtime, &mut state, "bot_ok", "BotOk", 76, 88, "fighter", "hot", town);
+        let b_oly_idx = *state.sim.living.by_id.get(&b_oly).unwrap();
+        let b_ok_idx = *state.sim.living.by_id.get(&b_ok).unwrap();
+        state.sim.living.bots[b_oly_idx].activity = "hunting".to_string();
+        state.sim.living.bots[b_ok_idx].activity = "hunting".to_string();
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumPe", 76, &mut out);
+        grant_test_noble(&runtime, &mut state, b_oly, 88, "BotOly", 76, &mut out);
+
+        // Start H-vs-B match in PreNotice while b_oly is still "hunting" in town.
+        state.sim.olympiad.non_classed_queue.push(h1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+        assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::PreNotice);
+        assert_eq!(state.sim.living.bots[b_oly_idx].activity, "hunting");
+
+        let _ = sync_visible_bots(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, &mut out);
+        crate::game_server::aoi::refresh_all_aoi(&mut state, 3200.0, true, &mut out);
+        assert!(state.sessions[&2].known_bots.contains(&b_oly));
+        assert!(state.sessions[&2].known_bots.contains(&b_ok));
+
+        // Positive control: normal hunting bot outside Olympiad is accepted.
+        assert_eq!(
+            crate::game_server::bots::check_bot_party_eligible(&state, 2, b_ok),
+            Ok(("BotOk".to_string(), 76, 88))
+        );
+
+        // Negative control (PreNotice): rejected by check_bot_party_eligible and on_ask_for_team_up.
+        assert_eq!(
+            crate::game_server::bots::check_bot_party_eligible(&state, 2, b_oly),
+            Err("I can't join a party right now.")
+        );
+        out.clear();
+        runtime.on_ask_for_team_up(&mut state, 2, "BotOly", 0, &mut out);
+        let inv_id = state.sessions[&2].actor.as_ref().unwrap().char_id;
+        assert!(has_join_party_decline(&out, 2));
+        assert!(state.sessions[&2].party_id.is_none());
+        assert!(state.sim.parties.group_for_char(inv_id).is_none());
+        assert!(state.sim.parties.group_for_char(b_oly).is_none());
+        assert_eq!(state.sim.living.bots[b_oly_idx].activity, "hunting");
+
+        // Advance PreNotice -> Prep and move inviter into stadium so b_oly stays known.
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 15_100, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::Prep);
+        let (sx, sy, sz) = (
+            state.sim.living.bots[b_oly_idx].loc_x,
+            state.sim.living.bots[b_oly_idx].loc_y,
+            state.sim.living.bots[b_oly_idx].loc_z,
+        );
+        let _ = state.hot_world.set_position(inv_id as u32, sx as f32, sy as f32, sz as f32);
+        state.aoi_grid.upsert(inv_id as u32, f64::from(sx), f64::from(sy));
+        let _ = sync_visible_bots(&runtime.world_data, &runtime.store, &mut state, 15_100, 3200.0, &mut out);
+        crate::game_server::aoi::refresh_all_aoi(&mut state, 3200.0, true, &mut out);
+        assert!(state.sessions[&2].known_bots.contains(&b_oly));
+        assert_eq!(state.sim.living.bots[b_oly_idx].activity, "olympiad");
+
+        // Negative control (Prep): rejected without creating PartyGroup or changing activity.
+        assert_eq!(
+            crate::game_server::bots::check_bot_party_eligible(&state, 2, b_oly),
+            Err("I can't join a party right now.")
+        );
+        out.clear();
+        runtime.on_ask_for_team_up(&mut state, 2, "BotOly", 0, &mut out);
+        assert!(has_join_party_decline(&out, 2));
+        assert!(state.sessions[&2].party_id.is_none());
+        assert!(state.sim.parties.group_for_char(inv_id).is_none());
+        assert!(state.sim.parties.group_for_char(b_oly).is_none());
+        assert_eq!(state.sim.living.bots[b_oly_idx].activity, "olympiad");
+
+        // Complete human teleport and advance Prep -> Fighting.
+        assert!(crate::game_server::teleport::complete_pending_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            3200.0,
+            true,
+            &mut out,
+        ));
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 20_200, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::Fighting);
+
+        // Negative control (Fighting): rejected without creating PartyGroup or changing activity.
+        assert_eq!(
+            crate::game_server::bots::check_bot_party_eligible(&state, 2, b_oly),
+            Err("I can't join a party right now.")
+        );
+        out.clear();
+        runtime.on_ask_for_team_up(&mut state, 2, "BotOly", 0, &mut out);
+        assert!(has_join_party_decline(&out, 2));
+        assert!(state.sessions[&2].party_id.is_none());
+        assert!(state.sim.parties.group_for_char(inv_id).is_none());
+        assert!(state.sim.parties.group_for_char(b_oly).is_none());
+        assert_eq!(state.sim.living.bots[b_oly_idx].activity, "olympiad");
+    }
+
+    #[test]
+    fn hvb_fighting_skips_bot_action_while_human_pending_appear_with_spectator() {
+        let (_tmp, runtime, _) = setup_runtime("hvb_pending_appear_spectator");
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+        let town = (83_400, 148_600, -3_400);
+        state.sim.config.olympiad.min_participants = 2;
+        state.sim.config.olympiad.pre_notice_seconds = 0;
+        state.sim.config.olympiad.prep_seconds = 0;
+
+        let h1 = seed_human(&runtime, &mut state, 1, "hum_ps", "HumPs", 76, 88, town);
+        let spec = seed_human(&runtime, &mut state, 2, "hum_sp", "HumSp", 76, 88, town);
+        let b1 = seed_bot(&runtime, &mut state, "bot_ps", "BotPs", 76, 88, "fighter", "hot", town);
+        grant_test_noble(&runtime, &mut state, h1, 88, "HumPs", 76, &mut out);
+        grant_test_noble(&runtime, &mut state, b1, 88, "BotPs", 76, &mut out);
+
+        state.sim.olympiad.non_classed_queue.push(h1);
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, true, &mut out);
+        assert!(crate::game_server::teleport::complete_pending_teleport(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            3200.0,
+            true,
+            &mut out,
+        ));
+        olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_100, 3200.0, true, &mut out);
+        assert_eq!(state.sim.olympiad.matches[0].phase, olympiad::OlympiadMatchPhase::Fighting);
+
+        // Place spectator in the stadium and position bot 200u from the human.
+        let hs = state.hot_world.get_entity(h1 as u32).unwrap();
+        let _ = state.hot_world.set_position(spec as u32, hs.x, hs.y, hs.z);
+        state.aoi_grid.upsert(spec as u32, f64::from(hs.x), f64::from(hs.y));
+        let bx = hs.x + 200.0;
+        let _ = state.hot_world.set_position(b1 as u32, bx, hs.y, hs.z);
+        state.aoi_grid.upsert(b1 as u32, f64::from(bx), f64::from(hs.y));
+        let _ = sync_visible_bots(&runtime.world_data, &runtime.store, &mut state, 10_100, 3200.0, &mut out);
+        crate::game_server::aoi::refresh_all_aoi(&mut state, 3200.0, true, &mut out);
+        assert!(state.sim.living.bot_visibility.is_tracked(b1));
+        assert!(state.sessions[&2].known_bots.contains(&b1));
+        state.sim.living.bot_visibility.set_tracked_head(b1, 1_234);
+
+        // Simulate human still awaiting Appearing (0x30) while spectator views the stadium.
+        state.sessions.get_mut(&1).unwrap().pending_appear =
+            Some(crate::game_server::teleport::PendingTeleportArrival {
+                loc_x: hs.x as i32,
+                loc_y: hs.y as i32,
+                loc_z: hs.z as i32,
+                head: 0,
+                fallback_deadline_ms: 20_000,
+                moved_summon: None,
+                needs_skills_list: false,
+            });
+        let hp_before = hs.hp;
+        let cp_before = hs.cp;
+        out.clear();
+        tick_human_vs_bot_matches(&runtime.world_data, &runtime.store, &mut state, 10_200, 3200.0, &mut out);
+        let saw_action = out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(cid, frame) if *cid == 1 || *cid == 2 => l2_c4_protocol::unframe_body(frame)
+                .ok()
+                .is_some_and(|b| matches!(b.first(), Some(0x01 | 0x05 | 0x48))),
+            _ => false,
+        });
+        assert!(!saw_action, "bot must not move, cast, or attack while paired human is pending_appear");
+        assert_eq!(state.sim.living.bot_visibility.tracked_head(b1), 1_234);
+        let bs_after = state.hot_world.get_entity(b1 as u32).unwrap();
+        assert!((bs_after.x - bx).abs() < 0.01 && (bs_after.y - hs.y).abs() < 0.01);
+        let hs_after = state.hot_world.get_entity(h1 as u32).unwrap();
+        assert_eq!((hs_after.hp, hs_after.cp), (hp_before, cp_before));
+
+        // Positive control: once Appearing (0x30) clears pending_appear, bot engages.
+        state.sessions.get_mut(&1).unwrap().pending_appear = None;
+        out.clear();
+        tick_human_vs_bot_matches(&runtime.world_data, &runtime.store, &mut state, 10_300, 3200.0, &mut out);
+        let saw_engage = out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(2, frame) => l2_c4_protocol::unframe_body(frame)
+                .ok()
+                .is_some_and(|b| matches!(b.first(), Some(0x01 | 0x05 | 0x48))),
+            _ => false,
+        });
+        assert!(saw_engage, "bot must engage once human pending_appear clears");
+        assert_ne!(state.sim.living.bot_visibility.tracked_head(b1), 1_234);
     }
 }

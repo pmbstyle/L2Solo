@@ -1940,6 +1940,9 @@ pub(super) fn check_bot_party_eligible(
     if bot.afk_shop.is_some() || bot.merchant_title.is_some() || bot.activity == "merchant" || bot_store_state(bot).is_some() {
         return Err("I'm busy running my shop right now.");
     }
+    if bot.activity == "olympiad" || super::cold_olympiad::is_hvb_bot_active(state, bot_id) {
+        return Err("I can't join a party right now.");
+    }
     if bot.party_id.is_some() || state.sim.parties.group_for_char(bot_id).is_some() {
         return Err("I'm already in a party.");
     }
