@@ -179,7 +179,7 @@ impl Suppliers {
         let title = if lines.len() > 1 {
             "WTS Hunting Drops".into()
         } else {
-            first.name.clone()
+            bot_sale_title(&first.name)
         };
         Some(Plan {
             title,
@@ -228,7 +228,7 @@ impl Suppliers {
                 stackable: true,
             };
             return Some(Plan {
-                title: line.name.clone(),
+                title: bot_sale_title(&line.name),
                 lines: vec![line],
                 escrow: 0,
                 sources: vec![Source::Vendor(cost)],
@@ -258,7 +258,7 @@ impl Suppliers {
                 stackable: true,
             };
             return Some(Plan {
-                title: line.name.clone(),
+                title: bot_sale_title(&line.name),
                 lines: vec![line],
                 escrow: 0,
                 sources: vec![Source::Prepaid],
@@ -509,6 +509,36 @@ impl LivingWorld {
 mod tests {
     use super::*;
     use crate::game_server::tests::TempDirGuard;
+
+    #[test]
+    fn single_recipe_shortens_only_the_sign() {
+        use super::super::trips::tests::{data, new_hunter};
+        let (_dir, db, mut living, _) = new_hunter();
+        let b = &mut living.bots[0];
+        let name = &data().item_wire[&1800].name;
+        let recipe = db
+            .lock()
+            .unwrap()
+            .add_item(
+                b.id,
+                AddItemSpec {
+                    self_id: 1800,
+                    amount: 1,
+                    name: name.clone(),
+                    slot: 0,
+                    enchant: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        b.apply_receipt(recipe);
+        let plan = living.suppliers.surplus(data(), b).expect("recipe for sale");
+        assert_eq!(plan.title, "Rec: Piece Bone Breastplate");
+        assert_eq!(plan.lines.len(), 1);
+        assert_eq!(plan.lines[0].name, "Recipe: Piece Bone Breastplate");
+    }
 
     #[test]
     fn private_stock_moves_exact_objects_or_rolls_back_the_whole_lot() {

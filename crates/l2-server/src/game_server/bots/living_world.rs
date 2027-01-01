@@ -2570,6 +2570,25 @@ pub(super) fn market_stock_for_bot(bot: &BotState) -> i64 {
         .max(0)
 }
 
+/// C4 bot signs have room for 29 ASCII characters. Preserve the full
+/// item name on the trade line, even when the sign needs a shorter label.
+fn bot_sale_title(name: &str) -> String {
+    const LIMIT: usize = 29;
+    let name = name.trim();
+    if name.is_ascii() && !name.is_empty() && !name.ends_with("...") {
+        if name.len() <= LIMIT {
+            return name.to_owned();
+        }
+        if let Some(item) = name.strip_prefix("Recipe: ") {
+            if "Rec: ".len() + item.len() <= LIMIT {
+                return format!("Rec: {item}");
+            }
+            return "WTS Recipes".into();
+        }
+    }
+    "WTS Hunting Drops".into()
+}
+
 /// Deterministic market item for a bot merchant, derived from its character id
 /// so the advertised store title and the listing always describe the same item.
 fn market_item_for_bot(bot_id: i64) -> (u32, &'static str) {
@@ -3567,12 +3586,18 @@ impl LivingWorld {
                     bot.target_y = shop.loc_y;
                     bot.target_z = shop.loc_z;
                     bot.move_from = (shop.loc_x, shop.loc_y, shop.loc_z);
-                    bot.merchant_title = Some(shop.title.clone());
+                    // Existing saves may contain a full item name as the sign.
+                    let title = if shop.store_type == 1 {
+                        bot_sale_title(&shop.title)
+                    } else {
+                        shop.title
+                    };
+                    bot.merchant_title = Some(title.clone());
                     bot.afk_shop = Some(AfkBotShop {
                         city: None,
                         shop_id: shop.id,
                         store_type: shop.store_type,
-                        title: shop.title,
+                        title,
                         package_sale: shop.package_sale,
                         escrow_adena: shop.escrow_adena,
                         revision: shop.revision,
@@ -8264,6 +8289,16 @@ pub(super) mod tests {
             expected(20, 10.0),
             "Deep Blue must not apply a drop-chance penalty to EXP/SP"
         );
+    }
+
+    #[test]
+    fn bot_sale_titles_respect_the_ascii_limit() {
+        let exact = "12345678901234567890123456789";
+        assert_eq!(bot_sale_title(exact), exact);
+        assert_eq!(bot_sale_title("Recipe: Long Sword of Delusion (100%)"), "WTS Recipes");
+        for name in ["", "Old title...", "Elven \u{2014} Bow", "A very long item name for a single line"] {
+            assert_eq!(bot_sale_title(name), "WTS Hunting Drops");
+        }
     }
 
     // A merchant's advertised title must describe the item its store sells.
