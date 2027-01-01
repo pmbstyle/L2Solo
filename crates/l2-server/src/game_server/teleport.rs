@@ -701,6 +701,8 @@ pub(super) struct PendingTeleportArrival {
     pub(super) needs_shortcut_refresh: bool,
     pub(super) needs_ex_storage_max_count: bool,
     pub(super) needs_status_update: Option<bool>,
+    pub(super) needs_abnormal_status_update: bool,
+    pub(super) needs_short_buff_status_update: bool,
     pub(super) needs_summon_effect_refresh: bool,
 }
 
@@ -743,17 +745,21 @@ pub(super) fn begin_outbound_teleport(
         prev_needs_shortcut_refresh,
         prev_needs_ex_storage_max_count,
         prev_needs_status_update,
+        prev_needs_abnormal_status_update,
+        prev_needs_short_buff_status_update,
         prev_needs_summon_effect_refresh,
     ) = session
         .pending_appear
         .take()
-        .map_or((None, false, false, false, None, false), |p| {
+        .map_or((None, false, false, false, None, false, false, false), |p| {
             (
                 p.moved_summon,
                 p.needs_skills_list,
                 p.needs_shortcut_refresh,
                 p.needs_ex_storage_max_count,
                 p.needs_status_update,
+                p.needs_abnormal_status_update,
+                p.needs_short_buff_status_update,
                 p.needs_summon_effect_refresh,
             )
         });
@@ -768,6 +774,8 @@ pub(super) fn begin_outbound_teleport(
         needs_shortcut_refresh: prev_needs_shortcut_refresh,
         needs_ex_storage_max_count: prev_needs_ex_storage_max_count,
         needs_status_update: prev_needs_status_update,
+        needs_abnormal_status_update: prev_needs_abnormal_status_update,
+        needs_short_buff_status_update: prev_needs_short_buff_status_update,
         needs_summon_effect_refresh: prev_needs_summon_effect_refresh,
     });
     mark_teleport_pending(state, conn_id, now_ms);
@@ -978,6 +986,30 @@ pub(super) fn complete_pending_teleport(
                     outbound,
                 );
             }
+        }
+    }
+
+    if pending.needs_abnormal_status_update || pending.needs_short_buff_status_update {
+        let now_ms = state.wall_clock.now_ms();
+        let (abn_pkt, sb_pkt) = state
+            .sessions
+            .get(&conn_id)
+            .map(|s| {
+                (
+                    pending.needs_abnormal_status_update.then(|| {
+                        super::effects::build_abnormal_status_update_packet(&s.effects, now_ms)
+                    }),
+                    pending.needs_short_buff_status_update.then(|| {
+                        super::effects::build_short_buff_status_update_packet(&s.effects, now_ms)
+                    }),
+                )
+            })
+            .unwrap_or((None, None));
+        if let Some(pkt) = abn_pkt {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+        if let Some(pkt) = sb_pkt {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
         }
     }
 
@@ -6547,5 +6579,416 @@ pub(super) mod tests {
         assert!(live_lvl_pkts.iter().any(|p| p[0] == 0x44), "live level-up emits AddShortcut");
         assert!(live_lvl_pkts.iter().any(|p| is_ex_storage(p)), "live level-up emits ExStorageMaxCount");
         assert!(live_lvl_pkts.iter().any(|p| p[0] == 0x0e), "live level-up emits StatusUpdate");
+    }
+
+    #[test]
+    fn pending_appear_defers_abnormal_and_short_buff_until_appearing_including_clear_and_back_to_back() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let _p1 = add_player_in_world(
+            &runtime,
+            &mut state,
+            1,
+            "headless-account-eff1",
+            "HeadlessCharEff1",
+            83_400,
+            147_943,
+            -3_404,
+            0,
+        );
+        let now_ms = state.wall_clock.now_ms();
+
+        let decode_abn = |pkt: &[u8]| -> Vec<(i32, i16, i32)> {
+            assert_eq!(pkt[0], 0x7f);
+            let count = i16::from_le_bytes(pkt[1..3].try_into().unwrap()) as usize;
+            let mut out = Vec::with_capacity(count);
+            for i in 0..count {
+                let off = 3 + i * 10;
+                let skill_id = i32::from_le_bytes(pkt[off..off + 4].try_into().unwrap());
+                let level = i16::from_le_bytes(pkt[off + 4..off + 6].try_into().unwrap());
+                let dur = i32::from_le_bytes(pkt[off + 6..off + 10].try_into().unwrap());
+                out.push((skill_id, level, dur));
+            }
+            out
+        };
+        let decode_short_buff = |pkt: &[u8]| -> (i32, i32, i32) {
+            assert_eq!(pkt[0], 0xf4);
+            (
+                i32::from_le_bytes(pkt[1..5].try_into().unwrap()),
+                i32::from_le_bytes(pkt[5..9].try_into().unwrap()),
+                i32::from_le_bytes(pkt[9..13].try_into().unwrap()),
+            )
+        };
+        let make_short_buff = |level: i32, ts: u64| {
+            let mut sb =
+                super::super::admin::build_admin_buff_effect(&runtime.world_data, 1204, 1, ts)
+                    .expect("Wind Walk Lv1 template");
+            sb.id = 4299;
+            sb.level = level;
+            sb.key = "skill:4299".to_string();
+            sb.stack_family = Some("life_force_orc".to_string());
+            sb.expires_at_ms = Some(ts + 30_000);
+            sb
+        };
+
+        // 1. Positive control: non-pending refresh emits 0x7f and 0xf4 immediately.
+        let ww1 = super::super::admin::build_admin_buff_effect(&runtime.world_data, 1204, 1, now_ms)
+            .expect("Wind Walk Lv1");
+        let sb1 = make_short_buff(1, now_ms);
+        state.sessions.get_mut(&1).unwrap().effects = vec![ww1, sb1];
+        let mut live_out = Vec::new();
+        super::super::effects::refresh_player_after_effect_change(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            now_ms,
+            true,
+            &mut live_out,
+        );
+        let live_pkts = packets_for(&live_out, 1);
+        let live_abn = decode_abn(live_pkts.iter().find(|p| p[0] == 0x7f).expect("live 0x7f"));
+        assert_eq!(live_abn.len(), 1);
+        assert_eq!((live_abn[0].0, live_abn[0].1), (1204, 1));
+        assert!(live_abn[0].2 > 0);
+        let live_sb = decode_short_buff(live_pkts.iter().find(|p| p[0] == 0xf4).expect("live 0xf4"));
+        assert_eq!((live_sb.0, live_sb.1), (4299, 1));
+        assert!(live_sb.2 > 0);
+
+        // 2. Pending teleport: effect mutations must NOT leak 0x7f or 0xf4 before 0x30.
+        let mut tp1_out = Vec::new();
+        begin_outbound_teleport(&mut state, 1, _p1, 83_500, 147_943, -3_404, 0, false, &mut tp1_out);
+        let ww2 = super::super::admin::build_admin_buff_effect(&runtime.world_data, 1204, 2, now_ms)
+            .expect("Wind Walk Lv2");
+        let sb2 = make_short_buff(2, now_ms);
+        state.sessions.get_mut(&1).unwrap().effects = vec![ww2, sb2];
+        let mut pend_out = Vec::new();
+        super::super::effects::refresh_player_after_effect_change(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            now_ms,
+            true,
+            &mut pend_out,
+        );
+        let pend_pkts = packets_for(&pend_out, 1);
+        assert!(!pend_pkts.iter().any(|p| p[0] == 0x7f), "0x7f must not leak before 0x30");
+        assert!(!pend_pkts.iter().any(|p| p[0] == 0xf4), "0xf4 must not leak before 0x30");
+        let pending = state.sessions[&1].pending_appear.as_ref().unwrap();
+        assert!(pending.needs_abnormal_status_update);
+        assert!(pending.needs_short_buff_status_update);
+
+        // 3. Back-to-back teleport before 0x30 must preserve both deferred flags.
+        let mut tp2_out = Vec::new();
+        begin_outbound_teleport(&mut state, 1, _p1, 83_550, 147_943, -3_404, 0, false, &mut tp2_out);
+        let pending2 = state.sessions[&1].pending_appear.as_ref().unwrap();
+        assert!(pending2.needs_abnormal_status_update, "back-to-back tp must preserve 0x7f flag");
+        assert!(pending2.needs_short_buff_status_update, "back-to-back tp must preserve 0xf4 flag");
+
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        let app_pkts = packets_for(&app_out, 1);
+        let pos_ui = app_pkts.iter().position(|p| p[0] == 0x04).expect("UserInfo 0x04 on 0x30");
+        let pos_abn = app_pkts.iter().position(|p| p[0] == 0x7f).expect("0x7f flush on 0x30");
+        let pos_sb = app_pkts.iter().position(|p| p[0] == 0xf4).expect("0xf4 flush on 0x30");
+        assert!(pos_ui < pos_abn && pos_abn < pos_sb, "order must be UserInfo -> 0x7f -> 0xf4");
+        let flushed_abn = decode_abn(&app_pkts[pos_abn]);
+        assert_eq!(flushed_abn.len(), 1);
+        assert_eq!((flushed_abn[0].0, flushed_abn[0].1), (1204, 2));
+        assert!(flushed_abn[0].2 > 0);
+        let flushed_sb = decode_short_buff(&app_pkts[pos_sb]);
+        assert_eq!((flushed_sb.0, flushed_sb.1), (4299, 2));
+        assert!(flushed_sb.2 > 0);
+
+        // 4. Clearing all effects during pending must still flush empty 0x7f and zeroed 0xf4 on 0x30.
+        let mut tp3_out = Vec::new();
+        begin_outbound_teleport(&mut state, 1, _p1, 83_600, 147_943, -3_404, 0, false, &mut tp3_out);
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+        let mut clear_pend_out = Vec::new();
+        super::super::effects::refresh_player_after_effect_change(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            now_ms,
+            false,
+            &mut clear_pend_out,
+        );
+        let clear_pend_pkts = packets_for(&clear_pend_out, 1);
+        assert!(!clear_pend_pkts.iter().any(|p| p[0] == 0x7f || p[0] == 0xf4));
+        let mut clear_app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut clear_app_out);
+        let clear_app_pkts = packets_for(&clear_app_out, 1);
+        let empty_abn = decode_abn(
+            clear_app_pkts
+                .iter()
+                .find(|p| p[0] == 0x7f)
+                .expect("empty 0x7f must flush on 0x30"),
+        );
+        assert!(empty_abn.is_empty(), "empty 0x7f must clear all buffs");
+        let empty_sb = decode_short_buff(
+            clear_app_pkts
+                .iter()
+                .find(|p| p[0] == 0xf4)
+                .expect("zeroed 0xf4 must flush on 0x30"),
+        );
+        assert_eq!(empty_sb, (0, 0, 0), "zeroed 0xf4 must hide short buff");
+    }
+
+    #[test]
+    fn admin_full_buff_with_detached_moved_summon_defers_flushes_and_preserves_unsummon_invariant() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(
+            &runtime,
+            &mut state,
+            1,
+            "headless-account-det1",
+            "HeadlessCharDet1",
+            83_400,
+            147_943,
+            -3_404,
+            0,
+        );
+        let pet_item_obj_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                p1,
+                crate::persistence::AddItemSpec {
+                    self_id: 2375,
+                    name: "Wolf Collar".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap()[0]
+                .id
+        };
+        let now_ms = state.wall_clock.now_ms();
+        let def = runtime.world_data.skill_def(1111).expect("Summon Kat the Cat");
+        let level_def = def.resolve_level_def(1).expect("lv1");
+        let mut sum_out = Vec::new();
+        let summon_id = super::super::summon::place_summon(
+            &runtime.world_data,
+            &mut state,
+            1,
+            p1,
+            def,
+            level_def,
+            level_def.npc_id as u32,
+            now_ms,
+            runtime.opts.aoi_radius,
+            &mut sum_out,
+        )
+        .expect("place_summon");
+        let _ = state.hot_world.set_vitals(summon_id, 147.0, 400.0, 61.0, 100.0, 0.0, 0.0);
+        if let Some(ps) = state.npc_world.summons.get_mut(&summon_id) {
+            ps.is_pet = true;
+            ps.control_item_id = Some(pet_item_obj_id);
+            ps.pet_level = 19;
+            ps.pet_exp = 4_321;
+            ps.pet_sp = 210;
+            ps.pet_fed = 44;
+            ps.pet_name = "Biscuit".to_string();
+            ps.pet_inventory.push(crate::persistence::PetInventoryItemRecord {
+                id: 900_123,
+                self_id: 2515,
+                name: "Wolf Food".to_string(),
+                amount: 5,
+                enchant: 0,
+                equipped: false,
+            });
+        }
+        // Seed a distinct short-lived debuff (so it does not evict any of the 20
+        // servitor buffs) to verify expiry ticking while detached prunes only the
+        // expired effect without wiping newly applied admin buffs.
+        let mut expiring =
+            super::super::admin::build_admin_buff_effect(&runtime.world_data, 1204, 1, now_ms)
+                .expect("Wind Walk Lv1 template");
+        expiring.id = 9999;
+        expiring.key = "test_expiring_9999".to_string();
+        expiring.kind = l2_hot_combat_core::EffectKind::Debuff;
+        expiring.stack_family = None;
+        expiring.expires_at_ms = Some(now_ms + 500);
+        state.npc_world.npc_effects.insert(summon_id, vec![expiring]);
+        state.npc_world.schedule_effect_expiry(summon_id, Some(now_ms + 500));
+
+        let mut tp_out = Vec::new();
+        begin_outbound_teleport(&mut state, 1, p1, 83_700, 147_943, -3_404, 0, true, &mut tp_out);
+        assert!(state.npc_world.npcs.get(&summon_id).is_none(), "summon must be detached");
+        assert!(state.hot_world.get_entity(summon_id).is_none(), "summon absent from hot_world");
+        assert_eq!(
+            state.sessions[&1]
+                .pending_appear
+                .as_ref()
+                .and_then(|p| p.moved_summon.as_ref())
+                .map(|m| m.npc_id()),
+            Some(summon_id)
+        );
+
+        let mut buff_out = Vec::new();
+        super::super::admin::handle_bypass_admin_full_buff(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-full-buff"],
+            &mut buff_out,
+        );
+        let pre_pkts = packets_for(&buff_out, 1);
+        for op in [0xee, 0xb5, 0x16, 0x7f, 0xf4] {
+            assert!(
+                !pre_pkts.iter().any(|p| p[0] == op),
+                "packet 0x{op:02x} must not leak before 0x30"
+            );
+        }
+        let eff_ids_after_buff: Vec<u32> = state
+            .npc_world
+            .npc_effects
+            .get(&summon_id)
+            .expect("detached summon must receive buffs in npc_effects")
+            .iter()
+            .map(|e| e.id)
+            .collect();
+        assert!(
+            eff_ids_after_buff.len() > 1 && eff_ids_after_buff.contains(&9999),
+            "detached summon should hold expiring + servitor buffs: {eff_ids_after_buff:?}"
+        );
+        let pending = state.sessions[&1].pending_appear.as_ref().unwrap();
+        assert!(pending.needs_summon_effect_refresh);
+        assert!(pending.needs_abnormal_status_update);
+        assert!(pending.needs_short_buff_status_update);
+
+        // Effect expiry while detached prunes only 9999 and preserves admin buffs.
+        let mut tick_out = Vec::new();
+        super::super::effects::tick_effects(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            now_ms + 600,
+            runtime.opts.show_monster_level,
+            &mut tick_out,
+        );
+        assert!(
+            !packets_for(&tick_out, 1).iter().any(|p| matches!(p[0], 0xee | 0xb5 | 0x16)),
+            "detached expiry tick must not leak summon packets"
+        );
+        let remaining_ids: Vec<u32> = state
+            .npc_world
+            .npc_effects
+            .get(&summon_id)
+            .expect("admin buffs must survive detached expiry tick")
+            .iter()
+            .map(|e| e.id)
+            .collect();
+        assert!(!remaining_ids.contains(&9999), "expired buff must be pruned");
+        assert!(!remaining_ids.is_empty(), "non-expired admin buffs must remain");
+
+        // Positive control 1: 0x30 restores summon and flushes 0x7f, 0xf4, 0xee, and exactly one 0xb5.
+        let mut app_out = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut app_out);
+        assert!(state.npc_world.npcs.contains_key(&summon_id));
+        assert!(state.hot_world.get_entity(summon_id).is_some());
+        let app_pkts = packets_for(&app_out, 1);
+        assert!(app_pkts.iter().any(|p| p[0] == 0x7f), "0x7f must flush on 0x30");
+        assert!(app_pkts.iter().any(|p| p[0] == 0xf4), "0xf4 must flush on 0x30");
+        let spelled = app_pkts.iter().find(|p| p[0] == 0xee).expect("PartySpelled 0xee must flush on 0x30");
+        assert_eq!(i32::from_le_bytes(spelled[5..9].try_into().unwrap()), summon_id as i32);
+        assert!(i32::from_le_bytes(spelled[9..13].try_into().unwrap()) > 0);
+        assert_eq!(
+            app_pkts.iter().filter(|p| p[0] == 0xb5).count(),
+            1,
+            "PetStatusUpdate 0xb5 must flush exactly once on 0x30"
+        );
+
+        // Positive control 2: buffing a detached summon and then unsummoning mid-travel
+        // preserves full pet_data persistence and clears moved_summon / npc_effects cleanly.
+        let mut tp2_out = Vec::new();
+        begin_outbound_teleport(&mut state, 1, p1, 83_750, 147_943, -3_404, 0, true, &mut tp2_out);
+        let mut buff2_out = Vec::new();
+        super::super::admin::handle_bypass_admin_full_buff(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-full-buff"],
+            &mut buff2_out,
+        );
+        if let Some(ps) = state.npc_world.summons.get_mut(&summon_id) {
+            ps.pet_exp = 9_999;
+            ps.pet_sp = 555;
+            ps.pet_fed = 22;
+        }
+        let mut uns_out = Vec::new();
+        super::super::summon::unsummon_for_owner_with_store(
+            &mut state,
+            p1,
+            Some(&runtime.store),
+            &mut uns_out,
+        );
+        assert!(state.sessions[&1].pending_appear.as_ref().unwrap().moved_summon.is_none());
+        assert!(state.npc_world.owner_to_summon.get(&p1).is_none());
+        assert!(state.npc_world.summons.get(&summon_id).is_none());
+        assert!(state.npc_world.npc_effects.get(&summon_id).is_none());
+        let saved = runtime
+            .store
+            .lock()
+            .unwrap()
+            .load_pet_data(pet_item_obj_id)
+            .expect("load_pet_data")
+            .expect("pet_data row");
+        assert!((saved.hp - 147.0).abs() <= 1.0, "saved hp={}", saved.hp);
+        assert!((saved.mp - 61.0).abs() <= 1.0, "saved mp={}", saved.mp);
+        assert_eq!(saved.exp, 9_999);
+        assert_eq!(saved.sp, 555);
+        assert_eq!(saved.fed, 22);
+        assert_eq!(saved.name, "Biscuit");
+        assert_eq!(saved.inventory.len(), 1);
+        assert_eq!(saved.inventory[0].self_id, 2515);
+
+        let mut post_uns_app = Vec::new();
+        runtime.on_appeared(&mut state, 1, &mut post_uns_app);
+        let post_uns_pkts = packets_for(&post_uns_app, 1);
+        assert!(
+            !post_uns_pkts.iter().any(|p| p[0] == 0xee || p[0] == 0xb5),
+            "unsummoned pet must not emit phantom 0xee/0xb5 on 0x30"
+        );
+
+        // Negative control: dead in-world summon while pending must NOT be buffed.
+        let mut sum2_out = Vec::new();
+        let dead_summon_id = super::super::summon::place_summon(
+            &runtime.world_data,
+            &mut state,
+            1,
+            p1,
+            def,
+            level_def,
+            level_def.npc_id as u32,
+            now_ms,
+            runtime.opts.aoi_radius,
+            &mut sum2_out,
+        )
+        .expect("place dead summon");
+        state.npc_world.npcs.get_mut(&dead_summon_id).unwrap().dead = true;
+        state.npc_world.npc_effects.remove(&dead_summon_id);
+        let mut tp3_out = Vec::new();
+        begin_outbound_teleport(&mut state, 1, p1, 83_800, 147_943, -3_404, 0, false, &mut tp3_out);
+        let mut dead_buff_out = Vec::new();
+        super::super::admin::handle_bypass_admin_full_buff(
+            &runtime,
+            &mut state,
+            1,
+            &["admin-full-buff"],
+            &mut dead_buff_out,
+        );
+        assert!(
+            state.npc_world.npc_effects.get(&dead_summon_id).is_none(),
+            "dead in-world summon must not receive buffs"
+        );
+        assert!(
+            !state.sessions[&1].pending_appear.as_ref().unwrap().needs_summon_effect_refresh,
+            "dead in-world summon must not arm needs_summon_effect_refresh"
+        );
     }
 }

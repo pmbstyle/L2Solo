@@ -2063,8 +2063,6 @@ pub(super) fn refresh_player_after_effect_change(
         mods,
         abnormal_mask,
         pvp_flag,
-        abnormal_pkt,
-        short_buff_pkt,
         effects,
         mount_npc_id,
     )) = state.sessions.get(&conn_id).and_then(|s| {
@@ -2084,8 +2082,6 @@ pub(super) fn refresh_player_after_effect_change(
             s.env_mother_tree.map(|(_, hp, mp, _)| (hp, mp)),
         );
         let mask = compute_abnormal_mask(&s.effects, now_ms);
-        let abn = build_abnormal_status_update_packet(&s.effects, now_ms);
-        let sb = build_short_buff_status_update_packet(&s.effects, now_ms);
         let pvp_flag = super::pvp::session_pvp_flag_wire(s, now_ms);
         Some((
             a.char_id,
@@ -2098,8 +2094,6 @@ pub(super) fn refresh_player_after_effect_change(
             mods,
             mask,
             pvp_flag,
-            abn,
-            sb,
             s.effects.clone(),
             s.mount_npc_id,
         ))
@@ -2266,10 +2260,10 @@ pub(super) fn refresh_player_after_effect_change(
         if let Some(vitals) = status_vitals_pkt {
             queue_send(&mut state.sessions, conn_id, &vitals, outbound);
         }
-    }
-    queue_send(&mut state.sessions, conn_id, &abnormal_pkt, outbound);
-    queue_send(&mut state.sessions, conn_id, &short_buff_pkt, outbound);
-    if !is_pending_appear {
+        let abnormal_pkt = build_abnormal_status_update_packet(&effects, now_ms);
+        let short_buff_pkt = build_short_buff_status_update_packet(&effects, now_ms);
+        queue_send(&mut state.sessions, conn_id, &abnormal_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &short_buff_pkt, outbound);
         if let Some(ui) = user_info_pkt {
             queue_send(&mut state.sessions, conn_id, &ui, outbound);
         }
@@ -2288,6 +2282,13 @@ pub(super) fn refresh_player_after_effect_change(
                 }
             }
         }
+    } else if let Some(pending) = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| s.pending_appear.as_mut())
+    {
+        pending.needs_abnormal_status_update = true;
+        pending.needs_short_buff_status_update = true;
     }
 
     super::party::broadcast_party_spelled_for_char(state, char_id, now_ms, outbound);
@@ -3975,6 +3976,38 @@ pub(super) fn tick_effects(
             continue;
         }
         let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
+            let detached_owner_conn = state
+                .npc_world
+                .summons
+                .get(&npc_id)
+                .filter(|s| {
+                    state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(npc_id)
+                })
+                .and_then(|s| state.char_to_conn.get(&s.owner_char_id).copied())
+                .filter(|conn| {
+                    state.sessions.get(conn).is_some_and(|sess| {
+                        sess.pending_appear
+                            .as_ref()
+                            .is_some_and(|p| p.moved_summon.is_some())
+                    })
+                });
+            if let Some(owner_conn) = detached_owner_conn {
+                let mut next_ms = None;
+                let mut any_removed = false;
+                if let Some(effs) = state.npc_world.npc_effects.get_mut(&npc_id) {
+                    let removed = prune_expired(effs, now_ms);
+                    any_removed = !removed.is_empty();
+                    next_ms = next_expiry_ms(effs);
+                    if effs.is_empty() {
+                        state.npc_world.npc_effects.remove(&npc_id);
+                    }
+                }
+                state.npc_world.schedule_effect_expiry(npc_id, next_ms);
+                if any_removed {
+                    super::progression::mark_pending_summon_effect_refresh(state, owner_conn);
+                }
+                continue;
+            }
             state.npc_world.npc_effects.remove(&npc_id);
             continue;
         };
