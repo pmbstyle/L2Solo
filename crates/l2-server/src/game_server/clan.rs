@@ -344,13 +344,14 @@ pub(super) fn handle_bypass_clan(
         "cancel-dissolve" => cancel_dissolve_clan(runtime, state, conn_id, outbound),
         "level-up" => level_up_clan(runtime, state, conn_id, outbound),
         "transfer-leader" => {
-            let name = parts.get(2).copied().unwrap_or("");
-            transfer_clan_leader(runtime, state, conn_id, name, outbound);
+            let name = parts.get(2..).map(|rest| rest.join(" ")).unwrap_or_default();
+            transfer_clan_leader(runtime, state, conn_id, &name, outbound);
         }
         "menu" => clan_html(
             state,
             conn_id,
             "<a action=\"bypass -h clan create-form\">Create Clan</a><br>\
+             <a action=\"bypass -h clan members\">Clan Members</a><br>\
              <a action=\"bypass -h clan level-info\">Increase Clan Level</a><br>\
              <a action=\"bypass -h clan transfer-leader-form\">Transfer Clan Leadership</a><br>\
              <a action=\"bypass -h clan dissolve-confirm\">Dissolve Clan</a><br>\
@@ -363,7 +364,8 @@ pub(super) fn handle_bypass_clan(
             conn_id,
             "Transfer Clan Leadership:<br>Enter member name:<br>\
              <edit var=\"newleader\" width=160 height=16 length=16><br>\
-             <a action=\"bypass -h clan transfer-leader $newleader\">Transfer</a>",
+             <button value=\"Transfer\" action=\"bypass -h clan transfer-leader $newleader\" width=75 height=21 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"><br>\
+             <a action=\"bypass -h clan menu\">Back</a>",
             outbound,
         ),
         "create-form" => clan_html(
@@ -371,7 +373,8 @@ pub(super) fn handle_bypass_clan(
             conn_id,
             "Create Clan:<br>Enter Clan Name:<br>\
              <edit var=\"name\" width=160 height=16 length=16><br>\
-             <a action=\"bypass -h clan create $name\">Create</a>",
+             <button value=\"Create\" action=\"bypass -h clan create $name\" width=75 height=21 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"><br>\
+             <a action=\"bypass -h clan menu\">Back</a>",
             outbound,
         ),
         "dissolve-confirm" => clan_html(
@@ -383,14 +386,19 @@ pub(super) fn handle_bypass_clan(
              <a action=\"bypass -h clan menu\">Cancel</a>",
             outbound,
         ),
-        "members" => clan_html(state, conn_id, "Clan Members", outbound),
+        "members" => show_clan_members(runtime, state, conn_id, outbound),
         "level-info" => clan_level_info(runtime, state, conn_id, outbound),
         "ally-menu" => clan_html(
             state,
             conn_id,
             "<a action=\"bypass -h clan ally-create-form\">Create Alliance</a><br>\
              <a action=\"bypass -h clan ally-info\">Alliance Info</a><br>\
-             <a action=\"bypass -h clan ally-dismiss\">Dismiss Alliance</a>",
+             <a action=\"bypass -h clan ally-invite-form\">Invite Clan to Alliance</a><br>\
+             <a action=\"bypass -h clan ally-oust-form\">Oust Clan from Alliance</a><br>\
+             <a action=\"bypass -h clan ally-leave\">Leave Alliance</a><br>\
+             <a action=\"bypass -h clan ally-crest clear\">Remove Alliance Crest</a><br>\
+             <a action=\"bypass -h clan ally-dismiss\">Dismiss Alliance</a><br>\
+             <a action=\"bypass -h clan menu\">Back</a>",
             outbound,
         ),
         "ally-create-form" => clan_html(
@@ -398,29 +406,51 @@ pub(super) fn handle_bypass_clan(
             conn_id,
             "Create Alliance:<br>Enter Alliance Name:<br>\
              <edit var=\"allyname\" width=160 height=16 length=16><br>\
-             <a action=\"bypass -h clan ally-create $allyname\">Create</a>",
+             <button value=\"Create\" action=\"bypass -h clan ally-create $allyname\" width=75 height=21 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"><br>\
+             <a action=\"bypass -h clan ally-menu\">Back</a>",
             outbound,
         ),
         "ally-create" => {
             let name = parts.get(2..).map(|rest| rest.join(" ")).unwrap_or_default();
             create_alliance(runtime, state, conn_id, &name, outbound);
         }
+        "ally-invite-form" => clan_html(
+            state,
+            conn_id,
+            "Invite Clan to Alliance:<br>Enter target clan leader name:<br>\
+             <edit var=\"allytarget\" width=160 height=16 length=16><br>\
+             <button value=\"Invite\" action=\"bypass -h clan ally-invite $allytarget\" width=75 height=21 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"><br>\
+             <a action=\"bypass -h clan ally-menu\">Back</a>",
+            outbound,
+        ),
         "ally-invite" => {
-            let target = parts.get(2).copied().unwrap_or("");
-            invite_clan_to_alliance(runtime, state, conn_id, target, outbound);
+            let target = parts.get(2..).map(|rest| rest.join(" ")).unwrap_or_default();
+            invite_clan_to_alliance(runtime, state, conn_id, &target, outbound);
         }
         "ally-accept" => answer_alliance_invite(runtime, state, conn_id, 1, outbound),
         "ally-decline" => answer_alliance_invite(runtime, state, conn_id, 0, outbound),
+        "ally-oust-form" => clan_html(
+            state,
+            conn_id,
+            "Oust Clan from Alliance:<br>Enter clan name:<br>\
+             <edit var=\"allyclan\" width=160 height=16 length=16><br>\
+             <button value=\"Oust\" action=\"bypass -h clan ally-oust $allyclan\" width=75 height=21 back=\"L2UI_ch3.Btn1_normalOn\" fore=\"L2UI_ch3.Btn1_normal\"><br>\
+             <a action=\"bypass -h clan ally-menu\">Back</a>",
+            outbound,
+        ),
         "ally-oust" => {
-            let target_clan = parts.get(2).copied().unwrap_or("");
-            oust_alliance_clan(runtime, state, conn_id, target_clan, outbound);
+            let target_clan = parts.get(2..).map(|rest| rest.join(" ")).unwrap_or_default();
+            oust_alliance_clan(runtime, state, conn_id, &target_clan, outbound);
         }
         "ally-leave" => leave_alliance(runtime, state, conn_id, outbound),
         "ally-dismiss" => dismiss_alliance(runtime, state, conn_id, outbound),
         "ally-info" => show_alliance_info(runtime, state, conn_id, outbound),
         "ally-crest" => {
-            let action_or_hex = parts.get(2).copied().unwrap_or("clear");
-            set_alliance_crest(runtime, state, conn_id, action_or_hex, outbound);
+            let action_or_hex = parts
+                .get(2..)
+                .map(|rest| rest.join(" "))
+                .unwrap_or_else(|| "clear".to_string());
+            set_alliance_crest(runtime, state, conn_id, &action_or_hex, outbound);
         }
         _ => {}
     }
@@ -431,6 +461,70 @@ fn cooldown_remaining_label(expiry_ms: i64, now_ms: i64) -> String {
     clan_join_cooldown(removed_at, now_ms)
         .remaining_text
         .unwrap_or_else(|| "a short while".to_string())
+}
+
+fn show_clan_members(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((_, _, _, clan_id, _)) = actor_info(state, conn_id) else {
+        return;
+    };
+    if clan_id == 0 {
+        clan_html(state, conn_id, "No clan.", outbound);
+        return;
+    }
+    let body = {
+        let Ok(store) = runtime.store.lock() else {
+            return;
+        };
+        let Some(clan) = store.clan_by_id(clan_id) else {
+            drop(store);
+            clan_html(state, conn_id, "No clan.", outbound);
+            return;
+        };
+        let members = store.fetch_clan_members(clan.id);
+        let online_count = members
+            .iter()
+            .filter(|m| state.char_to_conn.contains_key(&m.id))
+            .count();
+        let max_members = l2_clan_core::rules::member_limit(f64::from(clan.level));
+        let mut lines = String::with_capacity(128 + members.len() * 64);
+        lines.push_str(&format!(
+            "Clan Members: <font color=\"LEVEL\">{}</font> (Lv{}, {}/{} members, {} online)<br>",
+            super::npc_dialog::html_esc(&clan.name),
+            clan.level,
+            members.len(),
+            max_members,
+            online_count,
+        ));
+        for m in &members {
+            let class_name = super::observer_bridge::class_name(&runtime.world_data, m.class_id);
+            let status = if state.char_to_conn.contains_key(&m.id) {
+                "<font color=\"00FF00\">Online</font>"
+            } else {
+                "<font color=\"808080\">Offline</font>"
+            };
+            let leader_tag = if m.id == clan.leader_id {
+                " [Leader]"
+            } else {
+                ""
+            };
+            lines.push_str(&format!(
+                "{}{} (Lv{} {}) - {}<br1>",
+                super::npc_dialog::html_esc(&m.name),
+                leader_tag,
+                m.level,
+                super::npc_dialog::html_esc(&class_name),
+                status,
+            ));
+        }
+        lines.push_str("<br><a action=\"bypass -h clan menu\">Back</a>");
+        lines
+    };
+    clan_html(state, conn_id, &body, outbound);
 }
 
 fn clan_level_info(
@@ -1598,11 +1692,16 @@ pub(super) fn invite_clan_to_alliance(
     let Some((char_id, char_name, _level, clan_id, _privs)) = actor_info(state, conn_id) else {
         return;
     };
-    let target_conn = state.sessions.iter().find_map(|(&cid, s)| {
-        let a = s.actor.as_ref()?;
-        (s.phase == ConnPhase::InWorld && a.name.eq_ignore_ascii_case(target_char_name.trim()))
-            .then_some((cid, a.char_id, a.clan_id))
-    });
+    let trimmed_target = target_char_name.trim();
+    let target_conn = if trimmed_target.is_empty() {
+        None
+    } else {
+        state.sessions.iter().find_map(|(&cid, s)| {
+            let a = s.actor.as_ref()?;
+            (s.phase == ConnPhase::InWorld && a.name.eq_ignore_ascii_case(trimmed_target))
+                .then_some((cid, a.char_id, a.clan_id))
+        })
+    };
     let Some((target_conn_id, target_char_id, target_clan_id)) = target_conn else {
         clan_html(state, conn_id, "Target clan leader is not online.", outbound);
         queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
@@ -5654,7 +5753,17 @@ pub(super) mod tests {
         assert!(npc_html_for(&out, 1).contains("bypass -h clan transfer-leader-form"));
         out.clear();
         handle_bypass_clan(&runtime, &mut state, 1, &["clan", "transfer-leader-form"], &mut out);
-        assert!(npc_html_for(&out, 1).contains("bypass -h clan transfer-leader $newleader"));
+        let transfer_form_html = npc_html_for(&out, 1);
+        assert!(
+            transfer_form_html.contains(
+                r#"<button value="Transfer" action="bypass -h clan transfer-leader $newleader" width=75 height=21 back="L2UI_ch3.Btn1_normalOn" fore="L2UI_ch3.Btn1_normal">"#
+            ),
+            "transfer-leader-form missing C4 button: {transfer_form_html}"
+        );
+        assert!(
+            !transfer_form_html.contains(r#"<a action="bypass -h clan transfer-leader $newleader">"#),
+            "transfer-leader-form must not use anchor tag for $newleader: {transfer_form_html}"
+        );
 
         // Negative control 1: no nearby talked NPC.
         out.clear();
@@ -5820,9 +5929,10 @@ pub(super) mod tests {
         runtime.on_html_link(&mut state, 1, "clan menu", &mut out);
         let menu_html = npc_html_for(&out, 1);
         assert!(menu_html.contains(r#"<a action="bypass -h clan create-form">Create Clan</a>"#));
+        assert!(menu_html.contains(r#"<a action="bypass -h clan members">Clan Members</a>"#));
         assert!(menu_html.contains(r#"<a action="bypass -h clan dissolve-confirm">Dissolve Clan</a>"#));
 
-        // Create form renders the name edit field and matching submit bypass.
+        // Create form renders the name edit field and canonical C4 submit button (not an anchor link).
         out.clear();
         runtime.on_html_link(&mut state, 1, "clan create-form", &mut out);
         let create_form_html = npc_html_for(&out, 1);
@@ -5831,8 +5941,33 @@ pub(super) mod tests {
             "create-form missing name input: {create_form_html}"
         );
         assert!(
-            create_form_html.contains(r#"<a action="bypass -h clan create $name">Create</a>"#),
-            "create-form missing create link: {create_form_html}"
+            create_form_html.contains(
+                r#"<button value="Create" action="bypass -h clan create $name" width=75 height=21 back="L2UI_ch3.Btn1_normalOn" fore="L2UI_ch3.Btn1_normal">"#
+            ),
+            "create-form missing C4 create button: {create_form_html}"
+        );
+        assert!(
+            !create_form_html.contains(r#"<a action="bypass -h clan create $name">"#),
+            "create-form must not use anchor tag for $name: {create_form_html}"
+        );
+
+        // Alliance create form renders the allyname edit field and canonical C4 submit button.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-create-form", &mut out);
+        let ally_create_form_html = npc_html_for(&out, 1);
+        assert!(
+            ally_create_form_html.contains(r#"<edit var="allyname" width=160 height=16 length=16>"#),
+            "ally-create-form missing allyname input: {ally_create_form_html}"
+        );
+        assert!(
+            ally_create_form_html.contains(
+                r#"<button value="Create" action="bypass -h clan ally-create $allyname" width=75 height=21 back="L2UI_ch3.Btn1_normalOn" fore="L2UI_ch3.Btn1_normal">"#
+            ),
+            "ally-create-form missing C4 create button: {ally_create_form_html}"
+        );
+        assert!(
+            !ally_create_form_html.contains(r#"<a action="bypass -h clan ally-create $allyname">"#),
+            "ally-create-form must not use anchor tag for $allyname: {ally_create_form_html}"
         );
 
         // Negative controls via real on_html_link (`split(' ')`): empty and multi-word names fail cleanly
@@ -5931,5 +6066,292 @@ pub(super) mod tests {
         assert!(
             runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().dissolving_expiry_time > 0
         );
+    }
+
+    #[test]
+    fn clan_members_view_and_ally_forms_and_multiword_bypass_alignment() {
+        let (_temp, runtime) = setup_clan_runtime("members_and_bypass_align");
+        let mut state = runtime.state.lock().unwrap();
+        let leader = spawn_clan_player(&runtime, &mut state, 1, "headless-account-1", "HeadlessClanLead", 40);
+        let dark_member = spawn_clan_player(&runtime, &mut state, 2, "headless-account-2", "Dark", 40);
+        let _clanless = spawn_clan_player(&runtime, &mut state, 3, "headless-account-3", "HeadlessSolo", 40);
+        let other_leader = spawn_clan_player(&runtime, &mut state, 4, "headless-account-4", "HeadlessOther", 40);
+        // Offline member row persisted directly in DB (not in state.char_to_conn).
+        let offline_mate = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless-account-off", "test").unwrap();
+            st.create_character(NewCharacterSpec {
+                username: "headless-account-off".to_string(),
+                name: "HeadlessOffMate".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap()
+            .id
+        };
+
+        let (clan_id, other_clan_id) = {
+            let mut st = runtime.store.lock().unwrap();
+            let c1 = st.create_clan("AlphaClan", leader).unwrap();
+            st.set_clan_level(c1.id, 5).unwrap();
+            assert!(st.add_clan_member(dark_member, c1.id, 0).unwrap());
+            assert!(st.add_clan_member(offline_mate, c1.id, 0).unwrap());
+            let c2 = st.create_clan("Dark", other_leader).unwrap();
+            st.set_clan_level(c2.id, 5).unwrap();
+            (c1.id, c2.id)
+        };
+        for cid in [1u64, 2, 3, 4] {
+            let _ = refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                cid,
+                false,
+                false,
+                false,
+                &mut Vec::new(),
+            );
+        }
+
+        let npc_html_for = |outbound: &[OutboundCmd], cid: u64| -> String {
+            let pkt = pkts_for(outbound, cid)
+                .into_iter()
+                .find(|p| p.first() == Some(&0x0f))
+                .expect("expected NpcHtmlMessage (0x0f)");
+            let mut r = l2_c4_protocol::PacketReader::new(&pkt);
+            let _ = r.read_d().unwrap();
+            r.read_s().unwrap()
+        };
+
+        // Negative control: clanless player sees "No clan." and does not see AlphaClan members.
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 3, "clan members", &mut out);
+        let solo_html = npc_html_for(&out, 3);
+        assert!(solo_html.contains("No clan."), "unexpected clanless members html: {solo_html}");
+        assert!(!solo_html.contains("AlphaClan"));
+        assert!(!solo_html.contains("HeadlessClanLead"));
+
+        // Negative control: player in another clan only sees their own clan's roster.
+        out.clear();
+        runtime.on_html_link(&mut state, 4, "clan members", &mut out);
+        let other_html = npc_html_for(&out, 4);
+        assert!(other_html.contains("Dark"), "other clan name missing: {other_html}");
+        assert!(other_html.contains("HeadlessOther [Leader]"), "other leader missing: {other_html}");
+        assert!(!other_html.contains("AlphaClan"));
+        assert!(!other_html.contains("HeadlessOffMate"));
+
+        // Positive control: AlphaClan member sees roster, level, cap, online/offline counts, and leader tag.
+        out.clear();
+        runtime.on_html_link(&mut state, 2, "clan members", &mut out);
+        let members_html = npc_html_for(&out, 2);
+        assert!(members_html.contains("AlphaClan"), "missing clan name: {members_html}");
+        assert!(members_html.contains("Lv5, 3/40 members, 2 online"), "missing counts: {members_html}");
+        let leader_line = members_html
+            .split("<br1>")
+            .find(|line| line.contains("HeadlessClanLead"))
+            .expect("missing leader row");
+        assert!(leader_line.contains("[Leader]"), "missing leader tag: {leader_line}");
+        assert!(leader_line.contains("Online"), "leader should be online: {leader_line}");
+        assert!(!leader_line.contains("Offline"), "leader must not be offline: {leader_line}");
+        let offline_line = members_html
+            .split("<br1>")
+            .find(|line| line.contains("HeadlessOffMate"))
+            .expect("missing offline member row");
+        assert!(!offline_line.contains("[Leader]"), "non-leader tagged as leader: {offline_line}");
+        assert!(offline_line.contains("Offline"), "offline member missing Offline: {offline_line}");
+        assert!(!offline_line.contains("Online"), "offline member must not be Online: {offline_line}");
+        assert!(members_html.contains(r#"<a action="bypass -h clan menu">Back</a>"#));
+
+        // Alliance menu exposes existing ally handlers and forms use canonical C4 <button> markup.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-menu", &mut out);
+        let ally_menu_html = npc_html_for(&out, 1);
+        for expected in [
+            r#"<a action="bypass -h clan ally-create-form">Create Alliance</a>"#,
+            r#"<a action="bypass -h clan ally-info">Alliance Info</a>"#,
+            r#"<a action="bypass -h clan ally-invite-form">Invite Clan to Alliance</a>"#,
+            r#"<a action="bypass -h clan ally-oust-form">Oust Clan from Alliance</a>"#,
+            r#"<a action="bypass -h clan ally-leave">Leave Alliance</a>"#,
+            r#"<a action="bypass -h clan ally-crest clear">Remove Alliance Crest</a>"#,
+            r#"<a action="bypass -h clan ally-dismiss">Dismiss Alliance</a>"#,
+        ] {
+            assert!(ally_menu_html.contains(expected), "ally-menu missing {expected}: {ally_menu_html}");
+        }
+
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-invite-form", &mut out);
+        let ally_invite_form_html = npc_html_for(&out, 1);
+        assert!(ally_invite_form_html.contains(r#"<edit var="allytarget" width=160 height=16 length=16>"#));
+        assert!(ally_invite_form_html.contains(
+            r#"<button value="Invite" action="bypass -h clan ally-invite $allytarget" width=75 height=21 back="L2UI_ch3.Btn1_normalOn" fore="L2UI_ch3.Btn1_normal">"#
+        ));
+        assert!(!ally_invite_form_html.contains(r#"<a action="bypass -h clan ally-invite $allytarget">"#));
+
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-oust-form", &mut out);
+        let ally_oust_form_html = npc_html_for(&out, 1);
+        assert!(ally_oust_form_html.contains(r#"<edit var="allyclan" width=160 height=16 length=16>"#));
+        assert!(ally_oust_form_html.contains(
+            r#"<button value="Oust" action="bypass -h clan ally-oust $allyclan" width=75 height=21 back="L2UI_ch3.Btn1_normalOn" fore="L2UI_ch3.Btn1_normal">"#
+        ));
+        assert!(!ally_oust_form_html.contains(r#"<a action="bypass -h clan ally-oust $allyclan">"#));
+
+        // Attach a nearby talked NPC for transfer-leader checks.
+        let vm_id = state.npc_world.allocate_id();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: vm_id,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 10.0,
+            y: 10.0,
+            z: 0.0,
+            move_speed: 80.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let vm_tmpl = Arc::clone(runtime.world_data.npc_templates.get(&7070).expect("npc 7070"));
+        state.npc_world.npcs.insert(
+            vm_id,
+            NpcInstance {
+                id: vm_id,
+                template: vm_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 10,
+                home_y: 10,
+                home_z: 0,
+            },
+        );
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            object_id: vm_id,
+            self_id: 7070,
+            name: "Village Master".to_string(),
+            title: String::new(),
+        });
+
+        // transfer-leader: multi-word name must NOT silently truncate to member "Dark".
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan transfer-leader Dark Knight", &mut out);
+        assert!(npc_html_for(&out, 1).contains("not a member"));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().leader_id, leader);
+
+        // transfer-leader: leading spaces from split(' ') must align and trim cleanly.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan transfer-leader   Dark", &mut out);
+        assert!(npc_html_for(&out, 1).contains("transferred to"));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().leader_id, dark_member);
+
+        // Move leadership back to leader for alliance tests (via conn 2).
+        state.sessions.get_mut(&2).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            object_id: vm_id,
+            self_id: 7070,
+            name: "Village Master".to_string(),
+            title: String::new(),
+        });
+        out.clear();
+        runtime.on_html_link(&mut state, 2, "clan transfer-leader HeadlessClanLead", &mut out);
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().leader_id, leader);
+
+        // Create alliance and also give conn 4 a clan leader named "Short" for ally-invite truncation check.
+        let short_leader = spawn_clan_player(&runtime, &mut state, 5, "headless-account-5", "Short", 40);
+        let short_clan_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let c = st.create_clan("ShortClan", short_leader).unwrap();
+            st.set_clan_level(c.id, 5).unwrap();
+            c.id
+        };
+        let _ = refresh_actor_equipment_and_stats(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            5,
+            false,
+            false,
+            false,
+            &mut Vec::new(),
+        );
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-create AlignAlly", &mut out);
+        let ally_id = runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().ally_id;
+        assert!(ally_id > 0);
+
+        // ally-invite: whitespace-only and multi-word names must NOT match empty or truncate to "Short".
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-invite   ", &mut out);
+        assert!(npc_html_for(&out, 1).contains("not online"));
+        assert!(state.sessions[&5].pending_ally_invite.is_none());
+
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-invite Short Name", &mut out);
+        assert!(npc_html_for(&out, 1).contains("not online"));
+        assert!(state.sessions[&5].pending_ally_invite.is_none());
+
+        // ally-invite: leading spaces from split(' ') align cleanly and invite "HeadlessOther".
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-invite   HeadlessOther", &mut out);
+        assert!(state.sessions[&4].pending_ally_invite.is_some());
+        out.clear();
+        runtime.on_html_link(&mut state, 4, "clan ally-accept", &mut out);
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(other_clan_id).unwrap().ally_id, ally_id);
+
+        // ally-oust: multi-word name must NOT silently truncate to member clan "Dark".
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-oust Dark Knights", &mut out);
+        assert!(npc_html_for(&out, 1).contains("Clan not found."));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(other_clan_id).unwrap().ally_id, ally_id);
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(short_clan_id).unwrap().ally_id, 0);
+
+        // ally-oust: leading spaces align cleanly and oust "Dark".
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-oust   Dark", &mut out);
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(other_clan_id).unwrap().ally_id, 0);
+
+        // ally-crest: leading spaces must set the crest rather than accidentally clearing it.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-crest   banner9", &mut out);
+        let crest_id = runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().ally_crest_id;
+        assert!(crest_id > 0, "leading-space crest payload must not clear crest");
+        assert_eq!(
+            runtime.store.lock().unwrap().fetch_clan_crest(crest_id).map(|c| c.data),
+            Some(b"banner9".to_vec())
+        );
+
+        // ally-crest clear removes the crest.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "clan ally-crest clear", &mut out);
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().ally_crest_id, 0);
     }
 }
