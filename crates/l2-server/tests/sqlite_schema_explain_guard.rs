@@ -1,11 +1,9 @@
 #![forbid(unsafe_code)]
 //! Authoritative live-`WorldStore` SQLite `EXPLAIN` schema guard for GitHub Actions CI.
 //!
-//! Bootstraps a fresh temporary SQLite database via `WorldStore::open` (producing the exact
-//! production 71-table schema with all `ALTER TABLE` migrations) and runs read-only `EXPLAIN`
-//! across every non-template SQL query literal in `crates/*/src/**/*.rs` (excluding
-//! `#[cfg(test)]` / test-only files), catching column/table typos (such as snake_case vs
-//! camelCase `characterId`, `accountName`, `locX`) during `cargo test` in `< 1.2 s`.
+//! Opens a fresh temporary SQLite database via `WorldStore::open` with the migrations
+//! for the selected features. Runs read-only `EXPLAIN` across non-template SQL literals
+//! in `crates/*/src/**/*.rs`, excluding test-only code and disabled persistence modules.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -37,6 +35,60 @@ fn collect_rs_files(base: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
             let rel = path.strip_prefix(base).expect("strip_prefix").to_path_buf();
             out.push(rel);
         }
+    }
+}
+
+// Scanning files directly bypasses Rust's cfg on out-of-line modules. Follow
+// the declarations, since even bot_clans has shared code in the base build.
+fn disabled_persistence_modules(repo_root: &Path) -> Vec<PathBuf> {
+    let mut disabled = Vec::new();
+    if cfg!(feature = "bots") {
+        return disabled;
+    }
+    for parent in ["persistence", "persistence/bot_clans"] {
+        let dir = Path::new("crates/l2-server/src").join(parent);
+        let source = fs::read_to_string(repo_root.join(dir.with_extension("rs")))
+            .expect("read persistence module declarations");
+        let mut bot_only = false;
+        for line in source.lines().map(str::trim).filter(|s| !s.is_empty()) {
+            if bot_only {
+                let decl = line.strip_prefix("pub(crate) ").unwrap_or(line);
+                if let Some(name) = decl.strip_prefix("mod ").and_then(|s| s.strip_suffix(';')) {
+                    disabled.push(dir.join(name));
+                }
+            }
+            bot_only = line.starts_with("#[cfg(")
+                && line.split_whitespace().collect::<String>() == r#"#[cfg(feature="bots")]"#;
+        }
+    }
+    disabled
+}
+
+fn in_disabled_module(file: &Path, disabled: &[PathBuf]) -> bool {
+    let module = file.with_extension("");
+    disabled.iter().any(|root| module.starts_with(root))
+}
+
+#[test]
+fn schema_guard_follows_bot_module_boundaries() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let disabled = disabled_persistence_modules(&root);
+    let dir = Path::new("crates/l2-server/src/persistence");
+    let skipped = |file: &str| in_disabled_module(&dir.join(file), &disabled);
+    for file in [
+        "bot_market.rs",
+        "bot_market/journal.rs",
+        "bot_clans/tasks/detail.rs",
+    ] {
+        assert_eq!(skipped(file), !cfg!(feature = "bots"), "{file}");
+    }
+    for file in [
+        "bot_storage.rs",
+        "bot_clans.rs",
+        "bot_clans/dues.rs",
+        "bot_market_extra.rs",
+    ] {
+        assert!(!skipped(file), "{file}");
     }
 }
 
@@ -314,7 +366,11 @@ fn all_production_sqlite_queries_pass_explain_against_live_world_store_schema() 
     let mut guarded_legacy_skipped = 0usize;
     let mut errors = Vec::new();
 
+    let disabled = disabled_persistence_modules(repo_root);
     for rel in &rel_files {
+        if in_disabled_module(rel, &disabled) {
+            continue;
+        }
         let rel_str = rel.to_string_lossy().replace('\\', "/");
         if is_test_file_path(&rel_str) || rel_str == "crates/l2-base-c4-verifier/src/selftest.rs" {
             continue;
