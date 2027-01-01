@@ -2523,7 +2523,7 @@ fn create_bot(
     // Shops already have their own seats. Use the equipped running speed.
     if level == 1
         && bot.activity == "hunting"
-        && let Some(field) = index.first_field(spots, &bot, seq)
+        && let Some(field) = index.starter_field(spots, &bot, seq)
     {
         bot.walk_to_first_field(field, now_ms);
     }
@@ -3267,6 +3267,10 @@ impl LivingWorld {
                         bot.kill_progress = progress;
                         bot.hunt = encounter;
                     }
+                } else if let Some(spot) = self.hunt_index.starter_field(spots, &bot, row.character_id.unsigned_abs()) {
+                    // A missing starter spot must not send a returning hunter
+                    // to a random race's hunting grounds across the map.
+                    sync_bot_spot_location(&mut bot, spot, false);
                 } else {
                     apply_spot(&mut bot, spots, &self.hunt_index, row.character_id.unsigned_abs(), false);
                 }
@@ -7156,6 +7160,8 @@ pub(super) mod tests {
         bot.kill_progress = 0.375;
         let spot = bot.spot_id.clone();
         assert!(!spot.is_empty());
+        let field = living.hunt_index.saved(&living.spots, &spot).unwrap();
+        assert_eq!(spot_town(field), "Talking Island");
         let other = &mut living.bots[living.by_id[&dead]];
         other.dead = true;
         other.hp = 0.0;

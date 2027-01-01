@@ -204,16 +204,16 @@ impl HuntingSpots {
             .map_or(&[], |v| v.as_slice())
     }
 
-    /// Prefer easy prey near the actual class spawn. Vary the distance by
-    /// up to one short run so a wave can share several neighbouring fields.
-    pub fn first_field<'a>(
+    /// Prefer nearby fields for new hunters and missing starter itineraries.
+    /// Vary the distance by one short run to spread a wave across fields.
+    pub fn starter_field<'a>(
         &self,
         spots: &'a [BotSpot],
         bot: &BotState,
         salt: u64,
     ) -> Option<&'a BotSpot> {
         self.starters
-            .get(&(bot.current_region.as_str(), 1))?
+            .get(&(bot.current_region.as_str(), bot.level))?
             .iter()
             .copied()
             .filter(|&i| spots[i].habitat.ground.allows(bot))
@@ -222,7 +222,7 @@ impl HuntingSpots {
                 let dx = i64::from(s.x) - i64::from(bot.loc_x);
                 let dy = i64::from(s.y) - i64::from(bot.loc_y);
                 let distance = (dx * dx + dy * dy).isqrt() as u64;
-                (s.npc_level > 2., distance + hash64(salt ^ i as u64) % 1200)
+                (s.npc_level > f64::from(bot.level) + 1., distance + hash64(salt ^ i as u64) % 1200)
             })
             .map(|i| &spots[i])
     }

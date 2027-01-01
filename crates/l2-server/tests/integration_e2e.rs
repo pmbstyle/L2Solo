@@ -1595,10 +1595,12 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
     let temp = TempDirGuard::new("bots_aoi");
     let db_path = temp.path().join("world.sqlite");
     let ready_file = temp.path().join("ready.json");
+    // Exercise visible movement from the saved positions. A background hunt
+    // can start a scroll transfer before the client even enters the world.
     let override_ini = temp.path().join("bots_override.ini");
     fs::write(
         &override_ini,
-        "[Database]\ncheckpointIntervalMs = 60000\n\n[BotPopulation]\nenabled = true\nstarterBotsPerRace = 0\nmaxBots = 8\nmaxPlayingPopulation = 8\ngeneratedColdBatchSize = 1\nactivationRadius = 7600\n\n[ClanSimulation]\nenabled = false\n\n[WorldObserver]\nenabled = false\n\n[SevenSigns]\nenabled = false\n\n[Sieges]\nenabled = false\n\n[ClanWars]\nenabled = false\n",
+        "[Database]\ncheckpointIntervalMs = 60000\n\n[BotPopulation]\nenabled = true\nbackgroundResolverEnabled = false\nstarterBotsPerRace = 0\nmaxBots = 8\nmaxPlayingPopulation = 8\ngeneratedColdBatchSize = 1\nactivationRadius = 7600\n\n[ClanSimulation]\nenabled = false\n\n[WorldObserver]\nenabled = false\n\n[SevenSigns]\nenabled = false\n\n[Sieges]\nenabled = false\n\n[ClanWars]\nenabled = false\n",
     )
     .expect("write bot population override ini");
 
