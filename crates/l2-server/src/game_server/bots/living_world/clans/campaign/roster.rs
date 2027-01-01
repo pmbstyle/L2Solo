@@ -28,7 +28,10 @@ impl LivingWorld {
             b.clan_id == c.id
                 && b.level >= level
                 && b.war_ready(false)
-                && b.activity == "hunting"
+                // A recovered solo hunter can join a Blood Mark expedition
+                // between hunts. Keep war orders and existing parties exclusive.
+                && (b.activity == "hunting"
+                    || (!war_order && b.party_id.is_none() && b.activity == "resting"))
                 && b.observing_raid.is_none()
                 && !b.clan_duty()
                 && self.owns_balances(b)

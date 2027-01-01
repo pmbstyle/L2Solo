@@ -145,11 +145,15 @@ fn queen_expedition_uses_real_roles_and_route_no_timeout_rewards_or_companion_ta
     l.bots[1].activity = "party_companion".into();
     l.advance_campaigns(&w, &c, &db, 5000);
     assert_eq!(l.work.mark_expeditions, 0, "no tank");
-    l.bots[1].activity = "hunting".into();
+    l.bots[1].activity = "resting".into();
+    l.bots[1].hp = l.bots[1].max_hp * 0.5;
+    l.advance_campaigns(&w, &c, &db, 11000);
+    assert_eq!(l.work.mark_expeditions, 0, "tank still recovering");
+    l.bots[1].hp = l.bots[1].max_hp;
     l.bots[4].activity = "party_companion".into();
     l.bots[1].loc_x = 83000; // stale town position cannot become the saved return point
-    l.advance_campaigns(&w, &c, &db, 11000);
-    assert_eq!(l.work.mark_expeditions, 1);
+    l.advance_campaigns(&w, &c, &db, 17000);
+    assert_eq!(l.work.mark_expeditions, 1, "recovered tank can join");
     let team = &l.parties[0].members;
     assert_eq!(team.len(), 4);
     assert!(
@@ -159,7 +163,7 @@ fn queen_expedition_uses_real_roles_and_route_no_timeout_rewards_or_companion_ta
     );
     assert!(l.bots[4].party_id.is_none() && !l.bots[4].clan_duty());
     l.service_hunters(&w, 800000);
-    l.advance_campaigns(&w, &c, &db, 915000);
+    l.advance_campaigns(&w, &c, &db, 921000);
     assert!(
         l.bots[..4]
             .iter()
