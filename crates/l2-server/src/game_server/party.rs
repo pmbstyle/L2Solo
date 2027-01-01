@@ -123,6 +123,7 @@ const PARTY_ROOM_MAX_TITLE_CHARS: usize = 48;
 pub(super) struct PartyRegistry {
     next_id: u64,
     groups: HashMap<u64, PartyGroup>,
+    char_to_party: HashMap<i64, u64>,
     next_cc_id: u64,
     command_channels: HashMap<u64, CommandChannel>,
     party_to_cc: HashMap<u64, u64>,
@@ -144,11 +145,154 @@ pub(super) struct PartyGroup {
 }
 
 impl PartyRegistry {
-    /// Finds the live party containing `char_id`.
+    /// Finds the live party containing `char_id` in O(1) time.
     pub(super) fn group_for_char(&self, char_id: i64) -> Option<(u64, &PartyGroup)> {
+        let &id = self.char_to_party.get(&char_id)?;
+        let group = self.groups.get(&id)?;
+        debug_assert!(group.roster.contains(char_id));
+        Some((id, group))
+    }
+
+    /// Inserts or replaces `party_id` and keeps `char_to_party` in sync with its roster.
+    fn insert_group(&mut self, party_id: u64, group: PartyGroup) {
+        let _ = self.remove_group(party_id);
+        for &member in group.roster.members() {
+            self.char_to_party.insert(member, party_id);
+        }
+        self.groups.insert(party_id, group);
+    }
+
+    /// Removes `char_id` from `char_to_party` only if it currently maps to `party_id`.
+    #[inline]
+    fn clear_char_to_party_if_matches(&mut self, char_id: i64, party_id: u64) {
+        if self.char_to_party.get(&char_id).copied() == Some(party_id) {
+            self.char_to_party.remove(&char_id);
+        }
+    }
+
+    /// Removes `party_id` and clears all of its members from `char_to_party`.
+    fn remove_group(&mut self, party_id: u64) -> Option<PartyGroup> {
+        let removed = self.groups.remove(&party_id)?;
+        for &member in removed.roster.members() {
+            self.clear_char_to_party_if_matches(member, party_id);
+        }
+        Some(removed)
+    }
+
+    /// Adds `char_id` to `party_id` and records its `char_to_party` mapping on success.
+    fn add_member_to_group(&mut self, party_id: u64, char_id: i64, name: String) -> bool {
+        let added = self.groups.get_mut(&party_id).is_some_and(|group| {
+            let ok = group.roster.add_member(char_id).is_ok();
+            if ok {
+                group.names.insert(char_id, name);
+            }
+            ok
+        });
+        if added {
+            self.char_to_party.insert(char_id, party_id);
+        }
+        added
+    }
+
+    /// Removes `char_id` from `party_id`'s roster and updates `char_to_party`.
+    /// Returns `None` if `party_id` does not exist.
+    fn remove_member_from_group(
+        &mut self,
+        party_id: u64,
+        char_id: i64,
+    ) -> Option<(LeaveOutcome, String, Vec<i64>)> {
+        let (outcome, name, remaining) = {
+            let group = self.groups.get_mut(&party_id)?;
+            let name = group.names.get(&char_id).cloned().unwrap_or_default();
+            let outcome = group.roster.remove_member(char_id);
+            (outcome, name, group.roster.members().to_vec())
+        };
+        match &outcome {
+            LeaveOutcome::NotMember => {}
+            LeaveOutcome::MemberRemoved { removed, .. }
+            | LeaveOutcome::LeaderChanged { removed, .. } => {
+                self.clear_char_to_party_if_matches(*removed, party_id);
+            }
+            LeaveOutcome::Disbanded {
+                removed,
+                remaining_members,
+            } => {
+                self.clear_char_to_party_if_matches(*removed, party_id);
+                for &member in remaining_members {
+                    self.clear_char_to_party_if_matches(member, party_id);
+                }
+            }
+        }
+        Some((outcome, name, remaining))
+    }
+
+    /// Ousts the member matching `target_name` (case-insensitive) from `party_id`
+    /// and updates `char_to_party` for all removed/disbanded members.
+    fn oust_member_from_group(
+        &mut self,
+        party_id: u64,
+        actor: i64,
+        target_name: &str,
+    ) -> Option<(OustOutcome, String, Vec<i64>)> {
+        if target_name.is_empty() {
+            return None;
+        }
+        let result = {
+            let group = self.groups.get_mut(&party_id)?;
+            let target = group.names.iter().find_map(|(&member, member_name)| {
+                member_name.eq_ignore_ascii_case(target_name).then_some(member)
+            })?;
+            let removed_name = group.names.get(&target).cloned().unwrap_or_default();
+            let outcome = group.roster.oust(actor, target);
+            let remaining = group.roster.members().to_vec();
+            (outcome, removed_name, remaining)
+        };
+        match &result.0 {
+            OustOutcome::MemberRemoved { removed, .. } => {
+                self.clear_char_to_party_if_matches(*removed, party_id);
+            }
+            OustOutcome::Disbanded {
+                removed,
+                remaining_members,
+            } => {
+                self.clear_char_to_party_if_matches(*removed, party_id);
+                for &member in remaining_members {
+                    self.clear_char_to_party_if_matches(member, party_id);
+                }
+            }
+            OustOutcome::NotMember | OustOutcome::NotLeader | OustOutcome::CannotOustSelf => {}
+        }
+        Some(result)
+    }
+
+    /// Dismisses `party_id` if `actor` is its leader, removing the group and all
+    /// member index entries atomically.
+    fn dismiss_group(&mut self, party_id: u64, actor: i64) -> Option<DismissOutcome> {
+        let outcome = self
+            .groups
+            .get_mut(&party_id)
+            .map(|group| group.roster.dismiss(actor))?;
+        if let DismissOutcome::Disbanded { ref members } = outcome {
+            for &member in members {
+                self.clear_char_to_party_if_matches(member, party_id);
+            }
+            let _ = self.remove_group(party_id);
+        }
+        Some(outcome)
+    }
+
+    /// Transfers leadership inside `party_id` (`char_to_party` membership is unchanged).
+    fn change_group_leader(
+        &mut self,
+        party_id: u64,
+        actor: i64,
+        target: i64,
+    ) -> Result<i64, &'static str> {
         self.groups
-            .iter()
-            .find_map(|(&id, group)| group.roster.contains(char_id).then_some((id, group)))
+            .get_mut(&party_id)
+            .ok_or("party_not_found")?
+            .roster
+            .change_leader(actor, target)
     }
 
     /// Returns the member character IDs for `party_id`, if present.
@@ -352,7 +496,7 @@ impl PartyRegistry {
 impl PartyRegistry {
     /// Test-only: registers a party with a leader and `(char_id, name)` members.
     /// The leader is added first; all members must be distinct positive ids.
-    pub(super) fn insert_test_party(
+    pub(in crate::game_server) fn insert_test_party(
         &mut self,
         leader_char_id: i64,
         distribution: i32,
@@ -368,7 +512,7 @@ impl PartyRegistry {
                 roster.add_member(char_id).expect("valid test member");
             }
         }
-        self.groups.insert(
+        self.insert_group(
             id,
             PartyGroup {
                 roster,
@@ -390,6 +534,26 @@ impl PartyRegistry {
             group.roster.set_distribution(distribution);
             group.loot_cursor = cursor;
         }
+    }
+
+    /// Test-only: asserts `char_to_party` matches every member of every group exactly.
+    fn assert_char_to_party_consistent(&self) {
+        let mut expected = 0usize;
+        for (&pid, group) in &self.groups {
+            for &member in group.roster.members() {
+                assert_eq!(
+                    self.char_to_party.get(&member).copied(),
+                    Some(pid),
+                    "char_to_party out of sync for char {member} in party {pid}"
+                );
+                expected += 1;
+            }
+        }
+        assert_eq!(
+            self.char_to_party.len(),
+            expected,
+            "char_to_party contains stale/orphan entries"
+        );
     }
 }
 
@@ -931,7 +1095,7 @@ fn finalize_member_removed(
             std::iter::once(removed).chain(remaining.iter().copied()),
             outbound,
         );
-        state.sim.parties.groups.remove(&group_id);
+        let _ = state.sim.parties.remove_group(group_id);
         super::rift::on_party_member_removed(state, group_id, removed, remaining, true, outbound);
         super::sepulchers::on_party_member_removed(state, group_id, removed, true, outbound);
         return true;
@@ -998,7 +1162,7 @@ fn finalize_party_disbanded(
         std::iter::once(removed).chain(remaining_members.iter().copied()),
         outbound,
     );
-    state.sim.parties.groups.remove(&group_id);
+    let _ = state.sim.parties.remove_group(group_id);
     super::rift::on_party_member_removed(state, group_id, removed, remaining_members, true, outbound);
     super::sepulchers::on_party_member_removed(state, group_id, removed, true, outbound);
     true
@@ -1018,17 +1182,12 @@ pub(super) fn remove_member_from_party(
         PartyRemovalReason::Left => SYSMSG_LEFT_PARTY,
         PartyRemovalReason::Expelled => SYSMSG_EXPELLED_FROM_PARTY,
     };
-    let (outcome, removed_name, remaining) = {
-        let Some(group) = state.sim.parties.groups.get_mut(&group_id) else {
-            return true;
-        };
-        let name = group
-            .names
-            .get(&member_char)
-            .cloned()
-            .unwrap_or_default();
-        let outcome = group.roster.remove_member(member_char);
-        (outcome, name, group.roster.members().to_vec())
+    let Some((outcome, removed_name, remaining)) = state
+        .sim
+        .parties
+        .remove_member_from_group(group_id, member_char)
+    else {
+        return true;
     };
     match outcome {
         LeaveOutcome::NotMember => {
@@ -1066,7 +1225,7 @@ pub(super) fn remove_member_from_party(
                     std::iter::once(removed).chain(remaining.iter().copied()),
                     outbound,
                 );
-                state.sim.parties.groups.remove(&group_id);
+                let _ = state.sim.parties.remove_group(group_id);
                 super::rift::on_party_member_removed(state, group_id, removed, &remaining, true, outbound);
                 super::sepulchers::on_party_member_removed(state, group_id, removed, true, outbound);
                 return true;
@@ -1080,9 +1239,8 @@ pub(super) fn remove_member_from_party(
                     let promoted = state
                         .sim
                         .parties
-                        .groups
-                        .get_mut(&group_id)
-                        .is_some_and(|group| group.roster.change_leader(new_leader, first_human).is_ok());
+                        .change_group_leader(group_id, new_leader, first_human)
+                        .is_ok();
                     if promoted {
                         first_human
                     } else {
@@ -2432,7 +2590,7 @@ impl GameRuntime {
                                 };
                                 let mut names = HashMap::new();
                                 names.insert(requester_char, requester_name.clone());
-                                state.sim.parties.groups.insert(
+                                state.sim.parties.insert_group(
                                     pid,
                                     PartyGroup {
                                         roster,
@@ -2454,17 +2612,9 @@ impl GameRuntime {
                         let added = state
                             .sim
                             .parties
-                            .groups
-                            .get_mut(&group_id)
-                            .is_some_and(|g| {
-                                let ok = g.roster.add_member(bot_id).is_ok();
-                                if ok {
-                                    g.names.insert(bot_id, bot_name.clone());
-                                }
-                                ok
-                            });
+                            .add_member_to_group(group_id, bot_id, bot_name);
                         if !added && created_new {
-                            state.sim.parties.groups.remove(&group_id);
+                            let _ = state.sim.parties.remove_group(group_id);
                             clear_session_party_state(state, conn_id);
                         }
                         if added {
@@ -2749,7 +2899,7 @@ impl GameRuntime {
                 let mut names = HashMap::new();
                 names.insert(requester_char, requester_name);
                 names.insert(responder_char, responder_name.clone());
-                state.sim.parties.groups.insert(
+                state.sim.parties.insert_group(
                     pid,
                     PartyGroup {
                         roster,
@@ -2769,22 +2919,15 @@ impl GameRuntime {
             }
         };
         // Add the responder to the roster and record the display name.
-        let added = state
-            .sim
-            .parties
-            .groups
-            .get_mut(&group_id)
-            .is_some_and(|group| {
-                let ok = group.roster.add_member(responder_char).is_ok();
-                if ok {
-                    group.names.insert(responder_char, responder_name.clone());
-                }
-                ok
-            });
+        let added = state.sim.parties.add_member_to_group(
+            group_id,
+            responder_char,
+            responder_name,
+        );
         if !added {
             // Newly-created groups cannot fail; existing full/duplicate groups do.
             if state.sim.parties.groups.get(&group_id).is_some_and(|g| g.roster.is_empty()) {
-                state.sim.parties.groups.remove(&group_id);
+                let _ = state.sim.parties.remove_group(group_id);
             }
             let fail = encode_join_party(0);
             queue_send(&mut state.sessions, requester_conn, &fail, outbound);
@@ -2845,15 +2988,9 @@ impl GameRuntime {
             send_action_failed(state, conn_id, outbound);
             return;
         };
-        let dismissed_members = state
-            .sim
-            .parties
-            .groups
-            .get_mut(&party_id)
-            .map(|group| group.roster.dismiss(char_id));
+        let dismissed_members = state.sim.parties.dismiss_group(party_id, char_id);
         match dismissed_members {
             Some(DismissOutcome::Disbanded { members }) => {
-                state.sim.parties.groups.remove(&party_id);
                 disband_party_members(state, party_id, &members, outbound);
             }
             _ => send_action_failed(state, conn_id, outbound),
@@ -2877,19 +3014,10 @@ impl GameRuntime {
             return;
         };
         let target_name = name.trim();
-        let oust_result = if target_name.is_empty() {
-            None
-        } else {
-            state.sim.parties.groups.get_mut(&party_id).and_then(|group| {
-                let target = group.names.iter().find_map(|(&member, member_name)| {
-                    member_name.eq_ignore_ascii_case(target_name).then_some(member)
-                })?;
-                let removed_name = group.names.get(&target).cloned().unwrap_or_default();
-                let outcome = group.roster.oust(char_id, target);
-                let remaining = group.roster.members().to_vec();
-                Some((outcome, removed_name, remaining))
-            })
-        };
+        let oust_result = state
+            .sim
+            .parties
+            .oust_member_from_group(party_id, char_id, target_name);
         match oust_result {
             Some((OustOutcome::MemberRemoved { removed, .. }, removed_name, remaining)) => {
                 finalize_member_removed(
@@ -2941,21 +3069,29 @@ impl GameRuntime {
             return;
         };
         let target_name = name.trim();
-        let new_leader = state.sim.parties.groups.get_mut(&party_id).and_then(|group| {
-            if target_name.is_empty() {
-                return None;
-            }
-            let target = group.names.iter().find_map(|(&member, member_name)| {
-                (member != char_id
-                    && state.char_to_conn.contains_key(&member)
-                    && member_name.eq_ignore_ascii_case(target_name))
-                .then_some(member)
-            })?;
-            let new_id = group.roster.change_leader(char_id, target).ok()?;
-            let new_name = group.names.get(&new_id).cloned().unwrap_or_default();
-            let members = group.roster.members().to_vec();
-            Some((new_id, new_name, members))
-        });
+        let new_leader = if target_name.is_empty() {
+            None
+        } else {
+            let target = state.sim.parties.groups.get(&party_id).and_then(|group| {
+                group.names.iter().find_map(|(&member, member_name)| {
+                    (member != char_id
+                        && state.char_to_conn.contains_key(&member)
+                        && member_name.eq_ignore_ascii_case(target_name))
+                    .then_some(member)
+                })
+            });
+            target.and_then(|target_id| {
+                let new_id = state
+                    .sim
+                    .parties
+                    .change_group_leader(party_id, char_id, target_id)
+                    .ok()?;
+                let group = state.sim.parties.groups.get(&party_id)?;
+                let new_name = group.names.get(&new_id).cloned().unwrap_or_default();
+                let members = group.roster.members().to_vec();
+                Some((new_id, new_name, members))
+            })
+        };
         let Some((new_leader, new_leader_name, members)) = new_leader else {
             send_action_failed(state, conn_id, outbound);
             return;
@@ -3623,7 +3759,7 @@ mod command_channel_tests {
         state.sim.living.add_bot(bot2);
         let b2idx = state.sim.living.by_id[&bot2_id];
         state.sim.living.bots[bidx].activity = "hunting".to_string();
-        let saved_human_group = state.sim.parties.groups.remove(&pid).unwrap();
+        let saved_human_group = state.sim.parties.remove_group(pid).unwrap();
         let bot_only_pid = state.sim.parties.insert_test_party(
             bot_id,
             0,
@@ -3644,8 +3780,8 @@ mod command_channel_tests {
             !out.iter().any(|c| matches!(c, OutboundCmd::Send(_, f) if f.len() >= 3 && f[2] == 0x4a)),
             "bot-only party must not emit CHAT_PARTY prompt without a human member"
         );
-        state.sim.parties.groups.remove(&bot_only_pid);
-        state.sim.parties.groups.insert(pid, saved_human_group);
+        let _ = state.sim.parties.remove_group(bot_only_pid);
+        state.sim.parties.insert_group(pid, saved_human_group);
 
         // Leader leaves -> human-empty party disbands and restores bot activity.
         out.clear();
@@ -3888,9 +4024,11 @@ mod command_channel_tests {
 
         let pid = state.sessions[&1].party_id.unwrap();
         for idx in 3..=9usize {
-            let group = state.sim.parties.groups.get_mut(&pid).unwrap();
-            group.roster.add_member(cids[idx - 1]).unwrap();
-            group.names.insert(cids[idx - 1], format!("HeadlessMsg{idx}"));
+            assert!(state.sim.parties.add_member_to_group(
+                pid,
+                cids[idx - 1],
+                format!("HeadlessMsg{idx}"),
+            ));
             state.sessions.get_mut(&(idx as u64)).unwrap().party_id = Some(pid);
         }
         assert_eq!(state.sim.parties.groups[&pid].roster.len(), 9);
@@ -4204,5 +4342,156 @@ mod command_channel_tests {
         assert!(find_ex(&bodies_for(&out, 1), 0x0026).is_some(), "remaining CC party A leader must get 0xfe:0x26");
         assert!(find_ex(&bodies_for(&out, 2), 0x0026).is_some(), "remaining CC party A member must get 0xfe:0x26");
         assert!(state.sim.parties.command_channel_for_char(c1).is_none());
+    }
+
+    #[test]
+    fn char_to_party_index_stays_consistent_across_all_mutations() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("char_to_party_idx");
+        let mut state = runtime.state.lock().unwrap();
+        let mut cids = Vec::new();
+        for idx in 1..=6u64 {
+            let cid = super::super::clan::tests::spawn_clan_player(
+                &runtime,
+                &mut state,
+                idx,
+                &format!("headless-idx-{idx}"),
+                &format!("HeadlessIdx{idx}"),
+                40,
+            );
+            cids.push(cid);
+        }
+        let (c1, c2, c3, c4, c5, c6) = (cids[0], cids[1], cids[2], cids[3], cids[4], cids[5]);
+
+        // Initial empty registry.
+        state.sim.parties.assert_char_to_party_consistent();
+        assert!(state.sim.parties.group_for_char(c1).is_none());
+
+        // insert_test_party indexes all members in O(1) map.
+        let p1 = state
+            .sim
+            .parties
+            .insert_test_party(c1, 0, &[(c1, "HeadlessIdx1"), (c2, "HeadlessIdx2"), (c3, "HeadlessIdx3")]);
+        let p2 = state
+            .sim
+            .parties
+            .insert_test_party(c4, 0, &[(c4, "HeadlessIdx4"), (c5, "HeadlessIdx5")]);
+        for &(conn, cid, pid) in &[(1u64, c1, p1), (2, c2, p1), (3, c3, p1), (4, c4, p2), (5, c5, p2)] {
+            state.sessions.get_mut(&conn).unwrap().party_id = Some(pid);
+            assert_eq!(state.sim.parties.group_for_char(cid).map(|(id, _)| id), Some(pid));
+        }
+        assert!(state.sim.parties.group_for_char(c6).is_none());
+        state.sim.parties.assert_char_to_party_consistent();
+
+        // Join via on_answer_for_team_up.
+        let mut out = Vec::new();
+        runtime.on_ask_for_team_up(&mut state, 1, "HeadlessIdx6", 0, &mut out);
+        runtime.on_answer_for_team_up(&mut state, 6, 1, &mut out);
+        assert_eq!(state.sim.parties.group_for_char(c6).map(|(id, _)| id), Some(p1));
+        state.sim.parties.assert_char_to_party_consistent();
+
+        // Leader transfer keeps all members mapped to the same party.
+        out.clear();
+        runtime.on_change_party_leader(&mut state, 1, "HeadlessIdx2", &mut out);
+        assert_eq!(state.sim.parties.groups[&p1].roster.leader(), c2);
+        for cid in [c1, c2, c3, c6] {
+            assert_eq!(state.sim.parties.group_for_char(cid).map(|(id, _)| id), Some(p1));
+        }
+        state.sim.parties.assert_char_to_party_consistent();
+
+        // Oust (kick) removes only kicked member from char_to_party.
+        out.clear();
+        runtime.on_oust_party_member(&mut state, 2, "HeadlessIdx6", &mut out);
+        assert!(state.sim.parties.group_for_char(c6).is_none());
+        assert_eq!(state.sim.parties.group_for_char(c2).map(|(id, _)| id), Some(p1));
+        state.sim.parties.assert_char_to_party_consistent();
+
+        // Non-leader leave removes only leaver.
+        out.clear();
+        runtime.on_dismiss_party(&mut state, 3, &mut out);
+        assert!(state.sim.parties.group_for_char(c3).is_none());
+        assert_eq!(state.sim.parties.group_for_char(c1).map(|(id, _)| id), Some(p1));
+        assert_eq!(state.sim.parties.group_for_char(c2).map(|(id, _)| id), Some(p1));
+        state.sim.parties.assert_char_to_party_consistent();
+
+        // Re-add c3, then leader c2 leaves (3 -> 2 with promotion to c1).
+        out.clear();
+        runtime.on_ask_for_team_up(&mut state, 2, "HeadlessIdx3", 0, &mut out);
+        runtime.on_answer_for_team_up(&mut state, 3, 1, &mut out);
+        assert_eq!(state.sim.parties.group_for_char(c3).map(|(id, _)| id), Some(p1));
+        state.sim.parties.assert_char_to_party_consistent();
+        out.clear();
+        runtime.on_dismiss_party(&mut state, 2, &mut out);
+        assert!(state.sim.parties.group_for_char(c2).is_none());
+        assert_eq!(state.sim.parties.group_for_char(c1).map(|(id, _)| id), Some(p1));
+        assert_eq!(state.sim.parties.group_for_char(c3).map(|(id, _)| id), Some(p1));
+        state.sim.parties.assert_char_to_party_consistent();
+
+        // 2-member leave disbands p1 and clears both entries.
+        out.clear();
+        runtime.on_dismiss_party(&mut state, 3, &mut out);
+        assert!(state.sim.parties.group_for_char(c1).is_none());
+        assert!(state.sim.parties.group_for_char(c3).is_none());
+        state.sim.parties.assert_char_to_party_consistent();
+
+        // Leader dismiss clears p2 completely.
+        out.clear();
+        runtime.on_request_dismiss_party(&mut state, 4, &mut out);
+        assert!(state.sim.parties.group_for_char(c4).is_none());
+        assert!(state.sim.parties.group_for_char(c5).is_none());
+        assert!(state.sim.parties.groups.is_empty());
+        assert!(state.sim.parties.char_to_party.is_empty());
+        state.sim.parties.assert_char_to_party_consistent();
+
+        // 2-member oust disbands the party and clears both members from char_to_party.
+        let p_oust = state
+            .sim
+            .parties
+            .insert_test_party(c1, 0, &[(c1, "HeadlessIdx1"), (c2, "HeadlessIdx2")]);
+        state.sessions.get_mut(&1).unwrap().party_id = Some(p_oust);
+        state.sessions.get_mut(&2).unwrap().party_id = Some(p_oust);
+        out.clear();
+        runtime.on_oust_party_member(&mut state, 1, "HeadlessIdx2", &mut out);
+        assert!(state.sim.parties.group_for_char(c1).is_none());
+        assert!(state.sim.parties.group_for_char(c2).is_none());
+        assert!(state.sim.parties.groups.is_empty());
+        assert!(state.sim.parties.char_to_party.is_empty());
+        state.sim.parties.assert_char_to_party_consistent();
+
+        // Overwrite via insert_group cleans old members; remove_group cleans new members;
+        // removing a missing party is a safe no-op.
+        let p3 = state
+            .sim
+            .parties
+            .insert_test_party(c1, 0, &[(c1, "HeadlessIdx1"), (c2, "HeadlessIdx2")]);
+        let mut replacement_roster = PartyRoster::new(c4, 0).unwrap();
+        replacement_roster.add_member(c5).unwrap();
+        let mut replacement_names = HashMap::new();
+        replacement_names.insert(c4, "HeadlessIdx4".to_string());
+        replacement_names.insert(c5, "HeadlessIdx5".to_string());
+        state.sim.parties.insert_group(
+            p3,
+            PartyGroup {
+                roster: replacement_roster,
+                names: replacement_names,
+                loot_cursor: 0,
+                last_hud: HashMap::new(),
+                last_hud_ms: HashMap::new(),
+                last_pos: HashMap::new(),
+                last_pos_ms: 0,
+                last_companion_tick_ms: 0,
+            },
+        );
+        assert!(state.sim.parties.group_for_char(c1).is_none());
+        assert!(state.sim.parties.group_for_char(c2).is_none());
+        assert_eq!(state.sim.parties.group_for_char(c4).map(|(id, _)| id), Some(p3));
+        assert_eq!(state.sim.parties.group_for_char(c5).map(|(id, _)| id), Some(p3));
+        state.sim.parties.assert_char_to_party_consistent();
+
+        assert!(state.sim.parties.remove_group(999_999).is_none());
+        assert!(state.sim.parties.remove_member_from_group(p3, c6).is_some_and(|(o, _, _)| matches!(o, LeaveOutcome::NotMember)));
+        state.sim.parties.assert_char_to_party_consistent();
+        assert!(state.sim.parties.remove_group(p3).is_some());
+        assert!(state.sim.parties.char_to_party.is_empty());
+        state.sim.parties.assert_char_to_party_consistent();
     }
 }

@@ -22,13 +22,16 @@ use l2_cold_world_core::rewards::{
     c4_scale_kill_reward_trunc, calc_strong_type_kill_rewards, mob_experience_rewards,
     progression_preset_multiplier, OVERHIT_MAX_BONUS_RATIO,
 };
-use l2_hot_combat_core::distance_2d;
+use l2_hot_combat_core::{distance_2d, CombatRng};
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_c4_rules_core::{
     evaluate_kill_reward_eligibility, KillRewardCandidate, KILL_REWARD_3D_RANGE_SQ,
 };
+#[cfg(feature = "bots")]
+use l2_party_core::{allocate_party_loot, split_party_adena};
 use l2_party_core::{
-    shares_for_levels_with_rate_and_rng, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_QUEST_RADIUS,
+    shares_for_levels_with_rate_and_rng, PartyShare, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE,
+    PARTY_QUEST_RADIUS,
 };
 use l2_progression_verified::resolve_exp_progression;
 
@@ -63,6 +66,305 @@ fn is_alive_in_world(state: &WorldState, char_id: i64) -> bool {
         .hot_world
         .get_entity(char_id as u32)
         .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0)
+}
+
+#[inline]
+fn within_kill_reward_range(
+    x: f32,
+    y: f32,
+    z: f32,
+    target_x: f32,
+    target_y: f32,
+    target_z: f32,
+) -> Option<(f64, f64, f64)> {
+    let dx = f64::from(x) - f64::from(target_x);
+    let dy = f64::from(y) - f64::from(target_y);
+    let dz = f64::from(z) - f64::from(target_z);
+    let d2 = dx * dx + dy * dy + dz * dz;
+    (d2.is_finite() && d2 < KILL_REWARD_3D_RANGE_SQ).then_some((dx, dy, dz))
+}
+
+/// Applies the canonical C4 kill-reward eligibility filter around `killer_pos`,
+/// preserving candidate order.
+fn filter_eligible_reward_entries<K: Copy>(
+    entries: Vec<(K, i64, i32, KillRewardCandidate)>,
+    killer_pos: usize,
+) -> Vec<(K, i64, i32)> {
+    let killer_cand = entries[killer_pos].3;
+    let mut party_entry_indexes = Vec::with_capacity(entries.len().saturating_sub(1));
+    let mut party_cands = Vec::with_capacity(entries.len().saturating_sub(1));
+    for (idx, entry) in entries.iter().enumerate() {
+        if idx != killer_pos {
+            party_entry_indexes.push(idx);
+            party_cands.push(entry.3);
+        }
+    }
+    let (eligible, _, elig_party, _) =
+        evaluate_kill_reward_eligibility(true, killer_cand, &party_cands);
+    if !eligible {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(1 + elig_party.len());
+    let mut pi = 0usize;
+    for (idx, &(kind, member, level, _)) in entries.iter().enumerate() {
+        if idx == killer_pos {
+            out.push((kind, member, level));
+        } else if elig_party
+            .get(pi)
+            .is_some_and(|&pidx| party_entry_indexes[pidx] == idx)
+        {
+            out.push((kind, member, level));
+            pi += 1;
+        }
+    }
+    out
+}
+
+#[inline]
+fn scaled_party_reward_rates(state: &WorldState) -> (f64, f64, f64) {
+    let general = &state.sim.config.general;
+    let preset = progression_preset_multiplier(&general.progression_preset);
+    (
+        preset * general.exp_rate,
+        preset * general.sp_rate,
+        (preset * general.adena_rate).max(0.0),
+    )
+}
+
+#[inline]
+fn pick_party_share_index(rng: &mut CombatRng, n: usize) -> usize {
+    if n <= 1 {
+        0
+    } else {
+        let raw = rng.next_f64();
+        (raw.clamp(0.0, 1.0 - f64::EPSILON) * (n as f64)).floor() as usize
+    }
+}
+
+#[inline]
+fn compute_c4_party_shares(
+    levels: &[f64],
+    base_exp: f64,
+    base_sp: f64,
+    rng: &mut CombatRng,
+) -> Vec<PartyShare> {
+    shares_for_levels_with_rate_and_rng(levels, base_exp, base_sp, 1.0, |n| {
+        pick_party_share_index(rng, n)
+    })
+}
+
+/// Applies the C4 per-member post-share level-gap divisor and optional EXP-only
+/// overhit multiplier with nested truncations (`C4Spec.Party` v2.1).
+#[inline]
+fn compute_member_gapped_share(
+    share_exp: i64,
+    share_sp: i64,
+    member_level: i32,
+    npc_level: i32,
+    overhit_mul: f64,
+) -> (f64, f64) {
+    let eff_member_level = f64::from(member_level.max(1)).min(f64::from(npc_level) + 78.0);
+    let (member_gap_exp, member_gap_sp) = mob_experience_rewards(
+        share_exp as f64,
+        share_sp as f64,
+        eff_member_level,
+        f64::from(npc_level),
+    );
+    let gapped_exp = member_gap_exp.trunc().max(0.0);
+    let gapped_sp = member_gap_sp.trunc().max(0.0);
+    let overhit_exp = (gapped_exp * overhit_mul).trunc().max(0.0);
+    (overhit_exp, gapped_sp)
+}
+
+/// Per-member reward share for a bot-only party kill computed by
+/// [`compute_bot_party_kill_rewards`].
+#[cfg(feature = "bots")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct BotPartyMemberReward {
+    pub bot_id: i64,
+    pub exp: i64,
+    pub sp: i64,
+    pub adena: i64,
+    pub gets_loot_credit: bool,
+}
+
+/// Structured reward outcome for a bot-only party kill.
+#[cfg(feature = "bots")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct BotPartyKillRewards {
+    /// `true` when 2+ eligible hunting members shared the kill (C4 party bonus applied);
+    /// `false` when 1 eligible member received full solo reward (no party bonus).
+    pub is_party_split: bool,
+    pub loot_recipient: Option<i64>,
+    pub next_loot_cursor: usize,
+    pub shares: Vec<BotPartyMemberReward>,
+}
+
+/// Computes bot-only party kill XP/SP/adena/loot shares from `LivingWorld` candidates
+/// (never pushes cold bots into `PartyRegistry`), reusing the exact C4 party bonus,
+/// level-gap, range, remainder, adena-split, and loot-turn rules.
+///
+/// `base_exp` and `base_sp` must already be Strong-Type scaled (matching
+/// `npc_strong_type_rewards_and_max_hp`) and un-rate-scaled; `base_adena` is the
+/// un-rate-scaled mob adena pool. Excludes human sessions, `PartyRegistry`
+/// members, `party_companion` bots, dead (`bot.dead` or missing `FLAG_ALIVE`),
+/// out-of-range (`KILL_REWARD_3D_RANGE_SQ`), missing-from-hot-world,
+/// shop/merchant (`afk_shop` / `merchant_title`), and non-hunting town-errand
+/// (`is_non_hunting_town_activity`) candidates. Returns `None` when the killer
+/// is missing or ineligible.
+#[cfg(feature = "bots")]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn compute_bot_party_kill_rewards(
+    state: &mut WorldState,
+    killer_bot_id: i64,
+    candidate_bot_ids: &[i64],
+    corpse_pos: (f32, f32, f32),
+    mob_level: i32,
+    base_exp: f64,
+    base_sp: i64,
+    base_adena: i64,
+    distribution_mode: i32,
+    loot_cursor: usize,
+) -> Option<BotPartyKillRewards> {
+    let mut entries: Vec<((), i64, i32, KillRewardCandidate)> =
+        Vec::with_capacity(candidate_bot_ids.len());
+    let mut killer_pos: Option<usize> = None;
+    for &bot_id in candidate_bot_ids {
+        if entries.iter().any(|&(_, existing, _, _)| existing == bot_id) {
+            continue;
+        }
+        if state.char_to_conn.contains_key(&bot_id)
+            || state.sim.parties.group_for_char(bot_id).is_some()
+        {
+            continue;
+        }
+        let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
+            continue;
+        };
+        let Some(bot) = state.sim.living.bots.get(idx) else {
+            continue;
+        };
+        if bot.activity == "party_companion"
+            || super::bots::living_world::is_non_hunting_town_activity(&bot.activity)
+            || bot.afk_shop.is_some()
+            || bot.merchant_title.is_some()
+        {
+            continue;
+        }
+        let Ok(entity_id) = u32::try_from(bot_id) else {
+            continue;
+        };
+        let Some(snap) = state.hot_world.get_entity(entity_id) else {
+            continue;
+        };
+        let Some((dx, dy, dz)) = within_kill_reward_range(
+            snap.x,
+            snap.y,
+            snap.z,
+            corpse_pos.0,
+            corpse_pos.1,
+            corpse_pos.2,
+        ) else {
+            continue;
+        };
+        let level = bot.level.max(1);
+        let cand = KillRewardCandidate {
+            level: i64::from(level),
+            alive: !bot.dead && (snap.flags & FLAG_ALIVE) != 0,
+            in_world: true,
+            dx,
+            dy,
+            dz,
+        };
+        if bot_id == killer_bot_id {
+            killer_pos = Some(entries.len());
+        }
+        entries.push(((), bot_id, level, cand));
+    }
+    let kpos = killer_pos?;
+    let eligible = filter_eligible_reward_entries(entries, kpos);
+    if eligible.is_empty() {
+        return None;
+    }
+
+    let eff_mob_level = mob_level.max(1);
+    let (exp_rate, sp_rate, adena_rate) = scaled_party_reward_rates(state);
+    let total_adena = ((base_adena.max(0) as f64) * adena_rate).round() as i64;
+
+    // Positive control: a single eligible member gets full solo reward with no party bonus.
+    if eligible.len() == 1 {
+        let (_, solo_bot_id, solo_level) = eligible[0];
+        let (gap_exp, gap_sp) = mob_experience_rewards(
+            base_exp.max(1.0),
+            base_sp.max(0) as f64,
+            f64::from(solo_level),
+            f64::from(eff_mob_level),
+        );
+        let exp = (gap_exp * exp_rate.max(0.0)).round() as i64;
+        let sp = (gap_sp * sp_rate.max(0.0)).round() as i64;
+        return Some(BotPartyKillRewards {
+            is_party_split: false,
+            loot_recipient: Some(solo_bot_id),
+            next_loot_cursor: loot_cursor,
+            shares: vec![BotPartyMemberReward {
+                bot_id: solo_bot_id,
+                exp: exp.max(0),
+                sp: sp.max(0),
+                adena: total_adena.max(0),
+                gets_loot_credit: true,
+            }],
+        });
+    }
+
+    let levels: Vec<f64> = eligible.iter().map(|&(_, _, lv)| f64::from(lv)).collect();
+    let raw_shares = compute_c4_party_shares(
+        &levels,
+        base_exp,
+        base_sp.max(0) as f64,
+        &mut state.npc_world.rng,
+    );
+    if raw_shares.is_empty() {
+        return None;
+    }
+    let eligible_ids: Vec<i64> = eligible.iter().map(|&(_, id, _)| id).collect();
+    let adena_split = split_party_adena(total_adena.max(0), &eligible_ids, killer_bot_id);
+    let loot_roll = pick_party_share_index(&mut state.npc_world.rng, eligible_ids.len());
+    let (loot_recipient, next_loot_cursor) = allocate_party_loot(
+        distribution_mode,
+        false,
+        &eligible_ids,
+        loot_cursor,
+        loot_roll,
+        killer_bot_id,
+    );
+
+    let mut out_shares = Vec::with_capacity(raw_shares.len());
+    for share in raw_shares {
+        let Some(&(_, member_id, member_level)) = eligible.get(share.index) else {
+            continue;
+        };
+        let (gapped_exp, gapped_sp) =
+            compute_member_gapped_share(share.exp, share.sp, member_level, eff_mob_level, 1.0);
+        let (granted_exp, granted_sp) =
+            c4_scale_kill_reward_trunc(gapped_exp, gapped_sp, exp_rate, sp_rate, 1.0);
+        let adena = adena_split
+            .iter()
+            .find_map(|&(id, amt)| (id == member_id).then_some(amt))
+            .unwrap_or(0);
+        out_shares.push(BotPartyMemberReward {
+            bot_id: member_id,
+            exp: granted_exp.max(0),
+            sp: granted_sp.max(0),
+            adena: adena.max(0),
+            gets_loot_credit: member_id == loot_recipient,
+        });
+    }
+    Some(BotPartyKillRewards {
+        is_party_split: true,
+        loot_recipient: Some(loot_recipient),
+        next_loot_cursor,
+        shares: out_shares,
+    })
 }
 
 /// Living online party members (and active hot bot companions) within the C4
@@ -116,13 +418,16 @@ fn reward_participants(
         let Some(snap) = state.hot_world.get_entity(member as u32) else {
             continue;
         };
-        let dx = f64::from(snap.x) - f64::from(npc_snap.x);
-        let dy = f64::from(snap.y) - f64::from(npc_snap.y);
-        let dz = f64::from(snap.z) - f64::from(npc_snap.z);
-        let d2 = dx * dx + dy * dy + dz * dz;
-        if !d2.is_finite() || d2 >= KILL_REWARD_3D_RANGE_SQ {
+        let Some((dx, dy, dz)) = within_kill_reward_range(
+            snap.x,
+            snap.y,
+            snap.z,
+            npc_snap.x,
+            npc_snap.y,
+            npc_snap.z,
+        ) else {
             continue;
-        }
+        };
         let cand = KillRewardCandidate {
             level: i64::from(level),
             alive: (snap.flags & FLAG_ALIVE) != 0,
@@ -139,31 +444,7 @@ fn reward_participants(
     let Some(kpos) = killer_pos else {
         return Vec::new();
     };
-    let killer_cand = entries[kpos].3;
-    let mut party_entry_indexes = Vec::with_capacity(entries.len().saturating_sub(1));
-    let mut party_cands = Vec::with_capacity(entries.len().saturating_sub(1));
-    for (idx, entry) in entries.iter().enumerate() {
-        if idx != kpos {
-            party_entry_indexes.push(idx);
-            party_cands.push(entry.3);
-        }
-    }
-    let (eligible, _, elig_party, _) =
-        evaluate_kill_reward_eligibility(true, killer_cand, &party_cands);
-    if !eligible {
-        return Vec::new();
-    }
-    let mut out = Vec::with_capacity(1 + elig_party.len());
-    let mut pi = 0usize;
-    for (idx, &(kind, member, level, _)) in entries.iter().enumerate() {
-        if idx == kpos {
-            out.push((kind, member, level));
-        } else if elig_party.get(pi).is_some_and(|&pidx| party_entry_indexes[pidx] == idx) {
-            out.push((kind, member, level));
-            pi += 1;
-        }
-    }
-    out
+    filter_eligible_reward_entries(entries, kpos)
 }
 
 /// Party members (excluding the killer) that should receive quest kill credit:
@@ -312,10 +593,7 @@ pub(super) fn grant_party_kill_experience(
         0.0
     };
     let overhit_mul = 1.0 + overhit_bonus_ratio;
-    let general = &state.sim.config.general;
-    let preset = progression_preset_multiplier(&general.progression_preset);
-    let exp_rate = preset * general.exp_rate;
-    let sp_rate = preset * general.sp_rate;
+    let (exp_rate, sp_rate, _) = scaled_party_reward_rates(state);
     // C4 party -> pet order: compute party member shares FIRST across the full
     // kill pool, then apply each member's owner/pet split using the real pet
     // damage contribution and party average member damage (`C4Spec.Pet.partyOwnerShare`).
@@ -342,14 +620,7 @@ pub(super) fn grant_party_kill_experience(
     } else {
         0.0
     };
-    let shares = shares_for_levels_with_rate_and_rng(&levels, base_exp, base_sp, 1.0, |n| {
-        if n <= 1 {
-            0
-        } else {
-            let raw = state.npc_world.rng.next_f64();
-            (raw.clamp(0.0, 1.0 - f64::EPSILON) * (n as f64)).floor() as usize
-        }
-    });
+    let shares = compute_c4_party_shares(&levels, base_exp, base_sp, &mut state.npc_world.rng);
     if shares.is_empty() {
         return;
     }
@@ -365,18 +636,13 @@ pub(super) fn grant_party_kill_experience(
         let Some(&(member_kind, member_char, member_level)) = participants.get(share.index) else {
             continue;
         };
-        // Per-member post-share level-gap divisor (`1.2^(clamp(member - npc, 0, 78) - 5)`),
-        // then EXP-only overhit bonus, with nested truncations (`C4Spec.Party` v2.1).
-        let eff_member_level = f64::from(member_level.max(1)).min(f64::from(npc_level) + 78.0);
-        let (member_gap_exp, member_gap_sp) = mob_experience_rewards(
-            share.exp as f64,
-            share.sp as f64,
-            eff_member_level,
-            f64::from(npc_level),
+        let (overhit_exp, gapped_sp) = compute_member_gapped_share(
+            share.exp,
+            share.sp,
+            member_level,
+            npc_level,
+            overhit_mul,
         );
-        let gapped_exp = member_gap_exp.trunc().max(0.0);
-        let gapped_sp = member_gap_sp.trunc().max(0.0);
-        let overhit_exp = (gapped_exp * overhit_mul).trunc().max(0.0);
         let member_conn = match member_kind {
             RewardParticipantKind::Human(conn) => conn,
             RewardParticipantKind::BotCompanion => {
@@ -1726,5 +1992,358 @@ mod tests {
         assert!(p1_exp > 0 && p2_exp > 0 && p1_exp < p2_exp, "party->pet order: p1 ({p1_exp}) pays Wolf ({wolf_gain}), p2 ({p2_exp}) keeps full party share");
         let ratio = wolf_gain as f64 / (p2_exp as f64);
         assert!((ratio - 0.4).abs() < 0.05, "expected Wolf share ~40% of equal party share, got ratio={ratio:.3}");
+    }
+
+    #[cfg(feature = "bots")]
+    fn add_test_bot_entity(
+        f: &mut PartyFixture,
+        bot_id: i64,
+        level: i32,
+        activity: &str,
+        alive: bool,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) {
+        let mut bot =
+            super::super::bots::bot_visibility::tests::make_test_bot(&f.world_data, 0, x, y, z);
+        bot.id = bot_id;
+        bot.name = format!("BotParty{bot_id}");
+        bot.level = level;
+        bot.activity = activity.to_string();
+        f.state.sim.living.add_bot(bot);
+        let flags = if alive {
+            FLAG_ALIVE | l2_hot_world_core::FLAG_BOT
+        } else {
+            l2_hot_world_core::FLAG_BOT
+        };
+        f.state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: bot_id as u32,
+                flags,
+                hp: if alive { 200.0 } else { 0.0 },
+                max_hp: 200.0,
+                mp: 80.0,
+                max_mp: 80.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: x as f32,
+                y: y as f32,
+                z: z as f32,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn bot_party_kill_rewards_splits_exp_sp_adena_and_rotates_loot_cursor() {
+        let mut f = fixture(&[1], &[0], crate::config::C4_MAX_LEVEL);
+        let (b1, b2, b3) = (900_001_i64, 900_002_i64, 900_003_i64);
+        for id in [b1, b2, b3] {
+            add_test_bot_entity(&mut f, id, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        }
+        let corpse = (MOB_X as f32, MOB_Y as f32, MOB_Z as f32);
+        let mut seen_loot = Vec::new();
+        let mut cursor = 0usize;
+        for _ in 0..3 {
+            let r = compute_bot_party_kill_rewards(
+                &mut f.state,
+                b1,
+                &[b1, b2, b3],
+                corpse,
+                MOB_LEVEL,
+                MOB_BASE_EXP,
+                MOB_BASE_SP,
+                10,
+                3,
+                cursor,
+            )
+            .expect("3-bot party kill rewards");
+            assert!(r.is_party_split);
+            assert_eq!(r.shares.len(), 3);
+            assert_eq!(r.next_loot_cursor, cursor + 1);
+            cursor = r.next_loot_cursor;
+            let sp_sum: i64 = r.shares.iter().map(|s| s.sp).sum();
+            let adena_sum: i64 = r.shares.iter().map(|s| s.adena).sum();
+            assert_eq!(sp_sum, 2, "SP remainder must be conserved: {:?}", r.shares);
+            assert_eq!(adena_sum, 10, "adena remainder must be conserved: {:?}", r.shares);
+            for s in &r.shares {
+                assert_eq!(s.exp, 13, "3-member Lv1 C4 share: {s:?}");
+                let expected_adena = if s.bot_id == b1 { 4 } else { 3 };
+                assert_eq!(s.adena, expected_adena, "remainder adena goes to killer: {s:?}");
+            }
+            let loot_credit_count = r.shares.iter().filter(|s| s.gets_loot_credit).count();
+            assert_eq!(loot_credit_count, 1);
+            seen_loot.push(r.loot_recipient.unwrap());
+        }
+        assert_eq!(seen_loot, vec![b1, b2, b3], "By Turn loot must rotate across all 3 bots");
+        // Cold bot-only party never mutates PartyRegistry.
+        assert!(f.state.sim.parties.group_for_char(b1).is_none());
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn bot_party_kill_rewards_excludes_dead_out_of_range_and_town_members() {
+        let mut f = fixture(&[1], &[0], crate::config::C4_MAX_LEVEL);
+        let (killer, ok_mate, dead_mate, far_mate, town_mate) =
+            (901_001_i64, 901_002_i64, 901_003_i64, 901_004_i64, 901_005_i64);
+        let (bot_dead_flag, shop_mate, merch_mate, human_conn_mate, companion_mate, registry_mate) = (
+            901_006_i64,
+            901_007_i64,
+            901_008_i64,
+            901_009_i64,
+            901_010_i64,
+            901_011_i64,
+        );
+        add_test_bot_entity(&mut f, killer, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(&mut f, ok_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z + 1499);
+        add_test_bot_entity(&mut f, dead_mate, 1, "hunting", false, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(&mut f, far_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z + 1500);
+        add_test_bot_entity(&mut f, town_mate, 1, "shopping", true, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(&mut f, bot_dead_flag, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(&mut f, shop_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(&mut f, merch_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(&mut f, human_conn_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(
+            &mut f,
+            companion_mate,
+            1,
+            "party_companion",
+            true,
+            MOB_X,
+            MOB_Y,
+            MOB_Z,
+        );
+        add_test_bot_entity(&mut f, registry_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        {
+            let dead_idx = f.state.sim.living.by_id[&bot_dead_flag];
+            f.state.sim.living.bots[dead_idx].dead = true;
+            let shop_idx = f.state.sim.living.by_id[&shop_mate];
+            f.state.sim.living.bots[shop_idx].afk_shop =
+                Some(super::super::bots::living_world::AfkBotShop {
+                    shop_id: 1,
+                    store_type: 1,
+                    title: "Shop".to_string(),
+                    package_sale: false,
+                    escrow_adena: 0,
+                    revision: 1,
+                    lines: Vec::new(),
+                });
+            let merch_idx = f.state.sim.living.by_id[&merch_mate];
+            f.state.sim.living.bots[merch_idx].merchant_title = Some("Selling".to_string());
+            f.state.char_to_conn.insert(human_conn_mate, 999);
+            f.state.sim.parties.insert_test_party(
+                901_999,
+                0,
+                &[(901_999, "HeadlessLeader"), (registry_mate, "HeadlessRegBot")],
+            );
+        }
+        let r = compute_bot_party_kill_rewards(
+            &mut f.state,
+            killer,
+            &[
+                killer,
+                ok_mate,
+                dead_mate,
+                far_mate,
+                town_mate,
+                bot_dead_flag,
+                shop_mate,
+                merch_mate,
+                human_conn_mate,
+                companion_mate,
+                registry_mate,
+                ok_mate,
+            ],
+            (MOB_X as f32, MOB_Y as f32, MOB_Z as f32),
+            MOB_LEVEL,
+            MOB_BASE_EXP,
+            MOB_BASE_SP,
+            12,
+            0,
+            0,
+        )
+        .expect("2 eligible bot party members");
+        assert!(r.is_party_split);
+        let ids: Vec<i64> = r.shares.iter().map(|s| s.bot_id).collect();
+        assert_eq!(
+            ids,
+            vec![killer, ok_mate],
+            "dead/bot.dead/far/town/afk_shop/merchant/human_conn/companion/registry/duplicate excluded"
+        );
+        for s in &r.shares {
+            assert_eq!(s.exp, 18);
+            assert_eq!(s.sp, 1);
+            assert_eq!(s.adena, 6);
+        }
+        assert_eq!(r.loot_recipient, Some(killer));
+        assert!(compute_bot_party_kill_rewards(
+            &mut f.state,
+            companion_mate,
+            &[companion_mate, killer, ok_mate],
+            (MOB_X as f32, MOB_Y as f32, MOB_Z as f32),
+            MOB_LEVEL,
+            MOB_BASE_EXP,
+            MOB_BASE_SP,
+            12,
+            0,
+            0,
+        )
+        .is_none());
+        assert!(compute_bot_party_kill_rewards(
+            &mut f.state,
+            registry_mate,
+            &[registry_mate, killer, ok_mate],
+            (MOB_X as f32, MOB_Y as f32, MOB_Z as f32),
+            MOB_LEVEL,
+            MOB_BASE_EXP,
+            MOB_BASE_SP,
+            12,
+            0,
+            0,
+        )
+        .is_none());
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn bot_party_kill_rewards_solo_positive_control_and_ineligible_killer() {
+        let mut f = fixture(&[1], &[0], crate::config::C4_MAX_LEVEL);
+        let (killer, town_mate, dead_mate, far_mate) =
+            (902_001_i64, 902_002_i64, 902_003_i64, 902_004_i64);
+        add_test_bot_entity(&mut f, killer, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(&mut f, town_mate, 1, "shopping", true, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(&mut f, dead_mate, 1, "hunting", false, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(&mut f, far_mate, 1, "hunting", true, MOB_X, MOB_Y, MOB_Z + 1500);
+        let corpse = (MOB_X as f32, MOB_Y as f32, MOB_Z as f32);
+
+        // Solo bot and party whose mates are all ineligible both return full solo reward.
+        for candidates in [
+            vec![killer],
+            vec![killer, town_mate],
+            vec![killer, dead_mate, far_mate],
+        ] {
+            let r = compute_bot_party_kill_rewards(
+                &mut f.state,
+                killer,
+                &candidates,
+                corpse,
+                MOB_LEVEL,
+                MOB_BASE_EXP,
+                MOB_BASE_SP,
+                12,
+                3,
+                7,
+            )
+            .expect("solo positive control");
+            assert!(!r.is_party_split, "no phantom party bonus for {candidates:?}");
+            assert_eq!(r.next_loot_cursor, 7);
+            assert_eq!(r.loot_recipient, Some(killer));
+            assert_eq!(
+                r.shares,
+                vec![BotPartyMemberReward {
+                    bot_id: killer,
+                    exp: 29,
+                    sp: 2,
+                    adena: 12,
+                    gets_loot_credit: true,
+                }]
+            );
+        }
+
+        // Negative controls: town-errand killer, dead killer, out-of-range killer, absent killer.
+        assert!(compute_bot_party_kill_rewards(
+            &mut f.state,
+            town_mate,
+            &[killer, town_mate],
+            corpse,
+            MOB_LEVEL,
+            MOB_BASE_EXP,
+            MOB_BASE_SP,
+            12,
+            0,
+            0,
+        )
+        .is_none());
+        assert!(compute_bot_party_kill_rewards(
+            &mut f.state,
+            dead_mate,
+            &[killer, dead_mate],
+            corpse,
+            MOB_LEVEL,
+            MOB_BASE_EXP,
+            MOB_BASE_SP,
+            12,
+            0,
+            0,
+        )
+        .is_none());
+        assert!(compute_bot_party_kill_rewards(
+            &mut f.state,
+            far_mate,
+            &[killer, far_mate],
+            corpse,
+            MOB_LEVEL,
+            MOB_BASE_EXP,
+            MOB_BASE_SP,
+            12,
+            0,
+            0,
+        )
+        .is_none());
+        assert!(compute_bot_party_kill_rewards(
+            &mut f.state,
+            killer,
+            &[ok_missing_id()],
+            corpse,
+            MOB_LEVEL,
+            MOB_BASE_EXP,
+            MOB_BASE_SP,
+            12,
+            0,
+            0,
+        )
+        .is_none());
+    }
+
+    #[cfg(feature = "bots")]
+    #[inline]
+    fn ok_missing_id() -> i64 {
+        999_999
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn bot_party_kill_rewards_matches_human_level_gap_math() {
+        let mut f = fixture(&[1], &[0], crate::config::C4_MAX_LEVEL);
+        let (b13, b28) = (903_001_i64, 903_002_i64);
+        add_test_bot_entity(&mut f, b13, 13, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        add_test_bot_entity(&mut f, b28, 28, "hunting", true, MOB_X, MOB_Y, MOB_Z);
+        let (base_exp, base_sp) = calc_strong_type_kill_rewards(13, 3.224_852_071_006, 21, 1.0);
+        let r = compute_bot_party_kill_rewards(
+            &mut f.state,
+            b13,
+            &[b13, b28],
+            (MOB_X as f32, MOB_Y as f32, MOB_Z as f32),
+            13,
+            base_exp,
+            base_sp.round() as i64,
+            156,
+            0,
+            0,
+        )
+        .expect("Lv13+Lv28 bot party rewards");
+        assert!(r.is_party_split);
+        assert_eq!((r.shares[0].exp, r.shares[0].sp), (125, 4));
+        assert_eq!((r.shares[1].exp, r.shares[1].sp), (93, 3));
+        assert_eq!(r.shares[0].adena + r.shares[1].adena, 156);
     }
 }
