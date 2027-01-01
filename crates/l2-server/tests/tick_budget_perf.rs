@@ -495,7 +495,8 @@ fn layer1_33k_npcs_zero_bots_tick_budget() {
     let data_dir = root.join("data");
     let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load C4 world data"));
     let db_path = tmp.path().join("layer1.sqlite");
-    let (store, _recovery) = WorldStore::open(&db_path).expect("open fresh store");
+    let (mut store, _recovery) = WorldStore::open(&db_path).expect("open fresh store");
+    store.set_world_data(Arc::clone(&world_data));
     let store = Arc::new(Mutex::new(store));
     let admissions = SessionAdmissionBook::new();
     let cfg = base_server_config(&data_dir, &db_path, false);
@@ -548,7 +549,8 @@ fn living_world_1000_bots_33k_npcs_tick_budget() {
     let data_dir = root.join("data");
     let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load C4 world data"));
     let db_path = tmp.path().join("bots1000.sqlite");
-    let (store, _recovery) = WorldStore::open(&db_path).expect("open fresh store");
+    let (mut store, _recovery) = WorldStore::open(&db_path).expect("open fresh store");
+    store.set_world_data(Arc::clone(&world_data));
     let store = Arc::new(Mutex::new(store));
     let admissions = SessionAdmissionBook::new();
     let cfg = base_server_config(&data_dir, &db_path, true);
