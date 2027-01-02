@@ -182,6 +182,11 @@ fn refresh_clan_war_relations(
     clan_b: i64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    #[cfg(feature = "bots")]
+    {
+        state.sim.living.project_wars(&state.sim.player_clan_wars);
+        super::bots::bot_visibility::refresh_bot_war_relations(state,clan_a,clan_b,outbound);
+    }
     let leaders: HashMap<i64, i64> = store
         .lock()
         .ok()
@@ -1367,6 +1372,84 @@ fn cancel_dissolve_clan(
     );
 }
 
+fn clan_is_fighting(state: &WorldState, clan_id: i64) -> bool {
+    let now_wall_ms = state.wall_clock.now_ms();
+    let player = state.sessions.values().any(|s| {
+        s.phase == ConnPhase::InWorld
+            && s.actor.as_ref().is_some_and(|a| a.clan_id == clan_id)
+            && (super::pvp::session_pvp_flag_wire(s, now_wall_ms) != 0
+                || s.combat.swing_end_ms > now_wall_ms
+                || (s.combat.in_stance && s.combat.stance_expires_at_ms > now_wall_ms)
+                || s.combat.active_cast.is_some()
+                || s.combat.pending_hit.is_some()
+                || !s.combat.extra_hits.is_empty()
+                || s.actor.as_ref().is_some_and(|a| {
+                    state
+                        .hot_world
+                        .get_entity(a.char_id as u32)
+                        .is_some_and(|snap| (snap.flags & l2_hot_world_core::FLAG_COMBAT) != 0)
+                }))
+    });
+    if player {
+        return true;
+    }
+    #[cfg(feature = "bots")]
+    {
+        let l = &state.sim.living;
+        let at = state.epoch_now_ms();
+        let busy = |b: &super::bots::living_world::BotState| {
+            b.clan_id == clan_id
+                && !b.dead
+                && (b.activity == "pvp"
+                    || b.flag_until() > at
+                    || state
+                        .hot_world
+                        .get_entity(b.id as u32)
+                        .is_some_and(|snap| snap.flags & l2_hot_world_core::FLAG_COMBAT != 0))
+        };
+        if let Some(c) = l.clans.iter().find(|c| c.id == clan_id) {
+            return c
+                .members
+                .iter()
+                .filter_map(|id| l.by_id.get(id))
+                .any(|&i| busy(&l.bots[i]));
+        }
+        return l.bots.iter().any(busy);
+    }
+    #[cfg(not(feature = "bots"))]
+    false
+}
+
+#[cfg(feature = "bots")]
+pub(super) fn tick_autonomous_war(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    now: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(id) = state.sim.living.next_war_review(&state.sim.config, now) else {
+        return;
+    };
+    let players = super::bots::living_world::observe_players(state,id);
+    state.sim.living.observe_war(id,now,state.sim.config.clan_wars.intel_ttl_ms,&players);
+    let fighting = clan_is_fighting(state, id);
+    let Some(change) =
+        state
+            .sim
+            .living
+            .run_war_review(id, store, &state.sim.config.clan_wars, fighting, now)
+    else {
+        return;
+    };
+    let pair = (change.from, change.command.target);
+    if change.command.declare {
+        state.sim.player_clan_wars.insert(pair);
+    } else {
+        state.sim.player_clan_wars.remove(&pair);
+    }
+    refresh_clan_war_relations(store, state, pair.0, pair.1, outbound);
+}
+
 /// Expires active clan war declarations whose `startedAt` has reached the canonical
 /// 24-hour C4 timeout (`C4_WAR_TIMEOUT_MS`). Zero SQLite overhead when no player wars exist.
 pub(super) fn tick_clan_wars(
@@ -1394,7 +1477,8 @@ pub(super) fn tick_clan_wars(
     };
     for (attacker_id, defender_id) in expired {
         state.sim.player_clan_wars.remove(&(attacker_id, defender_id));
-        super::bots::remove_clan_war_edge(&mut state.sim.living, attacker_id, defender_id);
+        #[cfg(feature = "bots")]
+        state.sim.living.project_wars(&state.sim.player_clan_wars);
         refresh_clan_war_relations(store, state, attacker_id, defender_id, outbound);
     }
 }
@@ -1434,7 +1518,11 @@ pub(super) fn tick_clans(
             .sim
             .player_clan_wars
             .retain(|&(a, d)| a != clan_id && d != clan_id);
-        super::bots::remove_clan_wars_for_clan(&mut state.sim.living, clan_id);
+        #[cfg(feature = "bots")]
+        {
+            state.sim.living.clans.retain(|c|c.id!=clan_id);
+            state.sim.living.project_wars(&state.sim.player_clan_wars);
+        }
         let members: HashSet<i64> = member_ids.into_iter().collect();
         let conns: Vec<u64> = state
             .sessions
@@ -2396,23 +2484,7 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
             return;
         }
-        let now_wall_ms = state.wall_clock.now_ms();
-        let member_in_combat = state.sessions.values().any(|s| {
-            s.phase == ConnPhase::InWorld
-                && s.actor.as_ref().is_some_and(|a| a.clan_id == clan_id)
-                && (super::pvp::session_pvp_flag_wire(s, now_wall_ms) != 0
-                    || s.combat.swing_end_ms > now_wall_ms
-                    || (s.combat.in_stance && s.combat.stance_expires_at_ms > now_wall_ms)
-                    || s.combat.active_cast.is_some()
-                    || s.combat.pending_hit.is_some()
-                    || !s.combat.extra_hits.is_empty()
-                    || s.actor.as_ref().is_some_and(|a| {
-                        state
-                            .hot_world
-                            .get_entity(a.char_id as u32)
-                            .is_some_and(|snap| (snap.flags & l2_hot_world_core::FLAG_COMBAT) != 0)
-                    }))
-        });
+        let member_in_combat = clan_is_fighting(state,clan_id);
         if member_in_combat {
             system_to(
                 state,
@@ -2441,7 +2513,8 @@ impl GameRuntime {
         match result {
             Ok((attacker_id, defender_id, target_name)) => {
                 state.sim.player_clan_wars.remove(&(attacker_id, defender_id));
-                super::bots::remove_clan_war_edge(&mut state.sim.living, attacker_id, defender_id);
+                #[cfg(feature = "bots")]
+                state.sim.living.project_wars(&state.sim.player_clan_wars);
                 refresh_clan_war_relations(&self.store, state, attacker_id, defender_id, outbound);
                 system_to(
                     state,
@@ -2586,6 +2659,8 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, cid, &add_pkt, outbound);
             }
             send_pledge_refresh(self, state, conn_id, &clan, false, outbound);
+            #[cfg(feature = "bots")]
+            super::bots::chatter::joined(state, clan.id, bot_id, outbound);
             return;
         };
         let Some((target_char_id, _tname, _tlvl, target_clan, _)) = actor_info(state, target_conn) else {
@@ -3489,7 +3564,7 @@ impl GameRuntime {
     }
 
     /// Handles `RequestGiveNickName` (`0x55`): clan members with `CP_CL_GIVE_TITLE`
-    /// in a level `>= 3` clan set an online member's title.
+    /// in a level `>= 3` clan set an online member's or simulated bot's title.
     pub(super) fn on_request_give_nick_name(
         &self,
         state: &mut WorldState,
@@ -3531,6 +3606,21 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
+        #[cfg(feature = "bots")]
+        if member.is_bot
+            && let Some(&i) = state.sim.living.by_id.get(&member.id)
+            && state.sim.living.bots[i].clan_id == clan_id
+        {
+            let updated = self.store.lock().is_ok_and(|mut store| {
+                store.give_bot_title(clan_id, _char_id, member.id, &title).unwrap_or(false)
+            });
+            if updated {
+                super::bots::bot_visibility::refresh_bot_title(state, member.id, &title, outbound);
+            } else {
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
+            return;
+        }
         let target_conn = online_clan_member_conn(state, member.id, clan_id);
         let Some(target_conn) = target_conn else {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);

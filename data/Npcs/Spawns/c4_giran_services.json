@@ -1,0 +1,30 @@
+[
+  {
+    "selfId": "giran_crystallization_station",
+    "bounds": [{ "locX": 83279, "locY": 148396, "minZ": -3605, "maxZ": -3205 }],
+    "spawns": [
+      {
+        "selfId": 90001,
+        "name": "Crystallization Station",
+        "coords": [{ "locX": 83279, "locY": 148396, "locZ": -3405, "head": 37264 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  },
+  {
+    "selfId": "giran_mammon",
+    "bounds": [{ "locX": 83482, "locY": 149266, "minZ": -3600, "maxZ": -3300 }],
+    "spawns": [
+      {
+        "selfId": 90003,
+        "name": "Blacksmith of Mammon",
+        "coords": [{ "locX": 83482, "locY": 149266, "locZ": -3405, "head": 32768 }],
+        "total": 1,
+        "respawn": 60,
+        "bias": 0
+      }
+    ]
+  }
+]

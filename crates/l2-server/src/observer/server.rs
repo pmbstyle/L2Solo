@@ -15,6 +15,9 @@ use serde_json::{json, Value};
 use super::kb::{ItemListParams, NpcListParams};
 use super::ObserverShared;
 
+#[cfg(feature = "bots")]
+mod orders;
+
 /// Running observer HTTP server.
 pub struct ObserverServer {
     port: u16,
@@ -48,7 +51,7 @@ impl ObserverServer {
             .spawn(move || {
                 let app = Router::new().fallback(handle).with_state(shared);
                 let result = runtime.block_on(async move {
-                    axum::serve(listener, app)
+                    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
                         .with_graceful_shutdown(async move {
                             shutdown_thread.notified().await;
                         })
@@ -93,6 +96,11 @@ async fn handle(State(shared): State<Arc<ObserverShared>>, req: Request) -> Resp
     // Follow the game runtime's (optionally accelerated) world clock so observer
     // timestamps and living-world countdowns stay consistent.
     let now = shared.current_epoch_ms();
+
+    #[cfg(feature = "bots")]
+    if let Some(route) = orders::route(&path) {
+        return orders::handle(&shared, route, req).await;
+    }
 
     if method != Method::GET {
         if path.starts_with("/observer/api/") {
@@ -201,6 +209,21 @@ fn is_live_api_path(path: &str) -> bool {
 }
 
 fn handle_api(shared: &Arc<ObserverShared>, path: &str, query: &HashMap<String, String>, now: u64) -> Response {
+    #[cfg(feature = "bots")]
+    if path == "/observer/api/clan-order-items" {
+        return json_response(StatusCode::OK, &shared.order_items(query));
+    }
+    #[cfg(feature = "bots")]
+    if let Some(clan) = path.strip_prefix("/observer/api/clan/")
+        .and_then(|s| s.parse::<i64>().ok()).filter(|id| *id > 0)
+    {
+        let live = shared.live_snapshot_for_request();
+        return match shared.clan_panel(clan, &live, now) {
+            Ok(Some(detail)) => json_response(StatusCode::OK, &detail),
+            Ok(None) => not_found_json("Clan not found"),
+            Err(_) => error_json(StatusCode::SERVICE_UNAVAILABLE, "Clan snapshot unavailable"),
+        };
+    }
     // Only endpoints that project live world state mark the observer active
     // and wake idle snapshot publishing. Knowledge-base, perf, and unknown 404
     // routes must never trigger `build_live` or clone the live projection.
@@ -319,7 +342,7 @@ fn handle_world_changes(
         );
         return response;
     }
-    json_response(StatusCode::OK, &shared.changes_json(live, now))
+    json_response(StatusCode::OK, &shared.changes_json(live, now, since))
 }
 
 fn handle_character_search(

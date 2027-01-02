@@ -1,9 +1,10 @@
 'use strict';
 
 const path = require('node:path');
+const { serverScripts } = require('./server-path.cjs');
 const root = process.argv[2];
 const check = process.argv[3] === 'check';
-const { ensureGeodata, inspectDirectory } = require(path.join(root, 'scripts/geodata-bootstrap.js'));
+const { ensureGeodata, inspectDirectory } = require(path.join(serverScripts(root), 'geodata-bootstrap.js'));
 const release = require(path.join(root, 'scripts/geodata-release.json'));
 const report = message => { if (process.connected) process.send(message); };
 

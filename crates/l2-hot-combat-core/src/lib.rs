@@ -851,7 +851,17 @@ pub fn hit_chance(accuracy: f64, evasion: f64, context: PositionContext, z_diff:
     let acc = finite_or_zero(accuracy);
     let eva = finite_or_zero(evasion);
     let d = ((eva - 23.595812471552115 - acc) * -26811.9).max(0.0);
-    let base = d.cbrt() + 5.0;
+    // Platform cbrt implementations can disagree by one ULP, which
+    // flips inclusive hit rolls at the exact C4 boundary. Refine once
+    // with the residual of the cube, including the square's rounding error.
+    let root = d.cbrt();
+    let base = if d > 0.0 && d.is_finite() {
+        let square = root * root;
+        let residual = (-square).mul_add(root, d) - root.mul_add(root, -square) * root;
+        root + residual / (3.0 * square) + 5.0
+    } else {
+        root + 5.0
+    };
     let loc_bonus = if context.behind {
         1.3
     } else if context.front {
@@ -2153,6 +2163,8 @@ mod tests {
             front: false,
             night: false,
         };
+        // The exact roll from the C4 hot hit tie vector must land.
+        assert_eq!(hit_chance(50.0, 50.0, neutral, 0.0), 0.9084615384615385);
         let base_80_100 = 0.5085375171909481;
         assert!((hit_chance(80.0, 100.0, neutral, 0.0) - base_80_100).abs() < 1e-12);
         assert!((hit_chance(80.0, 100.0, side, 0.0) - base_80_100 * 1.2).abs() < 1e-12);

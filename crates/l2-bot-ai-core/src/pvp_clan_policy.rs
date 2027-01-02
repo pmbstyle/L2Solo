@@ -653,7 +653,7 @@ pub struct RaidMemberSnap {
     pub has_pvp_threats: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct RaidChatterInput {
     pub owner_valid: bool,
     pub has_raid: bool,

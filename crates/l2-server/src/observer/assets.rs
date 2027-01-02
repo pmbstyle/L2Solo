@@ -98,3 +98,20 @@ impl Assets {
         self.areas.clone()
     }
 }
+
+/// Keep map anchors in the same static catalog advertised at bootstrap.
+pub(crate) fn area(id: Option<&str>) -> Option<&'static Value> {
+    let id = id?;
+    assets().areas.as_array()?.iter().find(|entry| entry["id"] == id)
+}
+
+#[cfg(test)]
+#[test]
+fn public_entrances_match_the_js_catalog() {
+    let expected: Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/bot-grounds.json")).unwrap();
+    assert_eq!(assets().areas, expected["map"]);
+    for row in expected["map"].as_array().unwrap() {
+        assert_eq!(area(row["id"].as_str()), Some(row));
+    }
+}

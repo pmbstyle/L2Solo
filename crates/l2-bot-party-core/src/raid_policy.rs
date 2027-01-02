@@ -463,19 +463,24 @@ pub fn damage_estimate_eval(
             durations.push(d);
         }
         let boss_seconds = boss_max_hp / (gross_dps - regen);
-        if is_grand_boss {
-            let mut extra = 0.0;
-            for (i, &val) in durations.iter().enumerate() {
-                if val > 0.0 {
-                    extra += val * (1.0 + boss_seconds / (val + guards[i].respawn_seconds));
-                }
-            }
-            seconds = boss_seconds + extra;
-        } else {
-            seconds = boss_seconds + add_seconds;
-            for _ in 0..4 {
-                seconds = boss_seconds + add_seconds * js_max((seconds / 300.0).ceil(), 1.0);
-            }
+        // RaidCombatAssessment.damageEstimate: start with a single wave,
+        // then price all respawns within the previous estimate four times.
+        // Continuous averages miss whole waves near a respawn boundary.
+        seconds = boss_seconds + add_seconds;
+        for _ in 0..4 {
+            let wave_seconds = if is_grand_boss {
+                durations.iter().zip(guards).map(|(&duration, guard)| {
+                    let interval = if guard.respawn_seconds > 0.0 {
+                        guard.respawn_seconds
+                    } else {
+                        300.0
+                    };
+                    duration * js_max(1.0, (seconds / interval).ceil())
+                }).sum()
+            } else {
+                add_seconds * js_max((seconds / 300.0).ceil(), 1.0)
+            };
+            seconds = boss_seconds + wave_seconds;
         }
     }
     DamageEstimateOut {
@@ -826,6 +831,17 @@ impl RaidRole {
             "damage" => Some(RaidRole::Damage),
             _ => None,
         }
+    }
+}
+
+/// Ordinary recruitment leaves one level for incidental XP during the
+/// trip. The C4 grand boss encounters have no raid curse caster flag.
+#[inline]
+pub fn level_ceiling(boss_level: i32, grand: bool, recruiting: bool) -> i32 {
+    if grand {
+        78
+    } else {
+        boss_level.saturating_add(if recruiting { 7 } else { 8 })
     }
 }
 

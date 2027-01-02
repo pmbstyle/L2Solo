@@ -1172,6 +1172,22 @@ pub(crate) fn npc_skill_binding_integrity(vector: &Value) -> Outcome {
                 Ok(v) => v,
                 Err(e) => return Outcome::Unsupported(format!("npc.skill_binding_integrity: {e:?}")),
             };
+            // Siege guards and siege summons have native bindings in addition
+            // to the regional files. The final set must still match exactly,
+            // including deduplication against c4_missing_active_npcs.
+            if snap.data_dir.join("Npcs/c4_missing_active_npcs.json").is_file() {
+                for row in l2_siege_core::catalog_data::GUARD_SKILLS {
+                    if !epic_ids.contains(&row.npc_id) {
+                        expected_set.insert((row.npc_id, row.skill_id as i32, row.level as i32));
+                    }
+                }
+            }
+            if snap.data_dir.join("Npcs/c4_unspawned_templates.json").is_file() {
+                for id in [12725, 12730, 12755, 12760] {
+                    expected_set.insert((id, 4027, 1));
+                    expected_set.insert((id + 1, 4026, 1));
+                }
+            }
             let exact_filter_match = seen == expected_set;
             let single_mul_ok = !any_dup && exact_filter_match && muls.get(&794).copied() == Some(2.0);
             finish_d7_json(

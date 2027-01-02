@@ -50,10 +50,13 @@ mod arena;
 mod client_requests;
 pub(crate) mod bots;
 mod blow_skills;
+mod alliance;
 mod clan;
 mod clan_hall;
 mod combat;
 mod craft;
+mod crystal_station;
+mod giran_mammon;
 mod damage_modifiers;
 mod death;
 mod dice;
@@ -68,6 +71,7 @@ mod interaction;
 mod items;
 mod kill_rewards;
 mod lobby;
+mod starter;
 mod macros;
 mod manor;
 mod multisell;
@@ -78,8 +82,10 @@ mod observer_bridge;
 mod olympiad;
 mod party;
 mod party_rewards;
+mod actor_stats;
 mod packets;
 pub mod perf;
+mod wal_worker;
 mod private_store;
 mod progression;
 mod pvp;
@@ -269,6 +275,8 @@ struct PaperdollSlot {
 #[derive(Clone, Debug)]
 struct PlayerActorView {
     char_id: i64,
+    exp: i64,
+    inventory_value: crate::persistence::item_value::InventoryValue,
     name: String,
     title: String,
     class_id: i32,
@@ -317,6 +325,8 @@ struct PlayerActorView {
     seated: bool,
     abnormal_mask: u32,
     paperdoll: [PaperdollSlot; PAPERDOLL_SLOTS],
+    #[cfg(feature = "bots")]
+    pvp_potions: u32,
     combat: l2_hot_combat_core::PlayerCombatStats,
     /// HP-percent thresholds (`hp <= maxHp * t / 100`) that can change this
     /// actor's conditional stats; a combat/regen HP change crossing one of
@@ -385,6 +395,7 @@ struct ConnSession {
     selected_char_id: Option<i64>,
     target_id: Option<i32>,
     active_npc_talk: Option<ActiveNpcTalk>,
+    crystal_offer: Option<Box<crystal_station::Offer>>,
     active_skill_trainer: Option<u32>,
     active_admin_panel: bool,
     /// Whether this session is currently marked on-duty as a visible GM for `0x81` / petitions.
@@ -430,6 +441,14 @@ struct ConnSession {
     outgoing_trade_request: Option<trade::PendingTradeRequest>,
     /// Open player-to-player trade escrow for this session.
     active_trade: Option<trade::ActiveTrade>,
+    #[cfg(feature = "bots")]
+    buff_offer: Option<Box<bots::buff_service::Quote>>,
+    #[cfg(feature = "bots")]
+    companion_offer: Option<Box<trade::companion::Offer>>,
+    #[cfg(feature = "bots")]
+    party_hub: party::command::panel::Session,
+    #[cfg(feature = "bots")]
+    bot_dialogue: bots::companions::dialogue::Session,
     next_purchase_list_id: u32,
     next_shop_item_id: i32,
     quest_states: Vec<CharacterQuestRecord>,
@@ -529,6 +548,8 @@ struct ConnSession {
     toggle_states: Vec<toggle_skills::ToggleState>,
     /// Pending resurrection confirmation dialog offer (`ConfirmDlg 0xed`).
     pending_resurrect: Option<l2_c4_rules_core::skills_buffs::PendingResurrectOffer>,
+    #[cfg(feature = "bots")]
+    rescue_window: bots::revival::OfferWindow,
     /// Equipped Henna symbol IDs loaded from `character_hennas` (ordered by slot).
     henna_symbols: Vec<i32>,
     /// Active fishing minigame state (`fishing.rs`).
@@ -551,6 +572,7 @@ impl ConnSession {
             selected_char_id: None,
             target_id: None,
             active_npc_talk: None,
+            crystal_offer: None,
             active_skill_trainer: None,
             active_admin_panel: false,
             gm_duty: false,
@@ -581,6 +603,14 @@ impl ConnSession {
             pending_trade_request: None,
             outgoing_trade_request: None,
             active_trade: None,
+            #[cfg(feature = "bots")]
+            buff_offer: None,
+            #[cfg(feature = "bots")]
+            companion_offer: None,
+            #[cfg(feature = "bots")]
+            party_hub: Default::default(),
+            #[cfg(feature = "bots")]
+            bot_dialogue: Default::default(),
             next_purchase_list_id: 0,
             next_shop_item_id: 10_000_000,
             quest_states: Vec::new(),
@@ -641,6 +671,8 @@ impl ConnSession {
             elemental_seeds: Vec::new(),
             toggle_states: Vec::new(),
             pending_resurrect: None,
+            #[cfg(feature = "bots")]
+            rescue_window: Default::default(),
             henna_symbols: Vec::new(),
             fishing: None,
             fishing_shot_charged: false,
@@ -1002,9 +1034,11 @@ impl GameRuntime {
 
     fn handle_event(&self, event: NetEvent) {
         let mut outbound = Vec::new();
+        let wait_start = Instant::now();
         let Ok(mut state) = self.state.lock() else {
             return;
         };
+        let wait_us = perf::elapsed_us(wait_start);
         if state.closing && !matches!(event, NetEvent::Close { .. }) {
             return;
         }
@@ -1021,7 +1055,7 @@ impl GameRuntime {
                 }
             }
             NetEvent::Packet { conn_id, frame } => {
-                self.handle_packet(&mut state, conn_id, &frame, &mut outbound);
+                self.handle_packet(&mut state, conn_id, &frame, &mut outbound, wait_us);
             }
             NetEvent::PeerEof { conn_id } => {
                 despawn_session_actor(&mut state, &self.store, conn_id, &mut outbound);
@@ -1071,10 +1105,11 @@ impl GameRuntime {
         conn_id: u64,
         frame: &[u8],
         outbound: &mut Vec<OutboundCmd>,
+        wait_us: u64,
     ) {
         let t_pkt = Instant::now();
         let opcode_label = self.handle_packet_inner(state, conn_id, frame, outbound);
-        self.perf.record_packet(opcode_label, perf::elapsed_us(t_pkt));
+        self.perf.record_packet_timing(opcode_label, perf::elapsed_us(t_pkt), Some(wait_us));
     }
 
     fn handle_packet_inner(
@@ -2021,7 +2056,7 @@ impl GameRuntime {
         let mut bots_combat_us = 0u64;
         let mut bots_living_world_us = 0u64;
         let mut bots_sync_visible_us = 0u64;
-        let mut siege_manor_festival_us = 0u64;
+        let (mut siege_us, mut manor_us, mut festival_us) = (0u64, 0u64, 0u64);
         let mut sqlite_writes_us = 0u64;
         let mut observer_us: Option<u64> = None;
 
@@ -2324,6 +2359,8 @@ impl GameRuntime {
         let t_combat = Instant::now();
         tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         combat_skills_effects_us = combat_skills_effects_us.saturating_add(perf::elapsed_us(t_combat));
+        #[cfg(feature = "bots")]
+        let bot_begin = bots_enabled.then(||state.sim.living.work.timers());
         let t_bots = (bots_enabled || collect_timings).then(Instant::now);
         bots::tick_bot_combat_with_stats(
             &self.world_data,
@@ -2332,6 +2369,10 @@ impl GameRuntime {
             &mut outbound,
         );
         bots::tick_bot_trades(&mut state);
+        #[cfg(feature = "bots")]
+        if state.sim.inference.is_some() {
+            bots::inference::tick(self, &mut state, &mut outbound);
+        }
         if let Some(t0) = t_bots {
             let dt = perf::elapsed_us(t0);
             bots_combat_us = dt;
@@ -2340,6 +2381,13 @@ impl GameRuntime {
             }
         }
         let t_misc = Instant::now();
+        #[cfg(feature = "bots")]
+        party::command::verify_clans(&mut state, &self.store, now_ms);
+        #[cfg(feature = "bots")]
+        if bots_enabled {
+            let now = state.epoch_now_ms();
+            bots::living_world::town_visits::advance(&self.world_data, &mut state, Some(&self.store), now, &mut outbound);
+        }
         party::tick_party(&mut state, now_ms, &mut outbound);
         trade::tick_trades(&mut state, now_ms, &mut outbound);
         arena::tick_arena_duel(&mut state, now_ms, &mut outbound);
@@ -2460,6 +2508,24 @@ impl GameRuntime {
         let base_due = !state.sim.sieges_initialized
             || epoch_now_i64.saturating_sub(state.sim.last_siege_tick_ms) >= 1_000;
         let mut bots_changed = false;
+        // Background model results can arrive between the one-second
+        // economic passes. Commit bounded work on the next free frame.
+        #[cfg(feature = "bots")]
+        if bots_enabled && (state.sim.inference.is_some() || state.sim.living.has_clan_objectives()) {
+            let start = Instant::now();
+            bots::living_world::strategy::tick(&self.world_data, &self.store, &mut state, epoch_now_i64);
+            bots::living_world::titles::tick(&self.world_data, &self.store, &mut state, epoch_now_i64, &mut outbound);
+            let dt = perf::elapsed_us(start);
+            bots_living_world_us = bots_living_world_us.saturating_add(dt);
+            bots_us = bots_us.saturating_add(dt);
+        }
+        #[cfg(feature = "bots")]
+        if bots_enabled && !base_due {
+            let sim = &mut state.sim;
+            let dt = sim.living.between_updates(&self.world_data, &sim.config, &self.store, epoch_now_i64);
+            bots_living_world_us = bots_living_world_us.saturating_add(dt);
+            bots_us = bots_us.saturating_add(dt);
+        }
         if base_due {
             let t_smf = Instant::now();
             let players: Vec<(i64, f64, f64)> = state
@@ -2499,8 +2565,16 @@ impl GameRuntime {
                 );
                 clan_hall::refresh_online_clan_hall_regen_from_cache(&mut state);
             }
+            #[cfg(feature = "bots")]
+            if !newly_activated.is_empty() && state.sim.config.sieges.bot_sieges {
+                // Restore persisted objectives before any commander evaluates
+                // completion or retires a saved order on the first frame.
+                state.npc_world.siege_runtime.next_tick_ms = 0;
+                siege::tick_siege_structures(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+            }
             state.sim.last_siege_tick_ms = epoch_now_i64;
-            siege_manor_festival_us = siege_manor_festival_us.saturating_add(perf::elapsed_us(t_smf));
+            siege_us = perf::elapsed_us(t_smf);
+            alliance::tick(&self.world_data, &self.store, &mut state, epoch_now_i64, &mut outbound);
             let castle_owners_before: Vec<(u32, Option<i64>)> = state
                 .sim
                 .sieges
@@ -2508,6 +2582,11 @@ impl GameRuntime {
                 .map(|c| (c.id, c.owner_clan_id))
                 .collect();
             let t_bots = (bots_enabled || collect_timings).then(Instant::now);
+            #[cfg(feature = "bots")]
+            if bots_enabled {
+                bots::buff_service::halls::refresh(&self.world_data, &mut state);
+                bots::living_world::deposits::track_trades(&mut state);
+            }
             bots::tick_living_world(
                 &self.world_data,
                 &self.store,
@@ -2552,12 +2631,11 @@ impl GameRuntime {
                     );
                 }
             }
-            bots::tick_cold_epics(
+            bots::tick_cold_q348(
                 &self.world_data,
                 &self.store,
                 &mut state,
                 epoch_now_i64,
-                &mut outbound,
             );
             bots::tick_cold_olympiad(
                 &self.world_data,
@@ -2566,9 +2644,19 @@ impl GameRuntime {
                 epoch_now_i64,
                 &mut outbound,
             );
+            #[cfg(feature = "bots")]
+            if bots_enabled {
+                bots::living_world::deposits::announce(&self.world_data, &mut state, &mut outbound);
+                bots::living_world::delivery::tick(self, &mut state, epoch_now_i64, &mut outbound);
+                bots::living_world::finish_abilities(&self.world_data, &self.store, &mut state, epoch_now_i64);
+                bots::living_world::ambition::tick(&self.world_data, &self.store, &mut state, epoch_now_i64, &mut outbound);
+                bots::siege::tick_with_output(&self.world_data, &self.store, &mut state, epoch_now_i64, &mut outbound);
+                bots::tick_raids(&self.world_data, &mut state, epoch_now_i64, &players);
+                bots::chatter::tick(&self.world_data, &mut state, &mut outbound);
+            }
             if let Some(t0) = t_bots {
                 let dt = perf::elapsed_us(t0);
-                bots_living_world_us = dt;
+                bots_living_world_us = bots_living_world_us.saturating_add(dt);
                 if bots_enabled {
                     bots_us = bots_us.saturating_add(dt);
                 }
@@ -2627,8 +2715,10 @@ impl GameRuntime {
                     sqlite_writes_us = sqlite_writes_us.saturating_add(perf::elapsed_us(t_sql));
                 }
             }
+            siege_us = siege_us.saturating_add(perf::elapsed_us(t_smf2));
+            let t_manor = Instant::now();
             manor::tick_manor(&self.world_data, &self.store, &mut state, epoch_now_i64);
-            siege_manor_festival_us = siege_manor_festival_us.saturating_add(perf::elapsed_us(t_smf2));
+            manor_us = perf::elapsed_us(t_manor);
             let t_bots = (bots_enabled || collect_timings).then(Instant::now);
             bots_changed = bots::sync_visible_bots(
                 &self.world_data,
@@ -2654,24 +2744,28 @@ impl GameRuntime {
                 self.opts.show_monster_level,
                 &mut outbound,
             );
-            siege_manor_festival_us = siege_manor_festival_us.saturating_add(perf::elapsed_us(t_smf3));
+            festival_us = perf::elapsed_us(t_smf3);
         }
         if let Some(observer) = state.sim.config.observer.as_ref() {
             if observer.should_publish() {
                 let t_obs = Instant::now();
-                let live = observer_bridge::build_live(
+                if let Some(live) = observer_bridge::try_build_live(
                     &state,
                     &self.world_data,
                     epoch_now_i64 as u64,
                     &self.store,
-                );
-                // Record before `set_live` wakes waiting HTTP handlers so
-                // `/observer/api/perf` observes this publish without racing
-                // later tick work (e.g. SQLite WAL checkpoints).
-                let us = perf::elapsed_us(t_obs);
-                self.perf.record_observer_us(us);
-                observer.set_live(live);
-                observer_us = Some(us);
+                ) {
+                    // Record before `set_live` wakes waiting HTTP handlers so
+                    // `/observer/api/perf` observes this publish without racing
+                    // later tick work (e.g. SQLite WAL checkpoints).
+                    let us = perf::elapsed_us(t_obs);
+                    self.perf.record_observer_us(us);
+                    observer.set_live(live);
+                    observer_us = Some(us);
+                } else {
+                    #[cfg(feature = "bots")]
+                    { state.sim.living.work.observer_deferrals += 1; }
+                }
             }
         }
         if let Some(status_path) = state.sim.config.status_file.clone() {
@@ -2708,7 +2802,6 @@ impl GameRuntime {
         let t_css = Instant::now();
         clan_hall::tick_zaken_door(&mut state, epoch_now_i64, &mut outbound);
         if clan_hall::tick_clan_halls(&self.world_data, &self.store, &mut state, epoch_now_i64) {
-            bots::on_clan_hall_tick(&self.world_data, &self.store, &mut state, epoch_now_i64);
             clan::tick_clans(
                 &self.world_data,
                 &self.store,
@@ -2717,20 +2810,35 @@ impl GameRuntime {
                 &mut outbound,
             );
         }
+        #[cfg(feature = "bots")]
+        clan::tick_autonomous_war(&self.store, &mut state, epoch_now_i64, &mut outbound);
         siege::tick_siege_structures(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         geodata::tick_garden_of_eva_doors(&mut state, now_ms, &mut outbound);
         let clan_siege_structs_us = perf::elapsed_us(t_css);
         if self.opts.checkpoint_interval_ms > 0 {
-            if now_ms.saturating_sub(state.last_checkpoint_ms) >= self.opts.checkpoint_interval_ms {
-                if let Ok(mut st) = self.store.lock() {
-                    let t_sql = Instant::now();
-                    let _ = st.checkpoint();
-                    sqlite_writes_us = sqlite_writes_us.saturating_add(perf::elapsed_us(t_sql));
+            let interval = self.opts.checkpoint_interval_ms;
+            if now_ms.saturating_sub(state.last_checkpoint_ms) >= interval {
+                let t_sql = Instant::now();
+                match wal_worker::try_periodic(
+                    &self.store,
+                    state.sim.wal_worker.as_mut(),
+                    Duration::from_millis(interval),
+                ) {
+                    Ok(false) => {} // A writer owns the store. Retry on the next tick.
+                    Ok(true) => state.last_checkpoint_ms = now_ms,
+                    Err(err) => {
+                        eprintln!("l2-server: periodic checkpoint failed: {err}");
+                        state.last_checkpoint_ms = now_ms;
+                    }
                 }
-                state.last_checkpoint_ms = now_ms;
+                sqlite_writes_us = sqlite_writes_us.saturating_add(perf::elapsed_us(t_sql));
             }
         }
 
+        #[cfg(feature = "bots")]
+        let bot_frame = bot_begin.map(|begin| state.sim.living.work.finish_frame(
+            begin,epoch_now_i64,bots_us,bots_combat_us,bots_sync_visible_us,
+        ));
         let timing_counts = if collect_timings {
             let (bots_total, hot_bots, tracked_bots, geo_regions_loaded) =
                 bots::bench_counts(&state.sim.living);
@@ -2757,6 +2865,14 @@ impl GameRuntime {
             self.perf.record_bots_us(bots_us);
         }
         let phases = [
+            ("world_movement", hot_world_us),
+            ("environment", env_and_pickups_us),
+            ("world_misc", world_misc_us),
+            ("siege", siege_us),
+            ("manor", manor_us),
+            ("festival", festival_us),
+            ("aoi", aoi_refresh_us),
+            ("clans_and_siege", clan_siege_structs_us),
             ("combat_skills_effects", combat_skills_effects_us),
             ("npc_day_night_spawns", npc_day_night_spawns_us),
             ("npc_lifecycle", npc_lifecycle_us),
@@ -2765,7 +2881,11 @@ impl GameRuntime {
             ("bots", if bots_enabled { bots_us } else { 0 }),
             ("observer", observer_us.unwrap_or(0)),
         ];
-        self.perf.record_tick_total(total_us, &phases);
+        #[cfg(feature = "bots")]
+        let detail = bot_frame.as_ref().map(|f| f as &dyn std::fmt::Display);
+        #[cfg(not(feature = "bots"))]
+        let detail = None;
+        self.perf.record_tick_total(total_us, &phases, detail);
         timing_counts.map(|(bots_total, hot_bots, tracked_bots, geo_regions_loaded, players_online, npc_count)| {
             TickPhaseTimings {
                 total_us,
@@ -2779,7 +2899,7 @@ impl GameRuntime {
                 npc_wander_us,
                 bots_living_world_us,
                 bots_sync_visible_us,
-                siege_manor_festival_us,
+                siege_manor_festival_us: siege_us + manor_us + festival_us,
                 aoi_refresh_us,
                 clan_siege_structs_us,
                 sqlite_writes_us,
@@ -2884,12 +3004,11 @@ impl GameServer {
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0)
             .saturating_add(sim_config.general.epoch_offset_ms);
+        let mut restored_bosses = Vec::new();
         if let Ok(st) = store.lock() {
             if let Ok(dead_bosses) = st.load_raid_boss_respawns() {
                 for (boss_id, respawn_at_ms) in dead_bosses {
                     if respawn_at_ms > boot_epoch_ms {
-                        let delta_ms = u64::try_from(respawn_at_ms.saturating_sub(boot_epoch_ms))
-                            .unwrap_or(0);
                         let bp = world_data
                             .npc_templates
                             .get(&boss_id)
@@ -2943,7 +3062,7 @@ impl GameServer {
                             });
                         if let Some(bp) = bp {
                             npc_world.suppressed_boss_spawns.insert(boss_id);
-                            npc_world.schedule_respawn_at(bp, start_ms.saturating_add(delta_ms));
+                            restored_bosses.push((bp, respawn_at_ms));
                         } else if let Err(err) = st.delete_raid_boss_respawn(boss_id) {
                             eprintln!("l2-server: failed to prune orphan raid_boss_state for {boss_id}: {err}");
                         }
@@ -3023,6 +3142,29 @@ impl GameServer {
 
         effects::set_configured_effect_slot_limits(sim_config.effect_slot_limits);
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
+        // WorldSim anchors the virtual clock after NPC loading. Convert the
+        // persisted epoch only once that origin is known, especially at 100x.
+        for (bp, at) in restored_bosses {
+            let due = at.saturating_sub(sim.epoch_origin_ms).max(0) as u64;
+            npc_world.schedule_respawn_at(bp, due);
+        }
+        #[cfg(feature = "bots")]
+        if bots_enabled {
+            sim.inference = bots::inference::start(&world_data, sim.config.bot_population.inference.as_ref());
+        }
+        if let Ok(mut st) = store.lock() {
+            if bots_enabled {
+                sim.inventory_reader = st.inventory_reader();
+            }
+            if normalized_opts.checkpoint_interval_ms > 0 {
+                sim.wal_worker = wal_worker::WalWorker::start(st.db_path(), Arc::clone(&perf), bots_enabled);
+                if bots_enabled && sim.wal_worker.is_some()
+                    && let Err(err) = st.set_background_checkpoint_limit()
+                {
+                    eprintln!("l2-server: keeping default automatic checkpoints: {err}");
+                }
+            }
+        }
         bots::set_geodata_shared(
             &mut sim.living,
             geodata.shared_cache(),
@@ -3070,12 +3212,20 @@ impl GameServer {
             &store,
             &mut sim.clan_hall_regen_zones,
         );
+        // Restore before binding TCP. No client can observe a partly
+        // rehydrated actor or queue behind the initial SQLite scan.
+        #[cfg(feature = "bots")]
+        if bots_enabled {
+            let epoch = sim.epoch_origin_ms.saturating_add(wall_clock.now_ms() as i64);
+            sim.living.initialize(&world_data, &sim.config, &store, epoch);
+        }
+        // Load the current festival cycle before the first population
+        // checkpoint can hold the writer while the game loop waits for it.
+        // The normal tick still handles retries and cycle transitions.
         if sim.config.seven_signs.enabled {
-            let boot_epoch_ms = sim.epoch_origin_ms.saturating_add(start_ms as i64);
-            let ssq_cfg = sim.config.seven_signs.clone();
+            let now = sim.epoch_origin_ms.saturating_add(wall_clock.now_ms() as i64);
             sim.seven_signs.hydrate_from_store(&store);
-            sim.seven_signs
-                .initialize_and_persist(&ssq_cfg, boot_epoch_ms, &store);
+            sim.seven_signs.initialize_and_persist(&sim.config.seven_signs, now, &store);
         }
         let runtime = Arc::new(GameRuntime {
             opts: normalized_opts.clone(),
@@ -3334,8 +3484,9 @@ impl GameServer {
         }
 
         if let Ok(mut state) = self.runtime.state.lock() {
-            let was_closing = state.closing;
+            if state.closing { return; }
             state.closing = true;
+            state.sim.wal_worker.take();
             let conn_ids: Vec<u64> = state.sessions.keys().copied().collect();
             let mut discarded = Vec::new();
             for conn_id in conn_ids {
@@ -3343,12 +3494,16 @@ impl GameServer {
             }
             state.sessions.clear();
             state.char_to_conn.clear();
+            #[cfg(feature = "bots")]
+            siege::field_state::checkpoint(&mut state, &self.runtime.store, true);
             state.npc_world.clear();
             state.ground_items.clear();
             state.hot_world.clear();
             state.aoi_grid.clear();
-            if !was_closing {
-                bots::flush_on_shutdown(&mut state.sim.living, &self.runtime.store);
+            #[cfg(feature = "bots")]
+            {
+                let now_ms = state.epoch_now_ms();
+                state.sim.living.save_on_close(&self.runtime.world_data, &self.runtime.store, now_ms);
             }
             bots::clear_visibility(&mut state.sim.living);
             state.last_committed_pos.clear();
@@ -3443,12 +3598,15 @@ mod tests {
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
+            // A clock tick is shared between parallel tests on Windows.
+            // Never delete another fixture's live SQLite directory.
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let seq = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let path = std::env::temp_dir().join(format!(
-                "l2_server_game_{tag}_{}_{nanos}",
+                "l2_server_game_{tag}_{}_{nanos}_{seq}",
                 std::process::id()
             ));
-            let _ = std::fs::remove_dir_all(&path);
-            std::fs::create_dir_all(&path).unwrap();
+            std::fs::create_dir(&path).unwrap();
             Self { path }
         }
     }
@@ -4126,7 +4284,7 @@ mod tests {
         let il_popup = c1.recv_until_opcode(0x1b);
         assert_eq!(PacketReader::new(&il_popup).read_h().unwrap(), 1);
 
-        // ValidatePosition within tolerance -> accepted & echoed.
+        // ValidatePosition within tolerance updates the server silently.
         let mut vp_ok = PacketWriter::new(0x48);
         vp_ok
             .write_d(sx + 50)
@@ -4135,10 +4293,6 @@ mod tests {
             .write_d(1234)
             .write_d(0);
         c1.send_packet(vp_ok.finish(false));
-        let vl1 = c1.recv_until_opcode(0x61);
-        let mut vlr1 = PacketReader::new(&vl1);
-        assert_eq!(vlr1.read_d().unwrap(), c1_id);
-        assert_eq!(vlr1.read_d().unwrap(), sx + 50);
 
         // ValidatePosition way out of bounds (> 512) -> clamped back to server coords.
         let mut vp_far = PacketWriter::new(0x48);
@@ -4146,13 +4300,16 @@ mod tests {
             .write_d(sx + 5000)
             .write_d(sy)
             .write_d(sz)
-            .write_d(1234)
+            .write_d(4321)
             .write_d(0);
         c1.send_packet(vp_far.finish(false));
         let vl2 = c1.recv_until_opcode(0x61);
         let mut vlr2 = PacketReader::new(&vl2);
         assert_eq!(vlr2.read_d().unwrap(), c1_id);
         assert_eq!(vlr2.read_d().unwrap(), sx + 50);
+        assert_eq!(vlr2.read_d().unwrap(), sy + 20);
+        assert_eq!(vlr2.read_d().unwrap(), sz);
+        assert_eq!(vlr2.read_d().unwrap(), 4321, "only the rejected report produces a correction");
 
         // StopMove -> echoes StopMove (0x47) and persists location.
         let mut sm = PacketWriter::new(0x36);

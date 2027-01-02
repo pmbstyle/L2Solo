@@ -92,7 +92,11 @@ pub fn solo_self_heal_amount(
         amount = max_hp * power_val / 100.0;
     } else if is_instant_heal_type(skill_type) {
         let base = js_max(0.0, power_val);
-        amount = base * received_multiplier;
+        amount = if skill_type == Some("healStatic") {
+            base
+        } else {
+            base * received_multiplier
+        };
     }
     if periodic && is_periodic_heal_type(skill_type) {
         amount += js_num_or_zero(hot_heal) * js_num_or_zero(hot_count);
@@ -149,6 +153,31 @@ pub fn solo_self_heal_pick_in_fight(
     cast_blocked: bool,
     candidates: &[SoloSelfHealCandidate],
 ) -> Option<usize> {
+    solo_self_heal_pick_in_fight_from(
+        hp,
+        max_hp,
+        mp,
+        mob_hp,
+        dealt_per_ms,
+        taken_per_ms,
+        cast_blocked,
+        candidates.iter().copied().enumerate(),
+    )
+}
+
+/// Stream learned restores with their original indices. Planning an action
+/// does not require a new candidate allocation for every turn.
+#[allow(clippy::too_many_arguments)]
+pub fn solo_self_heal_pick_in_fight_from(
+    hp: f64,
+    max_hp: f64,
+    mp: f64,
+    mob_hp: f64,
+    dealt_per_ms: f64,
+    taken_per_ms: f64,
+    cast_blocked: bool,
+    candidates: impl IntoIterator<Item = (usize, SoloSelfHealCandidate)>,
+) -> Option<usize> {
     let hp_val = js_num_or_zero(hp);
     if !(taken_per_ms > 0.0) || !(mob_hp > 0.0) {
         return None;
@@ -161,7 +190,7 @@ pub fn solo_self_heal_pick_in_fight(
     if taken_per_ms * until_dead_ms < hp_val {
         return None;
     }
-    if cast_blocked || candidates.is_empty() {
+    if cast_blocked {
         return None;
     }
     let eff_max_hp = js_max(1.0, js_num_or_zero(max_hp));
@@ -170,7 +199,7 @@ pub fn solo_self_heal_pick_in_fight(
     let mut best_idx: Option<usize> = None;
     let mut best_gain = 0.0_f64;
 
-    for (i, heal) in candidates.iter().enumerate() {
+    for (i, heal) in candidates {
         if let Some(limit) = heal.limit {
             if !(hp_val / eff_max_hp * 100.0 <= limit) {
                 continue;
@@ -208,9 +237,40 @@ pub fn solo_self_heal_pick_between_fights(
     cast_blocked: bool,
     candidates: &[SoloSelfHealCandidate],
 ) -> Option<SoloSelfHealBetweenPick> {
+    solo_self_heal_pick_between_fights_from(
+        hp,
+        max_hp,
+        mp,
+        max_mp,
+        sitting_hp_per_ms,
+        rest_ms_per_mp,
+        mp_line_ratio,
+        sits_for_mana,
+        wait,
+        cast_blocked,
+        candidates.iter().copied().enumerate(),
+    )
+}
+
+/// Stream learned restores with their original indices. Planning an action
+/// does not require a new candidate allocation for every turn.
+#[allow(clippy::too_many_arguments)]
+pub fn solo_self_heal_pick_between_fights_from(
+    hp: f64,
+    max_hp: f64,
+    mp: f64,
+    max_mp: f64,
+    sitting_hp_per_ms: f64,
+    rest_ms_per_mp: f64,
+    mp_line_ratio: f64,
+    sits_for_mana: bool,
+    wait: bool,
+    cast_blocked: bool,
+    candidates: impl IntoIterator<Item = (usize, SoloSelfHealCandidate)>,
+) -> Option<SoloSelfHealBetweenPick> {
     let hp_val = js_num_or_zero(hp);
     let missing = js_max(0.0, max_hp - hp_val);
-    if !(missing > 0.0) || cast_blocked || candidates.is_empty() {
+    if !(missing > 0.0) || cast_blocked {
         return None;
     }
     let eff_max_hp = js_max(1.0, js_num_or_zero(max_hp));
@@ -220,7 +280,7 @@ pub fn solo_self_heal_pick_between_fights(
     let mut best_rate = sitting_hp_per_ms;
     let mut best_wait_ms = 0.0_f64;
 
-    for (i, heal) in candidates.iter().enumerate() {
+    for (i, heal) in candidates {
         if let Some(limit) = heal.limit {
             if !(hp_val / eff_max_hp * 100.0 <= limit) {
                 continue;

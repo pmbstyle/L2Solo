@@ -287,6 +287,45 @@ fn send_system_text(
     queue_send(sessions, conn_id, &pkt, outbound);
 }
 
+fn apply_sold_lines(
+    state: &mut WorldState,
+    seller_conn_id: u64,
+    buy_specs: &[PrivateStoreBuyLineSpec],
+) -> bool {
+    let Some(session) = state.sessions.get_mut(&seller_conn_id) else {return false};
+    let Some(store) = session.private_store.as_mut() else {
+        return false;
+    };
+    for line in &mut store.items {
+        if let Some(spec) = buy_specs.iter().find(|b| b.object_id == line.object_id) {
+            line.count = line.count.saturating_sub(spec.amount);
+        }
+    }
+    store.revision = next_store_revision(&mut session.private_store_revision, store.revision);
+    store.items.retain(|it| it.count > 0);
+    store.items.is_empty()
+}
+
+#[cfg(feature = "bots")]
+pub(super) fn publish_companion_purchase(
+    world: &LoadedWorldData,
+    db: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    seller: u64,
+    buyer: &str,
+    sale: PrivateStoreBuyLineSpec,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let sold_out = apply_sold_lines(state, seller, &[sale]);
+    refresh_actor_equipment_and_stats(world, db, state, seller, true, false, true, outbound);
+    let name = &world.item_wire[&sale.self_id].name;
+    let msg = format!("Sold 1x {name} to {buyer} for {} Adena.", sale.price);
+    send_system_text(&mut state.sessions, seller, &msg, outbound);
+    if sold_out {
+        quit_sell_store(world, db, state, seller, outbound);
+    }
+}
+
 fn next_store_revision(session_rev: &mut u64, current_store_rev: u64) -> u64 {
     let next = (*session_rev).max(current_store_rev).saturating_add(1).max(1);
     *session_rev = next;
@@ -1673,23 +1712,7 @@ impl GameRuntime {
             return;
         };
 
-        let sold_out = if let Some(seller_session) = state.sessions.get_mut(&seller_conn_id) {
-            if let Some(st) = seller_session.private_store.as_mut() {
-                for line in &mut st.items {
-                    if let Some(spec) = buy_specs.iter().find(|b| b.object_id == line.object_id) {
-                        line.count = line.count.saturating_sub(spec.amount);
-                    }
-                }
-                st.items.retain(|it| it.count > 0);
-                st.revision =
-                    next_store_revision(&mut seller_session.private_store_revision, st.revision);
-                st.items.is_empty()
-            } else {
-                false
-            }
-        } else {
-            false
-        };
+        let sold_out = apply_sold_lines(state, seller_conn_id, &buy_specs);
 
         refresh_actor_equipment_and_stats(
             &self.world_data,

@@ -94,7 +94,7 @@ impl Default for SimulationConfig {
                 enabled: false,
                 ..SiegesConfig::default()
             },
-            clan_wars: ClanWarsConfig { enabled: false },
+            clan_wars: ClanWarsConfig { enabled: false, ..Default::default() },
             enchant: l2_items_core::enchant_rules::EnchantConfig::default(),
             observer: None,
             data_dir: PathBuf::from("data"),
@@ -150,10 +150,17 @@ pub(super) struct WorldSim {
     pub seven_signs: SevenSignsState,
     pub olympiad: super::olympiad::OlympiadState,
     pub sieges: Vec<CastleState>,
+    #[cfg(feature = "bots")]
+    pub siege_fields: super::siege::field_state::Journal,
     pub sieges_initialized: bool,
     pub last_siege_tick_ms: i64,
     pub cleared_siege_registrations: Vec<u32>,
     pub living: BotsRuntime,
+    #[cfg(feature = "bots")]
+    pub inference: Option<Box<super::bots::inference::Gateway<super::bots::inference::Work>>>,
+    pub alliance: super::alliance::Board,
+    pub inventory_reader: Option<crate::persistence::InventoryReader>,
+    pub wal_worker: Option<super::wal_worker::WalWorker>,
     pub last_status_write_ms: i64,
     pub last_manor_tick_ms: i64,
     /// Epoch milliseconds at simulation start; `WallClock` is monotonic, so
@@ -169,7 +176,7 @@ pub(super) struct WorldSim {
     pub vehicles: super::vehicles::VehicleManager,
     /// Scheduled C4 Monster Derby Track state (Layer 1, runtime-only).
     pub monrace: super::monrace::MonRaceManager,
-    /// Active persisted player clan wars `(attacker_clan_id, defender_clan_id)`.
+    /// Active persisted clan wars (player and autonomous declarations) `(attacker_clan_id, defender_clan_id)`.
     pub player_clan_wars: std::collections::HashSet<(i64, i64)>,
     pub next_clan_hall_tick_ms: i64,
     /// Owned clan-hall HP/MP regen zones keyed by `owner_clan_id` for lock-free
@@ -189,6 +196,8 @@ pub(super) struct ClanHallRegenZone {
     pub hall_id: i64,
     pub spawn: (i32, i32, i32),
     pub bounds: Option<(i32, i32, i32, i32, i32, i32)>,
+    pub support_level: i64,
+    pub exp_restore_pct: i64,
     pub hp_pct: f64,
     pub mp_pct: f64,
     pub service_due_at: i64,
@@ -218,10 +227,17 @@ impl WorldSim {
             seven_signs: SevenSignsState::default(),
             olympiad: super::olympiad::OlympiadState::default(),
             sieges: Vec::new(),
+            #[cfg(feature = "bots")]
+            siege_fields: Default::default(),
             sieges_initialized: false,
             last_siege_tick_ms: 0,
             cleared_siege_registrations: Vec::new(),
             living: BotsRuntime::default(),
+            #[cfg(feature = "bots")]
+            inference: None,
+            alliance: Default::default(),
+            inventory_reader: None,
+            wal_worker: None,
             last_status_write_ms: 0,
             last_manor_tick_ms: 0,
             epoch_origin_ms,

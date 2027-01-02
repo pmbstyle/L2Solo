@@ -628,7 +628,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/packets.rs",
+          "file": "crates/l2-server/src/game_server/actor_stats.rs",
           "symbol": "compute_player_combat_stats_with_effects"
         },
         {
@@ -699,7 +699,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/bots/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/bots/bot_visibility/retaliation.rs",
           "symbol": "resolve_melee_hit"
         },
         {
@@ -1026,7 +1026,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/packets.rs",
+          "file": "crates/l2-server/src/game_server/actor_stats.rs",
           "symbol": "armor_enchant_def_bonus"
         },
         {
@@ -1198,7 +1198,7 @@
         },
         {
           "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "apply_npc_strong_type_max_hp_muls"
+          "symbol": "apply"
         }
       ]
     },
@@ -1406,7 +1406,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/bots/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/bots/bot_visibility/retaliation.rs",
           "symbol": "position_context"
         },
         {
@@ -1423,7 +1423,7 @@
           "symbol": "c4_blow_roll_shield"
         },
         {
-          "file": "crates/l2-server/src/game_server/bots/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/bots/bot_visibility/retaliation.rs",
           "symbol": "resolve_melee_hit"
         }
       ]
@@ -1801,7 +1801,7 @@
         },
         {
           "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "load_npc_combat_skills"
+          "symbol": "catalogue"
         }
       ]
     },
@@ -1929,8 +1929,8 @@
           "symbol": "collect_npc_skill_bindings"
         },
         {
-          "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "load_npc_strong_type_data"
+          "file": "crates/l2-server/src/data_loader/npc_passives.rs",
+          "symbol": "resolve"
         }
       ]
     },
@@ -1939,7 +1939,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "load_npc_combat_skills"
+          "symbol": "catalogue"
         },
         {
           "file": "crates/l2-server/src/data_loader.rs",
@@ -1965,7 +1965,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "apply_npc_strong_type_max_hp_muls"
+          "symbol": "apply"
         }
       ]
     },
@@ -1974,11 +1974,11 @@
       "calls": [
         {
           "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "apply_npc_strong_type_max_hp_muls"
+          "symbol": "apply"
         },
         {
-          "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "load_npc_strong_type_data"
+          "file": "crates/l2-server/src/data_loader/npc_passives.rs",
+          "symbol": "resolve"
         },
         {
           "file": "crates/l2-server/src/game_server/progression.rs",
@@ -3803,11 +3803,11 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/combat.rs",
+          "file": "crates/l2-server/src/data_loader.rs",
           "symbol": "npc_collective_accur"
         },
         {
-          "file": "crates/l2-server/src/game_server/combat.rs",
+          "file": "crates/l2-server/src/data_loader.rs",
           "symbol": "npc_collective_evasion"
         }
       ]
@@ -3816,7 +3816,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/packets.rs",
+          "file": "crates/l2-server/src/game_server/actor_stats.rs",
           "symbol": "compute_player_combat_stats_with_effects"
         }
       ]
@@ -3852,7 +3852,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/packets.rs",
+          "file": "crates/l2-server/src/game_server/actor_stats.rs",
           "symbol": "compute_player_combat_stats_with_effects"
         }
       ]
@@ -3861,7 +3861,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/packets.rs",
+          "file": "crates/l2-server/src/game_server/actor_stats.rs",
           "symbol": "compute_player_combat_stats_with_effects"
         },
         {
@@ -3883,7 +3883,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/packets.rs",
+          "file": "crates/l2-server/src/game_server/actor_stats.rs",
           "symbol": "vitals_for_stats"
         },
         {

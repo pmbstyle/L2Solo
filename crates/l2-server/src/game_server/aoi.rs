@@ -202,6 +202,8 @@ pub(super) fn refresh_all_aoi(
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.known_bots.insert(bot_id);
             }
+            #[cfg(feature = "bots")]
+            super::bots::bot_visibility::threats::provocation::seen(state, bot_id, char_id);
         }
         // Bot departures: DeleteObject and clear any target/approach reference.
         let departed_bots_len = departed_bots_len(&state.sim.living);

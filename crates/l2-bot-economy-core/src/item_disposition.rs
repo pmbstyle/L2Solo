@@ -1164,20 +1164,35 @@ impl ItemDispositionCatalog {
         {
             return shot_craft_unit_price;
         }
-        let seed = character_id
-            .wrapping_mul(31)
-            .wrapping_add((item.self_id as i64).wrapping_mul(17));
-        let percent = 70 + (seed.wrapping_abs() % 21);
-        let enchant = sale_enchant(item);
-        let npc_comp = item.npc_comparable.unwrap_or(true);
-        let reference_price = scale_price(base_price, economy_rate, 1.0).min(self.npc_price(
+        nominal_sale_price(
+            character_id,
             item.self_id,
-            npc_comp,
-            enchant,
-        ));
-        let ratio = (percent as f64) / 100.0;
-        (reference_price * ratio).floor().max(1.0)
+            base_price,
+            economy_rate,
+            self.npc_price(item.self_id, item.npc_comparable.unwrap_or(true), sale_enchant(item)),
+        )
     }
+}
+
+/// Price of a physical spare part, with the same stable seller discount
+/// whether it is consigned, advertised, or offered to a clan member.
+/// Prices from the NPC catalogue are already in final Adena.
+pub fn nominal_sale_price(
+    character_id: i64,
+    self_id: u32,
+    base_price: f64,
+    economy_rate: f64,
+    npc_price: f64,
+) -> f64 {
+    if !base_price.is_finite() || base_price <= 0.0 {
+        return 0.0;
+    }
+    let seed = character_id
+        .wrapping_mul(31)
+        .wrapping_add(i64::from(self_id).wrapping_mul(17));
+    let percent = 70 + (seed.wrapping_abs() % 21);
+    let reference_price = scale_price(base_price, economy_rate, 1.0).min(npc_price);
+    (reference_price * (percent as f64 / 100.0)).floor().max(1.0)
 }
 
 /// Consignment stock entry (`state.stats.gnomeStock[selfId]`).
@@ -1338,6 +1353,60 @@ pub struct BoardBuyLine {
     pub owner_id: i64,
     pub price: f64,
     pub count: f64,
+}
+
+/// Scalar form of ItemDisposition.inventoryCleanupNeed for a live bag.
+/// The hot path streams kit rows without allocating an inventory map.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CleanupCounts {
+    pub slots: f64,
+    pub limit: f64,
+    pub fresh_slots: f64,
+    pub npc_only_slots: f64,
+    pub surplus_gear_slots: f64,
+    pub has_candidates: bool,
+}
+
+impl CleanupCounts {
+    pub fn need(self, in_party: bool, retry_holds: bool) -> Option<InventoryCleanupNeed> {
+        let Self {
+            slots, limit, fresh_slots, npc_only_slots, surplus_gear_slots, has_candidates,
+        } = self;
+        let over = cleanup_thresholds(slots, npc_only_slots, surplus_gear_slots);
+        let over_capacity = slots > limit;
+        let retry = !in_party && retry_holds;
+        let half_full = has_candidates
+            && solo_sale_slot_limit(in_party, retry).is_some_and(|min| fresh_slots >= min);
+
+        if retry && !over_capacity && !over.npc_only {
+            return None;
+        }
+        if !over_capacity && !over.npc_only && !over.surplus && !half_full {
+            return None;
+        }
+
+        let reason = if over_capacity {
+            CleanupReason::InventoryCapacity
+        } else if over.npc_only {
+            CleanupReason::NpcOnlyInventory
+        } else if half_full {
+            CleanupReason::InventoryHalfFull
+        } else {
+            CleanupReason::MarketSurplusInventory
+        };
+        let surplus_out = if reason == CleanupReason::MarketSurplusInventory {
+            Some(surplus_gear_slots)
+        } else {
+            None
+        };
+        Some(InventoryCleanupNeed {
+            reason,
+            slots,
+            npc_only_slots,
+            surplus_gear_slots: surplus_out,
+            limit,
+        })
+    }
 }
 
 /// Reason returned by `inventory_cleanup_need`.
@@ -2029,6 +2098,24 @@ pub fn retained_equipment_amounts(
     result
 }
 
+/// One row of ItemDisposition.storedEquipmentAmounts. Callers with a
+/// cached recipe bill can reprice a moving stack without rebuilding
+/// inventory maps or walking the component tree.
+pub fn stored_equipment_row(
+    bank: f64,
+    bag: f64,
+    needed: f64,
+    retained: f64,
+    paused: bool,
+) -> (f64, f64) {
+    let primary = bank.min(if paused {
+        needed
+    } else {
+        (needed - bag).max(0.0)
+    });
+    (primary, (bank - primary).max(0.0).min(retained))
+}
+
 /// `storedEquipmentAmounts(state, stored)`.
 pub fn stored_equipment_amounts(
     catalog: &ItemDispositionCatalog,
@@ -2068,13 +2155,9 @@ pub fn stored_equipment_amounts(
             .get(&id)
             .map(|i| js_nonneg_finite(i.amount))
             .unwrap_or(0.0);
-        let prim_alloc = bank.min(if paused {
-            needed
-        } else {
-            (needed - bag).max(0.0)
-        });
         let ret_needed = retained.get(&id).copied().unwrap_or(0.0);
-        let ret_alloc = (bank - prim_alloc).max(0.0).min(ret_needed);
+        let (prim_alloc, ret_alloc) =
+            stored_equipment_row(bank, bag, needed, ret_needed, paused);
         out.primary.insert(id, prim_alloc);
         out.retained.insert(id, ret_alloc);
     }
@@ -3546,7 +3629,6 @@ impl ItemDispositionCatalog {
     ) -> Option<InventoryCleanupNeed> {
         let slots = inventory_slot_count(inventory.values(), None);
         let npc_only_slots = self.npc_only_slot_count(inventory, unlimited_candidates);
-        let over_capacity = slots > limit;
         let surplus_gear_slots = if slots >= NPC_SURPLUS_GEAR_MIN_SLOTS {
             unlimited_candidates.iter().fold(0.0, |total, item| {
                 if item.npc_comparable
@@ -3560,49 +3642,21 @@ impl ItemDispositionCatalog {
         } else {
             0.0
         };
-        let over = cleanup_thresholds(slots, npc_only_slots, surplus_gear_slots);
-        let solo = !in_party;
-        let retry = solo && retry_holds;
-        let solo_limit = solo_sale_slot_limit(in_party, retry);
-        let half_full = match solo_limit {
-            Some(sl) if !unlimited_candidates.is_empty() => {
-                let counted = match seen_items {
-                    Some(tried) => inventory_slot_count(inventory.values(), Some(tried)),
-                    None => slots,
-                };
-                counted >= sl
+        let fresh_slots = match seen_items {
+            Some(tried) if !in_party && !retry_holds && !unlimited_candidates.is_empty() => {
+                inventory_slot_count(inventory.values(), Some(tried))
             }
-            _ => false,
+            _ => slots,
         };
-
-        if retry && !over_capacity && !over.npc_only {
-            return None;
-        }
-        if !over_capacity && !over.npc_only && !over.surplus && !half_full {
-            return None;
-        }
-
-        let reason = if over_capacity {
-            CleanupReason::InventoryCapacity
-        } else if over.npc_only {
-            CleanupReason::NpcOnlyInventory
-        } else if half_full {
-            CleanupReason::InventoryHalfFull
-        } else {
-            CleanupReason::MarketSurplusInventory
-        };
-        let surplus_out = if reason == CleanupReason::MarketSurplusInventory {
-            Some(surplus_gear_slots)
-        } else {
-            None
-        };
-        Some(InventoryCleanupNeed {
-            reason,
+        CleanupCounts {
             slots,
-            npc_only_slots,
-            surplus_gear_slots: surplus_out,
             limit,
-        })
+            fresh_slots,
+            npc_only_slots,
+            surplus_gear_slots,
+            has_candidates: !unlimited_candidates.is_empty(),
+        }
+        .need(in_party, retry_holds)
     }
 }
 
@@ -3612,6 +3666,17 @@ impl ItemDispositionCatalog {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn spare_gear_scales_seller_prices_but_never_the_town_limit() {
+        // Seller 17, item 45 yields a deterministic ratio in both adapters.
+        let price = |rate, limit| super::nominal_sale_price(17, 45, 10_000., rate, limit);
+        let single = price(1., f64::INFINITY);
+        assert!((7000.0..=9000.0).contains(&single));
+        assert_eq!(price(50., f64::INFINITY), single * 50.);
+        assert_eq!(price(50., 10_000.), single);
+        assert_eq!(price(0.5, 10_000.), single * 0.5);
+    }
+
     use super::*;
     use std::sync::OnceLock;
 

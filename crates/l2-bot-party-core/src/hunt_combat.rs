@@ -399,6 +399,30 @@ pub struct PullRecord {
     pub aggro_range: f64,
 }
 
+/// Geometry shared by the static spawn table, the JS-compatible pack
+/// index and live scans of numeric entity IDs. The target provides the
+/// clan help range. A hostile neighbour provides its own aggro range.
+#[derive(Clone, Copy)]
+pub struct PullArea<'a> {
+    pub clan: &'a str,
+    pub help_radius: f64,
+    pub assist_z: f64,
+    pub aggro_z: f64,
+}
+
+impl PullArea<'_> {
+    #[inline]
+    pub fn attracts(&self, distance_sq: f64, dz: f64, clan: &str, aggro: Option<f64>) -> bool {
+        (dz.abs() <= self.aggro_z
+            && aggro.is_some_and(|r| distance_sq <= r * r))
+            || (self.help_radius > 0.0
+                && distance_sq <= self.help_radius * self.help_radius
+                && dz.abs() <= self.assist_z
+                && !self.clan.is_empty()
+                && self.clan == clan)
+    }
+}
+
 pub fn pull_size(
     target: &PullRecord,
     neighbours: &[PullRecord],
@@ -411,6 +435,12 @@ pub fn pull_size(
         target.help_radius
     } else {
         0.0
+    };
+    let area = PullArea {
+        clan: &target.clan,
+        help_radius,
+        assist_z,
+        aggro_z,
     };
     let mut joiners = 0usize;
     for (idx, npc) in neighbours.iter().enumerate() {
@@ -428,14 +458,12 @@ pub fn pull_size(
         let dy = npc.y - target.y;
         let dz = (npc.z - target.z).abs();
         let distance_sq = dx * dx + dy * dy;
-        let helps = !target.clan.is_empty()
-            && npc.clan == target.clan
-            && help_radius > 0.0
-            && distance_sq <= help_radius * help_radius
-            && dz <= assist_z;
-        let aggro =
-            npc.hostile && distance_sq <= npc.aggro_range * npc.aggro_range && dz <= aggro_z;
-        if helps || aggro {
+        if area.attracts(
+            distance_sq,
+            dz,
+            &npc.clan,
+            npc.hostile.then_some(npc.aggro_range),
+        ) {
             joiners += 1;
         }
     }
@@ -534,6 +562,12 @@ impl PullPack {
             };
             let mut seen_cells = [(0u64, 0u64); 9];
             let mut seen_len = 0usize;
+            let area = PullArea {
+                clan: &target.clan,
+                help_radius,
+                assist_z: self.assist_z,
+                aggro_z: self.aggro_z,
+            };
             let mut joiners = 0usize;
             for ox in [-self.reach, 0.0, self.reach] {
                 for oy in [-self.reach, 0.0, self.reach] {
@@ -563,15 +597,12 @@ impl PullPack {
                             let dy = npc.y - target.y;
                             let dz = (npc.z - target.z).abs();
                             let distance_sq = dx * dx + dy * dy;
-                            let helps = !target.clan.is_empty()
-                                && npc.clan == target.clan
-                                && help_radius > 0.0
-                                && distance_sq <= help_radius * help_radius
-                                && dz <= self.assist_z;
-                            let aggro = npc.hostile
-                                && distance_sq <= npc.aggro_range * npc.aggro_range
-                                && dz <= self.aggro_z;
-                            if helps || aggro {
+                            if area.attracts(
+                                distance_sq,
+                                dz,
+                                &npc.clan,
+                                npc.hostile.then_some(npc.aggro_range),
+                            ) {
                                 joiners += 1;
                             }
                         }
@@ -825,6 +856,7 @@ pub fn consumed_cost(before: &[f64], after: &[f64], prices: &[f64]) -> f64 {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "camelCase"))]
 pub struct EffRowIn {
     pub spot_id: String,
     pub signature: String,
@@ -962,7 +994,8 @@ pub fn record_efficiency(
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "camelCase"))]
 pub struct HuntClockOut {
     pub at: f64,
     pub cycle_ms: f64,
@@ -1033,6 +1066,7 @@ pub fn on_spot_share(clock_on_spot: f64, clock_total: f64) -> f64 {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "camelCase"))]
 pub struct StayOut {
     pub spot_id: Option<String>,
     pub kills: f64,
@@ -1298,6 +1332,15 @@ pub struct BestIncomeOut {
 }
 
 pub fn best_income(rows: &[EffRowIn], share: f64) -> Option<BestIncomeOut> {
+    best_income_of(rows, share)
+}
+
+/// Price a filtered set of personal samples without cloning their spot,
+/// party and equipment strings to form a second contiguous slice.
+pub fn best_income_of<'a>(
+    rows: impl IntoIterator<Item = &'a EffRowIn>,
+    share: f64,
+) -> Option<BestIncomeOut> {
     let mut best: Option<BestIncomeOut> = None;
     for row in rows {
         if !row.adena.is_finite() || !row.loot.is_finite() || !row.kills.is_finite() {

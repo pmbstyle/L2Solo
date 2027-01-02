@@ -192,22 +192,28 @@ pub fn arrived(record: Option<&SpotRecord>, pressure: f64, units: &[ArrivedUnit]
     if !(pressure > 1.0) {
         return ArrivedOutcome::Unchanged;
     }
-    let mut people = 0u32;
-    let mut looks = Vec::new();
+    let mut holder = HolderLook { look: VisibleLook::default(), people: 0 };
     for unit in units {
-        if unit.member_count > people {
-            people = unit.member_count;
-        }
-        looks.extend_from_slice(&unit.member_looks);
+        holder.people = holder.people.max(unit.member_count);
+        holder.look = best_look(&[holder.look, best_look(&unit.member_looks)]);
+    }
+    arrival_with_holder(record, pressure, holder)
+}
+
+/// Observe a camp after computing the best visible equipment and largest
+/// group directly from the world. Avoid constructing nested unit vectors.
+pub fn arrival_with_holder(record: Option<&SpotRecord>, pressure: f64, holder: HolderLook) -> ArrivedOutcome {
+    if pressure <= SPOT_RECORD_CLEAR {
+        return ArrivedOutcome::Clear;
+    }
+    if !(pressure > 1.0) {
+        return ArrivedOutcome::Unchanged;
     }
     let contested = record.map(|r| r.contested).unwrap_or(0).saturating_add(1);
     let held_seq = record.and_then(|r| r.held_seq).filter(|&s| s > 0);
     ArrivedOutcome::Updated(SpotRecord {
         contested,
-        holder: HolderLook {
-            look: best_look(&looks),
-            people,
-        },
+        holder,
         held_seq,
     })
 }

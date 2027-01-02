@@ -277,6 +277,7 @@ pub fn dialogue_style(speech_language: Option<&str>) -> String {
         ),
         Some("fr") => ("French", "Écris toujours le message de chat en français."),
         Some("es") => ("Spanish", "Escribe siempre el mensaje de chat en español."),
+        Some("ru") => ("Russian", "Пиши в игровом чате по-русски."),
         _ => ("English", "Write the chat message in English."),
     };
     let body = DIALOGUE_STYLE_SENTENCES.join(" ");

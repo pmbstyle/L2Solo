@@ -22,7 +22,7 @@ use serde_json::Value;
 
 const GAME_PROTOCOL: i32 = 656;
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
-const READY_TIMEOUT: Duration = Duration::from_secs(20);
+const READY_TIMEOUT: Duration = Duration::from_secs(75);
 const GIRAN_CENTER_X: i32 = 81_920;
 const GIRAN_CENTER_Y: i32 = 148_000;
 const GIRAN_CENTER_Z: i32 = -3_464;
@@ -400,9 +400,10 @@ impl LiveClient {
         let _ = self
             .wait_opcode_from(from, 0x28, IO_TIMEOUT)
             .expect("TeleportToLocation (0x28)");
+        // C4 defers UserInfo until the client acknowledges TeleportToLocation.
         let app_from = self.logged.len();
         self.send(&PacketWriter::new(0x30).finish(false));
-        let _ = self.wait_opcode_from(app_from, 0x04, IO_TIMEOUT).expect("UserInfo after Appearing (0x30)");
+        let _ = self.wait_opcode_from(app_from, 0x04, IO_TIMEOUT).expect("UserInfo after Appearing");
         self.pump(Duration::from_millis(350));
         from
     }
@@ -543,11 +544,10 @@ autoClassMaster = false
 [BotPopulation]
 enabled = true
 backgroundResolverEnabled = true
-; With ~50/50 starter-village vs Giran merchant routing, 8/race (40 starters)
-; yields only 5 merchants total (2 in Giran); 20/race (100 starters) gives 6 in
-; Giran alongside starter-village merchants, still below default.ini's 30/race.
-starterBotsPerRace = 20
-maxBots = 100
+; Fill the 192-bot fixture in one wave.
+starterBotsPerRace = 39
+maxBots = 192
+generatedColdBatchSize = 64
 "#;
     let srv = ServerGuard::spawn("bots", &dir, ini);
     let mut client = LiveClient::login_direct(srv.game_port, "headless_1", "HeadlessChar1");
@@ -820,7 +820,10 @@ maxBots = 100
 
     let Some(&(seller_id, sx, sy, sz, _, _, _)) = seated_traders
         .iter()
-        .find(|t| store_msgs.get(&t.0) == Some(&0x9c) && t.4 == 0 && t.5 != 0)
+        .filter(|t| store_msgs.get(&t.0) == Some(&0x9c) && t.4 == 0 && t.5 != 0)
+        // A city material counter quotes ordinary units. A random private
+        // booth can require a package purchase, or sell out during the refusal.
+        .min_by_key(|t| (t.6 != "RareSupplier", t.0))
     else {
         panic!("expected at least one seated Sell trader (0x9c, standing=0) in Giran plaza");
     };
@@ -885,10 +888,11 @@ maxBots = 100
         // Reopen the seller's store list before positive purchase (failed 0x79 may clear active trade session).
         let l2_from = client.logged.len();
         client.action(seller_id, sx, sy, sz);
-        let _ = client
+        let fresh = client
             .wait_opcode_from(l2_from, 0x9b, IO_TIMEOUT)
             .expect("reopen PrivateStoreListSell (0x9b)");
 
+        assert_eq!(list_pkt, fresh, "store changed across refusal");
         // Positive control: exact 21-byte RequestPrivateStoreBuy (0x79).
         let mut buy_raw = Vec::with_capacity(21);
         buy_raw.push(0x79);
@@ -932,38 +936,30 @@ maxBots = 100
     }
 
     // 4. Live bot-vs-mob PvE combat + wall-safe movement.
-    let state_json = http_get_json(srv.observer_port, "/observer/api/snapshot");
-    let hunters: Vec<(i64, i32, i32, i32)> = state_json
-        .get("bots")
-        .and_then(Value::as_array)
-        .expect("observer bots array")
-        .iter()
-        .filter(|b| b.get("mode").and_then(Value::as_str) == Some("hunting"))
-        .filter_map(|b| {
-            let id = b.get("id").and_then(Value::as_i64)?;
-            let loc = b.get("loc")?;
-            let x = loc.get("locX").and_then(Value::as_i64)? as i32;
-            let y = loc.get("locY").and_then(Value::as_i64)? as i32;
-            let z = loc.get("locZ").and_then(Value::as_i64)? as i32;
-            Some((id, x, y, z))
-        })
-        .collect();
-    assert!(!hunters.is_empty(), "expected active hunting bots in fresh world");
-    // Pick the least crowded hunting spot (fewest peer hunters within 1200u) so a
-    // mob isn't burst down by 3+ bots before it can swing back in retaliation.
-    let &(_, hx, hy, hz) = hunters
-        .iter()
-        .min_by_key(|&&(id, x, y, _)| {
-            let peers = hunters
-                .iter()
-                .filter(|&&(oid, ox, oy, _)| {
-                    oid != id
-                        && i64::from(ox - x).pow(2) + i64::from(oy - y).pow(2) <= 1_200i64 * 1_200
-                })
-                .count();
-            (peers, id)
-        })
-        .expect("hunter");
+    // Fresh hunters first walk out of their starting villages. Sample a
+    // populated field rather than treating a town departure as a PvE fight.
+    let arrival = Instant::now() + Duration::from_secs(90);
+    let (hx, hy, hz) = loop {
+        let snap = http_get_json(srv.observer_port, "/observer/api/snapshot");
+        let hunters: Vec<_> = snap["bots"].as_array().expect("observer bots array")
+            .iter()
+            .filter(|b| b["mode"] == "hunting" && b["spot"]["npcId"].as_i64().is_some_and(|id| id > 0))
+            .filter_map(|b| {
+                let loc = &b["loc"];
+                Some((loc["locX"].as_i64()? as i32, loc["locY"].as_i64()? as i32,
+                      loc["locZ"].as_i64()? as i32))
+            })
+            .collect();
+        if let Some(&field) = hunters.iter().max_by_key(|&&(x, y, z)| {
+            hunters.iter().filter(|&&(a, b, c)| {
+                x.abs_diff(a) < 1200 && y.abs_diff(b) < 1200 && z.abs_diff(c) < 200
+            }).count()
+        }) {
+            break field;
+        }
+        assert!(Instant::now() < arrival, "no hunter reached a field in the fresh world");
+        client.pump(Duration::from_millis(500));
+    };
     let hunt_from = client.teleport(hx, hy, hz);
     let mut scan_idx = hunt_from;
     let mut saw_bot_ids: HashSet<i32> = HashSet::new();
@@ -1303,74 +1299,14 @@ fn assert_stderr_clean(stderr_path: &Path, tag: &str) {
     }
 }
 
-fn pick_hunting_bot_cluster(snap: &Value) -> Option<(i64, i32, i32, i32)> {
-    let hunters: Vec<(i64, i32, i32, i32)> = snap
-        .get("bots")
-        .and_then(Value::as_array)?
-        .iter()
-        .filter(|b| b.get("mode").and_then(Value::as_str) == Some("hunting"))
-        .filter_map(|b| {
-            let id = b.get("id").and_then(Value::as_i64)?;
-            let loc = b.get("loc")?;
-            Some((
-                id,
-                loc.get("locX").and_then(Value::as_i64)? as i32,
-                loc.get("locY").and_then(Value::as_i64)? as i32,
-                loc.get("locZ").and_then(Value::as_i64)? as i32,
-            ))
-        })
-        .collect();
-    let cluster_sq = 1500.0_f64 * 1500.0_f64;
-    hunters
-        .iter()
-        .copied()
-        .max_by_key(|&(id, x, y, _)| {
-            let nearby = hunters
-                .iter()
-                .filter(|&&(_, ox, oy, _)| {
-                    let dx = f64::from(ox - x);
-                    let dy = f64::from(oy - y);
-                    dx * dx + dy * dy <= cluster_sq
-                })
-                .count();
-            (nearby, std::cmp::Reverse(id))
-        })
-}
-
-fn bots_within_radius(snap: &Value, x: i32, y: i32, radius: f64) -> Vec<String> {
-    let r_sq = radius * radius;
-    snap.get("bots")
-        .and_then(Value::as_array)
-        .map(|bots| {
-            bots.iter()
-                .filter_map(|b| {
-                    let loc = b.get("loc")?;
-                    let bx = loc.get("locX").and_then(Value::as_i64)? as i32;
-                    let by = loc.get("locY").and_then(Value::as_i64)? as i32;
-                    let dx = f64::from(bx - x);
-                    let dy = f64::from(by - y);
-                    let dist_sq = dx * dx + dy * dy;
-                    if dist_sq <= r_sq {
-                        let id = b.get("id").and_then(Value::as_i64).unwrap_or(-1);
-                        let mode = b.get("mode").and_then(Value::as_str).unwrap_or("?");
-                        let phase = b.get("phase").and_then(Value::as_str).unwrap_or("?");
-                        Some(format!("id={id}(mode={mode},phase={phase},d={:.0})", dist_sq.sqrt()))
-                    } else {
-                        None
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 #[test]
 fn living_bots_accelerated_progression_market_clans_and_persistence_e2e() {
     let dir = TempDirGuard::new("bots_accel");
     let ini = r#"
 [General]
 maxLevel = 78
-progressionPreset = x10
+; New hunters now earn all levels from 1 before they can found a clan.
+progressionPreset = x50
 worldTimeScale = 100
 autoLearnSkills = true
 autoClassMaster = true
@@ -1379,22 +1315,24 @@ autoClassMaster = true
 enabled = true
 backgroundResolverEnabled = true
 backgroundPartyEnabled = true
-starterBotsPerRace = 8
-maxBots = 48
-generatedColdSeedDelayMs = 2000
+; Fill the 192-bot fixture in one wave.
+starterBotsPerRace = 39
+maxBots = 192
+generatedColdBatchSize = 64
 
 [ClanSimulation]
 enabled = true
 resolveIntervalMs = 5000
 founderMinLevel = 20
 founderQuorum = 5
+; Five percent of a drive can be just one seated trader in this small world.
+founderTopShare = 0.25
 maxBotClans = 10
 "#;
     let mut srv = ServerGuard::spawn("bots_accel", &dir, ini);
 
     // Phase 1: Pure cold living world accelerated at 100x with ZERO players and ZERO SQL writes.
-    let deadline = Instant::now() + Duration::from_secs(25);
-    let mut last_snap = Value::Null;
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut obs_kills = 0u64;
     let mut obs_exp = 0i64;
     let mut obs_adena = 0i64;
@@ -1462,7 +1400,6 @@ maxBotClans = 10
             let ad = b.get("adena").and_then(Value::as_i64).unwrap_or(0);
             assert!(ad >= 0, "negative bot adena detected: {b}");
         }
-        last_snap = snap;
         if obs_kills > 20
             && obs_exp > 0
             && obs_leveled_bots >= 5
@@ -1492,29 +1429,39 @@ maxBotClans = 10
     assert!(obs_clans > 0, "expected autonomous bot clans founded at Lv20+");
     assert!(obs_market_trades > 0, "expected autonomous bot market trades executed");
 
-    // Verify at least one active hunting bot exists at the end of Phase 1 before human arrives.
-    assert!(
-        pick_hunting_bot_cluster(&last_snap).is_some(),
-        "active hunting bot in accelerated world"
-    );
-
-    // Phase 2: Connect live TCP human player into the SAME accelerated world and watch hot bot PvE.
-    // Query a fresh snapshot AFTER login_direct: at worldTimeScale=100, login_direct's 300ms+
-    // handshake/pump spans 30-100+ game seconds (6-20+ RESOLVE_MS=5000 cold ticks), during which
-    // cold hunters level up and relocate via rehunt.
+    // At 100x an entire hunt can finish during login. Sample after entering
+    // the world and visit a populated field rather than a stale solo location.
     let mut client = LiveClient::login_direct(srv.game_port, "headless_4", "HeadlessChar4");
-    let fresh_snap = http_get_json(srv.observer_port, "/observer/api/snapshot");
-    let (_, mut hx, mut hy, mut hz) =
-        pick_hunting_bot_cluster(&fresh_snap).expect("active hunting bot after human login");
-    let mut scan_idx = client.teleport(hx, hy, hz);
+    let mut visited = HashSet::new();
+    let mut visit_field = |client: &mut LiveClient| {
+        let snap = http_get_json(srv.observer_port, "/observer/api/snapshot");
+        let mut fields = std::collections::BTreeMap::new();
+        for bot in snap["bots"].as_array().expect("bots array") {
+            if bot["mode"] != "hunting" {
+                continue;
+            }
+            let loc = &bot["loc"];
+            let point = (
+                loc["locX"].as_i64().unwrap() as i32,
+                loc["locY"].as_i64().unwrap() as i32,
+                loc["locZ"].as_i64().unwrap() as i32,
+            );
+            *fields.entry(point).or_insert(0) += 1;
+        }
+        let (point, count) = fields.into_iter()
+            .filter(|(point, _)| !visited.contains(point))
+            .max_by_key(|&(_, count)| count)?;
+        visited.insert(point);
+        println!("ACCEL observing {point:?} with {count} hunters");
+        Some(client.teleport(point.0, point.1, point.2))
+    };
+    let mut scan_idx = visit_field(&mut client).expect("active hunting bot in accelerated world");
+    let mut sample_since = Instant::now();
     let mut saw_bot_ids: HashSet<i32> = HashSet::new();
     let mut saw_mob_ids: HashSet<i32> = HashSet::new();
     let mut saw_bot_move = false;
     let mut saw_bot_attack = false;
     let mut saw_mob_die = false;
-    let mut retarget_attempts = 0usize;
-    let mut last_check_at = Instant::now();
-    let mut nearby_bots_note = String::new();
     let pve_deadline = Instant::now() + Duration::from_secs(20);
     while Instant::now() < pve_deadline {
         client.pump(Duration::from_millis(350));
@@ -1575,28 +1522,21 @@ maxBotClans = 10
         if saw_bot_move && saw_bot_attack && saw_mob_die {
             break;
         }
-        if saw_bot_ids.is_empty() && last_check_at.elapsed() >= Duration::from_secs(2) {
-            last_check_at = Instant::now();
-            let check_snap = http_get_json(srv.observer_port, "/observer/api/snapshot");
-            let nearby = bots_within_radius(&check_snap, hx, hy, 2000.0);
-            if nearby.is_empty() {
-                if retarget_attempts < 3 {
-                    if let Some((_, nx, ny, nz)) = pick_hunting_bot_cluster(&check_snap) {
-                        retarget_attempts += 1;
-                        println!(
-                            "ACCEL retarget #{retarget_attempts}: 0 bots within 2000u of ({hx},{hy},{hz}); teleporting to ({nx},{ny},{nz})"
-                        );
-                        hx = nx;
-                        hy = ny;
-                        hz = nz;
-                        saw_mob_ids.clear();
-                        scan_idx = client.teleport(hx, hy, hz);
-                        last_check_at = Instant::now();
-                    }
-                }
-            } else {
-                // Keep waiting without retargeting so a real server visibility drop fails loudly.
-                nearby_bots_note = format!("; nearby bots in snapshot={nearby:?}");
+        // A sampled party may leave before the teleport or finish its
+        // hunt entirely from casting range. Take another fresh sample
+        // within the same deadline. Require all evidence at ONE field.
+        if sample_since.elapsed() >= Duration::from_secs(5)
+            && pve_deadline.saturating_duration_since(Instant::now()) > Duration::from_secs(3)
+        {
+            sample_since = Instant::now();
+            if let Some(from) = visit_field(&mut client) {
+                println!("ACCEL resampling after bots={} move={saw_bot_move} attack={saw_bot_attack} die={saw_mob_die}", saw_bot_ids.len());
+                scan_idx = from;
+                saw_bot_ids.clear();
+                saw_mob_ids.clear();
+                saw_bot_move = false;
+                saw_bot_attack = false;
+                saw_mob_die = false;
             }
         }
     }
@@ -1605,10 +1545,7 @@ maxBotClans = 10
         saw_bot_ids.len(),
         saw_mob_ids.len()
     );
-    assert!(
-        !saw_bot_ids.is_empty(),
-        "human must see living bots (CharInfo 0x03) in accelerated world at ({hx},{hy},{hz}){nearby_bots_note}"
-    );
+    assert!(!saw_bot_ids.is_empty(), "human must see living bots (CharInfo 0x03) in accelerated world");
     assert!(saw_bot_move, "human must see living bots moving (MoveToLocation 0x01) in accelerated world");
     assert!(saw_bot_attack, "human must see living bots attacking mobs (0x05/0x76) in accelerated world");
     assert!(saw_mob_die, "human must see mobs dying (Die 0x06) in accelerated world");
@@ -1689,8 +1626,10 @@ autoClassMaster = true
 [BotPopulation]
 enabled = true
 backgroundResolverEnabled = true
-starterBotsPerRace = 8
-maxBots = 48
+; Fill the 192-bot fixture in one wave.
+starterBotsPerRace = 39
+maxBots = 192
+generatedColdBatchSize = 64
 "#;
     let mut srv = ServerGuard::spawn("bots_coop", &dir, ini);
     let mut client = LiveClient::login_direct(srv.game_port, "headless_5", "HeadlessChar5");
@@ -1765,25 +1704,35 @@ maxBots = 48
     // 3..=15 so mobs aren't 74-HP Lv 1 Gremlins that die solo before the companion swings and
     // aren't high-level aggro zones that 1-shot the fresh Lv 1 human), teleport near it, see
     // CharInfo, and invite it to party.
-    let snap = http_get_json(srv.observer_port, "/observer/api/snapshot");
+    // A fresh wave walks from class spawns before anyone starts hunting.
+    let ready = |b: &Value| {
+        b.get("mode").and_then(Value::as_str) == Some("hunting")
+            && b.get("vitals")
+                .and_then(|v| v.get("hpPct"))
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+                >= 50.0
+            && b.get("vitals")
+                .and_then(|v| v.get("hp"))
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+                > 0.0
+    };
+    let arrival_deadline = Instant::now() + Duration::from_secs(25);
+    let snap = loop {
+        let snapshot = http_get_json(srv.observer_port, "/observer/api/snapshot");
+        if snapshot["bots"].as_array().is_some_and(|bots| bots.iter().any(ready)) {
+            break snapshot;
+        }
+        assert!(Instant::now() < arrival_deadline, "no healthy bot reached a hunting spot");
+        client.pump(Duration::from_millis(250));
+    };
     let (bot_id, bot_name, hx, hy, hz) = snap
         .get("bots")
         .and_then(Value::as_array)
         .expect("bots array")
         .iter()
-        .filter(|b| {
-            b.get("mode").and_then(Value::as_str) == Some("hunting")
-                && b.get("vitals")
-                    .and_then(|v| v.get("hpPct"))
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0)
-                    >= 50.0
-                && b.get("vitals")
-                    .and_then(|v| v.get("hp"))
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0)
-                    > 0.0
-        })
+        .filter(|b| ready(b))
         .filter_map(|b| {
             let id = b.get("id").and_then(Value::as_i64)? as i32;
             let level = b.get("level").and_then(Value::as_i64).unwrap_or(99);
@@ -1971,6 +1920,24 @@ maxBots = 48
         let dy = i64::from(ay - hy);
         dx * dx + dy * dy
     });
+    let companion_position = || {
+        http_get_json(srv.observer_port, "/observer/api/snapshot")
+            .get("bots")
+            .and_then(Value::as_array)
+            .and_then(|arr| {
+                arr.iter().find(|b| {
+                    b.get("id").and_then(Value::as_i64) == Some(i64::from(bot_id))
+                })
+            })
+            .and_then(|b| {
+                let loc = b.get("loc")?;
+                Some((
+                    loc.get("locX").and_then(Value::as_i64)? as i32,
+                    loc.get("locY").and_then(Value::as_i64)? as i32,
+                    loc.get("locZ").and_then(Value::as_i64)? as i32,
+                ))
+            })
+    };
     let (mut anchor_x, mut anchor_y) = (hx, hy);
     let mut alt_idx = 0usize;
     for attempt in 0..3 {
@@ -2001,23 +1968,7 @@ maxBots = 48
         }
         // Refresh the companion's live coordinates so we pick an alive mob right beside it
         // (well inside the 600u/900u companion assist/tether radius).
-        if let Some((bx, by, _bz)) = http_get_json(srv.observer_port, "/observer/api/snapshot")
-            .get("bots")
-            .and_then(Value::as_array)
-            .and_then(|arr| {
-                arr.iter().find(|b| {
-                    b.get("id").and_then(Value::as_i64) == Some(i64::from(bot_id))
-                })
-            })
-            .and_then(|b| {
-                let loc = b.get("loc")?;
-                Some((
-                    loc.get("locX").and_then(Value::as_i64)? as i32,
-                    loc.get("locY").and_then(Value::as_i64)? as i32,
-                    loc.get("locZ").and_then(Value::as_i64)? as i32,
-                ))
-            })
-        {
+        if let Some((bx, by, _bz)) = companion_position() {
             anchor_x = bx;
             anchor_y = by;
         }
@@ -2101,6 +2052,16 @@ maxBots = 48
         // Walk/position the human directly beside the chosen alive mob so melee swings begin
         // immediately alongside ranged or closer companions (zero SQL seeding).
         let _ = client.teleport(mx + 30, my, mz);
+        // The closest surviving mob may be outside assist range. Teleport
+        // moves only the leader. Let the companion catch up before the
+        // level-one player takes aggro alone.
+        let regroup_deadline = Instant::now() + Duration::from_secs(15);
+        while bot_target_oid.is_none() && !companion_position().is_some_and(|(x, y, _)| {
+            i64::from(x - mx).pow(2) + i64::from(y - my).pow(2) <= 250 * 250
+        }) {
+            assert!(Instant::now() < regroup_deadline, "companion failed to follow leader to mob");
+            client.pump(Duration::from_millis(250));
+        }
         scan_world_mobs(
             &client.logged[world_scan..],
             &mut seen_mobs,

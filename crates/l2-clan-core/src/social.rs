@@ -146,6 +146,8 @@ pub fn validate_evidence(
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 pub struct DisciplineState {
     pub stage: String,
     pub score: f64,
@@ -158,6 +160,8 @@ pub struct DisciplineState {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 pub struct SocialBudget {
     pub at: f64,
     pub help: f64,
@@ -165,7 +169,10 @@ pub struct SocialBudget {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 pub struct SocialReason {
+    #[cfg_attr(feature = "serde", serde(rename = "type"))]
     pub event_type: String,
     pub at: f64,
     pub subject: Option<f64>,
@@ -176,6 +183,8 @@ pub struct SocialReason {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 pub struct EvidenceEntry {
     pub episode: String,
     pub category: String,
@@ -188,6 +197,8 @@ pub struct EvidenceEntry {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 pub struct SocialRelation {
     pub kind: String,
     pub target_id: f64,
@@ -205,12 +216,16 @@ pub struct SocialRelation {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 pub struct RecentEntry {
     pub key: String,
     pub at: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 pub struct SocialSnapshot {
     pub version: u32,
     pub clan_id: f64,
@@ -545,6 +560,19 @@ pub fn apply_event(
     at: f64,
     context: &ApplyContext,
 ) -> Option<SocialSnapshot> {
+    let mut next = snapshot.clone();
+    apply_event_mut(&mut next, event, at, context)?;
+    Some(next)
+}
+
+/// Apply a batch to an exclusively held snapshot without cloning its
+/// evidence and replay ledgers for each accepted event. Rejections are inert.
+pub fn apply_event_mut(
+    snapshot: &mut SocialSnapshot,
+    event: &SocialEvent,
+    at: f64,
+    context: &ApplyContext,
+) -> Option<()> {
     let fact = event.clan.as_ref()?;
     let spec = event_spec(&event.event_type)?;
     if event.kind != "character" {
@@ -589,7 +617,8 @@ pub fn apply_event(
         return None;
     }
 
-    let mut next = snapshot.clone();
+    let clan_id = snapshot.clan_id;
+    let next = snapshot;
     let category = if positive { "help" } else { "harm" };
 
     let update = |relations: &mut Vec<SocialRelation>,
@@ -721,7 +750,7 @@ pub fn apply_event(
         r.stance = Some(stance_of_relation(&r, clock).to_string());
         if internal
             && (context.current_target_clan_id.is_none()
-                || context.current_target_clan_id == Some(snapshot.clan_id))
+                || context.current_target_clan_id == Some(clan_id))
         {
             let mut disc = advance_discipline(
                 r.discipline.as_ref(),
@@ -752,7 +781,7 @@ pub fn apply_event(
             true,
         );
     }
-    if observed && fact.target_clan_id != 0.0 && fact.target_clan_id != snapshot.clan_id {
+    if observed && fact.target_clan_id != 0.0 && fact.target_clan_id != clan_id {
         let mut subjects: HashSet<Option<u64>> = HashSet::new();
         let mut episodes: HashSet<&str> = HashSet::new();
         for rel in &next.relations {
@@ -782,7 +811,7 @@ pub fn apply_event(
         }
     }
 
-    next.relations = limit_relations(next.relations, at);
+    next.relations = limit_relations(std::mem::take(&mut next.relations), at);
     next.recent.push(RecentEntry { key, at: event.at });
     next.recent.sort_by(|a, b| f64_cmp_desc(a.at, b.at));
     for evicted in next.recent.iter().skip(LIMIT_RECENT) {
@@ -791,7 +820,7 @@ pub fn apply_event(
     next.recent.truncate(LIMIT_RECENT);
     next.recent.retain(|r| r.at > next.replay_floor);
     next.revision += 1.0;
-    Some(next)
+    Some(())
 }
 
 /// Records a castle siege assault in clan social memory.

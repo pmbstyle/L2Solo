@@ -10,9 +10,7 @@ pub mod bot_visibility;
 #[cfg(feature = "bots")]
 pub mod bot_visuals;
 #[cfg(feature = "bots")]
-mod cold_economy;
-#[cfg(feature = "bots")]
-pub(super) mod cold_epics;
+pub(super) mod cold_q348;
 #[cfg(feature = "bots")]
 pub(super) mod cold_manor;
 #[cfg(feature = "bots")]
@@ -22,11 +20,67 @@ pub(super) mod cold_seven_signs;
 #[cfg(feature = "bots")]
 mod hot_bot_combat;
 #[cfg(feature = "bots")]
+mod assistance;
+#[cfg(feature = "bots")]
+pub(super) mod chatter;
+#[cfg(feature = "bots")]
+pub(super) mod inference;
+#[cfg(feature = "bots")]
+pub(super) mod siege;
+#[cfg(feature = "bots")]
+pub(super) mod status;
+#[cfg(feature = "bots")]
+pub(super) use hot_bot_combat::{competition, party_raid, pull_to_boss, visible_servitors};
+#[cfg(feature = "bots")]
+pub(super) use hot_bot_combat::{award_bot_share,raid_crystals};
+#[cfg(feature = "bots")]
+pub(super) use hot_bot_combat::companion_loot;
+#[cfg(all(feature = "bots", test))]
+pub(super) use hot_bot_combat::test_hit;
+#[cfg(feature = "bots")]
 pub mod living_world;
 #[cfg(feature = "bots")]
+pub(super) use living_world::raids::tick as tick_raids;
+#[cfg(feature = "bots")]
+pub(super) mod workshop;
+#[cfg(feature = "bots")]
+mod loadout;
+#[cfg(feature = "bots")]
+mod matchup;
+#[cfg(feature = "bots")]
+mod profile;
+#[cfg(feature = "bots")]
 mod observer;
+#[cfg(feature = "bots")]
+mod trace;
+#[cfg(feature = "bots")]
+mod training;
+#[cfg(feature = "bots")]
+mod hunting_spots;
+#[cfg(feature = "bots")]
+mod loot;
+#[cfg(feature = "bots")]
+mod tactics;
+#[cfg(feature = "bots")]
+pub(super) mod servitors;
+#[cfg(feature = "bots")]
+mod buffs;
+#[cfg(feature = "bots")]
+pub(super) mod buff_service;
+#[cfg(feature = "bots")]
+mod recovery;
+#[cfg(feature = "bots")]
+pub(super) mod aid;
+#[cfg(feature = "bots")]
+pub(super) mod companions;
+#[cfg(feature = "bots")]
+pub(super) mod shared_hunt;
+#[cfg(feature = "bots")]
+pub(super) mod revival;
 #[cfg(all(test, feature = "bots"))]
 mod bot_parity_oracle_tests;
+#[cfg(all(test, feature = "bots"))]
+mod js_oracle;
 
 use std::collections::{HashSet};
 use std::sync::{Arc, Mutex};
@@ -68,14 +122,13 @@ pub(super) struct BotMeleeTarget {
 pub(super) struct BotObserverOverlay {
     pub epoch: String,
     pub revision: u64,
-    pub bots: Vec<serde_json::Value>,
+    pub bots: Vec<crate::observer::bot_row::BotRow>,
     pub hot_bots: usize,
     pub merchants: usize,
     pub parties: usize,
     pub active_raids: usize,
     pub raid_bosses: serde_json::Value,
     pub bot_clans: Vec<serde_json::Value>,
-    pub bot_clan_ids: HashSet<i64>,
     pub bot_members: usize,
     pub bot_level_counts: Vec<i32>,
     pub bot_war_pairs: std::collections::BTreeSet<(i64, i64)>,
@@ -100,6 +153,13 @@ pub(super) type BotsRuntime = living_world::LivingWorld;
 #[derive(Default)]
 pub(super) struct BotsRuntime;
 
+pub(super) fn observer_clan_ids(_living: &BotsRuntime) -> HashSet<i64> {
+    #[cfg(feature = "bots")]
+    { _living.clans.iter().map(|c| c.id).collect() }
+    #[cfg(not(feature = "bots"))]
+    { HashSet::new() }
+}
+
 #[derive(Clone)]
 pub(super) struct BotPartyMemberInfo {
     pub name: String,
@@ -123,32 +183,15 @@ pub(super) struct BotArenaInfo {
     pub tmpl: BotArenaTemplate,
 }
 
-#[cfg_attr(not(feature = "bots"), allow(dead_code))]
-pub(super) enum CompanionMoveEvent {
-    None,
-    Move {
-        from: (i32, i32, i32),
-        target: (i32, i32, i32),
-        pos: (i32, i32, i32),
-        head: i32,
-    },
-    Stop {
-        pos: (i32, i32, i32),
-        head: i32,
-    },
-}
-
 pub(super) struct PartyFollowOutcome {
     pub bot_name: String,
     pub prompt_errand: bool,
     pub moved_to: Option<(i32, i32, f32)>,
-    pub move_event: CompanionMoveEvent,
 }
 
 #[cfg(feature = "bots")]
 mod imp {
     use super::*;
-    use crate::game_server::compute_l2_heading;
 
     #[inline]
     pub(in crate::game_server) fn set_geodata_shared(
@@ -283,7 +326,6 @@ mod imp {
             sieges,
             seven_signs,
             cleared_siege_registrations,
-            player_clan_wars,
             ..
         } = sim;
         living.tick_with_sieges(
@@ -295,7 +337,6 @@ mod imp {
             sieges,
             cleared_siege_registrations,
             newly_activated_sieges,
-            player_clan_wars,
         );
         if now_ms >= living.next_cold_seven_signs_review_ms {
             living.next_cold_seven_signs_review_ms =
@@ -346,90 +387,33 @@ mod imp {
     }
 
     #[inline]
-    pub(in crate::game_server) fn tick_cold_epics(
+    pub(in crate::game_server) fn tick_cold_q348(
         world_data: &LoadedWorldData,
         store: &Arc<Mutex<WorldStore>>,
         state: &mut WorldState,
         epoch_now_ms: i64,
-        outbound: &mut Vec<OutboundCmd>,
     ) {
-        if epoch_now_ms < state.sim.living.cold_epics.next_review_ms {
+        if epoch_now_ms < state.sim.living.cold_q348.next_review_ms {
             return;
         }
-        state.sim.living.cold_epics.next_review_ms =
-            epoch_now_ms.saturating_add(cold_epics::COLD_EPIC_REVIEW_INTERVAL_MS);
+        state.sim.living.cold_q348.next_review_ms =
+            epoch_now_ms.saturating_add(cold_q348::REVIEW_MS);
         if !state.sim.config.bot_population.enabled
             || !state.sim.config.bot_population.opportunistic_raids_enabled
         {
-            if !state.sim.living.cold_epics.active_fights.is_empty()
-                || !state.sim.living.cold_epics.active_key_gated_fights.is_empty()
-            {
-                state.sim.living.flush_persist_barrier();
-            } else {
-                return;
-            }
-        } else {
-            state.sim.living.flush_persist_barrier();
+            return;
         }
-        let mono_now_ms = state.now_ms();
-        let WorldState {
-            sim,
-            npc_world,
-            hot_world,
-            aoi_grid,
-            sessions,
-            char_to_conn,
-            ..
-        } = state;
-        let snapshots = npc_world.open_world_grand_boss_snapshots(hot_world);
+        let sim = &mut state.sim;
         let living = &mut sim.living;
+        living.flush_persist_barrier();
         let mut unavailable_ids =
             cold_olympiad::active_and_hvb_match_participants(&living.cold_olympiad);
-        unavailable_ids.extend(char_to_conn.keys().copied());
-        let summary = cold_epics::tick_cold_epics(
+        unavailable_ids.extend(state.char_to_conn.keys().copied());
+        let (q348_awarded, _) = cold_q348::tick_cold_q348_fabrics_with_snapshot(
             world_data,
             &sim.config,
             store,
-            &mut living.cold_epics,
-            &mut living.bots,
-            &living.by_id,
-            &living.parties,
-            &unavailable_ids,
-            &snapshots,
-            epoch_now_ms,
-            |npc_id| {
-                crate::game_server::npc_world::kill_open_world_grand_boss_with_sessions(
-                    npc_world,
-                    hot_world,
-                    aoi_grid,
-                    sessions,
-                    npc_id,
-                    mono_now_ms,
-                    epoch_now_ms,
-                    outbound,
-                )
-            },
-        );
-        if summary.kills_completed > 0 || summary.fights_started > 0 {
-            living.push_event(
-                "epic",
-                format!(
-                    "Open-world Grand Bosses: started={}, killed={}, items={}, adena={}, race_aborts={}",
-                    summary.fights_started,
-                    summary.kills_completed,
-                    summary.items_awarded,
-                    summary.adena_awarded,
-                    summary.race_aborts
-                ),
-                epoch_now_ms,
-                4,
-            );
-        }
-        let (q348_awarded, fabric_ownership) = cold_epics::tick_cold_q348_fabrics_with_snapshot(
-            world_data,
-            &sim.config,
-            store,
-            &mut living.cold_epics,
+            &mut living.cold_q348,
             &living.bots,
             &unavailable_ids,
             epoch_now_ms,
@@ -440,90 +424,6 @@ mod imp {
                 format!("Q348 An Arrogant Search: {q348_awarded} bot(s) obtained Blooded Fabric (4295)"),
                 epoch_now_ms,
                 3,
-            );
-        }
-        let key_snapshots = npc_world.key_gated_grand_boss_snapshots(hot_world, epoch_now_ms);
-        let key_summary = cold_epics::tick_key_gated_epics_with_fabric_snapshot(
-            world_data,
-            &sim.config,
-            store,
-            &mut living.cold_epics,
-            &mut living.bots,
-            &living.by_id,
-            &living.parties,
-            &unavailable_ids,
-            &key_snapshots,
-            fabric_ownership,
-            epoch_now_ms,
-            |npc_id| {
-                crate::game_server::npc_world::kill_key_gated_grand_boss_with_sessions(
-                    npc_world,
-                    hot_world,
-                    aoi_grid,
-                    sessions,
-                    npc_id,
-                    mono_now_ms,
-                    epoch_now_ms,
-                    outbound,
-                )
-            },
-        );
-        if key_summary.kills_completed > 0 || key_summary.fights_started > 0 {
-            living.push_event(
-                "epic",
-                format!(
-                    "Key-gated Grand Bosses: started={}, waiting_day={}, killed={}, fabrics={}, items={}, adena={}, race_aborts={}, skipped_alliance={}",
-                    key_summary.fights_started,
-                    key_summary.fights_waiting_day,
-                    key_summary.kills_completed,
-                    key_summary.fabrics_consumed,
-                    key_summary.items_awarded,
-                    key_summary.adena_awarded,
-                    key_summary.race_aborts,
-                    key_summary.skipped_alliance_epics
-                ),
-                epoch_now_ms,
-                4,
-            );
-        }
-        let alliance_summary = cold_epics::tick_alliance_epics(
-            world_data,
-            &sim.config,
-            store,
-            &mut living.cold_epics,
-            &mut living.bots,
-            &living.by_id,
-            &living.parties,
-            &unavailable_ids,
-            &key_snapshots,
-            epoch_now_ms,
-            |npc_id| {
-                crate::game_server::npc_world::kill_alliance_grand_boss_with_sessions(
-                    npc_world,
-                    hot_world,
-                    aoi_grid,
-                    sessions,
-                    npc_id,
-                    mono_now_ms,
-                    epoch_now_ms,
-                    outbound,
-                )
-            },
-        );
-        if alliance_summary.kills_completed > 0 || alliance_summary.fights_started > 0 {
-            living.push_event(
-                "epic",
-                format!(
-                    "Alliance Grand Bosses: started={}, killed={}, stones={}, items={}, adena={}, race_aborts={}",
-                    alliance_summary.fights_started,
-                    alliance_summary.kills_completed,
-                    alliance_summary.stones_consumed,
-                    alliance_summary.items_awarded,
-                    alliance_summary.adena_awarded,
-                    alliance_summary.race_aborts
-                ),
-                epoch_now_ms,
-                5,
             );
         }
     }
@@ -632,43 +532,6 @@ mod imp {
     #[inline]
     pub(in crate::game_server) fn on_sieges_cleared(living: &mut BotsRuntime, cleared_ids: &[u32]) {
         living.clear_castle_route_state(cleared_ids);
-    }
-
-    #[inline]
-    pub(in crate::game_server) fn on_clan_hall_tick(
-        world_data: &LoadedWorldData,
-        store: &Arc<Mutex<WorldStore>>,
-        state: &mut WorldState,
-        now_ms: i64,
-    ) {
-        state.sim.living.on_clan_hall_tick(world_data, store, now_ms);
-    }
-
-    #[inline]
-    pub(in crate::game_server) fn remove_clan_war_edge(
-        living: &mut BotsRuntime,
-        attacker_id: i64,
-        defender_id: i64,
-    ) {
-        living.remove_clan_war_edge(attacker_id, defender_id);
-    }
-
-    #[inline]
-    pub(in crate::game_server) fn remove_clan_wars_for_clan(
-        living: &mut BotsRuntime,
-        clan_id: i64,
-    ) {
-        living.remove_clan_wars_for_clan(clan_id);
-    }
-
-    #[inline]
-    pub(in crate::game_server) fn sync_companion_move_event(
-        state: &mut WorldState,
-        bot_id: i64,
-        event: CompanionMoveEvent,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        bot_visibility::sync_companion_move_event(state, bot_id, event, outbound);
     }
 
     #[inline]
@@ -796,43 +659,25 @@ mod imp {
             name: bot.name.clone(),
             level: bot.level.max(1),
             class_id: i32::try_from(bot.class_id).unwrap_or(0),
-            is_party_companion: bot.activity == "party_companion",
+            is_party_companion: living.companion(char_id),
         })
     }
 
     #[inline]
-    pub(in crate::game_server) fn party_companion_reward_level(
-        state: &WorldState,
-        char_id: i64,
-    ) -> Option<i32> {
-        let &idx = state.sim.living.by_id.get(&char_id)?;
-        let bot = state.sim.living.bots.get(idx)?;
-        (bot.activity == "party_companion").then_some(bot.level.max(1))
-    }
-
-    #[inline]
-    #[allow(clippy::too_many_arguments)]
-    pub(in crate::game_server) fn award_party_companion_share(
-        world_data: &LoadedWorldData,
-        state: &mut WorldState,
-        bot_id: i64,
-        gained_exp: i64,
-        gained_sp: i64,
-    ) {
-        hot_bot_combat::award_bot_party_exp_share(world_data, state, bot_id, gained_exp, gained_sp);
-    }
-
-    #[inline]
     pub(in crate::game_server) fn release_party_companion(living: &mut BotsRuntime, char_id: i64, now_ms: i64) {
+        living.deliveries.cancel(char_id);
+        living.town_visits.forget(char_id);
+        living.leave_command(char_id, now_ms);
+        living.bot_visibility.orders.forget(char_id);
+        living.bot_visibility.party_loot.release(char_id);
         living.bot_visibility.companion_next_path_ms.remove(&char_id);
-        living.bot_visibility.companion_pending_errand.remove(&char_id);
-        living.bot_visibility.companion_buffs.remove(&char_id);
-        if let Some(pve) = living.bot_visibility.pve.get_mut(&char_id) {
-            pve.clear_pending_support();
+        living.bot_visibility.pending_errand_prompts.remove(&char_id);
+        if living.release_loan(char_id, now_ms) {
+            return;
         }
         if let Some(&idx) = living.by_id.get(&char_id) {
             let bot = &mut living.bots[idx];
-            if bot.activity == "party_companion" {
+            if bot.activity == "party_companion" || bot.fetching() {
                 bot.activity = "hunting".to_string();
                 bot.activity_started_ms = now_ms;
                 bot.target_x = bot.loc_x;
@@ -849,16 +694,19 @@ mod imp {
 
     #[inline]
     pub(in crate::game_server) fn activate_party_companion(living: &mut BotsRuntime, bot_id: i64, epoch_now: i64) {
-        let (bot_idx, was_errand) = if let Some(&idx) = living.by_id.get(&bot_id) {
+        if let Some(&idx) = living.by_id.get(&bot_id) {
             let bot = &mut living.bots[idx];
-            let errand = matches!(
-                l2_bot_party_core::hot_party_decision::hot_party_errand_action(true, &bot.activity),
-                l2_bot_party_core::hot_party_decision::HotPartyErrandAction::PromptPlayerAndHold
-            );
+            if bot.dispatched() {
+                return;
+            }
+            // Activation replaces the activity before the first follow tick.
+            // Remember a pending town request until the roster is visible.
+            if needs_town_prompt(&bot.activity) {
+                living.bot_visibility.pending_errand_prompts.insert(bot_id);
+            }
             bot.phase = "hot".to_string();
             bot.activity = "party_companion".to_string();
             bot.activity_started_ms = epoch_now;
-            bot.merchant_title = None;
             bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
             bot.move_started_ms = 0;
             bot.move_ends_ms = 0;
@@ -866,17 +714,12 @@ mod imp {
             bot.target_y = bot.loc_y;
             bot.target_z = bot.loc_z;
             bot.route.clear();
-            (Some(idx), errand)
-        } else {
-            (None, false)
-        };
-        if let Some(idx) = bot_idx {
-            living.detach_bot_from_party(idx);
         }
-        living.bot_visibility.clear_party_follow_active(bot_id);
-        if was_errand {
-            living.bot_visibility.companion_pending_errand.insert(bot_id);
-        }
+    }
+
+    fn needs_town_prompt(activity: &str) -> bool {
+        use l2_bot_party_core::hot_party_decision::{hot_party_errand_action, HotPartyErrandAction};
+        hot_party_errand_action(true, activity) == HotPartyErrandAction::PromptPlayerAndHold
     }
 
     fn stop_companion_here(bot: &mut living_world::BotState, epoch_now: i64, clear_route: bool) {
@@ -904,39 +747,44 @@ mod imp {
         lz: f32,
         max_step: f64,
     ) -> Option<PartyFollowOutcome> {
+        if living.siege.commanded(char_id)
+            || living.bot_visibility.pve.get(&char_id).is_some_and(|p|p.resting && p.rest_leader.is_some())
+        {
+            return None;
+        }
         const COMPANION_PATH_THROTTLE_MS: i64 = 600;
-        const COMPANION_PATH_MAX_NODES: u32 = 1_500;
-        let in_combat = living.bot_visibility.is_pve_active(char_id)
-            || living.bot_visibility.is_retaliating(char_id);
-        let resting = living
-            .bot_visibility
-            .pve
-            .get(&char_id)
-            .is_some_and(|p| p.resting);
-        let cached_run_speed = living
-            .bot_visibility
-            .view_pve_snapshot(char_id)
-            .map(|v| f64::from(v.run_speed))
-            .filter(|v| v.is_finite() && *v > 0.0)
-            .map(|v| v.clamp(80.0, 260.0));
+        let protecting = living.bot_visibility.pve.get(&char_id).is_some_and(|p| p.protecting_leader());
+        let motion = if protecting { companions::orders::Motion::Follow }
+            else { living.bot_visibility.orders.motion(char_id, epoch_now) };
+        let held_at = if protecting { None } else { living.bot_visibility.orders.held_at(char_id) };
+        let counter = if !protecting && motion == companions::orders::Motion::Follow {
+            living.town_visits.goal(char_id)
+        } else { None };
+        let formation = if protecting { None }
+            else { counter.or(held_at).or_else(|| living.bot_visibility.orders.destination(char_id)) };
+        let (lx, ly, lz) = formation.unwrap_or((lx, ly, lz));
+        let held = motion == companions::orders::Motion::Hold && held_at.is_none();
+        let following = motion == companions::orders::Motion::Follow;
+        let collecting = following && living.bot_visibility.party_loot.walking(char_id);
+        let in_combat = (following || held_at.is_some()) && living.bot_visibility.is_pve_active(char_id);
         let next_path_ms = living
             .bot_visibility
             .companion_next_path_ms
             .get(&char_id)
             .copied()
             .unwrap_or(0);
-        let pending_errand = living.bot_visibility.companion_pending_errand.remove(&char_id);
         let &idx = living.by_id.get(&char_id)?;
         let bot = &mut living.bots[idx];
+        if bot.dispatched() {
+            return None;
+        }
         if bot.phase != "hot" {
             bot.phase = "hot".to_string();
         }
-        let was_errand = pending_errand
-            || matches!(
-                l2_bot_party_core::hot_party_decision::hot_party_errand_action(true, &bot.activity),
-                l2_bot_party_core::hot_party_decision::HotPartyErrandAction::PromptPlayerAndHold
-            );
-        if was_errand {
+        let running_errand = needs_town_prompt(&bot.activity);
+        let was_errand = living.bot_visibility.pending_errand_prompts.remove(&char_id)
+            || running_errand;
+        if running_errand {
             bot.activity = "party_companion".to_string();
             bot.activity_started_ms = epoch_now;
             bot.merchant_title = None;
@@ -945,88 +793,39 @@ mod imp {
         let dx = f64::from(lx) - f64::from(bot.loc_x);
         let dy = f64::from(ly) - f64::from(bot.loc_y);
         let dist = (dx * dx + dy * dy).sqrt();
-        let follow_decision = l2_bot_party_core::hot_party_decision::hot_party_follow_decision(
-            bot.dead,
-            dist,
-            in_combat,
-            resting,
-            l2_bot_party_core::hot_party_decision::HOT_PARTY_FOLLOW_STOP_RADIUS,
-            l2_bot_party_core::hot_party_decision::HOT_PARTY_TETHER_RADIUS,
-        );
         let mut moved_to = None;
-        let mut move_event = CompanionMoveEvent::None;
-        match follow_decision {
-            l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldDead => {
-                stop_companion_here(bot, epoch_now, true);
-                living.bot_visibility.companion_next_path_ms.remove(&char_id);
-                living.bot_visibility.take_tracked_target(char_id);
-                return Some(PartyFollowOutcome {
-                    bot_name: bot.name.clone(),
-                    prompt_errand: was_errand,
-                    moved_to: None,
-                    move_event: CompanionMoveEvent::None,
-                });
-            }
-            l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldWithinStopRadius => {
-                stop_companion_here(bot, epoch_now, true);
-                living.bot_visibility.companion_next_path_ms.remove(&char_id);
-                return Some(PartyFollowOutcome {
-                    bot_name: bot.name.clone(),
-                    prompt_errand: was_errand,
-                    moved_to: None,
-                    move_event: CompanionMoveEvent::Stop {
-                        pos: (bot.loc_x, bot.loc_y, bot.loc_z),
-                        head: compute_l2_heading(dx, dy, 0),
-                    },
-                });
-            }
-            l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::HoldForCombat => {
-                return Some(PartyFollowOutcome {
-                    bot_name: bot.name.clone(),
-                    prompt_errand: was_errand,
-                    moved_to: None,
-                    move_event: CompanionMoveEvent::None,
-                });
-            }
-            l2_bot_party_core::hot_party_decision::HotPartyFollowDecision::FollowLeader {
-                break_rest,
-            } => {
-                if break_rest {
-                    if let Some(pve) = living.bot_visibility.pve.get_mut(&char_id) {
-                        pve.clear_target_and_rest();
-                    }
-                }
-            }
+        // A pickup checks both ends of its own leash against the actual drop.
+        // Do not pull its collector back to the formation after 900 units.
+        if (collecting
+            || (in_combat && dist <= 900.0)
+            || (following && living.bot_visibility.party_raids.owns_motion(char_id)))
+            && !bot.dead
+        {
+            return Some(PartyFollowOutcome {
+                bot_name: bot.name.clone(),
+                prompt_errand: was_errand,
+                moved_to: None,
+            });
         }
-        let eff_speed = cached_run_speed.unwrap_or(160.0);
-        let eff_max_step = if let Some(run_speed) = cached_run_speed {
-            run_speed * (dt_ms as f64 / 1_000.0)
-        } else {
-            max_step
-        };
-        if eff_max_step <= 0.0 {
+        // When stopped (dead, inside follow stop-radius, or zero step), reset
+        // target to current position so sync_visible_bots emits StopMove and
+        // clients never drift the companion onto the leader.
+        let stop_distance = if protecting { 180.0 } else if formation.is_some() { 45.0 } else { 220.0 };
+        if held || bot.dead || dist <= stop_distance || max_step <= 0.0
+            || !bot.buffs.can_move(epoch_now.max(0) as u64)
+        {
             stop_companion_here(bot, epoch_now, true);
             living.bot_visibility.companion_next_path_ms.remove(&char_id);
             return Some(PartyFollowOutcome {
                 bot_name: bot.name.clone(),
                 prompt_errand: was_errand,
                 moved_to: None,
-                move_event: CompanionMoveEvent::Stop {
-                    pos: (bot.loc_x, bot.loc_y, bot.loc_z),
-                    head: compute_l2_heading(dx, dy, 0),
-                },
             });
         }
         let leader_i32 = (lx.round() as i32, ly.round() as i32, lz.round() as i32);
         let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
-        let step = eff_max_step.min(dist - 100.0);
+        let step = max_step.min(dist - if formation.is_some() { 15.0 } else { 100.0 });
         if step > 0.0 && dist > 0.0 {
-            let stop_dist = (dist - 100.0).max(0.0);
-            let stop_x = cur.0.saturating_add((dx / dist * stop_dist).round() as i32);
-            let stop_y = cur.1.saturating_add((dy / dist * stop_dist).round() as i32);
-            let stop_z = geodata
-                .floor_z(stop_x, stop_y, bot.loc_z)
-                .unwrap_or(leader_i32.2);
             let nx = bot.loc_x.saturating_add((dx / dist * step).round() as i32);
             let ny = bot.loc_y.saturating_add((dy / dist * step).round() as i32);
             let nz = geodata
@@ -1035,29 +834,18 @@ mod imp {
             if geodata.can_walk_straight(cur, (nx, ny, nz)) {
                 bot.route.clear();
                 living.bot_visibility.companion_next_path_ms.remove(&char_id);
-                let rem_dist = ((stop_x - nx) as f64).hypot((stop_y - ny) as f64);
-                let run_ms = (rem_dist / eff_speed.max(1.0) * 1_000.0)
-                    .ceil()
-                    .clamp(1.0, i64::MAX as f64) as i64;
-                let head = compute_l2_heading(f64::from(stop_x - cur.0), f64::from(stop_y - cur.1), 0);
                 bot.move_from = cur;
                 bot.loc_x = nx;
                 bot.loc_y = ny;
                 bot.loc_z = nz;
-                bot.target_x = stop_x;
-                bot.target_y = stop_y;
-                bot.target_z = stop_z;
+                bot.target_x = leader_i32.0;
+                bot.target_y = leader_i32.1;
+                bot.target_z = leader_i32.2;
                 bot.move_started_ms = epoch_now;
-                bot.move_ends_ms = epoch_now.saturating_add(run_ms);
+                bot.move_ends_ms = epoch_now.saturating_add(dt_ms.max(100) as i64);
                 moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
-                move_event = CompanionMoveEvent::Move {
-                    from: cur,
-                    target: (stop_x, stop_y, stop_z),
-                    pos: (nx, ny, nz),
-                    head,
-                };
             } else {
-                // Direct line blocked: fall back to throttled, node-capped geodata A* waypoints,
+                // Direct line blocked: fall back to throttled geodata A* waypoints,
                 // clearing target to cur whenever no walkable step is available so
                 // clients emit StopMove instead of visually clipping through walls.
                 while let Some(wp) = bot.route.first().copied() {
@@ -1074,13 +862,7 @@ mod imp {
                         .bot_visibility
                         .companion_next_path_ms
                         .insert(char_id, epoch_now.saturating_add(COMPANION_PATH_THROTTLE_MS));
-                    if let Some(pts) = geodata.find_path_with_options(
-                        cur,
-                        leader_i32,
-                        COMPANION_PATH_MAX_NODES,
-                        48.0,
-                        128.0,
-                    ) {
+                    if let Some(pts) = geodata.find_path(cur, leader_i32) {
                         bot.route = pts;
                     }
                 }
@@ -1089,17 +871,12 @@ mod imp {
                     let wdx = f64::from(wp.0 - bot.loc_x);
                     let wdy = f64::from(wp.1 - bot.loc_y);
                     let wdist = (wdx * wdx + wdy * wdy).sqrt();
-                    let wstep = eff_max_step.min(wdist);
+                    let wstep = max_step.min(wdist);
                     if wstep > 0.0 && wdist > 0.0 {
                         let wx = bot.loc_x.saturating_add((wdx / wdist * wstep).round() as i32);
                         let wy = bot.loc_y.saturating_add((wdy / wdist * wstep).round() as i32);
                         let wz = geodata.floor_z(wx, wy, bot.loc_z).unwrap_or(wp.2);
                         if geodata.can_walk_straight(cur, (wx, wy, wz)) {
-                            let rem_dist = ((wp.0 - wx) as f64).hypot((wp.1 - wy) as f64);
-                            let run_ms = (rem_dist / eff_speed.max(1.0) * 1_000.0)
-                                .ceil()
-                                .clamp(1.0, i64::MAX as f64) as i64;
-                            let head = compute_l2_heading(wdx, wdy, 0);
                             bot.move_from = cur;
                             bot.loc_x = wx;
                             bot.loc_y = wy;
@@ -1108,14 +885,8 @@ mod imp {
                             bot.target_y = wp.1;
                             bot.target_z = wp.2;
                             bot.move_started_ms = epoch_now;
-                            bot.move_ends_ms = epoch_now.saturating_add(run_ms);
+                            bot.move_ends_ms = epoch_now.saturating_add(dt_ms.max(100) as i64);
                             moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
-                            move_event = CompanionMoveEvent::Move {
-                                from: cur,
-                                target: wp,
-                                pos: (wx, wy, wz),
-                                head,
-                            };
                             stepped = true;
                         } else {
                             stop_companion_here(bot, epoch_now, true);
@@ -1133,24 +904,15 @@ mod imp {
                     bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                     bot.move_started_ms = epoch_now;
                     bot.move_ends_ms = epoch_now;
-                    move_event = CompanionMoveEvent::Stop {
-                        pos: (bot.loc_x, bot.loc_y, bot.loc_z),
-                        head: compute_l2_heading(dx, dy, 0),
-                    };
                 }
             }
         } else {
             stop_companion_here(bot, epoch_now, true);
-            move_event = CompanionMoveEvent::Stop {
-                pos: (bot.loc_x, bot.loc_y, bot.loc_z),
-                head: compute_l2_heading(dx, dy, 0),
-            };
         }
         Some(PartyFollowOutcome {
             bot_name: bot.name.clone(),
             prompt_errand: was_errand,
             moved_to,
-            move_event,
         })
     }
 
@@ -1175,10 +937,11 @@ mod imp {
     #[inline]
     pub(in crate::game_server) fn check_bot_party_eligible(
         state: &WorldState,
+        store: &Arc<Mutex<WorldStore>>,
         conn_id: u64,
         bot_id: i64,
     ) -> Result<(String, i32, i32), &'static str> {
-        bot_visibility::check_bot_party_eligible(state, conn_id, bot_id)
+        bot_visibility::check_bot_party_eligible(state, store, conn_id, bot_id)
     }
 
     #[inline]
@@ -1194,28 +957,6 @@ mod imp {
     #[inline]
     pub(in crate::game_server) fn is_bot_trade_eligible(state: &WorldState, conn_id: u64, bot_id: i64) -> bool {
         bot_visibility::is_bot_trade_eligible(state, conn_id, bot_id)
-    }
-
-    #[inline]
-    pub(in crate::game_server) fn flush_persist_barrier(living: &BotsRuntime) {
-        living.flush_persist_barrier();
-    }
-
-    #[inline]
-    pub(in crate::game_server) fn flush_on_shutdown(
-        living: &mut BotsRuntime,
-        store: &Arc<Mutex<WorldStore>>,
-    ) {
-        living.flush_on_shutdown(store);
-    }
-
-    #[inline]
-    pub(in crate::game_server) fn bot_adena_add(living: &mut BotsRuntime, partner_char: i64, adena_delta: i64) {
-        if let Some(&idx) = living.by_id.get(&partner_char) {
-            living.bots[idx].adena = living.bots[idx]
-                .adena
-                .saturating_add(adena_delta);
-        }
     }
 
     #[inline]
@@ -1389,13 +1130,8 @@ mod imp {
     }
 
     #[inline]
-    pub(in crate::game_server) fn notify_bot_attacked(
-        state: &mut WorldState,
-        bot_id: u32,
-        attacker_player_id: u32,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        bot_visibility::notify_bot_attacked(state, bot_id, attacker_player_id, outbound);
+    pub(in crate::game_server) fn notify_bot_attacked(state: &mut WorldState, bot_id: u32, attacker_player_id: u32) {
+        bot_visibility::notify_bot_attacked(state, bot_id, attacker_player_id);
     }
 
     #[inline]
@@ -1549,12 +1285,11 @@ mod imp {
     }
 
     #[inline]
-    pub(in crate::game_server) fn tick_cold_epics(
+    pub(in crate::game_server) fn tick_cold_q348(
         _world_data: &LoadedWorldData,
         _store: &Arc<Mutex<WorldStore>>,
         _state: &mut WorldState,
         _epoch_now_ms: i64,
-        _outbound: &mut Vec<OutboundCmd>,
     ) {
     }
 
@@ -1578,24 +1313,6 @@ mod imp {
 
     #[inline]
     pub(in crate::game_server) fn on_sieges_cleared(_living: &mut BotsRuntime, _cleared_ids: &[u32]) {}
-
-    #[inline]
-    pub(in crate::game_server) fn on_clan_hall_tick(
-        _world_data: &LoadedWorldData,
-        _store: &Arc<Mutex<WorldStore>>,
-        _state: &mut WorldState,
-        _now_ms: i64,
-    ) {
-    }
-
-    #[inline]
-    pub(in crate::game_server) fn sync_companion_move_event(
-        _state: &mut WorldState,
-        _bot_id: i64,
-        _event: CompanionMoveEvent,
-        _outbound: &mut Vec<OutboundCmd>,
-    ) {
-    }
 
     #[inline]
     pub(in crate::game_server) fn sync_visible_bots(
@@ -1630,7 +1347,6 @@ mod imp {
                 "bosses": []
             }),
             bot_clans: Vec::new(),
-            bot_clan_ids: HashSet::new(),
             bot_members: 0,
             bot_level_counts: Vec::new(),
             bot_war_pairs: std::collections::BTreeSet::new(),
@@ -1714,21 +1430,6 @@ mod imp {
     }
 
     #[inline]
-    pub(in crate::game_server) fn remove_clan_war_edge(
-        _living: &mut BotsRuntime,
-        _attacker_id: i64,
-        _defender_id: i64,
-    ) {
-    }
-
-    #[inline]
-    pub(in crate::game_server) fn remove_clan_wars_for_clan(
-        _living: &mut BotsRuntime,
-        _clan_id: i64,
-    ) {
-    }
-
-    #[inline]
     pub(in crate::game_server) fn bot_party_member_info(
         _living: &BotsRuntime,
         _char_id: i64,
@@ -1737,34 +1438,7 @@ mod imp {
     }
 
     #[inline]
-    pub(in crate::game_server) fn party_companion_reward_level(
-        _state: &WorldState,
-        _char_id: i64,
-    ) -> Option<i32> {
-        None
-    }
-
-    #[inline]
-    #[allow(clippy::too_many_arguments)]
-    pub(in crate::game_server) fn award_party_companion_share(
-        _world_data: &LoadedWorldData,
-        _state: &mut WorldState,
-        _bot_id: i64,
-        _gained_exp: i64,
-        _gained_sp: i64,
-    ) {
-    }
-
-    #[inline]
     pub(in crate::game_server) fn release_party_companion(_living: &mut BotsRuntime, _char_id: i64, _now_ms: i64) {}
-
-    #[inline]
-    pub(in crate::game_server) fn activate_party_companion(
-        _living: &mut BotsRuntime,
-        _bot_id: i64,
-        _epoch_now: i64,
-    ) {
-    }
 
     #[inline]
     #[allow(clippy::too_many_arguments)]
@@ -1802,6 +1476,7 @@ mod imp {
     #[inline]
     pub(in crate::game_server) fn check_bot_party_eligible(
         _state: &WorldState,
+        _store: &Arc<Mutex<WorldStore>>,
         _conn_id: u64,
         _bot_id: i64,
     ) -> Result<(String, i32, i32), &'static str> {
@@ -1822,18 +1497,6 @@ mod imp {
     pub(in crate::game_server) fn is_bot_trade_eligible(_state: &WorldState, _conn_id: u64, _bot_id: i64) -> bool {
         false
     }
-
-    #[inline]
-    pub(in crate::game_server) fn flush_persist_barrier(_living: &BotsRuntime) {}
-
-    #[inline]
-    pub(in crate::game_server) fn flush_on_shutdown(
-        _living: &mut BotsRuntime,
-        _store: &Arc<Mutex<WorldStore>>,
-    ) {}
-
-    #[inline]
-    pub(in crate::game_server) fn bot_adena_add(_living: &mut BotsRuntime, _partner_char: i64, _adena_delta: i64) {}
 
     #[allow(clippy::too_many_arguments)]
     #[inline]
@@ -1978,7 +1641,6 @@ mod imp {
         _state: &mut WorldState,
         _bot_id: u32,
         _attacker_player_id: u32,
-        _outbound: &mut Vec<OutboundCmd>,
     ) {
     }
 

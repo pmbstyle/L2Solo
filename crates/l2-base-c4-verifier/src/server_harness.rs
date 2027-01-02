@@ -575,8 +575,13 @@ impl ServerHarness {
         cmd.arg("--ready-file")
             .arg(&self.ready_file)
             .arg("--exit-on-stdin-eof")
-            .env_clear()
-            .envs(&self.env)
+            .env_clear();
+        // Winsock needs SystemRoot to load its service providers (WSAEPROVIDERFAILEDINIT).
+        #[cfg(windows)]
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            cmd.env("SystemRoot", root);
+        }
+        cmd.envs(&self.env)
             .env("L2NODE_CONFIG_FILE", &self.ini_path)
             .env("L2NODE_SHARED_CONFIG_FILE", "")
             .env_remove("L2NODE_WORLD_TIME_SCALE")

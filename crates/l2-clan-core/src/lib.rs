@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 //! Pure-safe Rust domain kernels for L2Solo clan systems.
 //!
-//! Zero external dependencies, zero `napi` dependencies, deterministic across
+//! No default dependencies, optional snapshot serialization, deterministic across
 //! main and worker threads.
 
+pub mod alliance;
+pub mod ambition;
 pub mod clan_hall;
 pub mod clan_rules_ext;
 pub mod contracts_config;
@@ -12,9 +14,11 @@ pub mod crest_dds;
 pub mod equipment;
 pub mod goal;
 pub mod lifecycle;
+pub mod player_orders;
 pub mod raid_failure;
 pub mod raid_ops;
 pub mod raid_policy;
+pub mod residence;
 pub mod roster_demand;
 pub mod rules;
 pub mod simulation;

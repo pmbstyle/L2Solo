@@ -140,7 +140,7 @@ pub(super) fn build_henna_info_packet(
     encode_henna_info_with_slots(stats, 3, symbol_ids)
 }
 
-fn class_base_stats(world_data: &LoadedWorldData, class_id: i32) -> BaseStats {
+pub(super) fn class_base_stats(world_data: &LoadedWorldData, class_id: i32) -> BaseStats {
     let Some(tpl) = world_data.static_world.get_class_template(class_id as u32) else {
         return BaseStats {
             int: 20,

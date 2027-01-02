@@ -251,7 +251,12 @@ pub fn resolve_reward_ordinal<R: ColdRng>(
     if defeated_npc_id > 0 {
         if let Some(ord) = world.get_reward_ordinal(defeated_npc_id) {
             if let Some(defeated_reward) = world.get_reward_by_ordinal(ord) {
-                if defeated_reward.rewards.is_empty() && defeated_reward.spoils.is_empty() {
+                // A known defeated entry always wins over the weighted search
+                // below. Native spots know the exact spawn. Avoid allocating
+                // candidate vectors and hash sets on each kill and spoil roll.
+                if (defeated_reward.rewards.is_empty() && defeated_reward.spoils.is_empty())
+                    || spot.npc_entries.iter().any(|&(id, _)| id == defeated_npc_id)
+                {
                     return Some(ord);
                 }
             }

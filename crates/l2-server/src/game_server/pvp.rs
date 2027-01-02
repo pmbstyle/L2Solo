@@ -256,7 +256,7 @@ fn bot_clan_at_war_from(
 }
 
 #[cfg_attr(not(feature = "bots"), allow(dead_code))]
-fn bot_clan_at_war(state: &WorldState, viewer_clan: i64, bot_clan_id: i64) -> bool {
+pub(super) fn bot_clan_at_war(state: &WorldState, viewer_clan: i64, bot_clan_id: i64) -> bool {
     let (out_war, in_war) =
         super::bots::bot_clan_war_directions(state, viewer_clan, bot_clan_id);
     out_war && in_war
@@ -376,6 +376,34 @@ fn bot_attack_flags_attacker(state: &WorldState, _viewer_clan: i64, bot_id: i64)
     flags_attacker(super::bots::bot_view_karma(state, bot_id))
 }
 
+/// Arena and Olympiad duels never feed grudge memory or open-world flags.
+#[cfg(feature = "bots")]
+pub(super) fn open_world_incident(state:&WorldState,from:u32,to:u32)->bool {
+    let (allowed,suppressed)=super::arena::check_arena_interaction(state,from,to);
+    allowed && !suppressed &&
+        !super::olympiad::check_olympiad_interaction(state,from,to).is_some_and(|(ok,sup)|!ok || sup) &&
+        !(entity_in_any_arena(state,from) && entity_in_any_arena(state,to))
+}
+
+#[cfg(feature = "bots")]
+pub(super) fn mark_bot_attack(state:&mut WorldState,bot:i64,player:u32) {
+    if !open_world_incident(state,bot as u32,player){return}
+    let now = state.epoch_now_ms().max(0) as u64;
+    super::bots::bot_visibility::threats::provocation::committed(state, bot, player.into(), now);
+    state.sim.living.bot_visibility.renew_threat(bot, player.into(), now);
+    if state.sim.config.bot_population.knowledge_errors_enabled {
+        state.sim.living.study_player(bot, player.into(), now as i64);
+    }
+    let Some(target)=state.char_to_conn.get(&i64::from(player))
+        .and_then(|id| state.sessions.get(id)).and_then(|s|s.actor.as_ref()) else{return};
+    if !flags_attacker(target.karma){return}
+    let until=state.epoch_now_ms().saturating_add(PVP_FLAG_MS as i64);
+    let living=&mut state.sim.living;
+    if let Some(&slot)=living.by_id.get(&bot){
+        living.bots[slot].flag_for_attack(until);
+    }
+}
+
 /// Rebuilds and broadcasts the actor's `UserInfo` (self), `CharInfo` (viewers)
 /// and per-viewer `RelationChanged` after a PvP-flag or karma change.
 pub(super) fn refresh_flag_packets(
@@ -474,6 +502,11 @@ pub(super) fn mark_attack_on_playable(
         else {
             return;
         };
+        #[cfg(feature="bots")]
+        {
+            let at=state.epoch_now_ms();
+            state.sim.living.player_incident(target_i64,i64::from(player_id),viewer_clan,&state.sim.player_clan_wars,false,at);
+        }
         bot_attack_flags_attacker(state, viewer_clan, target_i64)
     };
     if !target_flags_attacker {
@@ -578,10 +611,9 @@ pub(super) fn on_player_killed_by_player(
         .map(|s| s.owner_char_id as u32)
         .unwrap_or(attacker_id);
     let attacker_char_id = i64::from(effective_attacker_id);
-    let Some(&attacker_conn) = state.char_to_conn.get(&attacker_char_id) else {
-        return;
-    };
-    if attacker_conn == victim_conn {
+    let attacker_conn = state.char_to_conn.get(&attacker_char_id).copied();
+    if attacker_conn == Some(victim_conn) ||
+        (attacker_conn.is_none() && !super::bots::is_bot_id(state,effective_attacker_id)) {
         return;
     }
     let Some((victim_id, victim_level, victim_karma, victim_clan, victim_flagged)) = state
@@ -616,6 +648,17 @@ pub(super) fn on_player_killed_by_player(
     {
         return;
     }
+    let Some(attacker_conn) = attacker_conn else {
+        #[cfg(feature = "bots")]
+        if let Some(clan) = super::bots::bot_clan_id(&state.sim.living,attacker_char_id) {
+            let war=bot_clan_at_war(state,victim_clan,clan);
+            let living=&mut state.sim.living;
+            let slot=living.by_id[&attacker_char_id];
+            living.bots[slot].credit_pvp(victim_level,victim_karma,victim_flagged,war);
+            living.link_snapshot(attacker_char_id);
+        }
+        return;
+    };
     let Some((killer_level, killer_karma, killer_clan)) = state
         .sessions
         .get(&attacker_conn)
@@ -717,7 +760,12 @@ pub(super) fn on_bot_killed(
     };
     let bot_karma = super::bots::bot_view_karma(state, bot_i64);
     let mutual_war = bot_clan_at_war(state, viewer_clan, bot_clan_id);
-    let outcome = kill_outcome(actor_karma, bot_karma, false, mutual_war, true);
+    #[cfg(feature = "bots")]
+    let flagged = state.sim.living.by_id.get(&bot_i64)
+        .is_some_and(|&i| state.sim.living.bots[i].flag_until() > state.epoch_now_ms());
+    #[cfg(not(feature = "bots"))]
+    let flagged = false;
+    let outcome = kill_outcome(actor_karma, bot_karma, flagged, mutual_war, true);
     if outcome == KillOutcome::None {
         return;
     }

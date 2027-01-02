@@ -249,7 +249,7 @@ fn skill_power(skill_type: u8, base_power: f64, hp: f64, max_hp: f64) -> f64 {
 }
 
 #[inline]
-fn calc_skill_hit_ms(hit_time_ms: f64, spell: bool, atk_spd: f64, cast_spd: f64) -> f64 {
+pub fn calc_skill_hit_ms(hit_time_ms: f64, spell: bool, atk_spd: f64, cast_spd: f64) -> f64 {
     let base = if hit_time_ms > 0.0 {
         hit_time_ms
     } else if spell {
@@ -264,6 +264,48 @@ fn calc_skill_hit_ms(hit_time_ms: f64, spell: bool, atk_spd: f64, cast_spd: f64)
     } else {
         hit_time
     }
+}
+
+/// Shared BotCombatUtility score for a learned offensive action *after*
+/// eligibility checks, before personal priorities or target modifiers.
+#[inline]
+pub fn offensive_base_score(
+    power: f64, cost: f64, range: f64, distance: f64, mage_spell: bool,
+    role_code: i32, skill_type: u8,
+) -> (f64, u32) {
+    let mut reason_bits: u32 = 0;
+    let mut score = 100.0 + (power + 1.0).log2() * 35.0 - cost * 1.5;
+
+    let in_range = if mage_spell {
+        distance <= range
+    } else {
+        range + 80.0 >= distance
+    };
+    if in_range {
+        score += 100.0;
+        reason_bits |= RBIT_IN_RANGE;
+    } else {
+        score -= ((distance - range) / 5.0).min(220.0);
+    }
+
+    if mage_spell {
+        score += 170.0;
+        reason_bits |= RBIT_MAGE_SPELL;
+    }
+    if role_code == ROLE_ARCHER && range >= 400.0 {
+        score += 150.0;
+        reason_bits |= RBIT_RANGED_ATTACK;
+    }
+    if role_code == ROLE_DAGGER && skill_type == SKILL_TYPE_BLOW {
+        score += 220.0;
+        reason_bits |= RBIT_DAGGER_BLOW;
+    }
+    if role_code == ROLE_TANK && skill_type == SKILL_TYPE_EFFECT {
+        score += 90.0;
+        reason_bits |= RBIT_TANK_CONTROL;
+    }
+
+    (score, reason_bits)
 }
 
 /// Exact `BotCombatUtility.policyAdjustment(skill, role, range, cost, maxMp, policy)`.
@@ -683,37 +725,9 @@ fn evaluate_candidate(
         power *= 0.8 + (0.201 * current_charges);
     }
 
-    let mut reason_bits: u32 = 0;
-    let mut score = 100.0 + (power + 1.0).log2() * 35.0 - cost * 1.5;
-
-    let in_range = if mage_spell {
-        approach_distance == 0.0
-    } else {
-        range + 80.0 >= ctx.distance
-    };
-    if in_range {
-        score += 100.0;
-        reason_bits |= RBIT_IN_RANGE;
-    } else {
-        score -= ((ctx.distance - range) / 5.0).min(220.0);
-    }
-
-    if mage_spell {
-        score += 170.0;
-        reason_bits |= RBIT_MAGE_SPELL;
-    }
-    if ctx.role_code == ROLE_ARCHER && range >= 400.0 {
-        score += 150.0;
-        reason_bits |= RBIT_RANGED_ATTACK;
-    }
-    if ctx.role_code == ROLE_DAGGER && skill.skill_type == SKILL_TYPE_BLOW {
-        score += 220.0;
-        reason_bits |= RBIT_DAGGER_BLOW;
-    }
-    if ctx.role_code == ROLE_TANK && skill.skill_type == SKILL_TYPE_EFFECT {
-        score += 90.0;
-        reason_bits |= RBIT_TANK_CONTROL;
-    }
+    let (mut score, mut reason_bits) = offensive_base_score(
+        power, cost, range, ctx.distance, mage_spell, ctx.role_code, skill.skill_type,
+    );
 
     let policy_adj = calc_policy_adjustment(
         skill.base_power,

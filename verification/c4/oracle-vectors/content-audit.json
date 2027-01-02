@@ -52,8 +52,8 @@
           "total": 186
         },
         "spawnDefs": {
-          "resolved": 28340,
-          "total": 28340,
+          "resolved": 28342,
+          "total": 28342,
           "missing": 0
         },
         "strongType": {
@@ -158,7 +158,7 @@
         "activeQuestsUnchecked": 0,
         "strongTypeBindingsValueAudited": 953,
         "spawnTemplateRowsCountAudited": 4614,
-        "spawnDefsReferentialAudit": 28340,
+        "spawnDefsReferentialAudit": 28342,
         "skillBindingsCountDuplicateTemplateAudit": 15237,
         "representativeRewardRowsCompared": 7,
         "recipeSourceQuestsItemAudited": 11,

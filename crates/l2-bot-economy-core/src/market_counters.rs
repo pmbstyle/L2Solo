@@ -1299,7 +1299,7 @@ impl MarketCountersEngine {
     /// Increments the public item-flow revision counter for `key`.
     #[inline]
     pub fn record_flow(&mut self, key: CounterKey) {
-        self.flow_counts[key.index()] += 1;
+        self.flow_counts[key.index()] = self.flow_counts[key.index()].saturating_add(1);
     }
 
     /// Sets the public item-flow revision counter for `key`.
@@ -2007,6 +2007,19 @@ impl TradeDemandEngine {
         timestamp: f64,
         enchant: Option<i32>,
     ) -> Option<TradeDemandRow> {
+        self.observe(self_id, quantity, town, timestamp, enchant)
+            .then(|| Self::build_row(self_id, &self.history[&self_id]))
+    }
+
+    /// Apply one receipt without materializing all towns for the item's subscribers.
+    pub fn observe(
+        &mut self,
+        self_id: u32,
+        quantity: f64,
+        town: &str,
+        timestamp: f64,
+        enchant: Option<i32>,
+    ) -> bool {
         if self_id == 0
             || self_id == ADENA_ITEM_ID
             || !is_valid_town(town)
@@ -2014,11 +2027,11 @@ impl TradeDemandEngine {
             || !timestamp.is_finite()
             || enchant != Some(0)
         {
-            return None;
+            return false;
         }
         let window = self.window_ms();
         if !window.is_finite() || window <= 0.0 {
-            return None;
+            return false;
         }
 
         let item = self
@@ -2029,25 +2042,26 @@ impl TradeDemandEngine {
                 towns: BTreeMap::new(),
             });
 
-        let (prev_units, prev_arrivals, prev_at) = match item.towns.get(town) {
-            Some(prev) => (prev.units, prev.arrivals, prev.at),
-            None => (0.0, 0.0, timestamp),
-        };
-        let at = prev_at.max(timestamp);
-        let decay = (-uptime_between(prev_at, at, self.server_started_at) / window).exp();
-        let receipt_decay =
-            (-uptime_between(timestamp, at, self.server_started_at) / window).exp();
-
-        item.towns.insert(
-            town.to_string(),
-            TradeDemandTownState {
-                units: prev_units * decay + quantity * receipt_decay,
-                arrivals: prev_arrivals * decay + receipt_decay,
-                at,
-            },
-        );
-        item.deals += 1;
-        Some(Self::build_row(self_id, item))
+        if let Some(prev) = item.towns.get_mut(town) {
+            let at = prev.at.max(timestamp);
+            let decay = (-uptime_between(prev.at, at, self.server_started_at) / window).exp();
+            let receipt_decay =
+                (-uptime_between(timestamp, at, self.server_started_at) / window).exp();
+            prev.units = prev.units * decay + quantity * receipt_decay;
+            prev.arrivals = prev.arrivals * decay + receipt_decay;
+            prev.at = at;
+        } else {
+            item.towns.insert(
+                town.to_string(),
+                TradeDemandTownState {
+                    units: quantity,
+                    arrivals: 1.0,
+                    at: timestamp,
+                },
+            );
+        }
+        item.deals = item.deals.saturating_add(1);
+        true
     }
 
     fn build_row(self_id: u32, item: &TradeDemandItemState) -> TradeDemandRow {
@@ -2172,6 +2186,12 @@ impl TradeDemandEngine {
     /// Prunes decayed `(self_id, town)` entries whose `units < 1.0` or `arrivals < 0.1` at `timestamp`.
     /// Returns the number of town entries removed.
     pub fn prune(&mut self, timestamp: f64) -> usize {
+        self.prune_with(timestamp, |_| {})
+    }
+
+    /// Reports only changed IDs so a checkpoint can also remove stale
+    /// demand from disk without copying the entire catalogue.
+    pub fn prune_with(&mut self, timestamp: f64, mut removed_from: impl FnMut(u32)) -> usize {
         if !timestamp.is_finite() {
             return 0;
         }
@@ -2181,13 +2201,16 @@ impl TradeDemandEngine {
         }
         let mut removed = 0_usize;
         let started_at = self.server_started_at;
-        self.history.retain(|_, item| {
+        self.history.retain(|&id, item| {
             let before = item.towns.len();
             item.towns.retain(|_, state| {
                 let decay = (-uptime_between(state.at, timestamp, started_at) / window).exp();
                 state.units * decay >= 1.0 && state.arrivals * decay >= 0.1
             });
-            removed += before - item.towns.len();
+            if before != item.towns.len() {
+                removed_from(id);
+                removed += before - item.towns.len();
+            }
             !item.towns.is_empty()
         });
         removed

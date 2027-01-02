@@ -742,7 +742,6 @@ mod tests {
             activity_started_ms: 0,
             clan_id: 0,
             karma: 0,
-            pvp: 0,
             party_id: None,
             dead: false,
             respawn_at_ms: 0,
@@ -766,6 +765,7 @@ mod tests {
             extra_stats: serde_json::Map::new(),
             afk_shop: None,
             afk_shop_backoff_until_ms: 0,
+            ..super::super::living_world::tests::cold_progress_bot(1, 1., 1., 1.)
         }
     }
 
@@ -1016,6 +1016,7 @@ mod tests {
         let merchant = spawn_bot(&env, "MerchBot", 0, 20, 0, "cold", "merchant");
         let mut afk = spawn_bot(&env, "AfkBot", 0, 20, 0, "cold", "hunting");
         afk.afk_shop = Some(AfkBotShop {
+            city: None,
             shop_id: 1,
             store_type: 1,
             title: "Shop".to_string(),

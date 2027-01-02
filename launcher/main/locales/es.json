@@ -655,19 +655,15 @@
     },
     "BotPopulation.maxPlayingPopulation": {
       "label": "Población máxima de bots",
-      "description": "Cantidad objetivo de bots dinámicos activos y simulados en segundo plano, sin incluir servicios fijos. El límite es de 2000. Los valores altos consumen más memoria y CPU."
+      "description": "Cantidad objetivo de bots activos y simulados en segundo plano. Rust incluye los talleres y comerciantes fijos. Los valores altos consumen más memoria y CPU."
     },
     "BotPopulation.starterBotsPerRace": {
       "label": "Bots iniciales por raza",
-      "description": "Promedio por raza en cada oleada. Se reparte cinco veces esa cantidad entre las regiones iniciales según la distribución de clases."
+      "description": "Cada oleada añade hasta cinco veces esta cantidad de bots. La siguiente comienza cuando los bots activos de la última alcanzan el nivel medio 5 (10 a partir de x50). Cero desactiva la generación."
     },
     "BotPopulation.generatedColdBatchSize": {
       "label": "Bots en segundo plano por lote",
-      "description": "Máximo de bots generados considerados por lote de población. Los lotes grandes pueblan el mundo más rápido y aumentan la carga al iniciar."
-    },
-    "BotPopulation.generatedColdSeedDelayMs": {
-      "label": "Intervalo entre oleadas",
-      "description": "Tiempo en milisegundos entre oleadas de población. Controla la rapidez con que un mundo nuevo alcanza la cantidad objetivo."
+      "description": "Máximo de bots encolados a la vez en una oleada. El servidor reparte su creación entre varios ciclos."
     },
     "BotPopulation.pvpAggression": {
       "label": "Agresividad PvP",

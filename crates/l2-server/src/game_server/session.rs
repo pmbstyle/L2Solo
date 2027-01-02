@@ -62,6 +62,14 @@ pub(super) fn despawn_session_actor(
     let Some(session) = state.sessions.get_mut(&conn_id) else {
         return;
     };
+    #[cfg(feature = "bots")]
+    {
+        // The socket may re-enter with this same character. Outstanding
+        // movement, dialogue and price commitments belonged to the old body.
+        session.bot_dialogue = Default::default();
+        session.companion_offer = None;
+        session.buff_offer = None;
+    }
     if session.phase != ConnPhase::InWorld {
         session.actor = None;
         session.target_id = None;
@@ -78,6 +86,7 @@ pub(super) fn despawn_session_actor(
         session.outgoing_trade_request = None;
         session.active_trade = None;
         session.active_npc_talk = None;
+        session.crystal_offer = None;
         session.active_skill_trainer = None;
         session.active_admin_panel = false;
         session.gm_duty = false;
@@ -224,6 +233,7 @@ pub(super) fn despawn_session_actor(
     session.combat.reset();
     session.target_id = None;
     session.active_npc_talk = None;
+    session.crystal_offer = None;
     session.active_skill_trainer = None;
     session.active_admin_panel = false;
     session.gm_duty = false;

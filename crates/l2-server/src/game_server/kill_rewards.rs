@@ -86,7 +86,7 @@ fn roll_reward_groups(
 /// Known simplification: JS `NpcRewards.spawnGroundDrop` additionally runs a
 /// geodata straight-move landing check; the native hot path scatters at the
 /// corpse Z without geodata, so a drop can land inside an obstacle/water tile.
-fn scatter_point(x: i32, y: i32, rng: &mut impl ColdRng) -> (i32, i32) {
+pub(super) fn scatter_point(x: i32, y: i32, rng: &mut impl ColdRng) -> (i32, i32) {
     let out = scatter_drop_point(
         x,
         y,
@@ -115,9 +115,12 @@ pub(super) fn dropped_item_meta(world_data: &LoadedWorldData, item_id: u32) -> (
 /// Number of ground-item instances for one rolled drop: stackable rewards spawn
 /// as one stack of `amount`, non-stackable rewards as `amount` single items
 /// (`NpcRewards.awardDrop`).
-fn drop_instances(amount: u64, stackable: bool) -> Vec<i64> {
+pub(super) fn drop_instances(amount: u64, stackable: bool) -> impl ExactSizeIterator<Item = i64> {
     let (count, per_instance) = drop_instance_plan(stackable, amount.min(i64::MAX as u64));
-    vec![per_instance as i64; count as usize]
+    // One roll cannot leave more objects than the whole ground can hold.
+    // Avoid allocating a vector per stack or iterating a malformed huge count.
+    let limit = super::ground_items::MAX_GROUND_ITEMS as u64;
+    std::iter::repeat_n(per_instance as i64, count.min(limit) as usize)
 }
 
 /// Resolves the killing player's session/character for a lethal NPC hit.
@@ -192,6 +195,12 @@ pub(super) fn on_npc_killed(
     let Some(npc_snap) = state.hot_world.get_entity(npc_id) else {
         return;
     };
+    #[cfg(feature = "bots")]
+    if killer_alive
+        && world_data.souls.sources.get(&npc_self_id).is_some_and(|r| r.boss())
+    {
+        super::bots::raid_crystals(world_data, state, killer_char, npc_id, npc_self_id);
+    }
     let (npc_x, npc_y, npc_z) = (
         f64_to_i32(f64::from(npc_snap.x)),
         f64_to_i32(f64::from(npc_snap.y)),
@@ -284,7 +293,9 @@ pub(super) fn on_npc_killed(
             // 12169), C4 uses the main damage contributor as killer level and
             // filters attacker levels to `<= npc_level + 8`.
             let (effective_killer_level, attacker_levels): (f64, Vec<f64>) =
-                if l2_world_data::spawn::grand_boss_respawn_hours(npc_self_id).is_some() {
+                if world_data.grand_bosses.by_id.contains_key(&npc_self_id) {
+                    super::combat::grand::drop_context(state, npc_id, npc_level, killer_level)
+                } else if l2_world_data::spawn::grand_boss_respawn_hours(npc_self_id).is_some() {
                     state
                         .npc_world
                         .grand_boss_drop_context(npc_id, npc_level, killer_level)
@@ -320,7 +331,7 @@ pub(super) fn on_npc_killed(
                 let mut scatter_rng = FnRng(|| state.npc_world.rng.next_f64());
                 scatter_point(npc_x, npc_y, &mut scatter_rng)
             };
-            super::ground_items::spawn_ground_item_and_notify(
+            let _ground = super::ground_items::spawn_ground_item_and_notify(
                 state,
                 Some(conn_id),
                 aoi_radius,
@@ -335,6 +346,8 @@ pub(super) fn on_npc_killed(
                 npc_z,
                 outbound,
             );
+            #[cfg(feature = "bots")]
+            super::bots::companion_loot::register(state, killer_char, _ground);
         }
     }
 
@@ -384,7 +397,7 @@ pub fn probe_drop_scatter_and_instances(
         val
     });
     let point = scatter_point(x, y, &mut rng);
-    let instances = drop_instances(amount, stackable);
+    let instances = drop_instances(amount, stackable).collect();
     (point, instances)
 }
 
@@ -1249,9 +1262,12 @@ mod tests {
 
     #[test]
     fn drop_instances_split_stackable_and_non_stackable_rewards() {
-        assert_eq!(drop_instances(7, true), vec![7]);
-        assert_eq!(drop_instances(3, false), vec![1, 1, 1]);
-        assert_eq!(drop_instances(1, false), vec![1]);
+        assert!(drop_instances(7, true).eq([7]));
+        assert!(drop_instances(3, false).eq([1, 1, 1]));
+        assert!(drop_instances(1, false).eq([1]));
+        assert_eq!(drop_instances(0, true).len(), 0);
+        assert!(drop_instances(u64::MAX, true).eq([i64::MAX]));
+        assert_eq!(drop_instances(u64::MAX, false).len(), crate::game_server::ground_items::MAX_GROUND_ITEMS);
     }
 
     #[test]

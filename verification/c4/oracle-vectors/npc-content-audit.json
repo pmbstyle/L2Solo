@@ -63,10 +63,10 @@
         "source": "data/Npcs top-level templates and c4-quest-npcs overlay"
       },
       "expected": {
-        "dataUniqueIds": 6241,
+        "dataUniqueIds": 6242,
         "nativeSynthetic": 31,
-        "nativeTotal": 6272,
-        "preCutoverTotal": 6272,
+        "nativeTotal": 6273,
+        "preCutoverTotal": 6273,
         "winnerDiffs": 0,
         "missingIds": [],
         "serviceNpcs": [
@@ -600,8 +600,8 @@
         },
         "loadedRowsWithTemplateAi": 0,
         "coveredRows": 5765,
-        "uniqueRows": 6241,
-        "uncovered": 476,
+        "uniqueRows": 6242,
+        "uncovered": 477,
         "nativeReadsAiJson": true
       },
       "provenance": {
@@ -767,16 +767,16 @@
         "source": "data/Npcs/Spawns/*.json"
       },
       "expected": {
-        "files": 21,
-        "areas": 5646,
-        "definitions": 28340,
-        "instances": 50200,
+        "files": 22,
+        "areas": 5648,
+        "definitions": 28342,
+        "instances": 50202,
         "missingTemplates": 0,
         "discoveryExpected": {
-          "files": 21,
-          "areas": 5646,
-          "definitions": 28340,
-          "instances": 50200,
+          "files": 22,
+          "areas": 5648,
+          "definitions": 28342,
+          "instances": 50202,
           "missingTemplates": 0,
           "noRespawnDefinitions": 9,
           "day": 148,
@@ -907,8 +907,8 @@
         "crystal90001Present": true,
         "mara90002Present": true,
         "missing": [],
-        "nativeTotal": 6272,
-        "preCutoverTotal": 6272
+        "nativeTotal": 6273,
+        "preCutoverTotal": 6273
       },
       "provenance": {
         "method": "reference_data_audit",

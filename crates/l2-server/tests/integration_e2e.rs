@@ -1111,6 +1111,32 @@ fn auth_to_game_handoff_and_two_client_aoi_over_live_subprocess() {
 }
 
 #[test]
+fn accepted_running_positions_do_not_echo_corrections_to_the_client() {
+    let temp = TempDirGuard::new("running_positions");
+    let mut server = ChildGuard::spawn(
+        &temp.path().join("world.sqlite"), &temp.path().join("ready.json"), &[],
+    );
+    let (mut c, ui, _) = login_and_enter_world_via_auth(
+        server.ready().auth_port, server.ready().game_port,
+        "headless_1", TEST_PASSWORD, "HeadlessChar1",
+    );
+    let (x, y, z) = (ui.loc_x, ui.loc_y, ui.loc_z);
+    for offset in [8, 16, 24, 32] {
+        c.send_validate_position(x + offset, y, z, 0);
+    }
+    // An out-of-range probe is a fence. The first correction must already
+    // contain the last accepted position, not any of the earlier reports.
+    c.send_validate_position(x + 5000, y, z, 0);
+    let pkt = c.recv_until_opcode(0x61);
+    let mut r = PacketReader::new(&pkt);
+    assert_eq!(r.read_d().unwrap(), ui.actor_id);
+    assert_eq!(r.read_d().unwrap(), x + 32);
+    assert_eq!(r.read_d().unwrap(), y);
+    c.send_logout_and_expect_success();
+    assert!(server.shutdown_via_quit().success());
+}
+
+#[test]
 fn clean_shutdown_and_restart_persists_characters_items_and_moved_position() {
     let temp = TempDirGuard::new("clean_restart");
     let db_path = temp.path().join("world.sqlite");
@@ -1569,10 +1595,12 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
     let temp = TempDirGuard::new("bots_aoi");
     let db_path = temp.path().join("world.sqlite");
     let ready_file = temp.path().join("ready.json");
+    // Exercise visible movement from the saved positions. A background hunt
+    // can start a scroll transfer before the client even enters the world.
     let override_ini = temp.path().join("bots_override.ini");
     fs::write(
         &override_ini,
-        "[Database]\ncheckpointIntervalMs = 60000\n\n[BotPopulation]\nenabled = true\nstarterBotsPerRace = 0\nmaxBots = 8\nmaxPlayingPopulation = 8\ngeneratedColdSeedDelayMs = 600000\ngeneratedColdBatchSize = 1\nactivationRadius = 7600\n\n[ClanSimulation]\nenabled = false\n\n[WorldObserver]\nenabled = false\n\n[SevenSigns]\nenabled = false\n\n[Sieges]\nenabled = false\n\n[ClanWars]\nenabled = false\n",
+        "[Database]\ncheckpointIntervalMs = 60000\n\n[BotPopulation]\nenabled = true\nbackgroundResolverEnabled = false\nstarterBotsPerRace = 0\nmaxBots = 8\nmaxPlayingPopulation = 8\ngeneratedColdBatchSize = 1\nactivationRadius = 7600\n\n[ClanSimulation]\nenabled = false\n\n[WorldObserver]\nenabled = false\n\n[SevenSigns]\nenabled = false\n\n[Sieges]\nenabled = false\n\n[ClanWars]\nenabled = false\n",
     )
     .expect("write bot population override ini");
 
@@ -2005,10 +2033,18 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
             .map(|p| p.first().copied())
             .collect::<Vec<_>>()
     );
+    // Nearby hunters can fight in the same view. Check both the player
+    // and the merchant, while ignoring unrelated actors' attacks.
     assert!(
-        attack_packets
-            .iter()
-            .all(|pkt| pkt.first().copied() != Some(0x05)),
+        attack_packets.iter().all(|pkt| {
+            if pkt.first() != Some(&0x05) {
+                return true;
+            }
+            let mut r = PacketReader::new(pkt);
+            let src = r.read_d().expect("Attack src");
+            let dest = r.read_d().expect("Attack dest");
+            ![ui.actor_id, merchant_id as i32].iter().any(|&id| src == id || dest == id)
+        }),
         "in-town Ctrl-attack on a bot must not emit Attack (0x05)"
     );
     assert!(
@@ -2145,7 +2181,7 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
     let field_attack = c1.collect_packets_for(Duration::from_millis(2000));
     let field_atk = field_attack
         .iter()
-        .find(|pkt| pkt.first().copied() == Some(0x05))
+        .find(|pkt| pkt.first() == Some(&0x05) && PacketReader::new(pkt).read_d() == Ok(ui.actor_id))
         .unwrap_or_else(|| {
             panic!(
                 "expected player Attack (0x05) on the out-of-town bot at ({}, {}, {}), packets: {:?}",

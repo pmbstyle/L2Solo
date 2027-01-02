@@ -35,11 +35,18 @@ use crate::data_loader::LoadedWorldData;
 use crate::game_server::perf::{PerfCollector, SharedPerfCollector};
 use crate::persistence::WorldStore;
 
+pub(crate) mod bot_row;
 mod actors;
 mod assets;
+mod changes;
+pub(crate) use assets::area;
+#[cfg(feature = "bots")]
+mod clans;
 mod icons;
 mod kb;
 mod server;
+#[cfg(feature = "bots")]
+pub(crate) mod orders;
 mod tests;
 mod views;
 
@@ -73,6 +80,7 @@ pub struct ObserverLive {
     /// `party`, `spot`, `movement`, `nearby`, `trade`, `blockers`,
     /// `staticService`, `isPk`, `updatedAt`.
     pub bots: Vec<Value>,
+    pub(crate) bot_rows: Arc<Vec<bot_row::BotRow>>,
     /// Population count object (`hot`, `active`, `warm`, `cold`, `parties`,
     /// `merchants`, `services`, `total`, `persisted`, `coldQueue`,
     /// `targetCombat`, `partyRequests`, `raidSearch`, `marketState`).
@@ -81,6 +89,9 @@ pub struct ObserverLive {
     pub raid_bosses: Value,
     /// Clan overview rows returned by `/observer/api/clans`.
     pub clans: Vec<Value>,
+    // Only the leading autonomous clans reference the immutable actor
+    // buffer. Player-managed clans already carry their saved member rows.
+    pub(crate) bot_clan_rows: Arc<Vec<Vec<usize>>>,
     /// Clan totals object (`members`, `bots`, `players`, `online`,
     /// `autonomous`, `playerManaged`, `levels`).
     pub clan_totals: Value,
@@ -132,6 +143,24 @@ pub struct ObserverLive {
     pub bots_enabled: bool,
 }
 
+impl ObserverLive {
+    fn expanded_clans(&self) -> Vec<Value> {
+        let mut clans = self.clans.clone();
+        for (clan, slots) in clans.iter_mut().zip(self.bot_clan_rows.iter()) {
+            let leader = clan["leaderId"].as_i64();
+            clan["members"] = Value::Array(slots.iter()
+                .filter_map(|&i| self.bot_rows.get(i))
+                .map(|b| serde_json::json!({
+                    "id": b.id, "name": b.name, "level": b.level,
+                    "classId": b.class_id, "className": b.class_name,
+                    "online": true, "leader": Some(b.id) == leader,
+                }))
+                .collect());
+        }
+        clans
+    }
+}
+
 impl Default for ObserverLive {
     fn default() -> Self {
         Self {
@@ -140,9 +169,11 @@ impl Default for ObserverLive {
             updated_at_ms: 0,
             players: Vec::new(),
             bots: Vec::new(),
+            bot_rows: Arc::default(),
             population: Value::Null,
             raid_bosses: Value::Null,
             clans: Vec::new(),
+            bot_clan_rows: Arc::default(),
             clan_totals: Value::Null,
             clan_wars: Value::Null,
             clan_social: Value::Null,
@@ -218,6 +249,14 @@ pub struct ObserverShared {
     /// `detach_publisher`. Never held across `self.live`.
     live_sync: (Mutex<LivePublishState>, Condvar),
     pub(crate) live: RwLock<ObserverLive>,
+    // Accessed by map readers only. Never held by the world publisher.
+    map_history: Mutex<changes::History>,
+    #[cfg(feature = "bots")]
+    spare_bots: Mutex<Vec<bot_row::BotRow>>,
+    #[cfg(feature = "bots")]
+    pub(crate) orders: orders::Inbox,
+    #[cfg(feature = "bots")]
+    clan_panels: clans::Panels,
     pub(crate) knowledge: kb::KnowledgeBase,
     pub(crate) icons: icons::IconCache,
     pub(crate) perf: RwLock<(Option<SharedPerfCollector>, bool, u32)>,
@@ -281,6 +320,13 @@ impl ObserverShared {
             publish_requested: AtomicBool::new(false),
             live_sync: (Mutex::new(LivePublishState::default()), Condvar::new()),
             live: RwLock::new(ObserverLive::default()),
+            map_history: Mutex::default(),
+            #[cfg(feature = "bots")]
+            spare_bots: Mutex::default(),
+            #[cfg(feature = "bots")]
+            orders: orders::Inbox::default(),
+            #[cfg(feature = "bots")]
+            clan_panels: clans::Panels::default(),
             knowledge,
             icons,
             perf: RwLock::new((None, false, l2_hot_world_core::BASE_HZ)),
@@ -456,24 +502,34 @@ impl ObserverShared {
                 }
             }
         }
-        self.live_snapshot()
+        self.http_snapshot()
     }
 
     /// Replace only the online player list (cheap update on session changes).
     pub fn update_players(&self, players: Vec<Value>) {
-        match self.live.write() {
-            Ok(mut guard) => guard.players = players,
-            Err(poisoned) => poisoned.into_inner().players = players,
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        if live.players != players {
+            live.players = players;
+            live.revision = live.revision.saturating_add(1);
         }
     }
 
     /// Publish a fresh live projection.  The previous value is replaced
     /// atomically for HTTP readers and any waiters are notified after swap.
-    pub fn set_live(&self, live: ObserverLive) {
-        match self.live.write() {
-            Ok(mut guard) => *guard = live,
-            Err(poisoned) => *poisoned.into_inner() = live,
-        }
+    pub fn set_live(&self, mut live: ObserverLive) {
+        let previous = {
+            let mut guard = self.live.write().unwrap_or_else(|e| e.into_inner());
+            // Login/logout publications and worlds with the bot scheduler
+            // disabled must still advance the map revision.
+            // Keep the order across world reloads as well. A request holding
+            // the previous epoch can finish after the first new publication.
+            live.revision = live.revision.max(guard.revision.saturating_add(1));
+            std::mem::replace(&mut *guard, live)
+        };
+        // Reuse row and string capacities without waiting for outstanding HTTP
+        // requests or mutating a revision that is still being read.
+        #[cfg(feature = "bots")]
+        self.recycle_rows(previous.bot_rows);
         let mut sync = match self.live_sync.0.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
@@ -484,10 +540,41 @@ impl ObserverShared {
         self.publish_requested.store(false, Ordering::Release);
         sync.publish_seq = sync.publish_seq.wrapping_add(1);
         self.live_sync.1.notify_all();
+        #[cfg(not(feature = "bots"))]
+        drop(previous);
+    }
+
+    #[cfg(feature = "bots")]
+    fn recycle_rows(&self, rows: Arc<Vec<bot_row::BotRow>>) {
+        if let Ok(mut rows) = Arc::try_unwrap(rows) {
+            let mut spare = self.spare_bots.lock().unwrap_or_else(|e| e.into_inner());
+            if rows.capacity() >= spare.capacity() {
+                std::mem::swap(&mut *spare, &mut rows);
+            }
+            // Cleanup of any unused buffer happens outside the mutex.
+        }
+    }
+
+    #[cfg(feature = "bots")]
+    pub(crate) fn take_bot_buffer(&self) -> Vec<bot_row::BotRow> {
+        std::mem::take(&mut *self.spare_bots.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// Clone of the current live projection without marking subscriber demand.
     pub fn live_snapshot(&self) -> ObserverLive {
+        let mut live = self.http_snapshot();
+        if !live.bot_clan_rows.is_empty() {
+            live.clans = live.expanded_clans();
+            live.bot_clan_rows = Arc::default();
+        }
+        if !live.bot_rows.is_empty() {
+            live.bots = views::effective_bots(&live, live.updated_at_ms);
+            live.bot_rows = Arc::default();
+        }
+        live
+    }
+
+    fn http_snapshot(&self) -> ObserverLive {
         match self.live.read() {
             Ok(guard) => guard.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
@@ -521,7 +608,7 @@ impl ObserverShared {
 
     /// Effective observer epoch: live epoch when published, else process epoch.
     pub(crate) fn epoch_of(&self, live: &ObserverLive) -> String {
-        if live.epoch.trim().is_empty() {
+        if matches!(live.epoch.trim(), "" | "native-0" | "native-base") {
             self.epoch.clone()
         } else {
             live.epoch.clone()

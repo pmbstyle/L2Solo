@@ -22,40 +22,52 @@ use l2_c4_protocol::framing::frame_packet;
 use l2_c4_protocol::wire::{PacketReader, PacketWriter};
 use l2_clan_core::bmp_to_dxt1_dds;
 use l2_cold_resolver_core::clan_core_services::validate_bmp_header;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::Value;
 
 const GAME_PROTOCOL: i32 = 656;
 const IO_TIMEOUT: Duration = Duration::from_secs(6);
-const READY_TIMEOUT: Duration = Duration::from_secs(30);
-const BOT_CLAN_LV3_TIMEOUT: Duration = Duration::from_secs(120);
+const READY_TIMEOUT: Duration = Duration::from_secs(60);
+const BOT_CLAN_LV3_TIMEOUT: Duration = Duration::from_secs(360);
 const GIRAN_CENTER: (i32, i32, i32) = (81_920, 148_000, -3_464);
 const GRAND_MASTER_HANNAVALT_ID: i32 = 7109;
 const GRAND_MASTER_HANNAVALT_LOC: (i32, i32, i32) = (85_655, 146_471, -3_399);
 
 const TEST_INI: &str = r#"
 [General]
-maxLevel = 78
+; Keep hunters in range of the level 60 Bloody Queen, the only source
+; of the Blood Mark for clan level 3. Clans still pay for every promotion.
+maxLevel = 64
 progressionPreset = x50
-expRate = 10.0
-spRate = 10.0
-adenaRate = 10.0
-dropChanceRate = 0.5
+expRate = 180.0
+spRate = 500.0
+adenaRate = 100.0
+dropChanceRate = 1.0
 
 [BotPopulation]
 enabled = true
 backgroundResolverEnabled = true
-maxPlayingPopulation = 120
-maxBots = 120
-starterBotsPerRace = 12
-classMix = humanFighter:12,humanMystic:6,elfFighter:10,elfMystic:6,darkFighter:10,darkMystic:6,orcFighter:6,orcMystic:4,dwarf:12
+opportunisticRaidsEnabled = false
+pvpAggression = 0
+maxPlayingPopulation = 200
+maxBots = 200
+starterBotsPerRace = 20
+; A Blood Mark expedition requires a tank, healer and buffer together.
+classMix = humanFighter:10,humanMystic:8,elfFighter:18,elfMystic:12,darkFighter:18,darkMystic:14,orcMystic:12,dwarf:4
 
 [ClanSimulation]
 enabled = true
-maxBotClans = 8
-maxBotMemberShare = 0.80
-founderMinLevel = 20
-founderQuorum = 4
+; Recruit established hunters across the full population so mark
+; drops can be deposited by members instead of sitting outside a clan.
+maxBotClans = 16
+maxBotMemberShare = 1.0
+founderMinLevel = 40
+founderQuorum = 8
+founderMinPartyHistory = 0
+founderTopShare = 1.0
+existingClanSuitabilityThreshold = 0.0
+resolveBatchSize = 200
+strategicManagementEnabled = false
 resolveIntervalMs = 2000
 
 [WorldObserver]
@@ -128,7 +140,7 @@ impl ServerGuard {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_l2-server"));
         cmd.env_remove("L2NODE_SHARED_CONFIG_FILE")
             .env("L2NODE_CONFIG_FILE", &override_ini)
-            .env("L2NODE_WORLD_TIME_SCALE", "40.0")
+            .env("L2NODE_WORLD_TIME_SCALE", "100.0")
             .arg("--config")
             .arg(&default_ini)
             .arg("--data-dir")
@@ -579,57 +591,54 @@ fn c4_bot_visuals_crests_and_shop_titles_live_e2e() {
 
     // Wait for organically formed/leveled bot clans (zero SQL writes).
     let deadline = Instant::now() + BOT_CLAN_LV3_TIMEOUT;
-    let mut low_clan_member_loc: Option<(i64, i64, i32, i32, i32)> = None;
-    let (lv3_clan_id, lv3_crest_id, lv3_member_id, lv3_loc) = loop {
-        if let Ok(conn) = std::panic::catch_unwind(|| open_db_ro(&server.db_path)) {
-            if low_clan_member_loc.is_none()
-                && let Ok(mut stmt) = conn.prepare(
-                    "SELECT c.id, c.leaderId, l.locX, l.locY, l.locZ \
-                     FROM clans c JOIN bot_life_state l ON l.characterId = c.leaderId \
-                     WHERE c.level < 3 LIMIT 1",
-                )
-                && let Ok(Some(row)) = stmt
-                    .query_map([], |r| {
-                        Ok((
-                            r.get::<_, i64>(0)?,
-                            r.get::<_, i64>(1)?,
-                            r.get::<_, i32>(2)?,
-                            r.get::<_, i32>(3)?,
-                            r.get::<_, i32>(4)?,
-                        ))
-                    })
-                    .map(|mut it| it.next().and_then(Result::ok))
-            {
-                low_clan_member_loc = Some(row);
-            }
-            if let Ok(mut stmt) = conn.prepare(
-                "SELECT c.id, c.crestId, c.leaderId, l.locX, l.locY, l.locZ \
+    let ro = open_db_ro(&server.db_path);
+    let (lv3_clan_id, lv3_crest_id) = loop {
+        let ready = ro
+            .query_row(
+                "SELECT c.id, c.crestId \
                  FROM clans c JOIN bot_life_state l ON l.characterId = c.leaderId \
-                 WHERE c.level >= 3 AND c.crestId >= 268435456 LIMIT 1",
-            ) && let Ok(Some(row)) = stmt
-                .query_map([], |r| {
-                    Ok((
-                        r.get::<_, i64>(0)?,
-                        r.get::<_, i32>(1)?,
-                        r.get::<_, i64>(2)?,
-                        (
-                            r.get::<_, i32>(3)?,
-                            r.get::<_, i32>(4)?,
-                            r.get::<_, i32>(5)?,
-                        ),
-                    ))
-                })
-                .map(|mut it| it.next().and_then(Result::ok))
-            {
-                break row;
-            }
+                 WHERE c.level >= 3 AND c.crestId >= 268435456 ORDER BY c.id LIMIT 1",
+                [],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i32>(1)?)),
+            )
+            .optional()
+            .expect("read bot clan crest progress");
+        if let Some(row) = ready {
+            break row;
         }
-        assert!(
-            Instant::now() < deadline,
-            "timed out waiting for organic level>=3 bot clan with real crest"
-        );
+        if Instant::now() >= deadline {
+            let (clans, level, holders, banked): (i64, i64, i64, i64) = ro
+                .query_row(
+                    "SELECT COUNT(*), COALESCE(MAX(level), 0), \
+                     (SELECT COUNT(DISTINCT characterId) FROM items WHERE selfId = 1419), \
+                     (SELECT COUNT(*) FROM clan_warehouse_items WHERE selfId = 1419) FROM clans",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .expect("read clan levels and Blood Mark progress");
+            panic!(
+                "no organic level 3+ bot crest: clans={clans}, highest level={level}, \
+                 Blood Mark holders={holders}, warehouse stacks={banked}"
+            );
+        }
         std::thread::sleep(Duration::from_millis(500));
     };
+
+    // At x100 the leader can leave the saved location before Appearing. Use
+    // the actual roster, preferring seated merchants, and include CharInfo
+    // already received in Giran. Identify members independently of wire clan IDs.
+    let members = ro
+        .prepare(
+            "SELECT l.characterId FROM bot_life_state l \
+             JOIN characters c ON c.id = l.characterId WHERE c.clanId = ?1 \
+             ORDER BY (l.activity = 'merchant') DESC, l.characterId",
+        )
+        .expect("prepare bot clan roster")
+        .query_map([lv3_clan_id], |r| r.get::<_, i32>(0))
+        .expect("read bot clan roster")
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .expect("bot clan member IDs");
+    assert!(!members.is_empty(), "empty bot roster for clan {lv3_clan_id}");
 
     let mut client = LiveClient::login_direct(server.game_port, "visual_tester", "CrestTester");
     client.open_admin();
@@ -637,19 +646,6 @@ fn c4_bot_visuals_crests_and_shop_titles_live_e2e() {
     // 1. Enter Giran and collect CharInfo (0x03) + shop title packets for spawned bots.
     let giran_from = client.teleport(GIRAN_CENTER);
     client.pump(Duration::from_millis(1200));
-    let mut seen_bots: HashMap<i32, CharInfoVisuals> = HashMap::new();
-    let mut seen_appearances: HashSet<(i32, i32, i32)> = HashSet::new();
-    let mut seen_shop_titles: Vec<String> = Vec::new();
-    for pkt in &client.logged[giran_from..] {
-        if let Some(info) = decode_char_info_visuals(pkt) {
-            if info.char_id != client.actor_id {
-                seen_appearances.insert((info.hair, info.hair_color, info.face));
-                seen_bots.insert(info.char_id, info);
-            }
-        } else if let Some((_op, _actor, title)) = decode_shop_msg(pkt) {
-            seen_shop_titles.push(title);
-        }
-    }
 
     // 2. Real in-game alliance creation & RequestAllyCrest (0x88) -> AllyCrest (0xae)
     //    while safely in Giran before visiting high-level hunting zones.
@@ -729,12 +725,21 @@ fn c4_bot_visuals_crests_and_shop_titles_live_e2e() {
         );
     }
 
-    // 3. Visit a level<3 bot clan leader (if still < 3) and the organic level>=3 bot clan leader.
+    // 3. Visit a level<3 bot clan leader (if still < 3).
+    let low_clan_member_loc = ro
+        .query_row(
+            "SELECT c.id, c.leaderId, l.locX, l.locY, l.locZ \
+             FROM clans c JOIN bot_life_state l ON l.characterId = c.leaderId \
+             WHERE c.level < 3 ORDER BY c.id LIMIT 1",
+            [],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .optional()
+        .expect("read current low-level clan leader position");
     if let Some((low_cid, low_leader_id, lx, ly, lz)) = low_clan_member_loc {
         let low_from = client.teleport((lx, ly, lz));
         client.pump(Duration::from_millis(800));
-        let ro_now = open_db_ro(&server.db_path);
-        let cur_level: i32 = ro_now
+        let cur_level: i32 = ro
             .query_row("SELECT level FROM clans WHERE id = ?1", [low_cid], |r| r.get(0))
             .unwrap_or(0);
         for pkt in &client.logged[low_from..] {
@@ -753,38 +758,45 @@ fn c4_bot_visuals_crests_and_shop_titles_live_e2e() {
                         info.clan_crest_id
                     );
                 }
-                seen_appearances.insert((info.hair, info.hair_color, info.face));
-                seen_bots.insert(info.char_id, info);
             }
         }
     }
 
-    // Re-read current coordinates of lv3 leader in case it moved while hunting.
-    let ro = open_db_ro(&server.db_path);
-    let (live_x, live_y, live_z): (i32, i32, i32) = ro
-        .query_row(
-            "SELECT locX, locY, locZ FROM bot_life_state WHERE characterId = ?1",
-            [lv3_member_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .unwrap_or(lv3_loc);
-    let lv3_from = client.teleport((live_x, live_y, live_z));
-    client.pump(Duration::from_millis(1200));
-
-    let mut lv3_char_info: Option<CharInfoVisuals> = None;
-    for pkt in &client.logged[lv3_from..] {
-        if let Some(info) = decode_char_info_visuals(pkt) {
-            if info.char_id != client.actor_id {
-                seen_appearances.insert((info.hair, info.hair_color, info.face));
-                if info.char_id == lv3_member_id as i32 || info.clan_id == lv3_clan_id as i32 {
-                    lv3_char_info = Some(info.clone());
+    let mut seen_bots: HashMap<i32, CharInfoVisuals> = HashMap::new();
+    let mut seen_appearances = HashSet::new();
+    let mut seen_shop_titles = Vec::new();
+    let mut from = giran_from;
+    let mut candidates = members.iter();
+    let lv3_info = loop {
+        for pkt in &client.logged[from..] {
+            if let Some(info) = decode_char_info_visuals(pkt) {
+                if info.char_id != client.actor_id {
+                    seen_appearances.insert((info.hair, info.hair_color, info.face));
+                    seen_bots.insert(info.char_id, info);
                 }
-                seen_bots.insert(info.char_id, info);
+            } else if let Some((_op, _actor, title)) = decode_shop_msg(pkt) {
+                seen_shop_titles.push(title);
             }
-        } else if let Some((_op, _actor, title)) = decode_shop_msg(pkt) {
-            seen_shop_titles.push(title);
         }
-    }
+        if let Some(info) = members.iter().find_map(|id| seen_bots.get(id)) {
+            break info;
+        }
+        let Some(&id) = candidates.next() else {
+            panic!(
+                "no CharInfo for clan {lv3_clan_id}, roster {members:?}, saw {:?}",
+                seen_bots.keys()
+            );
+        };
+        let loc = ro
+            .query_row(
+                "SELECT locX, locY, locZ FROM bot_life_state WHERE characterId = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .expect("current bot clan member position");
+        from = client.teleport(loc);
+        client.pump(Duration::from_millis(1200));
+    };
 
     // Verify appearance bounds & diversity across all observed bots and match SQLite.
     assert!(
@@ -902,7 +914,6 @@ fn c4_bot_visuals_crests_and_shop_titles_live_e2e() {
     }
 
     // 4. Verify live bot clan crest in CharInfo (0x03) + RequestPledgeCrest (0x68) -> PledgeCrest (0x6c).
-    let lv3_info = lv3_char_info.expect("observed CharInfo for level>=3 bot clan member");
     assert_eq!(lv3_info.clan_id, lv3_clan_id as i32);
     assert_eq!(lv3_info.clan_crest_id, lv3_crest_id);
     assert!(lv3_info.clan_crest_id >= 0x1000_0000);

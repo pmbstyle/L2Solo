@@ -1102,6 +1102,8 @@ fn allocate_arena_opponent_id(state: &mut WorldState) -> u32 {
 
 fn build_opponent_view(duel: &ActiveArenaDuel) -> PlayerActorView {
     PlayerActorView {
+        exp: 0,
+        inventory_value: Default::default(),
         char_id: i64::from(duel.opponent_id),
         name: duel.opponent_name.clone(),
         title: "Arena Duelist".to_string(),
@@ -1142,6 +1144,8 @@ fn build_opponent_view(duel: &ActiveArenaDuel) -> PlayerActorView {
         seated: false,
         abnormal_mask: 0,
         paperdoll: [PaperdollSlot::default(); PAPERDOLL_SLOTS],
+        #[cfg(feature = "bots")]
+        pvp_potions: 0,
         combat: default_opponent_combat_stats(),
         hp_condition_thresholds: Vec::new(),
         hp_regen_per_s: 0.0,
@@ -1643,6 +1647,8 @@ mod tests {
             title: String::new(),
         });
         session.actor = Some(PlayerActorView {
+            exp: 0,
+            inventory_value: Default::default(),
             char_id,
             name: name.to_string(),
             title: String::new(),
@@ -1683,6 +1689,8 @@ mod tests {
             seated: false,
             abnormal_mask: 0,
             paperdoll: [PaperdollSlot::default(); PAPERDOLL_SLOTS],
+            #[cfg(feature = "bots")]
+            pvp_potions: 0,
             combat: default_opponent_combat_stats(),
             hp_condition_thresholds: Vec::new(),
             hp_regen_per_s: 0.0,

@@ -1741,6 +1741,22 @@ pub fn packet_for(
     hour_adena_val: f64,
     reserve: f64,
 ) -> Vec<f64> {
+    // Preserve the JS PurchaseFunding packet for callers supplying its
+    // original prefix. The native allocator also supports parked entries.
+    packet_from_rows(
+        network_money_price, gap,
+        queue.iter().take_while(|w| !w.fundable() || w.funded),
+        hour_adena_val, reserve,
+    )
+}
+
+pub(crate) fn packet_from_rows<'a>(
+    network_money_price: f64,
+    gap: Option<&PacketWish>,
+    queue: impl Iterator<Item = &'a PacketWish>,
+    hour_adena_val: f64,
+    reserve: f64,
+) -> Vec<f64> {
     let mut packet = encode_money_header(MoneyHeader {
         hour_adena: js_round(hour_adena_val),
         money_price: significant(network_money_price),
@@ -1750,11 +1766,8 @@ pub fn packet_for(
     let mut cumulative = 0.0;
     let mut count = 0usize;
     for wish in queue {
-        if !wish.fundable() {
+        if !wish.fundable() || !wish.funded {
             continue;
-        }
-        if !wish.funded {
-            break;
         }
         cumulative += wish.cash_charge();
         count += 1;

@@ -661,6 +661,9 @@ impl GameRuntime {
             outbound,
         );
         queue_send(&mut state.sessions, conn_id, &welcome_pkt, outbound);
+        if ch.clan_id > 0 {
+            super::alliance::connected(&self.world_data, &self.store, state, ch.id, outbound);
+        }
         // Notify online friends that this character entered the world.
         super::interaction::notify_online_friends_presence(
             &self.store,

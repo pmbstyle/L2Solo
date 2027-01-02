@@ -3,7 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::{f64_cmp_asc, f64_cmp_desc, js_max, js_min};
+#[cfg(test)]
+use crate::f64_cmp_asc;
+use crate::{f64_cmp_desc, js_max, js_min};
 
 // ===========================================================================
 // Shared helpers
@@ -1814,44 +1816,24 @@ pub fn select_potion_index(
     }
 
     let quick_gate = if pvp { 0.25 } else { QUICK_USE_HP_RATIO };
-    let mut available: Vec<usize> = Vec::with_capacity(5);
-    for (idx, potion) in POTIONS.iter().enumerate() {
-        if !(held_by_potion[idx] > 0.0) {
-            continue;
-        }
-        if potion.self_id == 1540 && hp_ratio > quick_gate {
-            continue;
-        }
-        if active_hot && potion.hot {
-            continue;
-        }
-        available.push(idx);
-    }
-
-    if available.is_empty() {
-        return None;
-    }
-
-    if hp_ratio <= quick_gate && available.contains(&QUICK_POTION_INDEX) {
+    if hp_ratio <= quick_gate && held_by_potion[QUICK_POTION_INDEX] > 0.0 {
         return Some(QUICK_POTION_INDEX);
     }
-
+    if active_hot {
+        return None;
+    }
+    // Quick potions have their own emergency gate and never compete with HoT stock.
     let required = js_max(1.0, safe_max_hp * DESIRED_HP_RATIO - safe_hp);
-    let mut gradual: Vec<usize> = available
-        .iter()
-        .copied()
-        .filter(|&idx| POTIONS[idx].hot)
-        .collect();
-    gradual.sort_by(|&a, &b| f64_cmp_asc(POTIONS[a].heal, POTIONS[b].heal));
-
-    if let Some(&picked) = gradual.iter().find(|&&idx| POTIONS[idx].heal >= required) {
-        return Some(picked);
+    let mut fallback = None;
+    for idx in 0..QUICK_POTION_INDEX {
+        if held_by_potion[idx] > 0.0 {
+            if POTIONS[idx].heal >= required {
+                return Some(idx);
+            }
+            fallback = Some(idx);
+        }
     }
-    if let Some(&last) = gradual.last() {
-        return Some(last);
-    }
-    available.sort_by(|&a, &b| f64_cmp_desc(POTIONS[a].heal, POTIONS[b].heal));
-    available.first().copied()
+    fallback
 }
 
 #[derive(Debug, Clone, PartialEq)]

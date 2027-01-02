@@ -16,7 +16,9 @@ path = "src/main.rs"
 [features]
 default = ["bots"]
 bots = [
+    "dep:l2-matchup-core",
     "dep:l2-bot-ai-core",
+    "dep:l2-bot-ai-planning-core",
     "dep:l2-bot-economy-core",
     "dep:l2-bot-ops-core",
     "dep:l2-bot-party-core",
@@ -24,31 +26,38 @@ bots = [
     "dep:l2-bot-population-core",
     "dep:l2-bot-travel-core",
     "dep:l2-cold-resolver-core",
-    "dep:l2-population-state-core",
+    "dep:l2-planner-core",
     "dep:l2-spot-eval-core",
     "dep:l2-wish-core",
     "dep:rayon",
+    "dep:hyper",
+    "dep:hyper-rustls",
+    "dep:rustls",
+    "dep:hyper-util",
+    "dep:http-body-util",
 ]
 
 [dependencies]
+l2-matchup-core = { path = "../l2-matchup-core", optional = true }
 l2-c4-protocol = { path = "../l2-c4-protocol" }
 l2-bot-ai-core = { path = "../l2-bot-ai-core", optional = true }
+l2-bot-ai-planning-core = { path = "../l2-bot-ai-planning-core", optional = true }
 l2-bot-economy-core = { path = "../l2-bot-economy-core", optional = true }
 l2-bot-ops-core = { path = "../l2-bot-ops-core", optional = true }
-l2-bot-party-core = { path = "../l2-bot-party-core", optional = true }
+l2-bot-party-core = { path = "../l2-bot-party-core", optional = true, features = ["serde"] }
 l2-bot-population-core = { path = "../l2-bot-population-core", optional = true }
 l2-party-core = { path = "../l2-party-core" }
-l2-bot-policy-core = { path = "../l2-bot-policy-core", optional = true }
+l2-bot-policy-core = { path = "../l2-bot-policy-core", optional = true, features = ["serde"] }
 l2-bot-travel-core = { path = "../l2-bot-travel-core", optional = true }
-l2-clan-core = { path = "../l2-clan-core" }
+l2-clan-core = { path = "../l2-clan-core", features = ["serde"] }
 l2-cold-resolver-core = { path = "../l2-cold-resolver-core", optional = true }
 l2-cold-world-core = { path = "../l2-cold-world-core" }
 l2-geodata-core = { path = "../l2-geodata-core" }
-l2-population-state-core = { path = "../l2-population-state-core", optional = true }
+l2-planner-core = { path = "../l2-planner-core", optional = true }
+l2-wish-core = { path = "../l2-wish-core", optional = true }
 l2-siege-core = { path = "../l2-siege-core" }
 l2-spot-eval-core = { path = "../l2-spot-eval-core", optional = true }
 l2-trade-core = { path = "../l2-trade-core" }
-l2-wish-core = { path = "../l2-wish-core", optional = true }
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-economy-verified = { path = "../l2-economy-verified" }
 l2-progression-verified = { path = "../l2-progression-verified" }
@@ -59,6 +68,7 @@ l2-net-tokio = { path = "../l2-net-tokio" }
 l2-quest-core = { path = "../l2-quest-core" }
 l2-skills-core = { path = "../l2-skills-core" }
 l2-stat-core = { path = "../l2-stat-core" }
+getrandom = "0.3"
 rusqlite = { version = "0.32", features = ["bundled"] }
 l2-sim-clock = { path = "../l2-sim-clock" }
 l2-spatial-core = { path = "../l2-spatial-core" }
@@ -69,6 +79,14 @@ serde_json = "1"
 rayon = { version = "1", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
 notify = "9"
+
+# Use the same HTTP stack as Observer. No redirects, cookies, or HTTP
+# processing on world threads. No bot transport in player-only builds.
+hyper = { version = "1", optional = true, features = ["client", "http1"] }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
+hyper-rustls = { version = "0.27.11", optional = true, default-features = false, features = ["http1", "ring", "tls12", "webpki-tokio"] }
+hyper-util = { version = "0.1", optional = true, features = ["client-legacy", "tokio", "http1"] }
+http-body-util = { version = "0.1", optional = true }
 
 [dev-dependencies]
 l2-base-c4-verifier = { path = "../l2-base-c4-verifier" }

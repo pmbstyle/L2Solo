@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-party-core = { path = "../l2-party-core" }
 

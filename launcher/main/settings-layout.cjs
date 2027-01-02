@@ -3,14 +3,15 @@
 // Presentation only: the server still reads every INI key normally.
 const hiddenFields = {
     BotPopulation: new Set([
+        'generatedColdSeedDelayMs',
         'enabled', 'developerDiagnostics', 'coldWorkerHeapSnapshot', 'decisionTrace',
-        'backgroundResolverEnabled', 'backgroundPartyEnabled', 'opportunisticRaidsEnabled', 'opportunisticRaidAliveFraction',
+        'backgroundResolverEnabled', 'backgroundPartyEnabled', 'partyMaxSize', 'opportunisticRaidsEnabled', 'opportunisticRaidAliveFraction',
         'opportunisticRaidIntervalMs', 'opportunisticRaidMemberCooldownMs',
         'opportunisticRaidMaxParties', 'opportunisticRaidMaxFightSeconds', 'opportunisticRaidShotReserve', 'opportunisticRaidExpeditionMs',
         'phasePolicyEnabled', 'backgroundGovernorEnabled', 'backgroundJobTickMs', 'backgroundGovernorWindowMs',
         'backgroundGovernorIdleBudgetMs', 'backgroundGovernorPlayerBudgetMs', 'backgroundGovernorIdleDbQueueMax',
         'backgroundGovernorPlayerDbQueueMax', 'backgroundGovernorLagAbortMs', 'partyHistoryRetentionMs', 'partyHistoryCleanupBatchSize', 'classMix',
-        'activationRadius', 'maxActivationsPerScan', 'activationFloorDirectZ',
+        'activationRadius', 'cooldownRadius', 'cooldownGraceMs', 'maxActivationsPerScan', 'activationFloorDirectZ',
         'activationFloorGeoChecksPerScan', 'activationFloorCacheMs', 'activationFloorCacheLimit'
     ]),
     General: new Set(['protocol']),
@@ -56,7 +57,7 @@ const groups = {
         ['Safe enchant levels', ['safeMax', 'safeMaxFull']]
     ],
     BotPopulation: [
-        ['Population & seeding', ['maxPlayingPopulation', 'starterBotsPerRace', 'generatedColdBatchSize', 'generatedColdSeedDelayMs']],
+        ['Population & seeding', ['maxPlayingPopulation', 'starterBotsPerRace', 'generatedColdBatchSize']],
         ['Behavior & travel', ['pvpAggression', 'knowledgeErrorsEnabled']],
         ['Social scenes', ['speechLanguage', 'ambientScenesEnabled', 'ambientSceneCooldownMs', 'ambientPairCooldownMs', 'ambientSceneTtlMs']],
         ['Logging', ['devLogPlayerChat']]

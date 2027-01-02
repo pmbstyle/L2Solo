@@ -19,7 +19,7 @@ use l2_base_c4_verifier::wire_client::{
 use l2_items_core::equipment_skills_data::ITEM_SKILLS;
 use l2_server::data_loader::LoadedWorldData;
 use l2_siege_core::catalog_data::{
-    CatalogArtifactDef, CatalogDoorDef, ZoneAreaDef, CASTLE_DEFS, GLUDIO_DEF,
+    CatalogArtifactDef, CatalogDoorDef, ZoneAreaDef, CASTLE_DEFS, GLUDIO_DEF, SIEGE_NPC_TEMPLATES,
 };
 use l2_siege_core::profiles_data::Point3;
 use l2_siege_core::rules::{contains_area_slice, contains_areas_slice, territory_castle_id};
@@ -990,11 +990,14 @@ fn all_seven_c4_castles_live_tcp_matrix_and_c5_exclusion() {
             );
             let live_art = find_siege_npc_at(&mut ca, art.npc_id as i32, pos);
             let want_npc_id = 1_000_000 + art.npc_id as i32;
-            // Matches `siege::build_structure_template` fallback when an artifact template is absent from `npc_templates`.
-            let (want_radius, want_height) = world
-                .npc_templates
-                .get(&art.npc_id)
-                .map_or((15.0, 35.0), |t| (t.radius, t.size));
+            // Innadril and Goddard have dedicated siege templates. Check their
+            // catalog dimensions on the wire even when no base NPC exists.
+            let (want_radius, want_height) = SIEGE_NPC_TEMPLATES
+                .iter()
+                .find(|t| t.self_id == art.npc_id)
+                .map(|t| (t.collision_radius, t.collision_size))
+                .or_else(|| world.npc_templates.get(&art.npc_id).map(|t| (t.radius, t.size)))
+                .unwrap_or((15.0, 35.0));
             let dist = dist_2d(live_art.x, live_art.y, pos.0, pos.1);
             assert!(
                 live_art.object_id > 0

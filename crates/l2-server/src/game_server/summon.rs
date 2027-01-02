@@ -255,8 +255,13 @@ pub(super) enum SummonControlMode {
 
 #[derive(Debug, Clone)]
 pub(super) struct SummonState {
+    /// Set only by native bot materialization. Never infer ownership from
+    /// the absence of a player connection (logout, transfers, travel).
+    #[cfg(feature="bots")]
+    pub bot_servitor: bool,
     pub owner_char_id: i64,
     pub summon_skill_id: u32,
+    pub weapon: Option<Box<super::siege::weapons::Weapon>>,
     pub control_mode: SummonControlMode,
     pub follow_owner: bool,
     pub time_remaining_ms: i64,
@@ -325,6 +330,9 @@ impl SummonState {
         next_lifetime_tick_ms: u64,
     ) -> Self {
         Self {
+            #[cfg(feature="bots")]
+            bot_servitor:false,
+            weapon: None,
             owner_char_id,
             summon_skill_id,
             control_mode,
@@ -1041,6 +1049,9 @@ pub(super) fn on_use_pet_control_item(
     state.npc_world.summons.insert(
         npc_id,
         SummonState {
+            #[cfg(feature="bots")]
+            bot_servitor:false,
+            weapon: None,
             owner_char_id: char_id,
             summon_skill_id: 2046,
             control_mode: SummonControlMode::Idle,
@@ -1169,6 +1180,9 @@ pub(super) fn validate_summon_use(
             );
         }
     }
+    if !super::siege::weapons::may_summon(state, char_id as u32, def.self_id, npc_template_id) {
+        return Err("Only a registered attacker on the battlefield can deploy a siege weapon.");
+    }
     let item_id = semantic
         .item_consume_id
         .map(|v| v.round().max(0.0) as u32)
@@ -1265,13 +1279,48 @@ pub(super) fn place_summon(
     aoi_radius: f64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<u32> {
-    let base_tmpl = world_data.npc_templates.get(&npc_template_id)?;
     let (owner_name, owner_head, owner_radius) = state
         .sessions
         .get(&conn_id)
         .and_then(|s| s.actor.as_ref())
         .map(|a| (a.name.clone(), a.head, a.radius))?;
+    place_servitor(world_data, state, Some(conn_id), char_id, (owner_name,owner_head,owner_radius),
+        def,level_def,npc_template_id,now_ms,aoi_radius,None,outbound)
+}
+
+pub(super) struct ServitorVitals {
+    pub hp:f64, pub mp:f64, pub left:i64, pub next_attack:u64,
+}
+
+/// One spawn path for player and bot servitors. Initialize the hot entity
+/// before broadcasting NpcInfo so a returning pet never flashes full HP.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn place_servitor(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: Option<u64>,
+    char_id: i64,
+    (owner_name, owner_head, owner_radius): (String, i32, f64),
+    def: &SkillDef,
+    level_def: &SkillLevelDef,
+    npc_template_id: u32,
+    now_ms: u64,
+    aoi_radius: f64,
+    resume: Option<ServitorVitals>,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<u32> {
+    let base_tmpl = world_data.npc_templates.get(&npc_template_id)?;
     let owner_snap = state.hot_world.get_entity(char_id as u32)?;
+    let weapon = if super::siege::weapons::is_engine(def.self_id) {
+        if resume.is_some() || state.npc_world.active_summon_for_owner(char_id).is_some() {
+            return None;
+        }
+        Some(super::siege::weapons::Weapon::place(
+            state, char_id as u32, def.self_id, npc_template_id,
+        )?)
+    } else {
+        None
+    };
 
     let angle = (f64::from(owner_head) / 65535.0) * std::f64::consts::PI * 2.0;
     let offset = owner_radius.max(40.0);
@@ -1289,9 +1338,13 @@ pub(super) fn place_summon(
     let spec = EntitySpec {
         entity_id: npc_id,
         flags: FLAG_ALIVE | FLAG_NPC | FLAG_SUMMON,
-        hp: max_hp,
+        hp: resume
+            .as_ref()
+            .map_or(max_hp, |v| (v.hp as f32).clamp(0., max_hp)),
         max_hp,
-        mp: tmpl.max_mp as f32,
+        mp: resume.as_ref().map_or(tmpl.max_mp as f32, |v| {
+            v.mp.clamp(0., tmpl.max_mp.max(0.)) as f32
+        }),
         max_mp: tmpl.max_mp as f32,
         cp: 0.0,
         max_cp: 0.0,
@@ -1352,7 +1405,7 @@ pub(super) fn place_summon(
         -1
     };
 
-    let mut summon_state = SummonState::new_servitor(
+    let mut servitor = SummonState::new_servitor(
         char_id,
         def.self_id,
         SummonControlMode::Idle,
@@ -1368,10 +1421,23 @@ pub(super) fn place_summon(
         now_ms.saturating_add(SUMMON_FOLLOW_TICK_MS),
         now_ms.saturating_add(SUMMON_LIFETIME_TICK_MS),
     );
-    summon_state.last_regen_broadcast_ms = Some(now_ms);
-    state.npc_world.summons.insert(npc_id, summon_state);
+    servitor.last_regen_broadcast_ms = Some(now_ms);
+    servitor.weapon = weapon;
+    if let Some(v) = resume {
+        #[cfg(feature = "bots")]
+        {
+            servitor.bot_servitor = true;
+        }
+        servitor.time_remaining_ms = v.left;
+        servitor.next_attack_ms = v.next_attack;
+        // Non-siege bot servitors have no periodic reagent drain in JS.
+        servitor.next_item_consume_time_ms = -1;
+        servitor.next_lifetime_tick_ms = u64::MAX;
+    }
+    state.npc_world.summons.insert(npc_id, servitor);
     state.npc_world.owner_to_summon.insert(char_id, npc_id);
     if l2_skills_core::lifecycle::is_siege_golem_summon_skill(def.self_id)
+        && !state.npc_world.summons[&npc_id].weapon.as_ref().is_some_and(|w| w.bot())
         && !super::siege::register_siege_golem(state, npc_id, char_id, def.self_id)
     {
         state.npc_world.owner_to_summon.remove(&char_id);
@@ -1397,6 +1463,9 @@ pub(super) fn place_summon(
     if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
         npc.show_summon_animation = false;
     }
+    let Some(conn_id) = conn_id else {
+        return Some(npc_id);
+    };
     if let Some(info) = build_pet_info_packet(state, npc_id, now_ms, 0) {
         queue_send(&mut state.sessions, conn_id, &info, outbound);
     }
@@ -2413,6 +2482,8 @@ pub(super) fn unsummon_by_id(
     state.aoi_grid.remove(npc_id);
 
     let owner_conn = owner_char_id.and_then(|cid| state.char_to_conn.get(&cid).copied());
+    #[cfg(feature="bots")]
+    let owner_conn=owner_conn.filter(|_|removed_summon.as_ref().is_none_or(|s|!s.bot_servitor && !s.weapon.as_ref().is_some_and(|w| w.bot())));
     if let Some(summon) = removed_summon.as_ref() {
         if let Some(conn) = owner_conn {
             let summon_type = if summon.is_pet { 2 } else { 1 };
@@ -3543,7 +3614,22 @@ pub(super) fn on_action_use_with_store(
     }
 
     let summon_id_opt = state.npc_world.active_summon_for_owner(char_id);
+    if matches!(action_id, 0x0f | 0x15 | 0x11 | 0x17 | 0x10 | 0x16) {
+        if let Some(id) = summon_id_opt {
+            super::siege::weapons::interrupt(state, id, outbound);
+        }
+    }
     match action_id {
+        1000 | 0x29 if summon_id_opt.is_some_and(|id|
+            state.npc_world.summons.get(&id).is_some_and(|s| s.weapon.is_some())
+        ) => {
+            let target = target_id.and_then(|id| u32::try_from(id).ok());
+            if !summon_id_opt.zip(target).is_some_and(|(id, target)| {
+                super::siege::weapons::fire(world_data, state, id, action_id, target, now_ms, outbound)
+            }) {
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            }
+        }
         0x0f | 0x15 => {
             let Some(npc_id) = summon_id_opt else {
                 let fail = encode_action_failed();
@@ -5289,6 +5375,7 @@ pub(super) fn tick_summons(
             next_lifetime,
             next_feed_tick,
             is_pet,
+            weapon,
             dead,
         )) = state.npc_world.summons.get(&npc_id).and_then(|s| {
             let npc = state.npc_world.npcs.get(&npc_id)?;
@@ -5300,6 +5387,7 @@ pub(super) fn tick_summons(
                 s.next_lifetime_tick_ms,
                 s.next_feed_tick_ms,
                 s.is_pet,
+                s.weapon.as_ref().map(|w| w.bot()),
                 npc.dead || s.pet_dead,
             ))
         })
@@ -5337,6 +5425,21 @@ pub(super) fn tick_summons(
                     .aoi_grid
                     .upsert(npc_id, f64::from(snap.x), f64::from(snap.y));
             }
+        }
+
+        #[cfg(feature="bots")]
+        let bot_servitor=state.npc_world.summons.get(&npc_id).is_some_and(|s|s.bot_servitor);
+        #[cfg(feature="bots")]
+        if bot_servitor && !super::bots::visible_servitors::observe(
+            world_data,state,owner_char_id,npc_id,now_ms,outbound,
+        ) {
+            unsummon_by_id(state,npc_id,outbound);
+            continue;
+        }
+
+        if weapon.is_some() && !super::siege::weapons::valid(state, npc_id) {
+            unsummon_by_id(state, npc_id, outbound);
+            continue;
         }
 
         // Lifetime tick (1s)
@@ -5381,12 +5484,29 @@ pub(super) fn tick_summons(
                             should_unsummon = true;
                         }
                     } else {
-                        should_unsummon = true;
+                        #[cfg(feature = "bots")]
+                        {
+                            should_unsummon = weapon != Some(true)
+                                || !super::bots::siege::pay_upkeep(state, owner_char_id, item_id, count);
+                        }
+                        #[cfg(not(feature = "bots"))]
+                        { should_unsummon = true; }
                     }
                 }
             }
             if should_unsummon {
                 unsummon_by_id(state, npc_id, outbound);
+                continue;
+            }
+        }
+
+        if weapon.is_some() {
+            if !super::siege::weapons::tick(world_data, state, npc_id, now_ms, outbound) {
+                unsummon_by_id(state, npc_id, outbound);
+                continue;
+            }
+            if weapon == Some(true) {
+                // Engineers direct their engines via the bridge and strike points.
                 continue;
             }
         }
@@ -5853,7 +5973,8 @@ pub(super) fn tick_summons(
             );
             // Emit Attack (0x05) strictly before StatusUpdate/Die only when damage
             // actually commits (no Attack-after-Die and no phantom Attack on dealt <= 0).
-            let dealt = super::combat::apply_damage_with_pre_attack(
+            let direct_hit = |state:&mut WorldState, outbound:&mut Vec<OutboundCmd>| {
+                super::combat::apply_damage_with_pre_attack(
                 world_data,
                 store,
                 state,
@@ -5865,7 +5986,15 @@ pub(super) fn tick_summons(
                 false,
                 Some((npc_id, owner_id, &atk_pkt)),
                 outbound,
-            );
+            )
+            };
+            #[cfg(feature="bots")]
+            let dealt = if bot_servitor {
+                super::bots::visible_servitors::hit(world_data,store,state,owner_char_id,npc_id,
+                    target_id,dmg,now_ms,&atk_pkt,outbound)
+            } else {direct_hit(state,outbound)};
+            #[cfg(not(feature="bots"))]
+            let dealt = direct_hit(state,outbound);
             if dealt <= 0 {
                 if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
                     n.state_attack = false;
@@ -5914,6 +6043,13 @@ pub(super) fn tick_summons(
                         osnap,
                     ))
                 });
+            #[cfg(feature="bots")]
+            let owner_info=owner_info.or_else(|| {
+                if !bot_servitor {return None}
+                let osnap=state.hot_world.get_entity(owner_char_id as u32)?;
+                let radius=super::bots::visible_servitors::radius(state,owner_char_id);
+                Some((osnap.flags & FLAG_ALIVE != 0,radius,osnap))
+            });
             let Some((owner_alive, owner_radius, osnap)) = owner_info else {
                 stop_summon(state, npc_id, outbound);
                 continue;
@@ -6198,6 +6334,7 @@ fn tick_baby_pet_heal(
         f64_to_i32(f64::from(ssnap.z)),
     );
     broadcast_to_npc_viewers(state, npc_id, Some(owner_id), &msu, outbound);
+    super::combat::grand::skill_seen(world_data, state, npc_id, skill_id, lv.level);
     let msl = encode_magic_skill_launched(
         npc_id as i32,
         skill_id as i32,
@@ -7495,17 +7632,22 @@ mod tests {
 
         // 2. Positive control: 10 crystals -> SkillStarted -> MagicSkillLaunched -> NpcInfo(12006)
         let (world_data, store, mut state, player_id) = summon_test_world(10);
-        let t0 = state.wall_clock.now_ms();
         out.clear();
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1111, false, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x48));
 
+        // The handler samples the clock after validation. A timestamp taken
+        // before the request can tick just before the actual launch deadline.
+        let cast = state.sessions[&1].combat.active_cast.as_ref().unwrap();
+        let launch = cast.launch_at_ms.expect("summon launch");
+        let land = cast.land_at_ms;
+        assert_eq!(land - launch, 400);
         out.clear();
-        tick_combat(&world_data, &store, &mut state, t0 + 14_600, &mut out);
+        tick_combat(&world_data, &store, &mut state, launch, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x76));
 
         out.clear();
-        tick_combat(&world_data, &store, &mut state, t0 + 15_000, &mut out);
+        tick_combat(&world_data, &store, &mut state, land, &mut out);
         let land_pkts = packets_of(&out);
         assert!(land_pkts.iter().any(|p| p[0] == 0x16)); // NpcInfo
         let summon_id = state
@@ -7535,10 +7677,10 @@ mod tests {
         state.sessions.get_mut(&1).unwrap().target_id = Some(summon_id as i32);
         out.clear();
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1068, false, &mut out);
-        tick_combat(&world_data, &store, &mut state, t0 + 19_000, &mut out);
+        tick_combat(&world_data, &store, &mut state, land + 4_000, &mut out);
         let after_buff = packets_of(&out);
         assert!(after_buff.iter().any(|p| p[0] == 0xb1)); // PetInfo updated with Might
-        let pet_info = build_pet_info_packet(&state, summon_id, t0 + 19_000, 1).unwrap();
+        let pet_info = build_pet_info_packet(&state, summon_id, land + 4_000, 1).unwrap();
         // Compare against unbuffed: pAtk raised from 53 to 58
         let mut pr = PacketReader::new(&pet_info);
         assert_eq!(pr.read_d().unwrap(), 1);
@@ -7549,7 +7691,7 @@ mod tests {
             .hot_world
             .set_position(player_id, -81000.0, 243424.0, -3720.0);
         out.clear();
-        tick_summons(&world_data, &store, &mut state, t0 + 20_000, &mut out);
+        tick_summons(&world_data, &store, &mut state, land + 5_000, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x60)); // MoveToPawn
 
         // 5. ActionUse(0x34 = 52) unsummons servitor with PetDelete(1, oid), PetStatusShow(0), and DeleteOb
@@ -11755,11 +11897,13 @@ mod tests {
         }
         tick_summons(&world_data, &store, &mut state, 60_000, &mut out_sg);
         assert_eq!(state.npc_world.siege_runtime.doors[&door_oid].hp, hp_before);
-        assert_ne!(state.npc_world.summons[&golem_oid].attack_target_id, Some(door_oid));
-        assert!(
-            !super::siege::is_registered_siege_golem(&state, golem_oid),
-            "switched clan must unregister the siege golem"
-        );
+        // The shared weapon clock also despawns decommissioned engines.
+        assert!(!state.npc_world.summons.contains_key(&golem_oid));
+        assert!(!super::siege::is_registered_siege_golem(&state, golem_oid));
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 777;
+        let golem_oid = place_summon(&world_data, &mut state, 1, i64::from(player_id),
+            golem_def, golem_lv, 12251, 61_000, 2000.0, &mut out_sg).unwrap();
+        assert!(state.hot_world.set_position(golem_oid, bf_x, bf_y, bf_z));
 
         // handle_servitor_siege_skill: dead / stunned / insufficient-MP negative controls + MP deduction positive control.
         let mut wd_mp = world_data;
@@ -12698,6 +12842,10 @@ mod tests {
         state.npc_world.siege_runtime.hqs.insert(
             (1, hq_owner_clan),
             super::siege::SiegeHqState {
+                #[cfg(feature = "bots")]
+                fallen_at: None,
+                #[cfg(feature = "bots")]
+                hit_at: None,
                 x: 10_300.0,
                 y: 10_000.0,
                 z: -3000.0,
@@ -12858,6 +13006,10 @@ mod tests {
         state.npc_world.siege_runtime.hqs.insert(
             (1, hq_owner_clan),
             super::siege::SiegeHqState {
+                #[cfg(feature = "bots")]
+                fallen_at: None,
+                #[cfg(feature = "bots")]
+                hit_at: None,
                 x: 116_550.0,
                 y: 145_000.0,
                 z: -2500.0,

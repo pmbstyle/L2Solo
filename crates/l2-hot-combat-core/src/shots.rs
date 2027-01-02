@@ -183,12 +183,14 @@ pub enum WeaponRank {
 
 impl WeaponRank {
     pub fn parse(rank: &str) -> Self {
-        match rank.trim().to_ascii_lowercase().as_str() {
-            "d" => WeaponRank::D,
-            "c" => WeaponRank::C,
-            "b" => WeaponRank::B,
-            "a" => WeaponRank::A,
-            "s" => WeaponRank::S,
+        // Called on each shot and at stock reviews. All graded ranks are
+        // a single ASCII byte, including aliases from imported characters.
+        match rank.trim().as_bytes() {
+            [b'd' | b'D'] => WeaponRank::D,
+            [b'c' | b'C'] => WeaponRank::C,
+            [b'b' | b'B'] => WeaponRank::B,
+            [b'a' | b'A'] => WeaponRank::A,
+            [b's' | b'S'] => WeaponRank::S,
             _ => WeaponRank::None,
         }
     }
@@ -524,6 +526,16 @@ pub fn expected_cheap_shot_mp(normal_mp: i64, cheap_mp: i64, chance_pct: f64) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rank_accepts_only_a_single_trimmed_grade_letter() {
+        for (i, rank) in ["D", "c", "B", "a", "S"].iter().enumerate() {
+            assert_eq!(shot_grade_flag(&format!("\t{rank}\u{2003}")), i as u8 + 1);
+        }
+        for invalid in ["", "NG", "D1", " S B ", "А", "Ｓ", "d-grade"] {
+            assert_eq!(shot_grade_flag(invalid), 0);
+        }
+    }
 
     #[test]
     fn shot_tables_match_c4_grades_and_beginner_ids() {

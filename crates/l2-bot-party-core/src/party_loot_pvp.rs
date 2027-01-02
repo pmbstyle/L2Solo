@@ -1583,6 +1583,15 @@ pub struct PvpApplyHitOutput {
 }
 
 pub fn cold_pvp_apply_hit(input: &PvpApplyHitInput) -> PvpApplyHitOutput {
+    cold_pvp_apply_hit_with(input, melee_reflection)
+}
+
+/// The JS reference transfers part of a hit to the attacker. The live C4
+/// server returns additional damage. Both share CP, flags, kills and help.
+pub fn cold_pvp_apply_hit_with(
+    input: &PvpApplyHitInput,
+    reflect: impl FnOnce(f64, f64, f64, bool) -> (f64, f64),
+) -> PvpApplyHitOutput {
     let at = input.timestamp + input.time;
     let mut attacker_flagged = input.attacker_flagged;
     let mut attacker_flag_until = input.attacker_flag_until;
@@ -1594,7 +1603,7 @@ pub fn cold_pvp_apply_hit(input: &PvpApplyHitInput) -> PvpApplyHitOutput {
     let (hit_damage, reflected) = if input.has_skill {
         (rounded_dmg, 0.0)
     } else {
-        melee_reflection(
+        reflect(
             rounded_dmg,
             input.target_reflect_dam,
             input.target_max_hp,
@@ -2347,7 +2356,7 @@ mod tests {
         );
 
         // Reflect-death suppresses attacker_rescued when target took HP damage.
-        let reflect_kill = cold_pvp_apply_hit(&PvpApplyHitInput {
+        let reflected = PvpApplyHitInput {
             timestamp: 1_000_000.0,
             time: 0.0,
             delay: 500.0,
@@ -2385,7 +2394,14 @@ mod tests {
             attacker_rescued_id: Some(99.0),
             attacker_rescued_hp: 100.0,
             attacker_rescued_max_hp: 1000.0,
+        };
+        let reflect_kill = cold_pvp_apply_hit(&reflected);
+        let additive = cold_pvp_apply_hit_with(&reflected, |damage, pct, _, _| {
+            (damage, (damage * pct / 100.).floor())
         });
+        assert_eq!(additive.attacker_hp, 0.);
+        assert_eq!(additive.target_hp, 400.);
+        assert_eq!(reflect_kill.target_hp, 450.);
         assert_eq!(reflect_kill.attacker_hp, 0.0);
         assert!(reflect_kill.help_events.is_empty());
 

@@ -1,6 +1,9 @@
 //! Pure clan equipment goal priority, slot matching, member selection with
 //! hysteresis, and goal state progression.
 
+mod roster;
+pub use roster::equipment_roster;
+
 use std::collections::HashSet;
 
 use crate::{f64_cmp_asc, f64_cmp_desc, f64_key, finite_or};

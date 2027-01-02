@@ -1,11 +1,12 @@
 #![forbid(unsafe_code)]
 #![cfg(feature = "bots")]
-//! Slice L2-0: Unseeded Layer 2 living-world persistence, reboot hydration, and
+//! Layer 2 living-world persistence, reboot hydration, and
 //! clan-hall auction settlement oracle.
 //!
-//! Runs against freshly bootstrapped isolated temp SQLite databases and ephemeral
-//! ports with **zero SQL writes** (`INSERT`/`UPDATE`/`DELETE` forbidden — SQLite
-//! is opened strictly `SQLITE_OPEN_READ_ONLY`).
+//! The auction and growth phases start empty. Recovery tests then use the
+//! public WorldStore API on the stopped temporary world to exercise rare
+//! save states without waiting for a random war, siege victory or boss kill.
+//! All SQL probes are read-only. Neither restart modifies the save in between.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -29,8 +30,10 @@ use l2_world_data::spawn::grand_boss_respawn_hours;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
+#[path = "support/clan_warehouse.rs"]
+mod clan_warehouse;
+
 const GAME_PROTOCOL: i32 = 656;
-const ADENA_ITEM_ID: i64 = 57;
 const DAY_SEC: i64 = 86_400;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 const READY_TIMEOUT: Duration = Duration::from_secs(60);
@@ -39,7 +42,6 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 const REBOOT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const PERSIST_GRACE: Duration = Duration::from_secs(3);
 const REBOOT_SETTLE: Duration = Duration::from_secs(2);
-const CH_BID_WAIT_AFTER_LV2: Duration = Duration::from_secs(40);
 const CH_REBOOT_SETTLE: Duration = Duration::from_secs(2);
 
 #[cfg(not(debug_assertions))]
@@ -47,45 +49,7 @@ const PHASE1_MILESTONE_TIMEOUT: Duration = Duration::from_secs(120);
 #[cfg(debug_assertions)]
 const PHASE1_MILESTONE_TIMEOUT: Duration = Duration::from_secs(180);
 
-const FAST_PROGRESS_INI: &str = r#"
-[General]
-maxLevel = 78
-progressionPreset = x50
-expRate = 3.0
-spRate = 3.0
-adenaRate = 3.0
-dropChanceRate = 0.3
-
-[BotPopulation]
-enabled = true
-backgroundResolverEnabled = true
-maxPlayingPopulation = 200
-maxBots = 200
-starterBotsPerRace = 10
-classMix = humanFighter:6,humanMystic:5,elfFighter:4,elfMystic:3,darkFighter:4,darkMystic:3,orcFighter:2,orcMystic:2,dwarf:2
-opportunisticRaidsEnabled = true
-
-[ClanSimulation]
-enabled = true
-maxBotClans = 8
-maxBotMemberShare = 0.80
-founderMinLevel = 20
-founderQuorum = 5
-resolveIntervalMs = 5000
-
-[ClanWars]
-enabled = true
-
-[Sieges]
-enabled = true
-botSieges = true
-intervalDays = 0.02
-registrationLeadMinutes = 5
-durationMinutes = 10
-
-[WorldObserver]
-enabled = true
-"#;
+const FAST_PROGRESS_INI: &str = include_str!("fixtures/layer2-growth.ini");
 
 const STDERR_FORBIDDEN_PATTERNS: &[&str] = &[
     "error",
@@ -320,11 +284,13 @@ fn open_db_ro(db_path: &Path) -> Connection {
 }
 
 fn check_perf_and_market_telemetry(label: &str, observer_port: u16, failures: &mut Vec<String>) {
+    #[cfg(target_os = "linux")]
     const MAX_VM_RSS_BYTES: u64 = 1_536 * 1024 * 1024;
     let Some(perf) = http_get_json_opt(observer_port, "/observer/api/perf") else {
         failures.push(format!("{label}: GET /observer/api/perf failed"));
         return;
     };
+    #[cfg(target_os = "linux")]
     let rss = perf.pointer("/process/vmRssBytes").and_then(Value::as_u64);
     let db_bytes = perf.pointer("/process/sqliteDbBytes").and_then(Value::as_u64);
     let wal_bytes = perf.pointer("/process/sqliteWalBytes").and_then(Value::as_u64);
@@ -599,10 +565,7 @@ struct DbSnapshot {
     open_world_gb_respawns: BTreeMap<i64, i64>,
     key_gated_cold_gb_respawns: BTreeMap<i64, i64>,
     alliance_gated_gb_respawns: Vec<i64>,
-    cwh_bot_rows: i64,
-    cwh_bot_adena: i64,
-    cwh_bot_duplicate_adena_stacks: i64,
-    cwh_bot_by_key: BTreeMap<(i64, i64, i32), i64>,
+    cwh: clan_warehouse::Warehouse,
     clan_halls_open_ids: BTreeSet<i64>,
     clan_halls_owned_by_bot: i64,
     clan_hall_auction_end_range: Option<(i64, i64)>,
@@ -764,55 +727,7 @@ fn read_db_snapshot_conn(conn: &Connection) -> DbSnapshot {
         }
     }
 
-    {
-        let mut stmt = conn
-            .prepare(
-                "SELECT w.clanId, w.selfId, w.enchant, SUM(w.amount), COUNT(*) \
-                 FROM clan_warehouse_items w \
-                 JOIN clans c ON c.id = w.clanId \
-                 JOIN characters ch ON ch.id = c.leaderId \
-                 WHERE ch.username LIKE 'bot\\_%' ESCAPE '\\' AND w.amount > 0 \
-                 GROUP BY w.clanId, w.selfId, w.enchant \
-                 ORDER BY w.clanId, w.selfId, w.enchant",
-            )
-            .expect("prepare cwh_bot_by_key");
-        let rows = stmt
-            .query_map([], |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, i64>(1)?,
-                    r.get::<_, i32>(2)?,
-                    r.get::<_, i64>(3)?,
-                    r.get::<_, i64>(4)?,
-                ))
-            })
-            .expect("query cwh_bot_by_key");
-        for row in rows {
-            let (clan_id, self_id, enchant, sum_amt, cnt) = row.expect("cwh row");
-            snap.cwh_bot_rows += cnt;
-            if self_id == ADENA_ITEM_ID {
-                snap.cwh_bot_adena += sum_amt;
-            }
-            snap.cwh_bot_by_key
-                .insert((clan_id, self_id, enchant), sum_amt);
-        }
-    }
-
-    snap.cwh_bot_duplicate_adena_stacks = conn
-        .query_row(
-            "SELECT COUNT(*) FROM ( \
-                 SELECT w.clanId \
-                 FROM clan_warehouse_items w \
-                 JOIN clans c ON c.id = w.clanId \
-                 JOIN characters ch ON ch.id = c.leaderId \
-                 WHERE ch.username LIKE 'bot\\_%' ESCAPE '\\' AND w.selfId = ?1 AND w.amount > 0 \
-                 GROUP BY w.clanId \
-                 HAVING COUNT(*) > 1 \
-             )",
-            [ADENA_ITEM_ID],
-            |r| r.get(0),
-        )
-        .expect("query cwh_bot_duplicate_adena_stacks");
+    snap.cwh = clan_warehouse::Warehouse::read(conn).expect("read clan warehouse");
 
     {
         let mut stmt = conn
@@ -987,6 +902,54 @@ fn build_manual_ch_settlement_config(data_dir: PathBuf, db_path: PathBuf) -> Ser
     }
 }
 
+/// Grow a real population first. Bids, deposits, members, shops and equipment
+/// must come from the server. Only the recovery scenarios need a prior history.
+fn recovery_world(dir: &TempDirGuard, path: &Path, failures: &mut Vec<String>) {
+    let mut world = ServerGuard::spawn("growth", dir, path, FAST_PROGRESS_INI, "100");
+    let deadline = Instant::now() + PHASE1_MILESTONE_TIMEOUT;
+    loop {
+        if let Some(live) = fetch_live_summary(world.observer_port)
+            && live.total_bots >= 180
+            && live.clans_lv2_plus >= 2
+            && find_earliest_bot_hall_auction(path).expect("read live bids").is_some()
+            && has_live_afk_trade_store(world.observer_port)
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "growth timed out: {:?}",
+            fetch_live_summary(world.observer_port)
+        );
+        std::thread::sleep(POLL_INTERVAL);
+    }
+    let (code, timeout, stderr) = world.stop_clean();
+    check_stderr_hygiene("growth", code, timeout, &stderr, failures);
+    let grown = read_db_snapshot(path);
+    assert!(grown.cwh.adena > 0 && !grown.ch_bot_bids.is_empty());
+    let (mut store, _) = WorldStore::open(path).expect("open isolated recovery fixture");
+    let mut clans = store.fetch_clans();
+    assert!(clans.len() >= 2, "missing clans after growth");
+    clans.sort_by_key(|c| (std::cmp::Reverse(c.level), c.id));
+    let (owner, rival) = (&clans[0], &clans[1]);
+    assert!(rival.level >= 2);
+    let now = current_epoch_ms();
+    store.set_clan_level(owner.id, owner.level.max(4)).unwrap();
+    store.set_clan_level(rival.id, rival.level.max(3)).unwrap();
+    store.declare_clan_war_pair(owner.id, rival.id, now).unwrap();
+    store.save_castle_ownership_atomic(1, owner.id, &[], None, None, false).unwrap();
+    // Both the ordinary and epic cooldown must be visible in Observer after
+    // reboot. Only combat tests attribute a kill or rewards to a party.
+    for (id, hours) in [(10372, 6), (12001, grand_boss_respawn_hours(12001).unwrap().0)] {
+        store.save_raid_boss_respawn(id, now + i64::from(hours) * 3_600_000, now).unwrap();
+    }
+    let leader = owner.leader_id;
+    let kills = grown.bot_pvp_chars.get(&leader).copied().unwrap_or_default();
+    store.update_character_pvp_pk_karma(leader, kills + 1, 0, 0).unwrap();
+    let item = store.bot_equipped_enchant_items(leader).into_iter().next().expect("leader equipment");
+    store.set_item_enchant(leader, item.id, item.enchant.max(1)).unwrap();
+}
+
 #[test]
 fn layer2_living_world_persists_and_hydrates_across_reboot() {
     let total_start = Instant::now();
@@ -994,9 +957,9 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
     let db_path = dir.path.join("living_world.sqlite");
     let mut failures: Vec<String> = Vec::new();
 
-    // --- Phase 1: Unseeded accelerated living-world run ---
+    recovery_world(&dir, &db_path, &mut failures);
     let p1_start_epoch_ms = current_epoch_ms();
-    let mut srv1 = ServerGuard::spawn("phase1", &dir, &db_path, FAST_PROGRESS_INI, "100");
+    let mut srv1 = ServerGuard::spawn("phase1", &dir, &db_path, FAST_PROGRESS_INI, "1");
     let p1_deadline = Instant::now() + PHASE1_MILESTONE_TIMEOUT;
     let mut milestones_hit = false;
     let mut last_has_afk_store = false;
@@ -1008,10 +971,11 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
             let ch_bid_ready = live.clans_lv2_plus >= 1
                 && db_path.exists()
                 && matches!(find_earliest_bot_hall_auction(&db_path), Ok(Some(_)));
-            let base_ready = live.clans_lv2_plus >= 1
+            let base_ready = live.clans_lv2_plus >= 2
                 && (!live.war_pairs.is_empty() || live.war_clans_nonempty >= 1)
                 && !live.castle_owners.is_empty()
-                && live.respawning_rbs >= 1
+                && live.respawning_rbs >= 2
+                && live.raid_boss_respawns.contains_key(&12001)
                 && ch_bid_ready;
             let has_afk_store = base_ready && has_live_afk_trade_store(srv1.observer_port);
             let ready = base_ready && has_afk_store;
@@ -1078,9 +1042,9 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         p1_db.open_world_gb_respawns,
         p1_db.key_gated_cold_gb_respawns,
         p1_db.alliance_gated_gb_respawns,
-        p1_db.cwh_bot_rows,
-        p1_db.cwh_bot_adena,
-        p1_db.cwh_bot_duplicate_adena_stacks,
+        p1_db.cwh.rows,
+        p1_db.cwh.adena,
+        p1_db.cwh.duplicate_adena_stacks,
         p1_db.clan_halls_open_ids.len(),
         p1_db.clan_halls_owned_by_bot,
         p1_db.ch_bot_bids.len(),
@@ -1154,15 +1118,15 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         &mut failures,
     );
 
-    if p1_db.cwh_bot_rows < 1 {
+    if p1_db.cwh.rows < 1 {
         failures.push(
             "P1-4 clan_warehouse_items: expected >= 1 row deposited by a bot clan (amount > 0), got 0"
                 .to_string(),
         );
-    } else if p1_db.cwh_bot_duplicate_adena_stacks > 0 {
+    } else if p1_db.cwh.duplicate_adena_stacks > 0 {
         failures.push(format!(
             "P1-4 clan_warehouse_items: expected 0 duplicate adena stacks in Phase 1, got {}",
-            p1_db.cwh_bot_duplicate_adena_stacks
+            p1_db.cwh.duplicate_adena_stacks
         ));
     }
 
@@ -1194,7 +1158,8 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
     while Instant::now() < boot_deadline {
         if let Some(live) = fetch_live_summary(srv2.observer_port)
             && live.native_runtime
-            && live.total_bots > 0
+            && live.total_bots >= p1_db.bot_count as u64
+            && live.respawning_rbs >= 2
         {
             p2_boot_live = Some(live);
             break;
@@ -1252,9 +1217,9 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         p2_db.open_world_gb_respawns,
         p2_db.key_gated_cold_gb_respawns,
         p2_db.alliance_gated_gb_respawns,
-        p2_db.cwh_bot_rows,
-        p2_db.cwh_bot_adena,
-        p2_db.cwh_bot_duplicate_adena_stacks,
+        p2_db.cwh.rows,
+        p2_db.cwh.adena,
+        p2_db.cwh.duplicate_adena_stacks,
         p2_db.clan_halls_open_ids.len(),
         p2_db.clan_halls_owned_by_bot,
         p2_db.ch_bot_bids.len(),
@@ -1381,6 +1346,10 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         }
     }
     for (&boss_id, &expected_ts) in &p1_db.open_world_gb_respawns {
+        if p2_boot_live.raid_boss_respawns.get(&boss_id) != Some(&expected_ts) {
+            failures.push(format!("P2-3 Observer: Grand Boss {boss_id} expected {expected_ts}, got {:?}",
+                p2_boot_live.raid_boss_respawns.get(&boss_id)));
+        }
         if expected_ts > p2_boot_live.generated_at_ms
             && p2_db.open_world_gb_respawns.get(&boss_id) != Some(&expected_ts)
         {
@@ -1407,32 +1376,7 @@ fn layer2_living_world_persists_and_hydrates_across_reboot() {
         ));
     }
 
-    if p1_db.cwh_bot_by_key.is_empty() {
-        println!("[phase2 skip] clan_warehouse_items reboot check blocked by Phase 1=0");
-    } else {
-        if p2_db.cwh_bot_duplicate_adena_stacks != 0 {
-            failures.push(format!(
-                "P2-4 clan_warehouse_items: expected 0 duplicate adena stacks after reboot, got {}",
-                p2_db.cwh_bot_duplicate_adena_stacks
-            ));
-        }
-        for (key, &p1_amt) in &p1_db.cwh_bot_by_key {
-            match p2_db.cwh_bot_by_key.get(key).copied() {
-                None => failures.push(format!(
-                    "P2-4 clan_warehouse_items: key {key:?} (amount={p1_amt}) wiped after reboot"
-                )),
-                Some(p2_amt) if p2_amt < p1_amt => failures.push(format!(
-                    "P2-4 clan_warehouse_items: key {key:?} shrank after reboot ({p1_amt} -> {p2_amt})"
-                )),
-                Some(p2_amt) if p1_amt > 0 && p2_amt == p1_amt.saturating_mul(2) => {
-                    failures.push(format!(
-                        "P2-4 clan_warehouse_items: key {key:?} doubled exactly after reboot ({p1_amt} -> {p2_amt})"
-                    ))
-                }
-                Some(_) => {}
-            }
-        }
-    }
+    p1_db.cwh.check_reboot(&p2_db.cwh, &mut failures);
 
     if p1_db.ch_bot_bids.is_empty() {
         println!("[phase2 skip] clan_hall_bids reboot check blocked by Phase 1=0");
@@ -1570,38 +1514,18 @@ fn layer2_bot_clan_hall_bid_settles_and_survives_reboot() {
     // Phase A: Live unseeded server earns adena, deposits CWH, and places a real bot CH bid
     // against the untouched 7-day C4 auction schedule.
     let mut srv1 = ServerGuard::spawn("ch_phase_a", &dir, &db_path, FAST_PROGRESS_INI, "100");
-    let lv2_deadline = Instant::now() + READY_TIMEOUT + Duration::from_secs(60);
-    let mut bid_deadline: Option<Instant> = None;
-    let mut has_live_snapshot = false;
-    let mut saw_bid = false;
+    // Level 2 permits bidding but does not fund a bid and the required reserve.
+    // Give the actual bid the same growth window as the recovery scenarios.
+    let deadline = Instant::now() + PHASE1_MILESTONE_TIMEOUT;
     let mut last_live = LiveSummary::default();
-
-    loop {
+    while Instant::now() < deadline {
         if let Some(live) = fetch_live_summary(srv1.observer_port) {
-            has_live_snapshot = true;
-            if bid_deadline.is_none() && live.clans_lv2_plus >= 1 {
-                println!(
-                    "[ch-phaseA {:>5.1}s] clans lv2+ reached ({}); waiting up to {CH_BID_WAIT_AFTER_LV2:?} for a real bot CH bid",
-                    total_start.elapsed().as_secs_f64(),
-                    live.clans_lv2_plus
-                );
-                bid_deadline = Some(Instant::now() + CH_BID_WAIT_AFTER_LV2);
-            }
             last_live = live;
-        }
-        if has_live_snapshot
-            && db_path.exists()
-            && matches!(find_earliest_bot_hall_auction(&db_path), Ok(Some(_)))
-        {
-            saw_bid = true;
-            break;
-        }
-        if let Some(deadline) = bid_deadline {
-            if Instant::now() >= deadline {
+            if last_live.clans_lv2_plus > 0
+                && find_earliest_bot_hall_auction(&db_path).expect("read live bids").is_some()
+            {
                 break;
             }
-        } else if Instant::now() >= lv2_deadline {
-            break;
         }
         std::thread::sleep(POLL_INTERVAL);
     }
@@ -1617,11 +1541,12 @@ fn layer2_bot_clan_hall_bid_settles_and_survives_reboot() {
         None => {
             failures.push(format!(
                 "CH-1 clan_hall_bids: no bot clan placed a real bid on an open 7-day auction \
-                 (saw_bid={saw_bid}, live_clans_lv2+={}, db_clans_lv2+={}, cwh_rows={}, \
+                 (live_clans_lv2+={}, db_clans_lv2+={}, cwh_rows={}, cwh_adena={}, \
                  open_auctions={}, auction_end_range={:?})",
                 last_live.clans_lv2_plus,
                 db_after_a.clan_lv2_plus_count,
-                db_after_a.cwh_bot_rows,
+                db_after_a.cwh.rows,
+                db_after_a.cwh.adena,
                 db_after_a.clan_halls_open_ids.len(),
                 db_after_a.clan_hall_auction_end_range
             ));
@@ -1796,9 +1721,9 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
     let db_path = dir.path.join("sigkill_world.sqlite");
     let mut failures: Vec<String> = Vec::new();
 
-    // Phase 1: Boot fresh unseeded living world at 100x until real multi-domain rows persist.
+    recovery_world(&dir, &db_path, &mut failures);
     let p1_start_epoch_ms = current_epoch_ms();
-    let mut srv1 = ServerGuard::spawn("sigkill_p1", &dir, &db_path, FAST_PROGRESS_INI, "100");
+    let mut srv1 = ServerGuard::spawn("sigkill_p1", &dir, &db_path, FAST_PROGRESS_INI, "1");
     let deadline = Instant::now() + PHASE1_MILESTONE_TIMEOUT;
     let mut reached = false;
     let mut p1_last_virtual_ms = p1_start_epoch_ms;
@@ -1808,7 +1733,8 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
             if live.total_bots >= 40
                 && live.clans_total >= 1
                 && (!live.war_pairs.is_empty() || live.war_clans_nonempty >= 1)
-                && live.respawning_rbs >= 1
+                && live.respawning_rbs >= 2
+                && live.raid_boss_respawns.contains_key(&12001)
                 && db_path.exists()
                 && has_live_afk_trade_store(srv1.observer_port)
             {
@@ -1894,7 +1820,10 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
             && live.native_runtime
         {
             let hydrated_all = live.total_bots >= pre_reboot_db.bot_count as u64
-                && live.clans_total >= pre_reboot_db.clan_count as usize;
+                && live.clans_total >= pre_reboot_db.clan_count as usize
+                && live.respawning_rbs >= 2
+                // Market publication follows the first population snapshot.
+                && has_live_afk_trade_store(srv2.observer_port);
             last_boot_live = Some(live.clone());
             if hydrated_all {
                 boot_live = Some(live);
@@ -1986,6 +1915,10 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
         ));
     }
     for (&boss_id, &respawn_at) in &pre_reboot_db.open_world_gb_respawns {
+        if boot_live.raid_boss_respawns.get(&boss_id) != Some(&respawn_at) {
+            failures.push(format!("SIGKILL Observer: Grand Boss {boss_id} expected {respawn_at}, got {:?}",
+                boot_live.raid_boss_respawns.get(&boss_id)));
+        }
         if respawn_at > boot_live.generated_at_ms
             && post_db.open_world_gb_respawns.get(&boss_id) != Some(&respawn_at)
         {
@@ -2011,14 +1944,7 @@ fn layer2_sigkill_crash_recovery_preserves_integrity_and_telemetry() {
             post_db.alliance_gated_gb_respawns
         ));
     }
-    for (key, &amt) in &pre_reboot_db.cwh_bot_by_key {
-        match post_db.cwh_bot_by_key.get(key).copied() {
-            Some(post_amt) if post_amt >= amt && !(amt > 0 && post_amt == amt.saturating_mul(2)) => {}
-            other => failures.push(format!(
-                "SIGKILL continuity: cwh key {key:?} corrupted ({amt} -> {other:?})"
-            )),
-        }
-    }
+    pre_reboot_db.cwh.check_reboot(&post_db.cwh, &mut failures);
     for (&item_id, &enc) in &pre_reboot_db.bot_enchanted_items {
         if post_db.bot_enchanted_items.get(&item_id).copied().unwrap_or(0) < enc {
             failures.push(format!(

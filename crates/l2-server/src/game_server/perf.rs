@@ -120,10 +120,19 @@ impl PerfMetric {
     }
 }
 
+// Non-overlapping buckets allow a client to subtract two snapshots and
+// bound tail latency over the entire interval, excluding startup.
+const TICK_BOUNDS_US: [u64; 15] = [
+    100, 250, 500, 1_000, 2_000, 4_000, 6_000, 8_000, 12_000, 16_000,
+    24_000, 31_250, 50_000, 100_000, 250_000,
+];
+
 #[derive(Default)]
 struct PerfState {
+    tick_buckets: [u64; TICK_BOUNDS_US.len() + 1],
     tick_total: PerfMetric,
     packets: PerfMetric,
+    packet_wait: PerfMetric,
     opcodes: HashMap<&'static str, PerfMetric>,
     npc_day_night_spawns: PerfMetric,
     npc_lifecycle: PerfMetric,
@@ -181,9 +190,15 @@ impl PerfCollector {
     ///
     /// Any warning message is formatted and printed to `stderr` strictly after
     /// releasing the collector mutex.
-    pub fn record_tick_total(&self, total_us: u64, phases: &[(&'static str, u64)]) {
+    pub fn record_tick_total(
+        &self, total_us: u64, phases: &[(&'static str, u64)], detail: Option<&dyn std::fmt::Display>,
+    ) {
         if let Some(warning) = self.record_tick_total_at(total_us, phases, Instant::now()) {
-            eprintln!("{warning}");
+            if let Some(detail) = detail {
+                eprintln!("{warning}{detail}");
+            } else {
+                eprintln!("{warning}");
+            }
         }
     }
 
@@ -196,6 +211,8 @@ impl PerfCollector {
     ) -> Option<String> {
         let (should_log, slow_ticks) = self.with_state(|st| {
             st.tick_total.record_us(total_us);
+            let bucket = TICK_BOUNDS_US.partition_point(|&limit| limit < total_us);
+            st.tick_buckets[bucket] += 1;
             if total_us <= self.slow_tick_threshold_us {
                 return (false, st.slow_ticks);
             }
@@ -236,7 +253,17 @@ impl PerfCollector {
 
     #[inline]
     pub fn record_packet(&self, opcode: &'static str, us: u64) {
+        self.record_packet_timing(opcode, us, None);
+    }
+
+    /// Separate contention for the world lock from the packet handler.
+    /// Both samples share one collector lock. An unmeasured wait is absent.
+    #[inline]
+    pub(super) fn record_packet_timing(&self, opcode: &'static str, us: u64, wait: Option<u64>) {
         self.with_state(|st| {
+            if let Some(wait) = wait {
+                st.packet_wait.record_us(wait);
+            }
             st.packets.record_us(us);
             st.opcodes.entry(opcode).or_default().record_us(us);
         });
@@ -288,8 +315,10 @@ impl PerfCollector {
     /// before sorting opcodes or allocating `serde_json::Value`.
     pub fn snapshot_json(&self, generated_at_ms: u64, bots_enabled: bool, tick_hz: u32) -> Value {
         struct RawSnapshot {
+            tick_buckets: [u64; TICK_BOUNDS_US.len() + 1],
             tick_total: PerfMetricSnapshot,
             packets: PerfMetricSnapshot,
+            packet_wait: PerfMetricSnapshot,
             npc_day_night_spawns: PerfMetricSnapshot,
             npc_lifecycle: PerfMetricSnapshot,
             npc_wander: PerfMetricSnapshot,
@@ -303,8 +332,10 @@ impl PerfCollector {
         }
 
         let raw = self.with_state(|st| RawSnapshot {
+            tick_buckets: st.tick_buckets,
             tick_total: st.tick_total.snapshot(),
             packets: st.packets.snapshot(),
+            packet_wait: st.packet_wait.snapshot(),
             npc_day_night_spawns: st.npc_day_night_spawns.snapshot(),
             npc_lifecycle: st.npc_lifecycle.snapshot(),
             npc_wander: st.npc_wander.snapshot(),
@@ -321,9 +352,10 @@ impl PerfCollector {
             slow_ticks: st.slow_ticks,
         });
 
-        let mut subsystems = Map::with_capacity(10);
+        let mut subsystems = Map::with_capacity(11);
         subsystems.insert("tick_total".to_string(), raw.tick_total.to_json());
         subsystems.insert("packets".to_string(), raw.packets.to_json());
+        subsystems.insert("packet_wait".to_string(), raw.packet_wait.to_json());
         subsystems.insert(
             "npc_day_night_spawns".to_string(),
             raw.npc_day_night_spawns.to_json(),
@@ -366,6 +398,7 @@ impl PerfCollector {
             "tickHz": tick_hz,
             "slowTickThresholdMs": (self.slow_tick_threshold_us as f64) / 1000.0,
             "slowTicks": raw.slow_ticks,
+            "tickHistogram": {"upperUs": TICK_BOUNDS_US, "counts": raw.tick_buckets},
             "botsEnabled": bots_enabled,
             "subsystems": Value::Object(subsystems),
             "topOpcodes": top_opcodes,
@@ -466,6 +499,9 @@ mod tests {
         assert!(perf.record_tick_total_at(31_250, &[("npc_wander", 500)], t0).is_none());
         let snap0 = perf.snapshot_json(100, false, 32);
         assert_eq!(snap0["slowTicks"], 0);
+        let limits = snap0["tickHistogram"]["upperUs"].as_array().unwrap();
+        let index = limits.iter().position(|v| *v == 31_250).unwrap();
+        assert_eq!(snap0["tickHistogram"]["counts"][index], 1);
 
         // First slow tick logs immediately.
         let warn1 = perf
@@ -500,13 +536,17 @@ mod tests {
             "Op20", "Op21", "Op22", "Op23", "Op24",
         ];
         for (i, &name) in NAMES.iter().enumerate() {
-            perf.record_packet(name, ((i as u64) + 1) * 100);
+            perf.record_packet_timing(name, ((i as u64) + 1) * 100, (i == 0).then_some(7_125));
         }
         let snap = perf.snapshot_json(1234, false, 32);
         assert_eq!(snap["generatedAt"], 1234);
         assert_eq!(snap["tickHz"], 32);
         assert_eq!(snap["botsEnabled"], false);
         assert_eq!(snap["subsystems"]["packets"]["count"], 25);
+        let wait = &snap["subsystems"]["packet_wait"];
+        assert_eq!(wait["count"], 1);
+        assert_eq!(wait["max_ms"], 7.125);
+        assert_eq!(snap["subsystems"]["packets"]["max_ms"], 2.5);
         assert_eq!(snap["subsystems"]["bots"]["count"], 0);
         assert_eq!(snap["subsystems"]["bots"]["total_ms"], 0.0);
 
@@ -522,7 +562,7 @@ mod tests {
         let perf = PerfCollector::new(32);
         let t0 = Instant::now();
         let _ = perf.record_tick_total_at(100, &[], t0);
-        perf.record_packet("MoveToLocation", 200);
+        perf.record_packet_timing("MoveToLocation", 200, Some(1_100));
         perf.record_npc_day_night_spawns_us(300);
         perf.record_npc_lifecycle_us(400);
         perf.record_npc_wander_us(500);
@@ -534,11 +574,12 @@ mod tests {
 
         let snap = perf.snapshot_json(5_000, true, 32);
         let subs = snap["subsystems"].as_object().expect("subsystems object");
-        assert_eq!(subs.len(), 10);
+        assert_eq!(subs.len(), 11);
 
         let expected = [
             ("tick_total", 0.1),
             ("packets", 0.2),
+            ("packet_wait", 1.1),
             ("npc_day_night_spawns", 0.3),
             ("npc_lifecycle", 0.4),
             ("npc_wander", 0.5),

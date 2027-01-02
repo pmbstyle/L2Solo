@@ -6,7 +6,7 @@ use l2_matchup_core::{
 use l2_world_data::{NpcEntry, StaticWorldData};
 use std::collections::HashMap;
 
-pub const MAX_PULL_SIZE: usize = 32;
+pub const MAX_PULL_SIZE: usize = 64;
 pub const MAX_SIM_SKILLS: usize = 32;
 pub const MAX_FIGHT_STEPS: usize = 256;
 pub const MAX_CACHE_ENTRIES: usize = 65_536;

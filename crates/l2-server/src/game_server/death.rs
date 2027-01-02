@@ -35,7 +35,7 @@ pub(super) const SYSTEM_MESSAGE_OVERHIT: i32 = 361;
 /// Resolves a lethal damage source to the `Die.js` source kind and the acting
 /// player's character id (the summon/pet owner when the source is a summon;
 /// 0 when there is no resolvable acting character).
-fn resolve_death_source(
+pub(super) fn resolve_death_source(
     state: &WorldState,
     player_id: u32,
     attacker_id: u32,
@@ -66,8 +66,9 @@ fn resolve_death_source(
         return (DeathSourceKind::Npc, 0);
     }
     if state.npc_world.npcs.contains_key(&attacker_id) {
-        // Native NPC templates have no `siegeType`, so siege guards cannot be
-        // classified yet; every NPC source is a plain non-playable source.
+        if state.npc_world.siege_runtime.guard_by_object_id.contains_key(&attacker_id) {
+            return (DeathSourceKind::SiegeGuard, 0);
+        }
         return (DeathSourceKind::Npc, 0);
     }
     // An unresolvable attacker id carries no killer information (for example a
@@ -341,10 +342,29 @@ pub(super) fn clan_war_between(
     super::bots::bot_clan_war_directions(state, killer_clan_id, victim_clan_id)
 }
 
+pub(super) fn penalty_json(
+    ctx: l2_cold_world_core::death::DeathPenaltyContext, level: i32,
+) -> serde_json::Value {
+    serde_json::json!({
+        "killerPlayable": ctx.killer_playable,
+        "killerSiegeNpc": ctx.killer_siege_npc,
+        "arena": ctx.arena,
+        "event": ctx.event,
+        "duel": ctx.duel,
+        "pvpZone": ctx.pvp_zone,
+        "siegeZone": ctx.siege_zone,
+        "siegeParticipant": ctx.siege_participant,
+        "clanWar": ctx.clan_war,
+        "festival": ctx.festival,
+        "explicitNoPenalty": ctx.explicit_no_penalty,
+        "explicitReason": ctx.explicit_reason,
+        "lucky": ctx.lucky || (ctx.lucky_skill && level <= 4),
+    })
+}
+
 /// Builds the `Die.js` death-context derivation inputs from live runtime state.
-/// Populates `arena` via the 4 C4 arena bounds and `festival` for Seven Signs
-/// Festival `ssq_zone` polygons (`exp_penalty_pct == 25`); event, PvP-zone,
-/// killer-siege-NPC and explicit no-penalty contexts stay false/None (issue 295).
+/// Resolve the killer through its owner or its live siege spawn slot.
+/// Combat and death use the same battlefield and membership checks.
 fn derive_death_context_inputs(
     world_data: &LoadedWorldData,
     state: &WorldState,
@@ -354,24 +374,38 @@ fn derive_death_context_inputs(
     ch: &CharacterRecord,
     known_lucky: bool,
 ) -> DeathContextInputs {
-    let (source, killer_char_id) = resolve_death_source(state, player_id, attacker_id);
     let victim_clan_id = state
         .sessions
         .get(&conn_id)
         .and_then(|session| session.actor.as_ref())
         .map(|actor| actor.clan_id)
         .unwrap_or(ch.clan_id);
+    let (x, y, z) = state
+        .hot_world
+        .get_entity(player_id)
+        .map(|snap| (f64::from(snap.x), f64::from(snap.y), f64::from(snap.z)))
+        .unwrap_or((f64::from(ch.loc_x), f64::from(ch.loc_y), f64::from(ch.loc_z)));
+    combat_death_inputs(world_data, state, player_id, attacker_id, victim_clan_id, (x,y,z), known_lucky)
+}
+
+/// Both session actors and autonomous characters participate in the same war,
+/// arena and siege rules. A bot has no connection from which to read its clan.
+pub(super) fn combat_death_inputs(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    player_id: u32,
+    attacker_id: u32,
+    victim_clan_id: i64,
+    (x, y, z): (f64, f64, f64),
+    known_lucky: bool,
+) -> DeathContextInputs {
+    let (source, killer_char_id) = resolve_death_source(state, player_id, attacker_id);
     let killer_clan_id = if source.killer_playable() {
         acting_clan_id(state, killer_char_id)
     } else {
         0
     };
     let (clan_war_outgoing, clan_war_incoming) = clan_war_between(state, killer_clan_id, victim_clan_id);
-    let (x, y, z) = state
-        .hot_world
-        .get_entity(player_id)
-        .map(|snap| (f64::from(snap.x), f64::from(snap.y), f64::from(snap.z)))
-        .unwrap_or((f64::from(ch.loc_x), f64::from(ch.loc_y), f64::from(ch.loc_z)));
     // `Siege.Runtime.restartOptions(actor)` is non-null only for an active siege
     // participant: inside an active castle battlefield, holding a side, and not
     // an attacker that already owns another castle.
@@ -384,8 +418,6 @@ fn derive_death_context_inputs(
         clan_war_outgoing,
         clan_war_incoming,
         active_siege_participant,
-        // Unwired flags: no native duel, event, festival participant,
-        // PvP-zone or killer-siege-NPC model; no explicit no-penalty caller.
         arena: l2_world_data::zones::is_in_giran_arena(x, y, z)
             || l2_world_data::zones::is_in_other_arena(x, y, z),
         explicit_duel: super::arena::check_arena_interaction(state, attacker_id, player_id).1
@@ -444,6 +476,9 @@ pub(super) fn on_player_died(
     )?;
     let char_id = ch_before.id;
     let epoch_ms = state.epoch_now_ms();
+    #[cfg(feature = "bots")]
+    super::bots::companions::died(state, char_id);
+    super::alliance::died(world_data, store, state, char_id, outbound);
     super::fishing::on_player_died(state, conn_id, outbound);
     if let Some((kx, ky, kz)) = super::vehicles::on_player_died(store, state, conn_id, outbound) {
         ch_before.loc_x = kx;
@@ -595,23 +630,9 @@ pub(super) fn on_player_died(
     } else {
         None
     };
-    let death_context = serde_json::json!({
-        "killerPlayable": ctx.killer_playable,
-        "killerSiegeNpc": ctx.killer_siege_npc,
-        "arena": ctx.arena,
-        "event": ctx.event,
-        "duel": ctx.duel,
-        "pvpZone": ctx.pvp_zone,
-        "siegeZone": ctx.siege_zone,
-        "siegeParticipant": ctx.siege_participant,
-        "clanWar": ctx.clan_war,
-        "festival": ctx.festival,
-        "explicitNoPenalty": ctx.explicit_no_penalty,
-        "explicitReason": ctx.explicit_reason,
-        "lucky": ctx.lucky || (known_lucky && outcome.level <= 4),
-        "castleExpRestorePct": castle_exp_restore_pct,
-    })
-    .to_string();
+    let mut death_context = penalty_json(ctx, outcome.level);
+    death_context["castleExpRestorePct"] = serde_json::json!(castle_exp_restore_pct);
+    let death_context = death_context.to_string();
     let spec = DeathExperienceApplySpec {
         character_id: char_id,
         level: new_level,

@@ -78,7 +78,6 @@ fn oracle_config() -> SimulationConfig {
         max_playing_population: 64,
         max_bots: 64,
         generated_cold_batch_size: 4,
-        generated_cold_seed_delay_ms: 600_000,
         ..BotPopulationConfig::default()
     };
     config.clan_simulation = ClanSimulationConfig {
@@ -89,7 +88,7 @@ fn oracle_config() -> SimulationConfig {
         enabled: false,
         ..SiegesConfig::default()
     };
-    config.clan_wars = ClanWarsConfig { enabled: false };
+    config.clan_wars = ClanWarsConfig { enabled: false, ..Default::default() };
     config
 }
 
@@ -212,7 +211,7 @@ fn oracle_stats_json_roundtrip_preserves_extra_fields() {
         "oracle setup failed: seeded bot {bot_id} was not loaded into LivingWorld"
     );
     living.next_persist_ms = now;
-    living.next_wave_ms = now + 1_000_000;
+    living.wave = None;
     living.tick(&world, &config, &store, now + 1_000, &[]);
 
     // Bounded poll (up to 2s) for persisted row update instead of fixed sleep.
@@ -324,7 +323,7 @@ fn oracle_non_hunting_town_activities_not_reassigned_or_cold_killed() {
 
     let mut living = LivingWorld::default();
     living.initialize(&world, &config, &store, now);
-    living.next_wave_ms = now + 1_000_000;
+    living.wave = None;
     living.next_persist_ms = now + 1_000_000;
 
     for bot in &mut living.bots {
@@ -363,6 +362,18 @@ fn oracle_non_hunting_town_activities_not_reassigned_or_cold_killed() {
         hunter.spot_id, "hunting_init",
         "positive control failed: hunting bot was not assigned a spot"
     );
+    // The hunter starts in Giran. The first window must pay for travel,
+    // never for an encounter at the remote field.
+    assert_eq!(hunter.activity, "traveling");
+    assert_eq!((hunter.kills, hunter.kill_progress, hunter.exp), (0, 0., 15_422_851));
+    // Allow the unarmed hunter the same 15 minutes to travel and fight.
+    for step in 1..=180 {
+        if living.bots[living.by_id[&hunter_id]].kills > 0 {
+            break;
+        }
+        living.tick(&world, &config, &store, now + 1_000 + step * 5_000, &[]);
+    }
+    let hunter = &living.bots[living.by_id[&hunter_id]];
     assert!(
         hunter.kills > 0 || hunter.exp > 15_422_851,
         "positive control failed: hunting bot did not progress (kills={}, exp={})",
@@ -508,7 +519,6 @@ fn oracle_giran_merchant_seating_covers_plaza_without_overlap() {
     let mut config = oracle_config();
     config.bot_population.starter_bots_per_race = 4;
     config.bot_population.generated_cold_batch_size = 16;
-    config.bot_population.generated_cold_seed_delay_ms = 1_000;
     config.bot_population.max_playing_population = 64;
     config.bot_population.max_bots = 64;
     // Independent hardcoded Giran plaza reference constants (b7df731ac ShopPlaces.js).
@@ -1070,7 +1080,7 @@ fn oracle_hot_bot_never_walks_straight_through_wall() {
 
     let mut living = LivingWorld::default();
     living.initialize(&world, &config, &store, now);
-    living.next_wave_ms = now + 1_000_000;
+    living.wave = None;
     living.next_persist_ms = now + 1_000_000;
 
     if let Some(b) = living.bots.iter_mut().find(|b| b.id == wall_bot_id) {

@@ -471,6 +471,11 @@ pub(super) fn is_arrow_item_id(item_id: u32) -> bool {
         .any(|&(_, id)| id == item_id)
 }
 
+pub(super) fn requires_bow_arrow(semantic: &SkillSemantic) -> bool {
+    semantic.requires.as_ref().and_then(|r| r.weapons_allowed) == Some(32)
+        && semantic.target == "enemy"
+}
+
 /// Returns the grade-matched arrow item ID consumed by an offensive bow skill
 /// (`weaponsAllowed == 32` and enemy target), excluding self-buffs like Rapid Shot.
 pub(super) fn bow_skill_arrow_item(
@@ -478,9 +483,7 @@ pub(super) fn bow_skill_arrow_item(
     actor: &PlayerActorView,
     semantic: &SkillSemantic,
 ) -> Option<u32> {
-    if semantic.requires.as_ref().and_then(|r| r.weapons_allowed) == Some(32)
-        && semantic.target == "enemy"
-    {
+    if requires_bow_arrow(semantic) {
         let rank = super::shots::actor_weapon_rank(world_data, actor);
         Some(l2_hot_combat_core::shots::expected_arrow_item_id(rank.as_str()))
     } else {

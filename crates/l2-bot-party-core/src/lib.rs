@@ -16,6 +16,8 @@ pub mod party_combat_pull;
 pub mod party_loot_pvp;
 pub mod party_rules;
 pub mod pop_planning_ext;
+pub mod stay;
+pub mod pvp_threats;
 pub mod raid_policy;
 pub mod raid_safety_retreat;
 pub mod support_revival;

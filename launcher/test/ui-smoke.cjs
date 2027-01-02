@@ -174,8 +174,8 @@ module.exports = async function smoke({ window, controller, directory }) {
     assert.deepEqual(await js("Array.from(document.querySelectorAll('#settings-fields input')).map(input => input.id)"), ['setting-Database.path']);
     await capture('settings-database');
     await js("Array.from(document.querySelectorAll('#settings-nav button')).find(button => button.textContent === 'Bot population').click()");
-    await wait("document.getElementById('setting-BotPopulation.generatedColdSeedDelayMs') !== null");
-    assert.equal(await js("document.getElementById('setting-BotPopulation.generatedColdSeedDelayMs').parentElement.querySelector('.field-value-hint').textContent"), '45 s · milliseconds');
+    await wait("document.getElementById('setting-BotPopulation.ambientSceneTtlMs') !== null");
+    assert.equal(await js("document.getElementById('setting-BotPopulation.ambientSceneTtlMs').parentElement.querySelector('.field-value-hint').textContent"), '8 s · milliseconds');
     assert.equal(await js("document.getElementById('setting-BotPopulation.enabled') === null && document.getElementById('setting-BotPopulation.developerDiagnostics') === null"), true);
     assert.deepEqual(await js("Array.from(document.querySelectorAll('#settings-fields .settings-subheading')).map(node => node.textContent)"), ['Population & seeding','Behavior & travel','Social scenes','Logging']);
     await capture('settings-bots');

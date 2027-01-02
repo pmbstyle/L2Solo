@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { serverScripts } = require('./server-path.cjs');
 const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const { networkInterfaces } = require('node:os');
@@ -117,7 +118,7 @@ class Controller extends EventEmitter {
             catch (error) { if (error.code !== 'ENOENT') throw error; }
         }
         const entries = await fs.promises.readdir(root);
-        const installed = fs.existsSync(path.join(root, 'scripts/run-server.js')) && fs.existsSync(path.join(root, 'config/default.ini'));
+        const installed = fs.existsSync(path.join(serverScripts(root), 'run-server.js')) && fs.existsSync(path.join(root, 'config/default.ini'));
         const ownership = await readJson(path.join(root, '.l2solo/folder.json'));
         const installation = await readJson(markerPath(root));
         const installedChannel = installation ? channelOf(installation.tag) : ownership?.channel;
@@ -144,7 +145,7 @@ class Controller extends EventEmitter {
     }
     async inspect() {
         const root = this.state.root;
-        this.state.installed = fs.existsSync(path.join(root, 'scripts/run-server.js')) && fs.existsSync(path.join(root, 'config/default.ini'));
+        this.state.installed = fs.existsSync(path.join(serverScripts(root), 'run-server.js')) && fs.existsSync(path.join(root, 'config/default.ini'));
         this.state.connection = this.state.installed ? loginConnection(readConfig(root)) : null;
         this.syncAiTest();
         this.state.population = null;
@@ -444,7 +445,7 @@ class Controller extends EventEmitter {
                 }
                 let committed = !trial, commitPromise;
                 const ready = new Set();
-                const child = spawn(this.nodePath, [path.join(this.state.root, 'scripts/run-server.js')], {
+                const child = spawn(this.nodePath, [path.join(serverScripts(this.state.root), 'run-server.js')], {
                     cwd: this.state.root, env: { ...environment(this.state.root), L2NODE_UPDATE_TRIAL: trial ? '1' : '0',
                         L2NODE_UPDATE_DATABASES: trial ? JSON.stringify(journal.databaseBackup.files.map(file => ({ path: file.path,
                             canonicalPath: file.canonicalPath || canonicalPath(file.path), existed: file.existed, identity: file.identity }))) : '' },

@@ -73,6 +73,7 @@ fn actor_id(value: &Value) -> Option<i64> {
 
 pub(crate) fn live_has_actor(live: &ObserverLive, kind: &str, id: i64) -> bool {
     let list = if kind == "bot" {
+        if live.bot_rows.iter().any(|row| row.id == id) { return true; }
         &live.bots
     } else {
         &live.players
@@ -87,7 +88,9 @@ fn live_player_online(live: &ObserverLive, id: i64) -> bool {
 }
 
 pub(crate) fn effective_bots(live: &ObserverLive, now: u64) -> Vec<Value> {
-    if live.bots.is_empty() && live.bots_enabled {
+    if !live.bot_rows.is_empty() {
+        live.bot_rows.iter().map(|row| row.json(live.updated_at_ms, &live.bot_rows)).collect()
+    } else if live.bots.is_empty() && live.bots_enabled {
         fallback_bots(now)
     } else {
         live.bots.clone()
@@ -235,15 +238,6 @@ fn synthetic_events(bots: &[Value], now: u64) -> Vec<Value> {
         }));
     }
     events
-}
-
-fn projection_row(actor: &Value) -> Value {
-    Value::Array(
-        PROJECTION_FIELDS
-            .iter()
-            .map(|field| actor.get(*field).cloned().unwrap_or(Value::Null))
-            .collect(),
-    )
 }
 
 fn empty_population_number() -> Value {
@@ -433,8 +427,7 @@ impl ObserverShared {
 
     pub(crate) fn bootstrap_json(&self, live: &ObserverLive, now: u64) -> Value {
         let mut status = self.status_json(live, now);
-        let bots: Vec<Value> = effective_bots(live, now).iter().map(projection_row).collect();
-        let players: Vec<Value> = live.players.iter().map(projection_row).collect();
+        let batch = self.map_batch(live, now, None);
         let assets = super::assets::assets();
         if let Some(object) = status.as_object_mut() {
             object.insert("mammon".to_string(), mammon_json(live));
@@ -449,8 +442,8 @@ impl ObserverShared {
                 "actorFields".to_string(),
                 Value::Array(PROJECTION_FIELDS.iter().map(|f| json!(f)).collect()),
             );
-            object.insert("bots".to_string(), Value::Array(bots));
-            object.insert("players".to_string(), Value::Array(players));
+            object.insert("bots".to_string(), Value::Array(batch.bots));
+            object.insert("players".to_string(), Value::Array(batch.players));
         }
         status
     }
@@ -464,7 +457,7 @@ impl ObserverShared {
             Value::Array(live.events.clone())
         };
         let stats = snapshot_stats(&bots);
-        json!({
+        let mut result = json!({
             "generatedAt": now,
             "uptimeMs": now.saturating_sub(self.started_at_ms),
             "bounds": assets.bounds(),
@@ -479,10 +472,11 @@ impl ObserverShared {
             "coldCompetitionActions": null,
             "runtime": live.runtime.clone(),
             "players": Value::Array(live.players.clone()),
-            "bots": Value::Array(bots),
             "stats": stats,
             "events": events
-        })
+        });
+        result["bots"] = Value::Array(bots);
+        result
     }
 
     pub(crate) fn clans_json(&self, live: &ObserverLive, now: u64) -> Value {
@@ -499,7 +493,7 @@ impl ObserverShared {
             .filter(|v| v.is_object())
             .cloned()
             .unwrap_or_else(|| json!({}));
-        json!({
+        let mut result = json!({
             "generatedAt": now,
             "total": live.clans.len(),
             "totals": {
@@ -510,9 +504,10 @@ impl ObserverShared {
                 "autonomous": number("autonomous"),
                 "playerManaged": number("playerManaged"),
                 "levels": levels
-            },
-            "clans": Value::Array(live.clans.clone())
-        })
+            }
+        });
+        result["clans"] = Value::Array(live.expanded_clans());
+        result
     }
 
     pub(crate) fn clan_wars_json(&self, live: &ObserverLive, now: u64) -> Value {
@@ -551,25 +546,9 @@ impl ObserverShared {
         })
     }
 
-    pub(crate) fn changes_json(&self, live: &ObserverLive, now: u64) -> Value {
-        let mut actors: Vec<Value> = Vec::new();
-        for player in &live.players {
-            let mut object = player.as_object().cloned().unwrap_or_default();
-            object.insert("kind".to_string(), json!("player"));
-            actors.push(Value::Object(object));
-        }
-        for bot in effective_bots(live, now) {
-            let mut object = bot.as_object().cloned().unwrap_or_default();
-            object.insert("kind".to_string(), json!("bot"));
-            actors.push(Value::Object(object));
-        }
-        json!({
-            "epoch": self.epoch_of(live),
-            "revision": live.revision,
-            "reset": true,
-            "actors": actors,
-            "mammon": mammon_json(live)
-        })
+    pub(crate) fn changes_json(&self, live: &ObserverLive, now: u64, since: u64) -> Value {
+        self.map_batch(live, now, Some(since))
+            .changes(self.epoch_of(live), live.revision, mammon_json(live))
     }
 }
 

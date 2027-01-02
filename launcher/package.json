@@ -57,6 +57,7 @@
     "asarUnpack": [
       "main/db-guard.cjs",
       "main/geodata.cjs",
+      "main/server-path.cjs",
       "main/world-data.cjs",
       "main/update-data.cjs"
     ],

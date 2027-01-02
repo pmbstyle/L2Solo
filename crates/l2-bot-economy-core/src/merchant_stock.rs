@@ -2044,6 +2044,26 @@ impl MerchantCatalogEngine {
         shown: &HashSet<String>,
         now: f64,
     ) -> RestockResult {
+        self.restock_with_shot_targets(
+            actor, offers, demand, held, parked, listed, shown, now, &HashMap::new(),
+        )
+    }
+
+    /// Apply the same consignment limits to an adaptive display. Missing
+    /// targets retain the reference lot size. Larger targets cannot raise it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn restock_with_shot_targets(
+        &self,
+        actor: &RestockActorInput,
+        offers: &[CrafterOffer],
+        demand: &HashMap<u32, f64>,
+        held: &HashMap<u32, f64>,
+        parked: &HashMap<u32, f64>,
+        listed: &HashMap<u32, f64>,
+        shown: &HashSet<String>,
+        now: f64,
+        shot_targets: &HashMap<u32, f64>,
+    ) -> RestockResult {
         let Some(role) = actor.role else {
             return RestockResult {
                 rows: Vec::new(),
@@ -2165,7 +2185,10 @@ impl MerchantCatalogEngine {
             })
             .map(|offer| {
                 let h = map_nonneg_floor(held, offer.self_id);
-                let missing = js_max(0.0, SHOT_STOCK_UNITS - h);
+                let lot = shot_targets.get(&offer.self_id).copied()
+                    .filter(|x| x.is_finite()).unwrap_or(SHOT_STOCK_UNITS)
+                    .clamp(0.0, SHOT_STOCK_UNITS);
+                let missing = js_max(0.0, lot - h);
                 (offer, missing)
             })
             .collect();
@@ -2365,6 +2388,25 @@ impl MerchantCatalogEngine {
             return Vec::new();
         }
 
+        self.material_bids_for_recipes(
+            &self.bid_recipes(level),
+            character_id,
+            gnome_stock,
+            demanded_products,
+            inventory,
+        )
+    }
+
+    /// The character, wallet and outstanding requests change at each market
+    /// review. The transitive recipe tree only changes with the datapack.
+    pub fn material_bids_for_recipes(
+        &self,
+        recipes: &[BidRecipe],
+        character_id: f64,
+        gnome_stock: &BTreeMap<u32, GnomeStockEntry>,
+        demanded_products: &HashSet<u32>,
+        inventory: &HashMap<u32, f64>,
+    ) -> Vec<MaterialBidLine> {
         struct UseCount {
             self_id: u32,
             price: f64,
@@ -2372,14 +2414,14 @@ impl MerchantCatalogEngine {
         }
 
         let mut uses: HashMap<u32, UseCount> = HashMap::new();
-        for recipe in self.bid_recipes(level) {
+        for recipe in recipes {
             let stocked = gnome_stock
                 .get(&recipe.product_id)
                 .is_some_and(|entry| entry.cost > 0.0);
             if !stocked && !demanded_products.contains(&recipe.product_id) {
                 continue;
             }
-            for mat in recipe.materials {
+            for mat in &recipe.materials {
                 let entry = uses.entry(mat.self_id).or_insert(UseCount {
                     self_id: mat.self_id,
                     price: mat.price,

@@ -293,6 +293,40 @@ pub struct NpcTemplate {
 }
 
 impl NpcTemplate {
+    /// Monster and summon templates store offsets. Pet rows in
+    /// data/Pets/c4-stats.json already include their level and DEX.
+    #[inline]
+    pub fn combat_accuracy(&self) -> f64 {
+        if self.kind == "Pet" {
+            return self.accur.max(1.);
+        }
+        l2_hot_combat_core::npc_collective_accur(self.level.into(), self.base_dex, self.accur).max(1.)
+    }
+
+    #[inline]
+    pub fn combat_evasion(&self) -> f64 {
+        if self.kind == "Pet" {
+            return self.evasion.max(0.);
+        }
+        l2_hot_combat_core::npc_collective_evasion(self.level.into(), self.base_dex, self.evasion).max(0.)
+    }
+
+    #[inline]
+    pub fn magic_crit_rate(&self) -> f64 {
+        l2_hot_combat_core::magic_critical_rate(1., 0., self.base_wit, false)
+    }
+
+    #[inline]
+    pub fn shield_defense(&self, world: &LoadedWorldData) -> (f64, f64) {
+        if self.shield > 0
+            && let Some(shield) = world.static_world.get_item(self.shield as u32)
+            && shield.p_def > 0.
+        {
+            return (shield.p_def, l2_hot_combat_core::DEFAULT_SHIELD_RATE);
+        }
+        (0., 0.)
+    }
+
     /// Returns `true` when the NPC is attackable (`Monster` or `Boss`), matching `Model/Npc.js::fetchAttackable`.
     #[inline]
     pub fn is_attackable(&self) -> bool {
@@ -885,6 +919,14 @@ pub fn class_lineage(class_id: u32) -> Vec<u32> {
     chain
 }
 
+#[cfg(feature = "bots")]
+mod attack_effects;
+pub mod grand_bosses;
+mod npc_passives;
+mod skill_ranks;
+pub mod soul;
+pub(crate) mod world_areas;
+
 /// Canonical Chronicle 4 female PC collision cylinder `(radius, height)` for a
 /// base starter class or any class derived from it via [`class_lineage`].
 pub fn c4_female_collision_for_class(class_id: u32) -> Option<(f64, f64)> {
@@ -912,10 +954,16 @@ pub struct LoadedWorldData {
     /// Canonical C4 spellbook item id required to learn level 1 of a skill (`data/Skills/c4-skill-books.json`).
     pub skill_books: HashMap<u32, u32>,
     pub skill_defs: HashMap<u32, SkillDef>,
+    // The same id can name a player table row and an NPC-specific rank.
+    // Keep only divergent definitions; a generic lookup stays unchanged.
+    npc_skill_overrides: HashMap<u32, SkillDef>,
+    #[cfg(feature = "bots")]
+    pub(crate) attack_effects: attack_effects::AttackEffects,
     pub class_motion: HashMap<u32, ClassMotionMeta>,
     pub item_wire: HashMap<u32, ItemWireMeta>,
     pub npc_templates: HashMap<u32, Arc<NpcTemplate>>,
     pub npc_spawns: Vec<NpcSpawnArea>,
+    pub(crate) areas: world_areas::Areas,
     /// Fixed Seven Signs priest/guide/Mammon spawns (spawned only when `[SevenSigns] enabled`).
     pub seven_signs_npcs: Vec<NpcSpawnArea>,
     /// Seven Signs festival arena spawns and Mammon merchant/forge recipes (`data/World/c4_seven_signs.json`).
@@ -934,6 +982,7 @@ pub struct LoadedWorldData {
     /// Weapon SA passive definitions keyed by item `selfId` (empty when the
     /// data directory has no `weapon_sa.json`).
     pub weapon_sa: HashMap<u32, WeaponSaDef>,
+    pub souls: soul::Catalog,
     /// C4 per-NPC aggro range (`data/Npcs/aggro-ranges.json`); missing ids fall
     /// back to the 500-unit default used by `NpcAggroRange`.
     pub npc_aggro_ranges: HashMap<u32, f32>,
@@ -943,6 +992,8 @@ pub struct LoadedWorldData {
     pub npc_clans: HashMap<u32, NpcClanMeta>,
     /// C4 active combat skills bound to each NPC template.
     pub npc_combat_skills: HashMap<u32, Arc<[l2_world_data::NpcCombatSkill]>>,
+    /// Sparse permanent combat bonuses and resistances from bound skills.
+    pub(crate) npc_effect_traits: npc_passives::EffectTraits,
     /// Raw C4 NPC skill level bindings keyed by `(npc_id, skill_id)` (includes support/ally skills).
     pub npc_skill_levels: HashMap<(u32, u32), i32>,
     /// C4 per-NPC AI class labels (`data/Npcs/ai.json`).
@@ -954,6 +1005,7 @@ pub struct LoadedWorldData {
     pub minion_groups: HashMap<u32, Vec<MinionGroupDef>>,
     /// Grand Boss ambient spawns (`data/RaidBoss/c4_grand_bosses.json#ambientSpawns`).
     pub grand_boss_ambient_spawns: Vec<NpcSpawnArea>,
+    pub grand_bosses: grand_bosses::Encounters,
     /// Dimensional Rift dynamic room spawn blueprints (`data/Npcs/Spawns/c4_dimensional_rift.json`).
     pub rift_room_spawns: Vec<NpcSpawnArea>,
     /// Four Sepulchers static keepers/ghosts and dynamic room/wave/boss/treasure blueprints (`data/Npcs/Spawns/c4_four_sepulchers.json`).
@@ -1063,6 +1115,8 @@ pub struct CastleTeleportDestDef {
 #[derive(Debug, Clone, Default)]
 pub struct CastleServiceDef {
     pub id: u32,
+    /// Lowest C4 mercenary ticket price for the native garrison contract.
+    pub garrison_fee: Option<i64>,
     pub mass_bounds: Option<[f64; 6]>,
     pub mass_arrival: Option<[i32; 5]>,
     pub throne: Option<(u32, i32, i32, i32)>,
@@ -1215,7 +1269,7 @@ impl LoadedWorldData {
         let starter_items = load_starter_items(&starter_items_path)?;
         let starter_shortcuts = load_starter_shortcuts(&shortcuts_path)?;
         let skill_trees = load_skill_trees(&skill_tree_path)?;
-        let skill_defs = load_skill_defs(data_dir)?;
+        let (skill_defs, npc_skill_overrides) = load_skill_catalogues(data_dir)?;
         let skill_books = load_skill_books(&data_dir.join("Skills").join("c4-skill-books.json"))?;
 
         let mut items: HashMap<u32, ItemTemplate> = HashMap::with_capacity(8192);
@@ -1268,9 +1322,9 @@ impl LoadedWorldData {
         // base/dynamic NPC source and before the (unported) RaidBossBalance
         // scale; the overlay replaces the 12 placeholder template rows.
         apply_grand_boss_npc_overlay(data_dir, &mut npc_templates, &mut npc_clans)?;
-        apply_npc_strong_type_max_hp_muls(data_dir, &mut npc_templates)?;
-        apply_npc_passive_damage_modifiers(data_dir, &mut npc_templates)?;
         let npc_skill_bindings = collect_npc_skill_bindings(data_dir)?;
+        let npc_effect_traits = npc_passives::Passives::compile(&npc_skill_bindings)
+            .apply(&mut npc_templates);
         let mut npc_skill_levels: HashMap<(u32, u32), i32> = HashMap::new();
         for &(npc_id, skill_id, level) in &npc_skill_bindings {
             if skill_id > 0 {
@@ -1279,10 +1333,12 @@ impl LoadedWorldData {
                     .or_insert(level);
             }
         }
-        let npc_combat_skills = load_npc_combat_skills(&npc_skill_bindings, &skill_defs)?;
+        let npc_combat_skills = npc_combat::catalogue(&npc_skill_bindings, |id| {
+            npc_skill_overrides.get(&id).or_else(|| skill_defs.get(&id))
+        });
         let npc_ai_types = load_npc_ai_types(data_dir)?;
         let raid_minion_ids = load_raid_minion_ids(data_dir)?;
-        let (minion_groups, grand_boss_ambient_spawns) =
+        let (minion_groups, grand_boss_ambient_spawns, grand_bosses) =
             load_minion_groups_and_ambient(data_dir, &npc_spawns)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
@@ -1344,10 +1400,14 @@ impl LoadedWorldData {
             starter_shortcuts,
             skill_trees,
             skill_books,
+            #[cfg(feature = "bots")]
+            attack_effects: attack_effects::AttackEffects::compile(&skill_defs),
+            npc_skill_overrides,
             skill_defs,
             class_motion,
             item_wire,
             npc_templates,
+            areas: world_areas::Areas::build(&npc_spawns),
             npc_spawns,
             seven_signs_npcs,
             seven_signs_catalog,
@@ -1359,15 +1419,18 @@ impl LoadedWorldData {
             extractable_items,
             diamond_exchanges,
             weapon_sa,
+            souls: soul::Catalog::load(data_dir)?,
             npc_aggro_ranges,
             npc_wander_exclusions,
             npc_clans,
             npc_combat_skills,
+            npc_effect_traits,
             npc_skill_levels,
             npc_ai_types,
             raid_minion_ids,
             minion_groups,
             grand_boss_ambient_spawns,
+            grand_bosses,
             rift_room_spawns,
             sepulcher_spawns,
             ssq_dynamic_spawns,
@@ -1888,11 +1951,15 @@ impl LoadedWorldData {
             starter_shortcuts,
             skill_trees,
             skill_books: HashMap::new(),
+            #[cfg(feature = "bots")]
+            attack_effects: attack_effects::AttackEffects::compile(&skill_defs),
+            npc_skill_overrides: HashMap::new(),
             skill_defs,
             class_motion,
             item_wire,
             npc_templates: HashMap::new(),
             npc_spawns: Vec::new(),
+            areas: world_areas::Areas::default(),
             seven_signs_npcs: Vec::new(),
             seven_signs_catalog: SevenSignsCatalog::default(),
             manor_castles: Vec::new(),
@@ -1903,15 +1970,18 @@ impl LoadedWorldData {
             extractable_items: HashMap::new(),
             diamond_exchanges: DiamondExchangeTable::default(),
             weapon_sa: HashMap::new(),
+            souls: soul::Catalog::default(),
             npc_aggro_ranges: HashMap::new(),
             npc_wander_exclusions: HashSet::new(),
             npc_clans: HashMap::new(),
             npc_combat_skills: HashMap::new(),
+            npc_effect_traits: Default::default(),
             npc_skill_levels: HashMap::new(),
             npc_ai_types: HashMap::new(),
             raid_minion_ids: HashSet::new(),
             minion_groups: HashMap::new(),
             grand_boss_ambient_spawns: Vec::new(),
+            grand_bosses: Default::default(),
             rift_room_spawns: Vec::new(),
             sepulcher_spawns: Vec::new(),
             ssq_dynamic_spawns: Vec::new(),
@@ -1957,9 +2027,13 @@ impl LoadedWorldData {
         skill_id: u32,
     ) -> Option<(&SkillDef, &SkillLevelDef)> {
         let level = self.npc_skill_levels.get(&(npc_id, skill_id)).copied()?;
-        let def = self.skill_defs.get(&skill_id)?;
-        let lv = def.resolve_level_def(level)?;
+        let def = self.npc_skill_def(skill_id)?;
+        let lv = npc_combat::rank(def, level)?;
         Some((def, lv))
+    }
+
+    pub(crate) fn npc_skill_def(&self, skill_id: u32) -> Option<&SkillDef> {
+        self.npc_skill_overrides.get(&skill_id).or_else(|| self.skill_def(skill_id))
     }
 
     /// Applies the optional `0.75x` RaidBossBalance scaling policy to raid boss
@@ -2070,10 +2144,13 @@ impl LoadedWorldData {
         let id = template.self_id;
         self.npc_templates.insert(id, Arc::new(template));
         self.npc_spawns.push(area);
+        self.areas = world_areas::Areas::build(&self.npc_spawns);
     }
 
     /// Registers a skill definition on an existing dataset (for isolated unit/TCP tests).
     pub fn add_test_skill(&mut self, def: SkillDef) {
+        #[cfg(feature = "bots")]
+        self.attack_effects.add(&def);
         self.skill_defs.insert(def.self_id, def);
     }
 
@@ -2800,7 +2877,14 @@ fn parse_skill_def(raw: &JsonValue) -> Option<SkillDef> {
     })
 }
 
+#[cfg(test)]
 fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadError> {
+    load_skill_catalogues(data_dir).map(|(all, _)| all)
+}
+
+type SkillDefinitions = HashMap<u32, SkillDef>;
+
+fn load_skill_catalogues(data_dir: &Path) -> Result<(SkillDefinitions, SkillDefinitions), DataLoadError> {
     let mut files = vec![
         data_dir.join("Skills").join("Active").join("active.json"),
         data_dir.join("Skills").join("Passive").join("passive.json"),
@@ -2827,6 +2911,7 @@ fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadEr
         files.extend(template_files);
     }
     let mut defs = HashMap::with_capacity(2048);
+    let mut overrides = HashMap::new();
     for (idx, file_path) in files.iter().enumerate() {
         if idx >= 3 && !file_path.is_file() {
             continue;
@@ -2837,12 +2922,46 @@ fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadEr
             message: "expected top-level array of skills".to_string(),
         })?;
         for raw in arr {
-            if let Some(def) = parse_skill_def(raw) {
+            if let Some(mut def) = parse_skill_def(raw) {
+                if idx < 3 {
+                    skill_ranks::expand(&mut def);
+                } else if let Some(player) = defs.get(&def.self_id) {
+                    // NpcSkills uses the species and region template after
+                    // the player catalogue. Keep both when they disagree.
+                    if player != &def {
+                        overrides.insert(def.self_id, def);
+                    } else {
+                        overrides.remove(&def.self_id);
+                    }
+                    continue;
+                }
                 defs.entry(def.self_id).or_insert(def);
             }
         }
     }
-    Ok(defs)
+    // These containers are not bare arrays. NpcSkills installs them
+    // last, in this order, for both normal combat and summon actions.
+    for (filename, key) in [
+        ("Pets/c4-skills.json", "skills"),
+        ("Npcs/Skills/c4_phantom_summons.json", "templates"),
+        ("RaidBoss/c4_grand_bosses.json", "skillTemplates"),
+    ] {
+        let path = data_dir.join(filename);
+        if !path.is_file() {
+            continue;
+        }
+        let root = read_json_file(&path)?;
+        for raw in root.get(key).and_then(JsonValue::as_array).unwrap_or_default() {
+            if let Some(def) = parse_skill_def(raw) {
+                if defs.get(&def.self_id) == Some(&def) {
+                    overrides.remove(&def.self_id);
+                } else {
+                    overrides.insert(def.self_id, def);
+                }
+            }
+        }
+    }
+    Ok((defs, overrides))
 }
 
 fn builtin_skills_and_shortcuts() -> (
@@ -5055,8 +5174,17 @@ fn load_castle_services(data_dir: &Path) -> Result<CastleServicesCatalog, DataLo
                     travel.insert(stage, parsed);
                 }
             }
+            let garrison_fee = raw
+                .get("mercenaries")
+                .and_then(JsonValue::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|ticket| ticket.as_array()?.get(1)?.as_i64())
+                .filter(|price| *price > 0)
+                .min();
             castles.push(CastleServiceDef {
                 id,
+                garrison_fee,
                 mass_bounds,
                 mass_arrival,
                 throne,
@@ -5941,31 +6069,8 @@ pub fn apply_grand_boss_npc_overlay(
 pub fn load_npc_strong_type_data(
     data_dir: &Path,
 ) -> Result<(HashMap<u32, f64>, HashMap<u32, Vec<i32>>), DataLoadError> {
-    let mut muls: HashMap<u32, f64> = HashMap::new();
-    let mut skill_ids: HashMap<u32, Vec<i32>> = HashMap::new();
-    let mut cache: HashMap<(i32, i32), Option<f64>> = HashMap::new();
-    for (npc_id, skill_id, level) in collect_npc_skill_bindings(data_dir)? {
-        if (4303..=4311).contains(&skill_id) {
-            let list = skill_ids.entry(npc_id).or_default();
-            if !list.contains(&skill_id) {
-                list.push(skill_id);
-            }
-        }
-        let max_hp_mul = *cache
-            .entry((skill_id, level))
-            .or_insert_with(|| resolved_skill_max_hp_mul(skill_id, level));
-        let Some(max_hp_mul) = max_hp_mul else {
-            continue;
-        };
-        if max_hp_mul.is_finite() && max_hp_mul > 0.0 {
-            *muls.entry(npc_id).or_insert(1.0) *= max_hp_mul;
-        }
-    }
-    muls.retain(|_, value| value.is_finite() && *value > 0.0 && *value != 1.0);
-    for list in skill_ids.values_mut() {
-        list.sort_unstable();
-    }
-    Ok((muls, skill_ids))
+    let compiled = npc_passives::Passives::compile(&collect_npc_skill_bindings(data_dir)?);
+    Ok((compiled.hp, compiled.strong))
 }
 
 #[cfg(test)]
@@ -6005,6 +6110,28 @@ pub fn collect_npc_skill_bindings(data_dir: &Path) -> Result<Vec<(u32, i32, i32)
                 .collect()
         })
         .unwrap_or_default();
+    // NpcSkills installs guard actions and passives before the regional
+    // files. Deduplicate guards also present in c4_missing_active_npcs.
+    if data_dir.join("Npcs/c4_missing_active_npcs.json").is_file() {
+        for row in l2_siege_core::catalog_data::GUARD_SKILLS {
+            let binding = (row.npc_id, row.skill_id as i32, row.level as i32);
+            if !epic_ids.contains(&row.npc_id) && seen.insert(binding) {
+                out.push(binding);
+            }
+        }
+    }
+    if data_dir.join("Npcs/c4_unspawned_templates.json").is_file() {
+        for (skill, ids) in [
+            (4027, [12725, 12730, 12755, 12760]),
+            (4026, [12726, 12731, 12756, 12761]),
+        ] {
+            for id in ids {
+                if !epic_ids.contains(&id) && seen.insert((id, skill, 1)) {
+                    out.push((id, skill, 1));
+                }
+            }
+        }
+    }
     let mut base_skip_ids = epic_ids.clone();
     let legacy_skills_path = skills_dir.join("c4_legacy_monsters.json");
     if legacy_skills_path.is_file() {
@@ -6111,203 +6238,13 @@ fn collect_npc_binding_rows(
     }
 }
 
+#[cfg(test)]
 fn resolved_skill_max_hp_mul(skill_id: i32, level: i32) -> Option<f64> {
-    let semantic = l2_skills_core::skill_rules::resolve_rule(
-        skill_id, level, "", 0.0, 0.0, false, 0.0,
-    );
-    if semantic.skill_type != "passive" {
-        return None;
-    }
-    let mut mul = 1.0;
-    let mut found = false;
-    for (key, value) in &semantic.stats {
-        if key != "maxHpMul" {
-            continue;
-        }
-        if let l2_skills_core::skill_rules::StatValue::Num(num) = value {
-            if num.is_finite() && *num > 0.0 {
-                mul *= *num;
-                found = true;
-            }
-        }
-    }
-    found.then_some(mul)
+    npc_passives::Rank::resolve(skill_id, level)?.hp
 }
 
-fn apply_npc_strong_type_max_hp_muls(
-    data_dir: &Path,
-    templates: &mut HashMap<u32, Arc<NpcTemplate>>,
-) -> Result<(), DataLoadError> {
-    let (multipliers, skill_ids) = load_npc_strong_type_data(data_dir)?;
-    for (self_id, template) in templates.iter_mut() {
-        let mul = multipliers.get(self_id).copied();
-        let skills = skill_ids.get(self_id);
-        if mul.is_some_and(|m| m.is_finite() && m > 0.0) || skills.is_some() {
-            let tmpl = Arc::make_mut(template);
-            if let Some(m) = mul.filter(|m| m.is_finite() && *m > 0.0) {
-                tmpl.strong_type_max_hp_mul = m;
-            }
-            if let Some(list) = skills {
-                tmpl.strong_type_skill_ids = list.clone();
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Loads active combat skills bound to each NPC template from `data/Npcs/Skills/active.json`.
-pub fn load_npc_combat_skills(
-    bindings: &[(u32, i32, i32)],
-    skill_defs: &HashMap<u32, SkillDef>,
-) -> Result<HashMap<u32, Arc<[l2_world_data::NpcCombatSkill]>>, DataLoadError> {
-    use l2_world_data::{
-        NpcCombatSkill, NPC_SKILL_FLAG_BLOW, NPC_SKILL_FLAG_BUFF_EFFECT, NPC_SKILL_FLAG_DAMAGE_EFFECT,
-        NPC_SKILL_FLAG_HAS_DOT, NPC_SKILL_FLAG_HAS_EFFECT, NPC_SKILL_FLAG_MAGIC_FORMULA,
-        NPC_SKILL_FLAG_SPELL, SKILL_CAT_DAMAGE,
-        SKILL_CAT_DEBUFF, SKILL_CAT_HARD_CONTROL, SKILL_CAT_HEAL, SKILL_CAT_MUTE, SKILL_CAT_ROOT,
-        SKILL_CAT_SLEEP, SKILL_TARGET_ENEMY, SKILL_TARGET_FRIENDLY, SKILL_TARGET_SELF,
-    };
-    let mut per_npc: HashMap<u32, Vec<NpcCombatSkill>> = HashMap::new();
-    let mut seen: HashSet<(u32, i32, i32)> = HashSet::new();
-    for &(npc_id, skill_id, level) in bindings {
-        if skill_id <= 0 {
-            continue;
-        }
-        let Some(def) = skill_defs.get(&(skill_id as u32)) else {
-            continue;
-        };
-        if def.passive {
-            continue;
-        }
-        let Some(lv) = def.resolve_level_def(level) else {
-            continue;
-        };
-        if !seen.insert((npc_id, skill_id, lv.level)) {
-            continue;
-        }
-        let sem = l2_skills_core::skill_rules::resolve_rule(
-            skill_id,
-            lv.level,
-            &def.name,
-            lv.power,
-            f64::from(def.buff.max(0)),
-            def.spell,
-            f64::from(def.distance),
-        );
-        if sem.skill_type == "passive" || sem.skill_type == "notDone" || sem.not_used_in_c4 {
-            continue;
-        }
-        let target_kind = if sem.target == "self" {
-            SKILL_TARGET_SELF
-        } else if sem.target == "friendly" || sem.target == "clan" {
-            SKILL_TARGET_FRIENDLY
-        } else if sem.target == "enemy" || sem.target == "area" || sem.target == "enemy_only" {
-            SKILL_TARGET_ENEMY
-        } else {
-            continue;
-        };
-        let mut flags = 0_u16;
-        let is_magic = sem.is_magic.unwrap_or(def.spell);
-        if is_magic {
-            flags |= NPC_SKILL_FLAG_SPELL;
-        }
-        if sem.uses_magic_formula_effective(def.spell) {
-            flags |= NPC_SKILL_FLAG_MAGIC_FORMULA;
-        }
-        let effect_name = sem.effect.clone().unwrap_or_default();
-        if sem.skill_type == "damageEffect"
-            && !matches!(
-                effect_name.as_str(),
-                "sleep" | "root" | "silence" | "physical_mute" | "magic_mute" | "mute"
-            )
-        {
-            flags |= NPC_SKILL_FLAG_DAMAGE_EFFECT;
-        }
-        if !effect_name.is_empty() {
-            flags |= NPC_SKILL_FLAG_HAS_EFFECT;
-        }
-        if sem.skill_type == "blow" {
-            flags |= NPC_SKILL_FLAG_BLOW;
-        }
-        if sem.effect_type.as_deref() == Some("buff") {
-            flags |= NPC_SKILL_FLAG_BUFF_EFFECT;
-        }
-        let (dot_count, dot_interval_ms, dot_damage) = match sem.dot {
-            Some(d) => {
-                flags |= NPC_SKILL_FLAG_HAS_DOT;
-                (d.count.max(0) as u32, f64::from(d.interval_ms), d.amount.unwrap_or(0.0))
-            }
-            None => (0, 0.0, 0.0),
-        };
-        let category = match effect_name.as_str() {
-            "stun" | "paralyze" => SKILL_CAT_HARD_CONTROL,
-            "sleep" => SKILL_CAT_SLEEP,
-            "root" => SKILL_CAT_ROOT,
-            "silence" | "physical_mute" | "magic_mute" | "mute" => SKILL_CAT_MUTE,
-            _ if sem.skill_type == "heal"
-                && (target_kind == SKILL_TARGET_FRIENDLY || target_kind == SKILL_TARGET_SELF) =>
-            {
-                SKILL_CAT_HEAL
-            }
-            _ if sem.skill_type == "damage"
-                || sem.skill_type == "drain"
-                || sem.skill_type == "blow" =>
-            {
-                SKILL_CAT_DAMAGE
-            }
-            _ if sem.effect_type.as_deref() == Some("debuff") => SKILL_CAT_DEBUFF,
-            _ if target_kind == SKILL_TARGET_SELF && (flags & NPC_SKILL_FLAG_BUFF_EFFECT) != 0 => {
-                SKILL_CAT_DEBUFF
-            }
-            _ => continue,
-        };
-        let raw_distance = if def.distance > 0 {
-            f64::from(def.distance)
-        } else if let Some(r) = sem
-            .cast_range
-            .filter(|&v| v > 0.0)
-            .or_else(|| (sem.radius > 0.0).then_some(sem.radius))
-        {
-            r
-        } else if target_kind == SKILL_TARGET_SELF {
-            0.0
-        } else {
-            40.0
-        };
-        per_npc.entry(npc_id).or_default().push(NpcCombatSkill {
-            self_id: def.self_id,
-            level: lv.level.max(1) as u32,
-            target_kind,
-            category,
-            flags,
-            vuln_idx: 0,
-            resist_stat_code: 0,
-            consumed_mp: lv.mp.max(0.0),
-            power: lv.power.max(0.0),
-            hit_time_ms: f64::from(def.hit_time.max(0)),
-            reuse_ms: f64::from(lv.reuse.unwrap_or(def.reuse).max(0)),
-            distance: raw_distance,
-            raw_distance,
-            duration_ms: sem.duration_ms.unwrap_or(f64::from(def.buff.max(0))),
-            magic_level: sem.magic_level.unwrap_or(0.0),
-            level_depend: sem.level_depend.unwrap_or(0.0),
-            eff_level_depend: 0.0,
-            base_land_rate: sem.base_land_rate.unwrap_or(100.0),
-            dot_count,
-            dot_interval_ms,
-            dot_damage,
-            effect_name,
-            resist_stat_name: String::new(),
-            vuln_stat_name: String::new(),
-            buff_muls: [1.0; 7],
-            buff_adds: [0.0; 3],
-        });
-    }
-    Ok(per_npc
-        .into_iter()
-        .map(|(id, list)| (id, Arc::from(list.into_boxed_slice())))
-        .collect())
-}
+mod npc_combat;
+pub use npc_combat::load_npc_combat_skills;
 
 /// Resolves permanent NPC target/PvP/race/undead damage modifiers from the
 /// passive skills bound to each NPC template (`NpcSkills.passiveSkillsFor`).
@@ -6320,69 +6257,20 @@ pub fn load_npc_combat_skills(
 pub fn load_npc_passive_damage_and_abnormal_modifiers(
     data_dir: &Path,
 ) -> Result<(HashMap<u32, DamageModifierStats>, HashMap<u32, AbnormalResistMods>), DataLoadError> {
-    let mut dmg_out: HashMap<u32, DamageModifierStats> = HashMap::new();
-    let mut abn_out: HashMap<u32, AbnormalResistMods> = HashMap::new();
-    let mut cache: HashMap<(i32, i32), Option<(DamageModifierStats, AbnormalResistMods)>> =
-        HashMap::new();
-    for (npc_id, skill_id, level) in collect_npc_skill_bindings(data_dir)? {
-        let resolved = *cache
-            .entry((skill_id, level))
-            .or_insert_with(|| resolved_passive_damage_and_abnormal_modifiers(skill_id, level));
-        let Some((dmg, abn)) = resolved else {
-            continue;
-        };
-        if dmg != DamageModifierStats::default() {
-            dmg_out
-                .entry(npc_id)
-                .or_insert_with(DamageModifierStats::default)
-                .merge(&dmg);
-        }
-        if abn != AbnormalResistMods::default() {
-            abn_out
-                .entry(npc_id)
-                .or_insert_with(AbnormalResistMods::default)
-                .merge(&abn);
-        }
-    }
-    Ok((dmg_out, abn_out))
+    let compiled = npc_passives::Passives::compile(&collect_npc_skill_bindings(data_dir)?);
+    Ok((compiled.damage, compiled.abnormal))
 }
 
 pub fn load_npc_passive_damage_modifiers(
     data_dir: &Path,
 ) -> Result<HashMap<u32, DamageModifierStats>, DataLoadError> {
-    Ok(load_npc_passive_damage_and_abnormal_modifiers(data_dir)?.0)
-}
-
-/// Applies one bound passive skill's stats to the damage and abnormal snapshots;
-/// non-passive skills resolve to `None`.
-fn resolved_passive_damage_and_abnormal_modifiers(
-    skill_id: i32,
-    level: i32,
-) -> Option<(DamageModifierStats, AbnormalResistMods)> {
-    let semantic = l2_skills_core::skill_rules::resolve_rule(
-        skill_id, level, "", 0.0, 0.0, false, 0.0,
-    );
-    if semantic.skill_type != "passive" {
-        return None;
-    }
-    let mut mods = EffectStatModifiers::default();
-    for (key, value) in &semantic.stats {
-        if let l2_skills_core::skill_rules::StatValue::Num(num) = value {
-            if num.is_finite() {
-                mods.apply_stat(key, *num);
-            }
-        }
-    }
-    Some((
-        DamageModifierStats::from_modifiers(&mods),
-        AbnormalResistMods::from_modifiers(&mods),
-    ))
+    Ok(npc_passives::Passives::compile(&collect_npc_skill_bindings(data_dir)?).damage)
 }
 
 /// Applies one bound passive skill's stats to the target/PvP modifier
 /// snapshot; non-passive skills resolve to `None`.
 pub fn resolved_passive_damage_modifiers(skill_id: i32, level: i32) -> Option<DamageModifierStats> {
-    resolved_passive_damage_and_abnormal_modifiers(skill_id, level).map(|(dmg, _)| dmg)
+    npc_passives::Rank::resolve(skill_id, level).map(|rank| rank.damage)
 }
 
 pub fn apply_npc_passive_damage_modifiers(
@@ -7008,7 +6896,7 @@ fn load_manor_services(
             .iter()
             .find(|t| t.self_id == herald.npc_id)
         {
-            npc_template_from_siege_def(def)
+            castle_npc_template(def)
         } else {
             synthetic_town_npc_template(
                 herald.npc_id,
@@ -7042,6 +6930,58 @@ fn load_manor_services(
         });
     }
     Ok((manor_castles, spawns))
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub(crate) fn castle_npc_template(def: &l2_siege_core::catalog_data::SiegeNpcTemplateDef) -> NpcTemplate {
+    NpcTemplate {
+        self_id: def.self_id,
+        display_id: None,
+        kind: def.kind.to_string(),
+        name: def.name.to_string(),
+        title: def.title.to_string(),
+        level: def.level,
+        hostile: def.hostile,
+        raid_boss: false,
+        base_str: def.str_stat,
+        base_dex: def.dex_stat,
+        base_con: def.con_stat,
+        base_int: def.int_stat,
+        base_wit: def.wit_stat,
+        base_men: def.men_stat,
+        p_atk: def.p_atk,
+        p_atk_rnd: def.p_atk_rnd,
+        p_def: def.p_def,
+        m_atk: def.m_atk,
+        m_def: def.m_def,
+        accur: def.accur,
+        evasion: 0.0,
+        crit: 4.0,
+        atk_spd: def.atk_spd.round() as i32,
+        cast_spd: def.cast_spd.round() as i32,
+        atk_radius: def.atk_radius.round() as i32,
+        walk_spd: def.walk.round() as i32,
+        run_spd: def.run.round() as i32,
+        max_hp: def.max_hp,
+        max_mp: def.max_mp,
+        rev_hp: def.rev_hp,
+        rev_mp: def.rev_mp,
+        corpse_time_ms: def.corpse_time.max(0.0).round() as u64,
+        radius: def.collision_radius,
+        size: def.collision_size,
+        weapon: def.weapon,
+        shield: def.shield,
+        armor: 0,
+        reuse_time: def.reuse_time,
+        exp: def.exp,
+        sp: def.sp.round() as i64,
+        strong_type_max_hp_mul: 1.0,
+        strong_type_skill_ids: Vec::new(),
+        race: String::new(),
+        undead: false,
+        passive_damage_modifiers: Default::default(),
+        passive_abnormal_mods: Default::default(),
+    }
 }
 
 fn synthetic_town_npc_template(
@@ -7466,7 +7406,8 @@ fn parse_npc_spawn_coord(c: &JsonValue) -> Option<NpcSpawnCoord> {
 fn load_minion_groups_and_ambient(
     data_dir: &Path,
     static_npc_spawns: &[NpcSpawnArea],
-) -> Result<(HashMap<u32, Vec<MinionGroupDef>>, Vec<NpcSpawnArea>), DataLoadError> {
+) -> Result<(HashMap<u32, Vec<MinionGroupDef>>, Vec<NpcSpawnArea>, grand_bosses::Encounters), DataLoadError> {
+    let mut encounters = grand_bosses::Encounters::default();
     let mut groups: HashMap<u32, Vec<MinionGroupDef>> = HashMap::new();
     let mut ambient: Vec<NpcSpawnArea> = Vec::new();
     let mut static_counts: HashMap<u32, u32> = HashMap::new();
@@ -7525,6 +7466,7 @@ fn load_minion_groups_and_ambient(
     let gb_path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
     if gb_path.is_file() {
         let root = read_json_file(&gb_path)?;
+        encounters = grand_bosses::Encounters::read(&root);
         if let Some(arr) = root.get("minions").and_then(JsonValue::as_array) {
             for row in arr {
                 if row.get("ambient").and_then(JsonValue::as_bool).unwrap_or(false) {
@@ -7661,7 +7603,7 @@ fn load_minion_groups_and_ambient(
     }
     push_simple_file(&["Npcs", "Minions", "c4_raid_bosses.json"], 300_000, &mut groups)?;
     push_simple_file(&["Npcs", "Minions", "c4_group_leaders.json"], 120_000, &mut groups)?;
-    Ok((groups, ambient))
+    Ok((groups, ambient, encounters))
 }
 
 pub fn load_npc_spawns(data_dir: &Path) -> Result<Vec<NpcSpawnArea>, DataLoadError> {
@@ -7683,6 +7625,7 @@ pub fn load_npc_spawns(data_dir: &Path) -> Result<Vec<NpcSpawnArea>, DataLoadErr
             "c4_heine.json",
             "c4_goddard_rune.json",
             "c4_symbol_makers.json",
+            "c4_giran_services.json",
             "c4_special_teleporters.json",
             "c4_monrace_npcs.json",
         ] {
@@ -8547,7 +8490,8 @@ mod tests {
         // + 33 templates in c4_missing_active_npcs.json (860 Seal Angel + 32 Innadril/Goddard
         //   castle lord/guard/doorman templates) = 5,622.
         // + 711 unspawned/legacy/dynamic C4 templates in c4_unspawned_templates.json = 6,333.
-        assert_eq!(world.npc_templates.len(), 6333);
+        // + Giran blacksmith (90003).
+        assert_eq!(world.npc_templates.len(), 6334);
         // Added quest NPCs must carry collision.size (not silently fall back to 16.0).
         for &(id, expected_size) in &[
             (8147_u32, 19.7_f64),
@@ -9059,7 +9003,7 @@ mod tests {
         //   +300 race_stat = 1,542; +37 undead = 1,083).
         assert_eq!(
             templates.iter().filter(|t| !t.race.is_empty()).count(),
-            4839,
+            4840, // Includes the permanent human blacksmith in Giran.
             "templates with traits.race"
         );
         assert_eq!(
@@ -9339,10 +9283,11 @@ mod tests {
         assert!(world.item_wire.get(&5196).unwrap().stackable);
 
         // TON14/L2Solo#351: service NPCs (8126, 90001, 90002), nested displayId, Mara spawn, and ai.json catalog.
-        for id in [8126u32, 90001, 90002] {
+        for id in [8126u32, 90001, 90002, 90003] {
             assert!(world.npc_templates.contains_key(&id), "service NPC {id} must exist");
         }
         assert_eq!(world.npc_templates.get(&90001).unwrap().display_id, Some(8126));
+        assert_eq!(world.npc_templates.get(&90003).unwrap().display_id, Some(8126));
         assert_eq!(world.npc_templates.get(&90002).unwrap().display_id, Some(8735));
         assert!(
             world.npc_spawns.iter().any(|a| a.spawns.iter().any(|s| s.self_id == 90002)),

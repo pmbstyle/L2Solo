@@ -1729,7 +1729,7 @@
         ]
       },
       "expected": {
-        "baseUniqueDataIds": 6241,
+        "baseUniqueDataIds": 6242,
         "overlayIdCount": 12,
         "overlayIdsInBase": 12,
         "overlayIdsNotInBase": [],

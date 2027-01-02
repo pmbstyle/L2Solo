@@ -7,7 +7,6 @@ const https = require('https');
 const path = require('path');
 const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
-const extract = require('extract-zip');
 
 const rootDir = fs.existsSync(path.join(__dirname, '..', 'config', 'default.ini'))
     ? path.resolve(__dirname, '..')
@@ -516,6 +515,8 @@ async function ensureGeodata(options = {}) {
             if (!url || !/^[a-f0-9]{64}$/.test(expectedSha256)) {
                 throw new Error(`Install client-generated L2J geodata with ${MANIFEST_NAME}, or configure a verified geodata release archive`);
             }
+            // A Cargo checkout with valid geodata can start without npm dependencies.
+            const extract = require('extract-zip');
             logger(`${existing.exists ? 'updating' : 'installing'} geodata${existing.reason ? `: ${existing.reason}` : ''}`);
             await fs.promises.mkdir(tempDirectory, { recursive: true });
             const downloaded = await downloadArchive(url, archivePath, logger, options.onProgress);

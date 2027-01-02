@@ -1,10 +1,10 @@
 //! Pure C4 siege readiness scoring, route guard pressure, and roster planning.
 
 use crate::attack_plan::{
-    camp_guard, form_party_plan, hand_breach_seconds, BotRoleKind, PlanMember,
+    BotRoleKind, PlanMember, camp_guard, form_party_plan, hand_breach_seconds,
 };
 use crate::profiles_data::Point3;
-use crate::rules::{contains_zone, distance_3d, ZoneArea};
+use crate::rules::{ZoneArea, contains_zone, distance_3d};
 use std::collections::{HashMap, HashSet};
 
 pub const C_GEAR_WEIGHT: f64 = 0.55;
@@ -26,40 +26,28 @@ pub fn member_strength(
     expertise: i32,
     items: &[Vec<EquippedGearSlot>],
 ) -> f64 {
-    let mut armor: HashMap<i32, i32> = HashMap::new();
-    let mut weapon_rank: i32 = -1;
-    let mut highest_rank: i32 = 0;
-
-    for slots in items {
-        for entry in slots {
-            if entry.rank > highest_rank {
-                highest_rank = entry.rank;
+    // The C4 paperdoll counts the helmet and treats a one-piece suit as
+    // its actual slot, exactly like BotSiegeReadiness.memberStrength.
+    let mut armor = [-1_i32; 16];
+    let mut weapon_rank = -1;
+    let mut highest_rank = 0;
+    for entry in items.iter().flatten() {
+        highest_rank = highest_rank.max(entry.rank);
+        match entry.slot {
+            7 | 14 => weapon_rank = weapon_rank.max(entry.rank),
+            6 | 9 | 10 | 11 | 12 | 15 => {
+                let slot = &mut armor[entry.slot as usize];
+                *slot = (*slot).max(entry.rank);
             }
-            if (entry.slot == 7 || entry.slot == 14) && entry.rank > weapon_rank {
-                weapon_rank = entry.rank;
-            }
-            if matches!(entry.slot, 9 | 10 | 11 | 12 | 15) {
-                let prev = armor.get(&entry.slot).copied().unwrap_or(0);
-                if entry.rank > prev {
-                    armor.insert(entry.slot, entry.rank);
-                }
-            }
+            _ => {}
         }
     }
-
-    if armor.contains_key(&15) {
-        armor.remove(&10);
-        armor.remove(&11);
-    }
-
     let mut armor_weight = 0.0;
     let mut armor_rank_sum = 0.0;
-    for (&slot, &rank) in &armor {
-        let weight = if slot == 15 { 2.0 } else { 1.0 };
-        armor_weight += weight;
-        armor_rank_sum += rank as f64 * weight;
+    for rank in armor.into_iter().filter(|&r| r >= 0) {
+        armor_weight += 1.0;
+        armor_rank_sum += f64::from(rank);
     }
-
     let lvl = if level == 0 { 1.0 } else { level as f64 };
     let armor_rank = if armor_weight > 0.0 {
         armor_rank_sum / armor_weight
@@ -93,21 +81,19 @@ pub fn route_pressure(
     let mut loads = vec![0.0; points.len()];
     let mut total = 0.0;
 
+    let mut nearby = vec![false; points.len()];
     for guard in guards {
         let mut any_nearby = false;
-        let mut nearby = vec![false; points.len()];
         for (idx, &pt) in points.iter().enumerate() {
-            if distance_3d(pt, guard.point) <= GUARD_RANGE {
-                nearby[idx] = true;
-                any_nearby = true;
-            }
+            nearby[idx] = distance_3d(pt, guard.point) <= GUARD_RANGE;
+            any_nearby |= nearby[idx];
         }
         if !any_nearby && !posts.iter().any(|areas| contains_zone(guard.point, areas)) {
             continue;
         }
         let weight = (1.0 + (guard.level - 56.0) / 14.0).max(0.5);
         total += weight;
-        for (idx, exposed) in nearby.into_iter().enumerate() {
+        for (idx, exposed) in nearby.iter().copied().enumerate() {
             if exposed {
                 loads[idx] += weight;
             }
@@ -354,11 +340,27 @@ mod tests {
     fn member_strength_scores_b_grade_level_65_as_one() {
         let items = vec![
             vec![EquippedGearSlot { slot: 7, rank: 3 }],
+            vec![EquippedGearSlot { slot: 6, rank: 3 }],
             vec![EquippedGearSlot { slot: 15, rank: 3 }],
             vec![EquippedGearSlot { slot: 9, rank: 3 }],
             vec![EquippedGearSlot { slot: 12, rank: 3 }],
         ];
         let s = member_strength(65, 3, 3, &items);
         assert!((s - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn count_actual_equipped_slots_and_use_skill_expertise_for_the_penalty() {
+        let mut items = vec![
+            vec![EquippedGearSlot { slot: 14, rank: 3 }],
+            vec![EquippedGearSlot { slot: 15, rank: 3 }],
+        ];
+        assert_eq!(member_strength(65, 3, 3, &items), 0.25);
+        items.push(vec![EquippedGearSlot { slot: 6, rank: 3 }]);
+        items.push(vec![EquippedGearSlot { slot: 6, rank: 1 }]);
+        assert_eq!(member_strength(65, 3, 3, &items), 0.5);
+        items.push(vec![EquippedGearSlot { slot: 3, rank: 4 }]);
+        assert_eq!(member_strength(65, 3, 3, &items), 0.11);
+        assert_eq!(member_strength(65, 3, 4, &items), 0.5);
     }
 }

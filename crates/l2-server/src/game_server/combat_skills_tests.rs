@@ -1071,6 +1071,7 @@ fn blow_dex_crit_80_cap_and_90_deg_front_side_behind_sectors() {
     // With accuracy 20 below evasion (30 vs 50): front = 50.85%, side = 61.02%,
     // behind = 66.11% (all unclamped, no global night penalty). Reverting front 90° -> 120° makes (+23, +30) miss!
     let night_now = super::stat_sources::is_game_night_now();
+    let _night = super::stat_sources::force_game_night_for_test(night_now);
     let melee_front_ch = hit_chance(
         30.0,
         50.0,
@@ -2828,11 +2829,10 @@ fn validate_position_gates_immobile_actors_and_fall_cooldown() {
     );
     let rt = test_runtime(&w);
 
-    // Positive control: a mobile actor's report updates the position and replies
-    // ValidateLocation (0x61).
+    // A mobile actor's valid report updates the server silently.
     let start = player_position(&w);
     let pkts = validate_at(&mut w, &rt, start.0 + 100, start.1, start.2);
-    assert_eq!(opcodes(&pkts), vec![0x61], "mobile report replies ValidateLocation");
+    assert!(pkts.is_empty(), "an accepted position needs no correction");
     assert_eq!(player_position(&w), (start.0 + 100, start.1, start.2));
 
     // Seated: an ignored report never moves the actor. Beyond 16 XY / 64 Z the
@@ -2921,7 +2921,7 @@ fn validate_position_gates_immobile_actors_and_fall_cooldown() {
     let _ = request_skill(&mut w, 60);
     assert!(!has_toggle_effect(&w, 60), "Fake Death toggled off");
     let pkts = validate_at(&mut w, &rt, before.0 + 50, before.1, before.2);
-    assert_eq!(opcodes(&pkts), vec![0x61], "report accepted after Fake Death ends");
+    assert!(pkts.is_empty(), "report accepted after Fake Death ends");
     let accepted = player_position(&w);
     assert_eq!(accepted, (before.0 + 50, before.1, before.2));
 
@@ -2936,7 +2936,8 @@ fn validate_position_gates_immobile_actors_and_fall_cooldown() {
     assert_eq!(player_position(&w), accepted);
     w.state.sessions.get_mut(&1).unwrap().falling_until_ms = 0;
     let pkts = validate_at(&mut w, &rt, accepted.0 + 100, accepted.1, accepted.2);
-    assert_eq!(opcodes(&pkts), vec![0x61], "report accepted after the cooldown");
+    assert!(pkts.is_empty(), "report accepted after the cooldown");
+    assert_eq!(player_position(&w), (accepted.0 + 100, accepted.1, accepted.2));
 
     // Dead actors are immobile: far reports reply StopMove (not ActionFailed)
     // and never move the corpse.
@@ -5041,6 +5042,20 @@ fn water_zone_submerge_breath_drown_kill_surface_and_despawn() {
 }
 
 #[test]
+fn validate_position_running_reports_are_silent_until_a_real_correction() {
+    let (mut w, rt) = world_with_water_zone();
+    let _ = w.state.hot_world.set_position(w.player_id, 5000., 5000., -200.);
+    for x in (5100..=6000).step_by(100) {
+        let pkts = validate_at(&mut w, &rt, x, 5000, -200);
+        assert!(validate_locations(&pkts).is_empty());
+        assert_eq!(player_position(&w), (x, 5000, -200));
+    }
+    let pkts = validate_at(&mut w, &rt, 11000, 5000, -200);
+    assert_eq!(validate_locations(&pkts), vec![(6000, 5000, -200, 77)]);
+    assert_eq!(player_position(&w), (6000, 5000, -200));
+}
+
+#[test]
 fn validate_position_underground_snap_and_guards() {
     let (mut w, rt) = world_with_water_zone();
     // Place actor in region (20, 18) with flat floor at z = -200.
@@ -5056,26 +5071,26 @@ fn validate_position_underground_snap_and_guards() {
     // Boundary negative control: floor(-200) - target(-300) = 100 <= 100 => no snap.
     let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, -150.0);
     let pkts = validate_at(&mut w, &rt, 5000, 5000, -300);
-    assert_eq!(validate_locations(&pkts), vec![(5000, 5000, -300, 77)]);
+    assert!(validate_locations(&pkts).is_empty());
     assert_eq!(player_position(&w).2, -300);
 
     // Vehicle guard: vehicle_id > 0 skips underground snap.
     let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, -150.0);
     let mut out = Vec::new();
     rt.on_validate_position(&mut w.state, 1, 5000, 5000, -350, 77, 42, &mut out);
-    assert_eq!(validate_locations(&packets_of(&out)), vec![(5000, 5000, -350, 77)]);
+    assert!(validate_locations(&packets_of(&out)).is_empty());
     assert_eq!(player_position(&w).2, -350);
 
     // Water-zone guard: submerged coordinate inside water zone skips underground snap.
     let _ = w.state.hot_world.set_position(w.player_id, 500.0, 500.0, -150.0);
     let pkts = validate_at(&mut w, &rt, 500, 500, -350);
-    assert_eq!(validate_locations(&pkts), vec![(500, 500, -350, 77)]);
+    assert!(validate_locations(&pkts).is_empty());
     assert_eq!(player_position(&w).2, -350);
 
     // Missing geodata region guard: region (21, 18) is absent so snap is skipped.
     let _ = w.state.hot_world.set_position(w.player_id, 35_000.0, 5000.0, -150.0);
     let pkts = validate_at(&mut w, &rt, 35_000, 5000, -350);
-    assert_eq!(validate_locations(&pkts), vec![(35_000, 5000, -350, 77)]);
+    assert!(validate_locations(&pkts).is_empty());
     assert_eq!(player_position(&w).2, -350);
 }
 
@@ -5212,7 +5227,8 @@ fn teleport_pending_blocks_stale_packets_and_unblocks_safely() {
     appear(&mut w);
     let hp_before = w.state.hot_world.get_entity(w.player_id).unwrap().hp;
     let pkts = validate_at(&mut w, &rt, 5000, 5000, -400);
-    assert_eq!(validate_locations(&pkts), vec![(5000, 5000, -400, 77)]);
+    assert!(validate_locations(&pkts).is_empty(), "accepted coordinates must not cause a camera correction");
+    assert_eq!(player_position(&w).2, -400);
     assert!(console_int_messages(&pkts).is_empty());
     assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, hp_before);
     assert_eq!(w.state.sessions[&1].falling_until_ms, 0);
@@ -5236,7 +5252,8 @@ fn teleport_pending_blocks_stale_packets_and_unblocks_safely() {
     tp_to(&mut w, 5000, 5000, -400);
     appear(&mut w);
     let pkts = validate_at(&mut w, &rt, 5040, 5000, -400);
-    assert_eq!(validate_locations(&pkts), vec![(5040, 5000, -400, 77)]);
+    assert!(validate_locations(&pkts).is_empty(), "accepted coordinates must not cause a camera correction");
+    assert_eq!(player_position(&w).2, -400);
     assert_eq!(player_position(&w).0, 5040);
 
     // (d) Non-deadlock: (ii) expired fallback deadline flushes arrival & clears gate even without Appeared.
@@ -5266,7 +5283,8 @@ fn teleport_pending_blocks_stale_packets_and_unblocks_safely() {
         1
     );
     let pkts = validate_at(&mut w, &rt, 5080, 5000, -400);
-    assert_eq!(validate_locations(&pkts), vec![(5080, 5000, -400, 77)]);
+    assert!(validate_locations(&pkts).is_empty(), "accepted coordinates must not cause a camera correction");
+    assert_eq!(player_position(&w).2, -400);
     assert_eq!(player_position(&w).0, 5080);
     assert_eq!(w.state.sessions[&1].teleport_pending_until_ms, 0);
     assert!(w.state.sessions[&1].pending_appear.is_none());

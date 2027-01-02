@@ -695,6 +695,8 @@ fn regen_zone_from_row(
         hall_id: row.hall_id,
         spawn: def.spawn,
         bounds: def.bounds,
+        support_level: row.support_level,
+        exp_restore_pct: evaluate_clan_hall_regen("exp", row.exp_level).2,
         hp_pct: clan_hall_regen_pct("hp", row.hp_level),
         mp_pct: clan_hall_regen_pct("mp", row.mp_level),
         service_due_at: row.service_due_at,
@@ -702,7 +704,7 @@ fn regen_zone_from_row(
 }
 
 /// Computes `(hp_regen_pct, mp_regen_pct)` for `(x, y, z)` against a cached hall zone.
-fn regen_pcts_for_zone(
+pub(super) fn regen_pcts_for_zone(
     zone: &super::simulation::ClanHallRegenZone,
     x: i32,
     y: i32,
@@ -991,6 +993,8 @@ pub fn probe_clan_hall_regen_zone(
         hall_id: 22,
         spawn: (0, 0, 0),
         bounds: Some((-100, 100, -100, 100, -100, 100)),
+        support_level: 0,
+        exp_restore_pct: 0,
         hp_pct: clan_hall_regen_pct("hp", hp_level),
         mp_pct: clan_hall_regen_pct("mp", mp_level),
         service_due_at: 2_000,
@@ -2989,13 +2993,13 @@ pub(super) fn tick_clan_halls(
     if now_ms < state.sim.next_clan_hall_tick_ms {
         return false;
     }
+    // Do not advance the rent/war deadline until this tick can process it.
+    // A population checkpoint can hold the store across several world frames.
+    let Ok(mut st) = store.try_lock() else { return false; };
     state.sim.next_clan_hall_tick_ms = now_ms.saturating_add(CH_TICK_INTERVAL_MS);
     let now_sec = now_ms / 1000;
     let mut regen_refresh_clans = Vec::new();
     let mut cache_updates: Vec<(ClanHallRow, i64)> = Vec::new();
-    let Ok(mut st) = store.lock() else {
-        return true;
-    };
     for def in &world_data.clan_halls {
         if !def.auctionable {
             continue;
@@ -3045,6 +3049,13 @@ pub(super) fn tick_clan_halls(
                 row.cost_fail = 0;
                 row.rent_due_at = now_sec.saturating_add(WEEK_SEC);
                 row.service_due_at = now_sec.saturating_add(WEEK_SEC);
+                // Autonomous bids carry their payer in escrow. Rent starts
+                // on acquisition even if the server missed the auction end.
+                if db_bids.iter().any(|b| b.clan_id == winner_clan_id && b.from_warehouse) {
+                    row.install(Default::default());
+                    row.rent_due_at = now_sec;
+                    row.service_due_at = now_sec.saturating_add(DAY_SEC);
+                }
                 row.next_rent_retry_at = 0;
                 if prev_owner != winner_clan_id {
                     row.teleport_level = 0;
@@ -3057,6 +3068,7 @@ pub(super) fn tick_clan_halls(
                 row.deposit = 0;
             } else {
                 row.state = 1;
+                row.round = row.round.saturating_add(1);
                 row.auction_end_at = clan_hall_auction_end(now_sec, 7);
                 row.deposit = 0;
             }
@@ -3077,13 +3089,37 @@ pub(super) fn tick_clan_halls(
                 if row.owner_clan_id > 0 {
                     regen_refresh_clans.push(row.owner_clan_id);
                 }
-                cache_updates.push((row, prev_owner));
+                cache_updates.push((row.clone(), prev_owner));
+                if row.rent_due_at == now_sec && row.owner_clan_id > 0 {
+                    match st.bill_bot_hall(&row, def, now_ms) {
+                        Ok(Some(paid)) => cache_updates.push((paid, row.owner_clan_id)),
+                        Ok(None) => (),
+                        Err(err) => eprintln!("clan_hall initial rent (hall {}): {err}", row.hall_id),
+                    }
+                }
             }
             continue;
         }
 
-        // 3. Weekly rent collection decoupled from per-function 1/2/3/7-day billing.
+        // 3. An autonomous clan uses warehouse rent and daily functions.
+        // A refused or failed debit must never fall through to the leader.
         let retry_ready = row.next_rent_retry_at == 0 || now_sec >= row.next_rent_retry_at;
+        let rent_due = row.rent_due_at > 0 && now_sec >= row.rent_due_at && retry_ready;
+        let fees_due = row.service_due_at > 0 && now_sec >= row.service_due_at;
+        if row.owner_clan_id > 0 && row.state == 0 && (rent_due || fees_due) {
+            match st.bill_bot_hall(&row, def, now_ms) {
+                Ok(Some(paid)) => {
+                    regen_refresh_clans.push(row.owner_clan_id);
+                    cache_updates.push((paid, row.owner_clan_id));
+                    continue;
+                }
+                Ok(None) => (),
+                Err(err) => {
+                    eprintln!("clan_hall clan treasury (hall {}): {err}", row.hall_id);
+                    continue;
+                }
+            }
+        }
         let mut repossessed_now = false;
         if row.owner_clan_id > 0 && row.rent_due_at > 0 && now_sec >= row.rent_due_at && retry_ready {
             let leader_id = st
@@ -3256,10 +3292,21 @@ pub(super) fn tick_clan_halls(
             }
         }
     }
+    #[cfg(feature = "bots")]
+    if state.sim.config.bot_population.enabled && state.sim.config.clan_simulation.enabled {
+        let cap = state.sim.config.effective_max_level().max(1);
+        for upgraded in state.sim.living.plan_halls(world_data, &mut st, cap, now_ms) {
+            let owner = upgraded.owner_clan_id;
+            regen_refresh_clans.push(owner);
+            cache_updates.push((upgraded, owner));
+        }
+    }
     drop(st);
     for (updated_row, prev_owner) in cache_updates {
         sync_clan_hall_regen_zone_from_row(world_data, state, &updated_row, prev_owner);
     }
+    regen_refresh_clans.sort_unstable();
+    regen_refresh_clans.dedup();
     for clan_id in regen_refresh_clans {
         refresh_clan_hall_owner_regen(world_data, store, state, clan_id);
     }
@@ -3333,6 +3380,21 @@ mod tests {
                 name: "TestNpc".to_string(),
                 title: String::new(),
             });
+    }
+
+    #[test]
+    fn rent_review_stays_due_while_a_background_commit_owns_the_store() {
+        let (_dir, rt) = super::super::clan::tests::setup_clan_runtime("rent-retry");
+        let mut state = rt.state.lock().unwrap();
+        let now = state.epoch_now_ms();
+        state.sim.next_clan_hall_tick_ms = now;
+        let writer = rt.store.lock().unwrap();
+        assert!(!tick_clan_halls(&rt.world_data, &rt.store, &mut state, now));
+        assert_eq!(state.sim.next_clan_hall_tick_ms, now);
+        drop(writer);
+        assert!(tick_clan_halls(&rt.world_data, &rt.store, &mut state, now + 1));
+        assert_eq!(state.sim.next_clan_hall_tick_ms, now + 1 + CH_TICK_INTERVAL_MS);
+        assert!(!tick_clan_halls(&rt.world_data, &rt.store, &mut state, now + 2));
     }
 
     #[test]

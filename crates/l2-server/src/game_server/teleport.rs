@@ -2004,7 +2004,9 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     }
 
-    if !coords_within_world_bounds(dest.loc_x, dest.loc_y, dest.loc_z) {
+    if super::siege::transport::blocked(state, talk.self_id, dest, None)
+        || !coords_within_world_bounds(dest.loc_x, dest.loc_y, dest.loc_z)
+    {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
@@ -2816,6 +2818,8 @@ pub(super) mod tests {
             lod_tier: 0,
         });
         state.aoi_grid.upsert(npc_id, f64::from(x), f64::from(y));
+        #[cfg(feature = "bots")]
+        state.npc_world.index_clan_quest_source(self_id, npc_id);
         state.npc_world.npcs.insert(
             npc_id,
             NpcInstance {
@@ -2838,7 +2842,7 @@ pub(super) mod tests {
         npc_id
     }
 
-    fn add_player_in_world(
+    pub(in crate::game_server) fn add_player_in_world(
         runtime: &GameRuntime,
         state: &mut WorldState,
         conn_id: u64,

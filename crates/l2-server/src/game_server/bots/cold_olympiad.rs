@@ -174,6 +174,7 @@ fn is_bot_in_human_party(state: &WorldState, bot: &BotState) -> bool {
 
 fn is_cold_bot_olympiad_base_eligible(state: &WorldState, bot: &BotState) -> bool {
     bot.phase == "cold"
+        && bot.available_for_endgame()
         && !bot.dead
         && bot.activity != "dead"
         && !is_seated_bot(bot)
@@ -591,12 +592,6 @@ pub(in crate::game_server) fn prepare_hvb_bot_for_stadium(
     if unequipped_hero {
         state.sim.living.bot_visibility.invalidate_view(bot_id);
     }
-    state
-        .sim
-        .living
-        .bot_visibility
-        .companion_buffs
-        .remove(&bot_id);
     state.sim.living.bot_visibility.pve.remove(&bot_id);
     let (max_hp, max_mp, max_cp) = {
         let Some(&cur_idx) = state.sim.living.by_id.get(&bot_id) else {
@@ -604,6 +599,11 @@ pub(in crate::game_server) fn prepare_hvb_bot_for_stadium(
         };
         let bot = &mut state.sim.living.bots[cur_idx];
         let (_, _, max_cp) = world_data.vitals_for(bot.class_id, bot.level.max(1) as u32);
+        let cooldown = std::mem::take(&mut bot.buffs.cooldown);
+        bot.buffs = Default::default();
+        bot.buffs.cooldown = cooldown;
+        super::buffs::recompute(bot, world_data);
+        state.sim.living.bot_visibility.invalidate_stats(bot_id);
         bot.phase = "hot".to_string();
         bot.activity = "olympiad".to_string();
         bot.loc_x = dest.0;
@@ -1184,15 +1184,14 @@ pub(in crate::game_server) fn tick_human_vs_bot_matches(
         let Some(cached) = state.sim.living.bot_visibility.view_pve_snapshot(bot_id) else {
             continue;
         };
-        let Some(dmg_mods) = state
-            .sim
-            .living
-            .bot_visibility
-            .view_damage_modifiers(bot_id)
-            .copied()
-        else {
+        // Stadium actors can be active without a background hunt profile.
+        // Use the same live equipment and buffs as the visible combatant.
+        let Some(combat) = state.sim.living.bot_visibility.view_combat(bot_id) else {
             continue;
         };
+        let dmg_mods = combat.damage_modifiers;
+        let cast_spd = combat.cast_spd;
+        let magic_crit = (combat.m_crit_rate_mul, combat.m_crit_rate_add, combat.wit);
         let Some(human_info) = state.sessions.get(&human_conn).and_then(|s| {
             if s.phase != ConnPhase::InWorld || s.pending_appear.is_some() {
                 return None;
@@ -1243,10 +1242,9 @@ pub(in crate::game_server) fn tick_human_vs_bot_matches(
         });
         let engage_range = if let Some(skill) = usable_magic {
             skill.range.max(0.0).min(900.0)
-        } else if cached.weapon_kind.is_bow() {
-            cached.attack_range.max(150.0)
         } else {
-            (cached.radius + human_radius + cached.attack_range.max(40.0)).max(40.0)
+            // Use the exact reach tested at swing time, including unarmed attacks.
+            l2_hot_combat_core::effective_range(cached.radius, human_radius, cached.attack_range)
         };
         let in_engage_range = if usable_magic.is_some() || cached.weapon_kind.is_bow() {
             dist <= engage_range + 1.0
@@ -1288,17 +1286,16 @@ pub(in crate::game_server) fn tick_human_vs_bot_matches(
                 &dmg_mods,
                 &target_terms,
             );
-            let m_crit_rate = magic_critical_rate(
-                cached.m_crit_rate_mul,
-                cached.m_crit_rate_add,
-                cached.wit,
-                cached.weapon_kind.is_armed(),
-            );
             let outcome = resolve_magic_skill_hit(
                 &MagicSkillAttacker {
                     level: cached.level,
                     m_atk: cached.m_atk,
-                    m_crit_rate,
+                    m_crit_rate: magic_critical_rate(
+                        magic_crit.0,
+                        magic_crit.1,
+                        magic_crit.2,
+                        cached.weapon_kind.is_armed(),
+                    ),
                     spiritshot: false,
                     blessed_spiritshot: false,
                 },
@@ -1407,7 +1404,7 @@ pub(in crate::game_server) fn tick_human_vs_bot_matches(
 
         // Start a real magic cast when the bot has an offensive spell ready and enough MP.
         if let Some(skill) = usable_magic.filter(|s| dist <= s.range.max(0.0) + 1.0) {
-            let speed = f64::from(cached.cast_spd);
+            let speed = f64::from(cast_spd);
             let hit_time = calc_skill_hit_time(
                 skill.base_hit_time,
                 speed,
@@ -2405,7 +2402,6 @@ mod tests {
             activity_started_ms: 0,
             clan_id: 0,
             karma: 0,
-            pvp: 0,
             party_id: None,
             dead: false,
             respawn_at_ms: 0,
@@ -2429,6 +2425,7 @@ mod tests {
             extra_stats: serde_json::Map::new(),
             afk_shop: None,
             afk_shop_backoff_until_ms: 0,
+            ..super::super::living_world::tests::cold_progress_bot(1, 1., 1., 1.)
         };
         let idx = state.sim.living.bots.len();
         state.sim.living.by_id.insert(ch.id, idx);
@@ -3573,7 +3570,8 @@ mod tests {
             }
         }
         assert!(saw_closer_intermediate, "bot must walk across stadium progressively, not teleport");
-        assert!(bot_dealt_dmg, "bot must deal real HP/CP damage during Fighting phase");
+        assert!(bot_dealt_dmg, "bot must deal real HP/CP damage during Fighting phase: {:?} vs {:?}",
+            state.hot_world.get_entity(paired_bot as u32), state.hot_world.get_entity(h1 as u32));
 
         // Human deals real partial damage to bot through combat::apply_damage_with_stats.
         let b_hp_before = f64::from(state.hot_world.get_entity(paired_bot as u32).unwrap().hp);
@@ -4543,7 +4541,7 @@ mod tests {
                 id: "p_hvb".to_string(),
                 members: vec![b1, b2],
             });
-        state.sim.living.rebuild_party_indexes();
+        state.sim.living.index_parties();
 
         state.sim.olympiad.non_classed_queue.push(h1);
         olympiad::tick_olympiad(&runtime.world_data, &runtime.store, &mut state, 10_000, 3200.0, true, &mut out);
@@ -4662,13 +4660,13 @@ mod tests {
 
         // Positive control: normal hunting bot outside Olympiad is accepted.
         assert_eq!(
-            crate::game_server::bots::check_bot_party_eligible(&state, 2, b_ok),
+            crate::game_server::bots::check_bot_party_eligible(&state, &runtime.store, 2, b_ok),
             Ok(("BotOk".to_string(), 76, 88))
         );
 
         // Negative control (PreNotice): rejected by check_bot_party_eligible and on_ask_for_team_up.
         assert_eq!(
-            crate::game_server::bots::check_bot_party_eligible(&state, 2, b_oly),
+            crate::game_server::bots::check_bot_party_eligible(&state, &runtime.store, 2, b_oly),
             Err("I can't join a party right now.")
         );
         out.clear();
@@ -4697,7 +4695,7 @@ mod tests {
 
         // Negative control (Prep): rejected without creating PartyGroup or changing activity.
         assert_eq!(
-            crate::game_server::bots::check_bot_party_eligible(&state, 2, b_oly),
+            crate::game_server::bots::check_bot_party_eligible(&state, &runtime.store, 2, b_oly),
             Err("I can't join a party right now.")
         );
         out.clear();
@@ -4723,7 +4721,7 @@ mod tests {
 
         // Negative control (Fighting): rejected without creating PartyGroup or changing activity.
         assert_eq!(
-            crate::game_server::bots::check_bot_party_eligible(&state, 2, b_oly),
+            crate::game_server::bots::check_bot_party_eligible(&state, &runtime.store, 2, b_oly),
             Err("I can't join a party right now.")
         );
         out.clear();

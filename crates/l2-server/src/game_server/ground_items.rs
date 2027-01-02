@@ -29,7 +29,7 @@ pub(super) const MAX_GROUND_ITEMS: usize = 8192;
 pub(super) const GROUND_ITEM_TTL_MS: u64 = 10 * 60 * 1000;
 const GROUND_ITEM_TTL_SWEEP_INTERVAL_MS: u64 = 1000;
 
-const PICKUP_BASE_REACH: f64 = 36.0;
+pub(super) const PICKUP_BASE_REACH: f64 = 36.0;
 const PICKUP_APPROACH_SHORT_STOP: f64 = 20.0;
 
 const CONSOLE_PICKUP_ADENA_AMOUNT: i32 = 28;
@@ -267,11 +267,17 @@ impl GroundItemWorld {
     }
 
     pub(super) fn take(&mut self, id: u32) -> Option<GroundItem> {
-        self.items.remove(&id)
+        let item = self.items.remove(&id)?;
+        // Picked-up objects used to stay in the eviction FIFO until the world
+        // reached its live item cap. Amortize compaction, preserving FIFO order.
+        if self.order.len() > self.items.len().saturating_mul(2) + 256 {
+            self.order.retain(|id| self.items.contains_key(id));
+        }
+        Some(item)
     }
 }
 
-fn delete_ground_item_for_viewers(
+pub(super) fn delete_ground_item_for_viewers(
     state: &mut WorldState,
     ground_id: u32,
     outbound: &mut Vec<OutboundCmd>,
@@ -1210,6 +1216,13 @@ fn execute_pickup_now(
         return;
     };
 
+    #[cfg(feature = "bots")]
+    if super::bots::companion_loot::player_pickup(
+        world_data, store, state, char_id, ground_id, outbound,
+    ) {
+        return;
+    }
+
     // Resolve party loot recipient (`party.loot_allocation`) before claiming the
     // item so full/overweight members are skipped cleanly in random/turn modes
     // without consuming the drop or stranding the turn cursor.
@@ -1878,6 +1891,20 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn continuous_pickup_keeps_the_eviction_queue_bounded_even_with_a_permanent_item() {
+        let mut world = GroundItemWorld::new();
+        let spawn = |w: &mut GroundItemWorld| w.spawn(57, "Adena".into(), 1, 0, true, 0., 0, 0, 0).0;
+        let original = spawn(&mut world);
+        for _ in 0..20_000 {
+            let id = spawn(&mut world);
+            assert!(world.take(id).is_some());
+        }
+        assert_eq!(world.len(), 1);
+        assert_eq!(world.order.front(), Some(&original));
+        assert!(world.order.len() <= 258);
     }
 
     #[test]

@@ -326,7 +326,7 @@ fn insert_into_store(
 /// into wall-clock tick state. Damage/heal amount resolves by level first, then
 /// the fixed amount, then the skill's power; zero/negative counts or amounts
 /// yield no ticker.
-fn build_periodic_tick(
+pub(super) fn build_periodic_tick(
     tick: &ResolvedTick,
     level: i32,
     now_ms: u64,
@@ -818,7 +818,7 @@ pub(super) fn trait_resist_modifier_for_test(
         return 1.0;
     };
     let gs = s.actor.as_ref().map(|a| &a.gear_stats);
-    trait_resist_modifier_for(&s.effects, now_ms, Some(trait_name), trait_name, gs, None)
+    trait_resist_modifier_for(&s.effects, now_ms, Some(trait_name), trait_name, gs, (0., 1.))
 }
 
 /// Target's trait resistance multiplier from active effect stats
@@ -829,16 +829,17 @@ fn trait_resist_modifier_for(
     effect_trait: Option<&str>,
     trait_name: &str,
     gear_stats: Option<&super::stat_sources::GearCombatMultipliers>,
-    passive_abnormal: Option<&l2_hot_combat_core::AbnormalResistMods>,
+    passive: (f64, f64),
 ) -> f64 {
+    if effects.is_empty() && gear_stats.is_none() {
+        return trait_resist_modifier(passive.0, passive.1);
+    }
     let (resist_key, vuln_key) = trait_resist_keys(effect_trait, trait_name);
-    let mut resist = 0.0;
-    let mut vuln = gear_stats
+    let mut resist = passive.0;
+    let mut vuln = passive.1 * gear_stats
         .map(|g| g.trait_mods.trait_vuln_mul(&vuln_key))
         .unwrap_or(1.0)
-        * passive_abnormal
-            .map(|p| p.trait_vuln_mul(&vuln_key))
-            .unwrap_or(1.0);
+        ;
     for eff in effects {
         if eff.expires_at_ms.is_some_and(|exp| exp <= now_ms) {
             continue;
@@ -847,10 +848,9 @@ fn trait_resist_modifier_for(
             if !v.is_finite() {
                 continue;
             }
-            let kl = k.to_ascii_lowercase();
-            if kl == resist_key {
+            if k.eq_ignore_ascii_case(&resist_key) {
                 resist += *v;
-            } else if kl == vuln_key {
+            } else if k.eq_ignore_ascii_case(&vuln_key) {
                 vuln *= *v;
             }
         }
@@ -895,7 +895,7 @@ fn effect_target_land_info(
         let passive = &tmpl.passive_abnormal_mods;
         return Some(EffectTargetLandInfo {
             level: f64::from(tmpl.level.max(1)),
-            m_def: tmpl.m_def,
+            m_def: (tmpl.m_def * mods.m_def_mul + mods.m_def_add).max(1.),
             base_str: f64::from(apply_base_stat_mod(tmpl.base_str, mods.str_add, mods.str_mul)),
             base_dex: f64::from(apply_base_stat_mod(tmpl.base_dex, mods.dex_add, mods.dex_mul)),
             base_con: f64::from(apply_base_stat_mod(tmpl.base_con, mods.con_add, mods.con_mul)),
@@ -908,7 +908,10 @@ fn effect_target_land_info(
                 effect_trait,
                 trait_name,
                 None,
-                Some(passive),
+                world_data.npc_effect_traits.terms(
+                    tmpl.self_id,
+                    effect_trait.filter(|s| !s.trim().is_empty()).unwrap_or(trait_name).trim(),
+                ),
             ),
             debuff_vuln_mul: (mods.debuff_vuln_mul * passive.debuff_vuln_mul).max(0.0),
             abnormal_rate_limit: mods.abnormal_rate_limit || passive.abnormal_rate_limit,
@@ -964,7 +967,7 @@ fn effect_target_land_info(
                 effect_trait,
                 trait_name,
                 Some(&actor.gear_stats),
-                None,
+                (0., 1.),
             ),
             debuff_vuln_mul: actor.combat.debuff_vuln_mul.max(0.0),
             abnormal_rate_limit: mods.abnormal_rate_limit,
@@ -973,24 +976,29 @@ fn effect_target_land_info(
             npc_race: String::new(),
         });
     }
-    // Bots: only level/M.DEF are exposed by the visibility layer.
-    let (level, m_def, _p_def) = super::bots::bot_skill_defender(state, target_id)?;
-    Some(EffectTargetLandInfo {
-        level: f64::from(level.max(1)),
-        m_def,
-        base_str: 40.0,
-        base_dex: 30.0,
-        base_con: 20.0,
-        base_int: 21.0,
-        base_men: 20.0,
-        base_wit: 20.0,
-        trait_resist_modifier: 1.0,
-        debuff_vuln_mul: 1.0,
-        abnormal_rate_limit: false,
-        is_attackable_npc: false,
-        is_undead: false,
-        npc_race: String::new(),
-    })
+    #[cfg(feature = "bots")]
+    {
+        let family = effect_trait.filter(|s| !s.trim().is_empty()).unwrap_or(trait_name).trim();
+        let stats = super::bots::aid::hostile::resistance(world_data, state, target_id, family)?;
+        Some(EffectTargetLandInfo {
+            level: f64::from(stats.level),
+            m_def: stats.m_def,
+            base_str: f64::from(stats.physical[0]),
+            base_dex: f64::from(stats.physical[1]),
+            base_int: f64::from(stats.physical[2]),
+            abnormal_rate_limit: stats.abnormal_rate_limit,
+            npc_race: String::new(),
+            base_con: f64::from(stats.base[0]),
+            base_men: f64::from(stats.base[1]),
+            base_wit: f64::from(stats.base[2]),
+            trait_resist_modifier: stats.factor,
+            debuff_vuln_mul: stats.vulnerability,
+            is_attackable_npc: false,
+            is_undead: false,
+        })
+    }
+    #[cfg(not(feature = "bots"))]
+    None
 }
 
 fn caster_land_stats(state: &WorldState, caster_id: u32) -> Option<(f64, f64)> {
@@ -1082,6 +1090,36 @@ pub(super) fn roll_effect_land(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
+    roll_effect_land_from(
+        world_data, state, caster_id, target_id, skill_id, skill_level, magic, semantic, level_magic_level,
+        suppress_loaded_shot, None, now_ms, outbound,
+    )
+}
+
+/// A paid cast by an actor without a connection has no session from
+/// which to read stats or shots. Use its own values for the same roll.
+pub(super) struct EffectCaster {
+    pub level: f64,
+    pub m_atk: f64,
+    pub shots: l2_hot_combat_core::shots::LoadedShots,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn roll_effect_land_from(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    skill_id: i32,
+    skill_level: i32,
+    magic: bool,
+    semantic: &SkillSemantic,
+    level_magic_level: Option<i32>,
+    suppress_loaded_shot: bool,
+    source: Option<EffectCaster>,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
     let is_offensive = semantic.target != "self"
         && semantic.skill_type != "seed"
         && semantic.effect_type.as_deref() != Some("buff");
@@ -1113,7 +1151,10 @@ pub(super) fn roll_effect_land(
         emit_caster_attack_failed(state, caster_id, outbound);
         return false;
     }
-    let Some((attacker_level, attacker_m_atk)) = caster_land_stats(state, caster_id) else {
+    let Some((attacker_level, attacker_m_atk)) = source.as_ref()
+        .map(|c| (c.level, c.m_atk))
+        .or_else(|| caster_land_stats(state, caster_id))
+    else {
         return true;
     };
     let effective_trait = effect_trait.unwrap_or(trait_name);
@@ -1126,7 +1167,8 @@ pub(super) fn roll_effect_land(
     let (shot_ss, shot_sps, shot_blessed) = if suppress_loaded_shot {
         (false, false, false)
     } else {
-        let shots = super::shots::loaded_shots_for_actor(state, caster_id);
+        let shots = source.map(|c| c.shots)
+            .unwrap_or_else(|| super::shots::loaded_shots_for_actor(state, caster_id));
         (shots.soulshot, shots.spiritshot, shots.blessed_active())
     };
     let (stat_code, stat_val) = match resist_stat {
@@ -1532,8 +1574,8 @@ pub(super) fn serialize_effects_json(effects: &[ActiveEffect], now_ms: u64) -> S
     let unix_ms = unix_now_ms();
     let mut rows = Vec::new();
     for eff in effects {
-        // ItemPassive carriers (e.g. Henna) are derived authoritatively from dedicated tables.
-        if eff.kind == EffectKind::ItemPassive {
+        // Henna and the Q501 poison are reconstructed from their own tables.
+        if eff.kind == EffectKind::ItemPassive || eff.key == super::alliance::POISON_KEY {
             continue;
         }
         let abs_expires_val = if eff.toggle {
@@ -1647,7 +1689,7 @@ pub(super) fn restore_effects_from_json(
             .unwrap_or("")
             .trim();
         let id = obj.get("id").and_then(JsonValue::as_u32).unwrap_or(0);
-        if key.is_empty() || id == 0 {
+        if key.is_empty() || id == 0 || key == super::alliance::POISON_KEY {
             continue;
         }
         let expires_at_ms = if toggle {
@@ -2609,9 +2651,12 @@ pub(super) fn apply_skill_effect_to_target_with_mastery(
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let Some(def) = world_data.skill_def(skill_id) else {
-        return false;
+    let def = if state.npc_world.npcs.contains_key(&caster_id) {
+        world_data.npc_skill_def(skill_id)
+    } else {
+        world_data.skill_def(skill_id)
     };
+    let Some(def) = def else { return false; };
     let Some(level_def) = def.resolve_level_def(skill_level) else {
         return false;
     };
@@ -2810,9 +2855,12 @@ pub(super) fn apply_landed_skill_effect_to_target_with_mastery(
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let Some(def) = world_data.skill_def(skill_id) else {
-        return false;
+    let def = if state.npc_world.npcs.contains_key(&caster_id) {
+        world_data.npc_skill_def(skill_id)
+    } else {
+        world_data.skill_def(skill_id)
     };
+    let Some(def) = def else { return false; };
     let Some(level_def) = def.resolve_level_def(skill_level) else {
         return false;
     };
@@ -2843,6 +2891,21 @@ pub(super) fn apply_landed_skill_effect_to_target_with_mastery(
     )
 }
 
+/// Rebuild the same duration, periodic counts and ranks for live casts and
+/// persisted effects on actors without a client session.
+#[cfg(any(test, feature = "bots"))]
+pub(super) fn landed_effect_from_rule(
+    world_data: &LoadedWorldData,
+    skill_id: u32,
+    skill_level: i32,
+    name: &str,
+    fallback_buff_ms: f64,
+    semantic: &SkillSemantic,
+    now_ms: u64,
+) -> Option<ActiveEffect> {
+    landed_effect_with_mastery(world_data, skill_id, skill_level, name, fallback_buff_ms, semantic, false, now_ms)
+}
+
 /// Returns `true` when `source_id` is a playable attacker distinct from
 /// `target_id` (another player, a bot, or another player's summon/pet).
 /// Self-DoTs, own-summon DoTs, monsters/NPCs, and source `0` return `false`
@@ -2866,12 +2929,8 @@ pub(super) fn is_playable_effect_source(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn apply_landed_semantic_effect_to_target(
+fn landed_effect_with_mastery(
     world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
-    state: &mut WorldState,
-    caster_id: u32,
-    target_id: u32,
     skill_id: u32,
     skill_level: i32,
     name: &str,
@@ -2879,9 +2938,7 @@ fn apply_landed_semantic_effect_to_target(
     semantic: &SkillSemantic,
     double_duration: bool,
     now_ms: u64,
-    show_monster_level: bool,
-    outbound: &mut Vec<OutboundCmd>,
-) -> bool {
+) -> Option<ActiveEffect> {
     let mut duration_ms = u64::try_from(f64_to_i32(semantic.duration_ms.or(semantic.seed_duration_ms).unwrap_or(fallback_buff_ms)).max(0)).unwrap_or(0);
     if duration_ms == 0 {
         if let Some(tick) = semantic.hot.as_ref().or(semantic.mana_hot.as_ref()) {
@@ -2906,7 +2963,7 @@ fn apply_landed_semantic_effect_to_target(
         duration_ms = skill_mastery_duration_ms(duration_ms, double_duration);
     }
     let base_level = normalize_effect_base_level(world_data, skill_id, skill_level);
-    let Some(mut effect) = build_effect_from_semantic_with_base_level(
+    build_effect_from_semantic_with_base_level(
         skill_id,
         skill_level,
         base_level,
@@ -2914,9 +2971,29 @@ fn apply_landed_semantic_effect_to_target(
         duration_ms,
         semantic,
         now_ms,
-    ) else {
-        return false;
-    };
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_landed_semantic_effect_to_target(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    name: &str,
+    fallback_buff_ms: f64,
+    semantic: &SkillSemantic,
+    double_duration: bool,
+    now_ms: u64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(mut effect) = landed_effect_with_mastery(
+        world_data, skill_id, skill_level, name, fallback_buff_ms, semantic, double_duration, now_ms,
+    ) else { return false; };
     effect.source_id = caster_id;
     effect.source_playable = is_playable_effect_source(state, caster_id, target_id);
     apply_built_effect_to_target(
@@ -2985,8 +3062,26 @@ fn apply_built_effect_to_target(
         return true;
     }
 
+    #[cfg(feature = "bots")]
+    if super::bots::is_bot_id(state, target_id) {
+        if effect.kind == EffectKind::Debuff {
+            return super::bots::aid::hostile::receive(
+                world_data, state, caster_id, target_id, effect, now_ms, outbound,
+            );
+        }
+        return super::bots::aid::receive(world_data, state, caster_id, target_id, effect, now_ms, outbound);
+    }
+
+    apply_built_effect_to_npc(state,caster_id,target_id,effect,now_ms,show_monster_level,outbound)
+}
+
+pub(super) fn apply_built_effect_to_npc(
+    state:&mut WorldState, caster_id:u32, target_id:u32, effect:ActiveEffect,
+    now_ms:u64, show_monster_level:bool, outbound:&mut Vec<OutboundCmd>,
+)->bool {
     if state.npc_world.npcs.get(&target_id).is_some_and(|n| !n.dead) {
         let mut next_seq = state.npc_world.next_effect_seq;
+        let save_origin = l2_skills_core::lifecycle::is_save_position_skill(effect.id);
         let entry = state.npc_world.npc_effects.entry(target_id).or_default();
         let applied = apply_to_store(entry, &mut next_seq, effect, now_ms);
         let next_exp = next_expiry_ms(entry);
@@ -4067,6 +4162,28 @@ mod tests {
     use l2_c4_protocol::wire::PacketReader;
     use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn passive_npc_protection_survives_a_temporary_modifier_and_its_expiry() {
+        use crate::game_server::teleport::tests::{setup_runtime, spawn_npc_in_world};
+        let (_dir, runtime) = setup_runtime();
+        let world = &runtime.world_data;
+        let mut state = runtime.state.lock().unwrap();
+        let id = spawn_npc_in_world(world, &mut state, 12002, 0, 0, 0);
+        let read = |s: &WorldState, at: u64, name: &str| {
+            effect_target_land_info(world, s, id, at, Some(name), "water")
+                .unwrap().trait_resist_modifier
+        };
+        assert_eq!(read(&state, 1000, "shock"), 0.1);
+        assert_eq!(read(&state, 1000, "confusion"), 0.0);
+        let sem = resolve_rule(1040, 1, "Shield", 0., 1200., true, 400.);
+        let mut effect = build_effect_from_semantic(1040, 1, "Shield", 1200, &sem, 1000).unwrap();
+        effect.stats = vec![("stunVuln".into(), 0.5), ("stunResist".into(), 20.)];
+        state.npc_world.npc_effects.insert(id, vec![effect]);
+        assert!((read(&state, 2199, "shock") - 0.04).abs() < 1e-9);
+        assert_eq!(read(&state, 2200, "shock"), 0.1);
+        assert_eq!(read(&state, 2200, "paralyze"), 0.1);
+    }
 
     fn buff_test_world() -> (LoadedWorldData, Arc<Mutex<WorldStore>>, WorldState, u32) {
         let mut world_data = LoadedWorldData::minimal_builtin();
@@ -5636,12 +5753,10 @@ mod tests {
 
         // Positive control: fatal DoT kills a killable NPC through the real collect/apply pipeline.
         let npc_id = 12345u32;
-        let tmpl = Arc::clone(
-            wd.npc_templates
-                .values()
-                .find(|t| t.is_attackable() && t.is_killable())
-                .expect("killable npc"),
-        );
+        // The later Madness roll depends on target level and resistances.
+        // Use a known ordinary wolf instead of a random HashMap entry.
+        let tmpl = Arc::clone(wd.npc_templates.get(&120).expect("Wolf"));
+        assert!(tmpl.is_attackable() && tmpl.is_killable());
         let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
             entity_id: npc_id,
             flags: FLAG_ALIVE,

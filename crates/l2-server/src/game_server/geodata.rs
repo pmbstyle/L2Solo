@@ -262,7 +262,14 @@ pub(super) fn build_siege_castle_barriers() -> (Vec<CastleBarriers>, [i32; SIEGE
             // Match Siege/Barriers.js: expand castle AABB X/Y by +/-1 to seal gate-leaf seams.
             bounds[0] = bounds[0].min(def.bounds[0] - 1.0);
             bounds[1] = bounds[1].min(def.bounds[1] - 1.0);
-            bounds[2] = bounds[2].min(def.bounds[2]);
+            // Inner gates span a stepped threshold. At Gludio a walk can
+            // cross the bottom cell at -2560, 13 units under the leaf AABB.
+            // Cover the threshold on both the tick and worker instances.
+            let mut door_bounds = def.bounds;
+            if def.group == "inner" {
+                door_bounds[2] -= 32.0;
+            }
+            bounds[2] = bounds[2].min(door_bounds[2]);
             bounds[3] = bounds[3].max(def.bounds[3] + 1.0);
             bounds[4] = bounds[4].max(def.bounds[4] + 1.0);
             bounds[5] = bounds[5].max(def.bounds[5]);
@@ -270,7 +277,7 @@ pub(super) fn build_siege_castle_barriers() -> (Vec<CastleBarriers>, [i32; SIEGE
                 def.position.loc_x,
                 def.position.loc_y,
                 def.position.loc_z,
-                def.bounds,
+                door_bounds,
                 def.footprint,
                 def.group == "wall",
             )
@@ -282,7 +289,7 @@ pub(super) fn build_siege_castle_barriers() -> (Vec<CastleBarriers>, [i32; SIEGE
                 ty: 0.0,
                 nx: 0.0,
                 ny: 1.0,
-                min_z: def.bounds[2],
+                min_z: door_bounds[2],
                 max_z: def.bounds[5],
                 min_along: 0.0,
                 max_along: 0.0,
@@ -508,6 +515,13 @@ impl std::fmt::Debug for NativeGeodata {
 }
 
 impl NativeGeodata {
+    pub(super) fn replace_ground_step_filter(
+        &mut self,
+        filter: Option<l2_geodata_core::GroundStepFilter>,
+    ) -> Option<l2_geodata_core::GroundStepFilter> {
+        self.world.replace_ground_step_filter(filter)
+    }
+
     pub(super) fn new(dir: PathBuf) -> Self {
         Self::new_with_cache(dir, Arc::new(Mutex::new(HashMap::new())))
     }
@@ -1786,11 +1800,13 @@ mod tests {
         // Inner gate 2-unit seam at x=-18113 (between -18114 and -18112) is sealed by +/-1 leaf padding.
         assert!(!geo_main.has_line_of_sight((-18113, 110420, -2535), (-18113, 110620, -2535)));
         assert!(!geo_worker.has_line_of_sight((-18113, 110420, -2535), (-18113, 110620, -2535)));
+        assert!(!geo_worker.has_line_of_sight((-18201, 110544, -2560), (-18180, 110200, -2512)));
         // Breaching castle 1 doors on main thread immediately unblocks the worker sharing barriers.
         geo_main.set_siege_mask(1, 0);
         assert!(geo_main.has_line_of_sight((-18416, 112965, -2787), (-18416, 113165, -2787)));
         assert!(geo_worker.has_line_of_sight((-18416, 112965, -2787), (-18416, 113165, -2787)));
         assert!(geo_worker.has_line_of_sight((-18113, 110420, -2535), (-18113, 110620, -2535)));
+        assert!(geo_worker.has_line_of_sight((-18201, 110544, -2560), (-18180, 110200, -2512)));
     }
 
     #[test]
