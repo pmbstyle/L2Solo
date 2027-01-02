@@ -42,7 +42,6 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 const REBOOT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const PERSIST_GRACE: Duration = Duration::from_secs(3);
 const REBOOT_SETTLE: Duration = Duration::from_secs(2);
-const CH_BID_WAIT_AFTER_LV2: Duration = Duration::from_secs(40);
 const CH_REBOOT_SETTLE: Duration = Duration::from_secs(2);
 
 #[cfg(not(debug_assertions))]
@@ -1515,38 +1514,18 @@ fn layer2_bot_clan_hall_bid_settles_and_survives_reboot() {
     // Phase A: Live unseeded server earns adena, deposits CWH, and places a real bot CH bid
     // against the untouched 7-day C4 auction schedule.
     let mut srv1 = ServerGuard::spawn("ch_phase_a", &dir, &db_path, FAST_PROGRESS_INI, "100");
-    let lv2_deadline = Instant::now() + PHASE1_MILESTONE_TIMEOUT;
-    let mut bid_deadline: Option<Instant> = None;
-    let mut has_live_snapshot = false;
-    let mut saw_bid = false;
+    // Level 2 permits bidding but does not fund a bid and the required reserve.
+    // Give the actual bid the same growth window as the recovery scenarios.
+    let deadline = Instant::now() + PHASE1_MILESTONE_TIMEOUT;
     let mut last_live = LiveSummary::default();
-
-    loop {
+    while Instant::now() < deadline {
         if let Some(live) = fetch_live_summary(srv1.observer_port) {
-            has_live_snapshot = true;
-            if bid_deadline.is_none() && live.clans_lv2_plus >= 1 {
-                println!(
-                    "[ch-phaseA {:>5.1}s] clans lv2+ reached ({}); waiting up to {CH_BID_WAIT_AFTER_LV2:?} for a real bot CH bid",
-                    total_start.elapsed().as_secs_f64(),
-                    live.clans_lv2_plus
-                );
-                bid_deadline = Some(Instant::now() + CH_BID_WAIT_AFTER_LV2);
-            }
             last_live = live;
-        }
-        if has_live_snapshot
-            && db_path.exists()
-            && matches!(find_earliest_bot_hall_auction(&db_path), Ok(Some(_)))
-        {
-            saw_bid = true;
-            break;
-        }
-        if let Some(deadline) = bid_deadline {
-            if Instant::now() >= deadline {
+            if last_live.clans_lv2_plus > 0
+                && find_earliest_bot_hall_auction(&db_path).expect("read live bids").is_some()
+            {
                 break;
             }
-        } else if Instant::now() >= lv2_deadline {
-            break;
         }
         std::thread::sleep(POLL_INTERVAL);
     }
@@ -1562,11 +1541,12 @@ fn layer2_bot_clan_hall_bid_settles_and_survives_reboot() {
         None => {
             failures.push(format!(
                 "CH-1 clan_hall_bids: no bot clan placed a real bid on an open 7-day auction \
-                 (saw_bid={saw_bid}, live_clans_lv2+={}, db_clans_lv2+={}, cwh_rows={}, \
+                 (live_clans_lv2+={}, db_clans_lv2+={}, cwh_rows={}, cwh_adena={}, \
                  open_auctions={}, auction_end_range={:?})",
                 last_live.clans_lv2_plus,
                 db_after_a.clan_lv2_plus_count,
                 db_after_a.cwh.rows,
+                db_after_a.cwh.adena,
                 db_after_a.clan_halls_open_ids.len(),
                 db_after_a.clan_hall_auction_end_range
             ));

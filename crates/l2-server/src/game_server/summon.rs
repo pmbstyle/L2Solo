@@ -7632,17 +7632,22 @@ mod tests {
 
         // 2. Positive control: 10 crystals -> SkillStarted -> MagicSkillLaunched -> NpcInfo(12006)
         let (world_data, store, mut state, player_id) = summon_test_world(10);
-        let t0 = state.wall_clock.now_ms();
         out.clear();
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1111, false, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x48));
 
+        // The handler samples the clock after validation. A timestamp taken
+        // before the request can tick just before the actual launch deadline.
+        let cast = state.sessions[&1].combat.active_cast.as_ref().unwrap();
+        let launch = cast.launch_at_ms.expect("summon launch");
+        let land = cast.land_at_ms;
+        assert_eq!(land - launch, 400);
         out.clear();
-        tick_combat(&world_data, &store, &mut state, t0 + 14_600, &mut out);
+        tick_combat(&world_data, &store, &mut state, launch, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x76));
 
         out.clear();
-        tick_combat(&world_data, &store, &mut state, t0 + 15_000, &mut out);
+        tick_combat(&world_data, &store, &mut state, land, &mut out);
         let land_pkts = packets_of(&out);
         assert!(land_pkts.iter().any(|p| p[0] == 0x16)); // NpcInfo
         let summon_id = state
@@ -7672,10 +7677,10 @@ mod tests {
         state.sessions.get_mut(&1).unwrap().target_id = Some(summon_id as i32);
         out.clear();
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1068, false, &mut out);
-        tick_combat(&world_data, &store, &mut state, t0 + 19_000, &mut out);
+        tick_combat(&world_data, &store, &mut state, land + 4_000, &mut out);
         let after_buff = packets_of(&out);
         assert!(after_buff.iter().any(|p| p[0] == 0xb1)); // PetInfo updated with Might
-        let pet_info = build_pet_info_packet(&state, summon_id, t0 + 19_000, 1).unwrap();
+        let pet_info = build_pet_info_packet(&state, summon_id, land + 4_000, 1).unwrap();
         // Compare against unbuffed: pAtk raised from 53 to 58
         let mut pr = PacketReader::new(&pet_info);
         assert_eq!(pr.read_d().unwrap(), 1);
@@ -7686,7 +7691,7 @@ mod tests {
             .hot_world
             .set_position(player_id, -81000.0, 243424.0, -3720.0);
         out.clear();
-        tick_summons(&world_data, &store, &mut state, t0 + 20_000, &mut out);
+        tick_summons(&world_data, &store, &mut state, land + 5_000, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x60)); // MoveToPawn
 
         // 5. ActionUse(0x34 = 52) unsummons servitor with PetDelete(1, oid), PetStatusShow(0), and DeleteOb

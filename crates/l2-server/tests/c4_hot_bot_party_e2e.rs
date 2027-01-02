@@ -1036,6 +1036,11 @@ classMix = humanFighter:12,elfFighter:10,darkFighter:10,darkMystic:36,orcFighter
                 continue;
             };
             if !wait_for_heal {
+                // A previous kill must neither suppress swings nor satisfy this
+                // pull. Keep the full kill ledger for the cumulative EXP check.
+                *saw_die = false;
+                *saw_act = false;
+                *saw_shot = false;
                 let _ = client.teleport(mx + 30, my, mz);
             }
             tmpls.entry(mob_oid).or_insert(mob_tmpl);
@@ -1057,9 +1062,9 @@ classMix = humanFighter:12,elfFighter:10,darkFighter:10,darkMystic:36,orcFighter
                 // PartyOracle (or 30s passes, or HP drops to <= 40%), so Sword of Revolution
                 // doesn't kill the hostile guard before it aggros (3..7s spawn grace) and
                 // deals real combat damage below the healer's 70% HP threshold. Likewise, on the
-                // combat pull, hold swings until the armed companion emits a post-invite
-                // shot-charge SkillStarted (0x48) (or 16s passes), so the player doesn't kill
-                // the mob while the companion is applying party buffs (e.g. Shield 1040).
+                // combat pull, a shot can charge before a spell lands. Give the
+                // companion time to hit the selected mob before the player can
+                // one-shot it. Both packets are still required by the assertions.
                 let hp_critical = last_hp
                     .zip(*max_hp_out)
                     .is_some_and(|(hp, max)| max > 0 && hp * 100 <= max * 40);
@@ -1067,8 +1072,9 @@ classMix = humanFighter:12,elfFighter:10,darkFighter:10,darkMystic:36,orcFighter
                     && !*saw_heal
                     && !hp_critical
                     && pull_start.elapsed() < Duration::from_secs(30);
-                let pause_swing_for_shot =
-                    !wait_for_heal && !*saw_shot && pull_start.elapsed() < Duration::from_secs(16);
+                let pause_swing_for_assist = !wait_for_heal
+                    && (!*saw_shot || !*saw_act)
+                    && pull_start.elapsed() < Duration::from_secs(16);
                 if dead.contains(&active_target.0) {
                     if let Some((&next_oid, &(_, nx, ny, nz))) = mobs
                         .iter()
@@ -1079,7 +1085,7 @@ classMix = humanFighter:12,elfFighter:10,darkFighter:10,darkMystic:36,orcFighter
                 }
                 if (!*saw_die || (wait_for_heal && !dead.contains(&active_target.0)))
                     && !pause_swing_for_heal
-                    && !pause_swing_for_shot
+                    && !pause_swing_for_assist
                     && !dead.contains(&active_target.0)
                 {
                     client.attack_request(
@@ -1224,7 +1230,7 @@ classMix = humanFighter:12,elfFighter:10,darkFighter:10,darkMystic:36,orcFighter
                     client.companion_order("combat assist");
                     resumed_assist = true;
                 }
-                if *saw_die && (!wait_for_heal || *saw_heal) && (wait_for_heal || *saw_shot) {
+                if *saw_die && (!wait_for_heal || *saw_heal) {
                     break;
                 }
                 if wait_for_heal && !*saw_heal && mobs.is_empty() {
@@ -1242,7 +1248,8 @@ classMix = humanFighter:12,elfFighter:10,darkFighter:10,darkMystic:36,orcFighter
                 "attempt {_attempt} bot={}({}) done: mob_die={} shot={} heal={} human_hp={:?}/{:?} min_hp={:?} casts={diag_casts:?} atks={diag_atks}",
                 bot.name, bot.class_id, *saw_die, *saw_shot, *saw_heal, *last_hp, *max_hp_out, diag_min_hp
             );
-            if *saw_die && (!wait_for_heal || *saw_heal) && (wait_for_heal || *saw_shot) {
+            let completed = if wait_for_heal { *saw_heal } else { *saw_shot && *saw_act };
+            if *saw_die && completed {
                 break;
             }
         }
